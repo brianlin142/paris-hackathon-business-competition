@@ -1,0 +1,208 @@
+/* views-ai.js — I AI 研究助理、J 商品機會雷達、K 報告中心 */
+(function () {
+  const R = window.R, D = R.D, esc = R.esc;
+
+  // ================= I. ASSISTANT =================
+  const SUGG = [
+    "最近半年有哪幾家推出美元分紅保單？",
+    "安聯和保誠的投資型商品差在哪？",
+    "我們的美元利變年金宣告利率在市場上排第幾？",
+    "房貸壽險的競爭對手最近有什麼動作？",
+    "安聯推出分紅保單，我們該怎麼回應？",
+    "友邦去年的分紅實現率是多少？",
+  ];
+  const DEMO_ANS = {
+    [SUGG[0]]: `近半年（2026/4 以來）推出美元分紅保單的有 2 家：\n\n| 公司 | 商品 | 上市 | 重點 |\n|---|---|---|---|\n| 安聯人壽 | 美元分紅終身壽險 | 2026-07 | 首張分紅保單，最低保費 USD 2,000，可加長照附約 [P06] [N02] |\n| 凱基人壽 | 第二張美元分紅終身壽險 | 2026-09 | 以保經代通路為主，6 年期短繳 [N10] |\n\n另外，安聯已在銀行通路放量 [N01]。友邦 [P13]、南山 [P24] 的分紅商品是在更早之前上市。\n\n【追問】安聯分紅和我們的分紅商品差在哪？｜分紅實現率資料有哪些？｜銀行通路哪幾家在主推分紅？`,
+    [SUGG[1]]: `兩家的投資型商品定位不同：\n\n| 項目 | 安聯變額萬能壽險 [P07] | 安聯類全委變額年金 [P08] | 保誠投資型年金 [P10] |\n|---|---|---|---|\n| 最低保費 | NT$3 萬 | USD 10,000 | NT$5 萬 |\n| 前置費用 | 2% | 1.5% | 4% |\n| 標的數 | 560 | 6（類全委） | 180 |\n| 通路 | 銀行、保經代 | 銀行 | 業務員 |\n\n**重點差異**：安聯標的多、費用較低，且以銀行通路為主，與法巴正面競爭；保誠前置費用高、走業務員通路，對法巴銀保市場威脅較小。安聯投資型市占約 12%，居外資第一 [N02]。\n\n【追問】法巴的投資型商品和安聯比如何？｜台新新的低費率投資型商品是什麼？｜總費用率揭露新規會影響誰？`,
+    [SUGG[2]]: `10 月美元利變商品宣告利率排名（共 5 張）：\n\n| 排名 | 公司 | 宣告利率 |\n|---|---|---|\n| 1 | 安達 | 4.40% [P11] |\n| 2 | 國泰 | 4.35% [P14] |\n| 3 | 富邦 | 4.30% [P17] |\n| 4 | 保誠 | 4.25% [P09] |\n| 5 | **法巴** | **4.10%** [P05] |\n\n法巴排第 5，與最高的安達差 0.30 個百分點。國泰 10 月剛調升 [N03]、安達 9 月調升 [N07]，差距正在擴大。（利率為示範模擬資料）\n\n【追問】調升利率對我們的影響是什麼？｜有沒有對手調降利率？｜除了利率還能怎麼競爭？`,
+    [SUGG[3]]: `近 30 天房貸壽險對手有 4 個動作：\n\n- **台新人壽**：在集團銀行 App 上線 3 分鐘線上投保，可加購意外傷害附約 [N05] [P20]。\n- **台新新光整併**：集團銀行分行增加，房貸壽險交叉銷售列為重點 KPI [N06]。\n- **富邦人壽**：房貸壽險搭配重大疾病附約銷售 [N15] [P18]。\n- **第一金人壽**：房貸壽險保費年增 15% [N13]。\n\n共同趨勢是「附約＋數位投保」。法巴房貸壽險目前沒有附約 [P03]，而總經理已公開表示正在評估健康、傷害附約 [N20]。\n\n【追問】房貸壽險附約的商品構想？｜銀行端有什麼規範要注意？｜我們的房貸壽險和國泰比如何？`,
+    [SUGG[4]]: `建議分三個層次回應：\n\n1. **商品**：下半年分紅新品評估把最低保費降到 USD 2,000 以下（安聯為 USD 2,000 [P06]，我們是 USD 3,000 [P02]），並加入健康管理或長照服務。\n2. **通路**：本週與前三大合作銀行確認第四季主推清單，避免貨架被安聯擠壓 [N01]。\n3. **溝通**：準備「分紅透明說明」素材，因為南山已用實現率做話術 [N11]，友邦也推健康管理回饋 [N14]。\n\n要注意的是，IFRS 17 讓分紅商品更受各家重視，競爭會持續 [N23]。\n\n【追問】幫我做安聯和法巴分紅商品的 SWOT｜分紅新品的最低保費要降多少？｜哪些銀行在主推安聯？`,
+    [SUGG[5]]: `資料庫中沒有相關資料。\n\n目前收錄的是友邦的美元分紅終身壽險規格 [P13] 和健康管理回饋計畫的報導 [N14]，但沒有友邦公布分紅實現率的資料。\n\n建議到壽險公會或友邦官網的「分紅保單紅利實現率」揭露頁查詢；若要長期追蹤，可在後台新增這個資料來源。\n\n【追問】哪幾家公司有公布分紅實現率？｜南山的分紅實現率是多少？｜怎麼新增資料來源？`,
+  };
+  const splitFollow = (t) => { const m = t.match(/【追問】([^\n]*)\s*$/); if (!m) return { body: t, fq: [] }; return { body: t.slice(0, m.index).trim(), fq: m[1].split(/[｜|]/).map((x) => x.trim()).filter(Boolean).slice(0, 3) }; };
+  const ctxAll = () => `## 情報\n${R.ctxNews()}\n\n## 商品\n${R.ctxProducts()}\n\n## 公司\n${R.ctxCompanies()}\n\n## 法規\n${R.ctxRegs()}\n\n## 宣告利率（10 月，模擬）\n${D.RATES.map((r) => `[${r.p}] ${R.coName(R.prod(r.p).co)} ${r.v[r.v.length - 1]}%`).join("\n")}`;
+  const RULES = () => `${R.SYS}\n\n回答規則：\n- 先直接回答，再補充。可以用表格。\n- 每個事實後面附資料編號。\n- 問題如果資料庫查不到，第一句就說「資料庫中沒有相關資料」，再說有什麼相關資料。\n- 最後一行固定寫：【追問】問題一｜問題二｜問題三（三個使用者可能想接著問的問題）\n\n以下是資料庫：\n${ctxAll()}`;
+  let chat = { id: null, turns: [] }, ctl = null;
+  R.askAssistant = (q) => { R.pendingQ = q; R.go("assistant"); };
+  R.ROUTES.assistant = (v) => {
+    v.innerHTML = `<div class="ph"><div><div class="eyebrow">I・AI 研究助理</div><h1>AI 研究助理</h1><p>用自然語言問市場與競品問題。答案只根據資料庫內容，一律附來源編號，點擊編號可以看原文；查不到就直接說沒有。</p></div>
+      <div class="acts"><button class="btn" id="newChat">新對話</button><button class="btn" id="saveChat">存檔對話</button></div></div>
+      <div class="grid g-main" style="align-items:start">
+        <div class="stack" style="gap:0"><div class="card" style="min-height:360px"><div class="chat" id="chat"></div></div>
+          <div class="composer"><label class="sr" for="ask">問題</label><textarea id="ask" rows="2" placeholder="例如：最近哪幾家公司在搶銀行通路？（Enter 送出，Shift+Enter 換行）"></textarea><button class="btn primary" id="send">送出</button><button class="btn" id="stop" hidden>停止</button></div></div>
+        <div class="stack" style="gap:16px">
+          <section class="card"><div class="card-h"><h3>建議問題</h3><span class="code">I4</span></div><div class="stack" style="gap:6px">${SUGG.map((q, i) => `<button class="btn ghost sm" style="justify-content:flex-start;text-align:left;white-space:normal" data-q="${i}">${esc(q)}${i === 5 ? ` <span class="note">（測試查無資料 I6）</span>` : ""}</button>`).join("")}</div></section>
+          <section class="card"><div class="card-h"><h3>已存的對話</h3><span class="code">I5</span></div><div id="saved" class="stack" style="gap:6px"></div></section>
+          <section class="card"><div class="card-h"><h3>資料範圍</h3></div><p class="small ink2">${R.allNews().length} 則情報、${R.allProducts().length} 張商品、${D.COMPANIES.length} 家公司、${D.REGS.length} 則法規。AI 不會上網查詢，也看不到資料庫以外的內容。</p></section>
+        </div></div>`;
+    const box = R.$("#chat", v), ta = R.$("#ask", v);
+    const renderSaved = () => { R.$("#saved", v).innerHTML = S.chats.map((c) => `<div class="row between"><button class="btn ghost sm" style="text-align:left;white-space:normal;justify-content:flex-start;flex:1" data-load="${c.id}">${esc(c.title)}<span class="note"> ${esc(c.ts)}</span></button><button class="btn sm ghost" data-share="${c.id}">分享</button></div>`).join("") || `<div class="note">還沒有存檔的對話</div>`;
+      R.$$("[data-load]", v).forEach((b) => (b.onclick = () => { const c = S.chats.find((x) => x.id === b.dataset.load); chat = { id: c.id, turns: c.turns.slice() }; renderChat(); }));
+      R.$$("[data-share]", v).forEach((b) => (b.onclick = () => shareDialog(S.chats.find((x) => x.id === b.dataset.share)))); };
+    const msgHTML = (t, i) => {
+      if (t.role === "user") return `<div class="msg u">${esc(t.content)}</div>`;
+      const { body, fq } = splitFollow(t.content);
+      return `<div class="msg a"><div class="ai-out"><div class="md">${R.md(body)}</div>${t.meta ? R.aiMeta(t.meta) : ""}
+        <div class="row" style="margin-top:8px">${/\|\s*-{2,}/.test(body) ? `<button class="btn sm" data-tbl="${i}">存成比較表</button>` : ""}<button class="btn sm ghost" data-copy="${i}">複製</button></div>
+        ${fq.length ? `<div class="row" style="margin-top:8px"><span class="small muted">追問：</span>${fq.map((q) => `<button class="chip btnlike" data-fq="${esc(q)}">${esc(q)}</button>`).join("")}</div>` : ""}</div></div>`;
+    };
+    const renderChat = () => {
+      box.innerHTML = chat.turns.length ? chat.turns.map(msgHTML).join("") : `<div class="empty">從右邊的建議問題開始，或直接輸入問題。<br>示範問題：「${esc(SUGG[0])}」</div>`;
+      R.$$("[data-fq]", box).forEach((b) => (b.onclick = () => ask(b.dataset.fq)));
+      R.$$("[data-copy]", box).forEach((b) => (b.onclick = () => R.copy(splitFollow(chat.turns[+b.dataset.copy].content).body)));
+      R.$$("[data-tbl]", box).forEach((b) => (b.onclick = () => {
+        const body = splitFollow(chat.turns[+b.dataset.tbl].content).body; const lines = body.split("\n").filter((l) => /^\s*\|/.test(l) && !/^\s*\|?\s*:?-{2,}/.test(l));
+        const rows = lines.map((l) => l.trim().replace(/^\||\|$/g, "").split("|").map((c) => c.trim().replace(/\*\*/g, "")));
+        const q = chat.turns[+b.dataset.tbl - 1]; S.tables.unshift({ id: R.uid(), t: q ? q.content : "AI 回答表格", ts: R.now(), rows }); R.save(); R.audit("AI 回答存成比較表", ""); R.toast("已存到報告中心的「我的比較表」");
+      }));
+    };
+    const ask = async (q) => {
+      q = (q || "").trim(); if (!q) return;
+      chat.turns.push({ role: "user", content: q }); renderChat();
+      const holder = document.createElement("div"); holder.className = "msg a"; holder.innerHTML = `<div class="ai-out"><span class="thinking">AI 查詢資料庫並撰寫中…</span></div>`; box.appendChild(holder); holder.scrollIntoView({ block: "nearest" });
+      ctl = new AbortController(); R.$("#stop", v).hidden = false; R.$("#send", v).disabled = true;
+      const turns = [{ role: "user", content: RULES() }, { role: "assistant", content: "好，我會只根據資料庫回答並附編號。" }, ...chat.turns.slice(-8).map((t) => ({ role: t.role, content: t.content }))];
+      try {
+        const r = await R.AI.run({ feature: "I 研究助理", prompt: turns, cache: false, signal: ctl.signal, demo: DEMO_ANS[q] || `示範模式只能回答右側的建議問題。輸入團隊密碼連上 AI 後，就能即時回答「${q}」。\n\n【追問】${SUGG.slice(0, 3).join("｜")}`,
+          onText: ({ text }) => { holder.innerHTML = `<div class="ai-out"><div class="md">${R.md(splitFollow(text).body)}</div></div>`; } });
+        chat.turns.push({ role: "assistant", content: r.text, meta: { demo: r.demo, ms: r.ms } });
+      } catch (e) {
+        if (e.code === "cancelled") chat.turns.push({ role: "assistant", content: (e.text || "") + "\n\n（已停止）" });
+        else chat.turns.push({ role: "assistant", content: `⚠ ${e.message}` });
+      }
+      holder.remove(); renderChat(); box.lastElementChild && box.lastElementChild.scrollIntoView({ block: "nearest" });
+      R.$("#stop", v).hidden = true; R.$("#send", v).disabled = false;
+    };
+    R.$("#send", v).onclick = () => { const q = ta.value; ta.value = ""; ask(q); };
+    ta.onkeydown = (e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); R.$("#send", v).click(); } };
+    R.$("#stop", v).onclick = () => ctl && ctl.abort();
+    R.$$("[data-q]", v).forEach((b) => (b.onclick = () => ask(SUGG[+b.dataset.q])));
+    R.$("#newChat", v).onclick = () => { chat = { id: null, turns: [] }; renderChat(); };
+    R.$("#saveChat", v).onclick = () => { if (!chat.turns.length) return R.toast("目前沒有對話內容"); const t = chat.turns[0].content.slice(0, 24); if (chat.id) { const c = S.chats.find((x) => x.id === chat.id); if (c) c.turns = chat.turns; } else { chat.id = R.uid(); S.chats.unshift({ id: chat.id, title: t, ts: R.now(), turns: chat.turns }); } R.save(); R.audit("存檔對話", t); renderSaved(); R.toast("對話已存檔"); };
+    renderChat(); renderSaved();
+    if (R.pendingQ) { const q = R.pendingQ; R.pendingQ = null; ask(q); }
+  };
+  const shareDialog = (c) => R.openSheet({ title: "分享對話給同事", modal: true, body: `<p class="small ink2">「${esc(c.title)}」</p><div class="stack">${D.TEAM.filter((m) => m.id !== R.me().id).map((m) => `<label class="row"><input type="checkbox" value="${m.id}"> ${esc(m.name)}・${esc(m.role)}</label>`).join("")}</div><div class="row"><button class="btn primary" id="shOk">分享</button></div>`,
+    mount: (el) => (el.querySelector("#shOk").onclick = () => { const to = R.$$("input:checked", el).map((x) => R.user(x.value).name); if (!to.length) return R.toast("請選擇同事"); R.audit("分享對話", `${c.title} → ${to.join("、")}`); R.closeLayer(); R.toast(`已分享給 ${to.join("、")}`); }) });
+
+  // ================= J. IDEAS =================
+  R.ROUTES.ideas = (v) => {
+    const all = D.IDEAS.concat(S.ideasExtra);
+    const fl = R.ideaLine || "";
+    const list = all.filter((g) => !fl || g.lines.includes(fl)).sort((a, b) => b.score + (S.votes[b.id] ? 1 : 0) - (a.score + (S.votes[a.id] ? 1 : 0)));
+    v.innerHTML = `<div class="ph"><div><div class="eyebrow">J・商品機會雷達</div><h1>商品機會雷達</h1><p>AI 綜合市場趨勢、競品空缺與法規變化，提出新商品構想，並對應法巴三大主軸。團隊可以按讚與留言，形成點子池。</p></div>
+      <div class="acts"><button class="btn primary" id="genIdea">AI 產生新構想</button></div></div>
+      <div class="row">${[["", "全部"], ...Object.values(D.LINES).map((l) => [l.id, l.name])].map(([k, t]) => `<button class="chip btnlike ${fl === k ? "on" : ""}" data-il="${k}">${esc(t)}</button>`).join("")}</div>
+      <div class="grid g2" style="align-items:start">${list.map((g) => ideaCard(g)).join("")}</div>`;
+    R.$$("[data-il]", v).forEach((b) => (b.onclick = () => { R.ideaLine = b.dataset.il; R.route(); }));
+    R.$$("[data-vote]", v).forEach((b) => (b.onclick = () => { const id = b.dataset.vote; S.votes[id] = !S.votes[id]; R.save(); R.audit(S.votes[id] ? "構想按讚" : "取消按讚", id); R.route(); }));
+    R.$$("[data-icm]", v).forEach((b) => (b.onclick = () => { const id = b.dataset.icm; const ta = R.$(`#ic-${id}`, v); const t = ta.value.trim(); if (!t) return; (S.ideaComments[id] = S.ideaComments[id] || []).push({ u: R.me().name, ts: R.now(), t }); R.save(); R.route(); }));
+    R.$$("[data-onepager]", v).forEach((b) => (b.onclick = () => onePager(R.idea(b.dataset.onepager))));
+    R.$("#genIdea", v).onclick = async () => {
+      const btn = R.$("#genIdea", v); btn.disabled = true; btn.textContent = "AI 構思中…";
+      try {
+        const r = await R.AI.run({ feature: "J1 機會構想", json: true, prompt: `${R.SYS}\n\n根據下列情報、競品與法規，提出 2 個「目前資料庫中還沒有」的新商品構想，要對應法巴三主軸（投資型／分紅／房貸壽險）或美元年金。只回覆 JSON 陣列：[{"t":"構想名稱","lines":["inv|par|mort|usd"],"score":0到100的機會分數,"seg":"目標客群","basis":["市場依據，附編號"],"similar":["相似商品編號"],"risk":["風險"],"channel":"適合通路","fit":"對應法巴哪個主軸"}]\n已有構想：${all.map((g) => g.t).join("；")}\n\n${R.ctxNews()}\n\n${R.ctxProducts()}\n\n${R.ctxRegs()}`,
+          demo: [{ t: "高齡友善簡化版美元年金：數位關懷提問＋保證提領", lines: ["usd"], score: 72, seg: "60–75 歲退休族", basis: ["高齡投保關懷提問要求（G5）", "年金險上半年年增 111.6%（N18）", "富邦利率持平，利率競賽可能趨緩（N04）"], similar: ["P05", "P11", "P17"], risk: ["保證提領增加資本需求", "需銀行端系統配合錄音錄影"], channel: "銀行理專＋數位關懷工具", fit: "延伸美元利變年金，呼應高齡友善監理方向。" },
+            { t: "分紅保單透明儀表板：保戶 App 看分紅情境與實現率", lines: ["par"], score: 70, seg: "既有分紅保戶、銀行理專", basis: ["分紅實現率成比較重點（N11）", "友邦推健康管理回饋（N14）", "安聯分紅新品搶市（N01）"], similar: ["P06", "P13", "P24"], risk: ["數位開發成本", "實現率不佳時的溝通風險"], channel: "保戶 App＋銀行理專工具", fit: "主軸二：分紅保單差異化。" }] });
+        const arr = (Array.isArray(r.data) ? r.data : []).slice(0, 3).map((g, i) => ({ id: "J" + (10 + S.ideasExtra.length + i), t: String(g.t || "新構想"), lines: (g.lines || []).filter((l) => D.LINES[l]), score: Math.max(0, Math.min(100, +g.score || 60)), votes: 0, seg: g.seg || "—", basis: (g.basis || []).map(String), similar: (g.similar || []).filter((p) => R.prod(p)), risk: (g.risk || []).map(String), channel: g.channel || "—", fit: g.fit || "", ai: true, live: !r.demo }));
+        S.ideasExtra.push(...arr); R.save(); R.audit("AI 產生構想", arr.map((a) => a.id).join(",")); R.toast(`新增 ${arr.length} 個構想`); R.route();
+      } catch (e) { R.toast(e.message); btn.disabled = false; btn.textContent = "AI 產生新構想"; }
+    };
+  };
+  const ideaCard = (g) => {
+    const cm = S.ideaComments[g.id] || [];
+    const basis = g.basis.map((b) => b.replace(/（([NPGJ]\d+)）/g, " [$1]").replace(/\(([NPGJ]\d+)\)/g, " [$1]"));
+    return `<article class="card stack" style="gap:10px"><div class="row between"><div class="row">${g.lines.map(R.lineChip).join("")}${g.ai ? `<span class="tag-ai">AI 新構想</span>` : ""}</div><div class="row"><span class="small muted">機會分數</span><b class="tnum" style="font-size:18px">${g.score}</b></div></div>
+      <h2 style="font-size:16px">${esc(g.t)}</h2>
+      <div class="small"><b>目標客群</b>：${esc(g.seg)}・<b>通路</b>：${esc(g.channel)}</div>
+      <div class="callout small">${esc(g.fit)} <span class="note">J3</span></div>
+      <div><div class="small muted">市場依據</div><ul class="md small" style="margin:4px 0">${basis.map((b) => `<li>${R.inline(b)}</li>`).join("")}</ul></div>
+      <div><div class="small muted">類似競品</div><div class="row" style="margin-top:4px">${g.similar.map((p) => `<button class="chip btnlike" data-open-product="${p}">${esc(R.coName(R.prod(p).co))}｜${esc(R.prod(p).name.replace("（示範）", ""))}</button>`).join("")}</div></div>
+      <div><div class="small muted">可能風險</div><ul class="md small" style="margin:4px 0">${g.risk.map((b) => `<li>${R.inline(b.replace(/（([NPGJ]\d+)）/g, " [$1]"))}</li>`).join("")}</ul></div>
+      <hr class="sep"><div class="row between"><button class="btn sm ${S.votes[g.id] ? "primary" : ""}" data-vote="${g.id}">讚 ${g.votes + (S.votes[g.id] ? 1 : 0)}</button><button class="btn sm" data-onepager="${g.id}">產出提案一頁紙</button></div>
+      <div class="stack" style="gap:4px">${cm.map((c) => `<div class="small"><b>${esc(c.u)}</b> <span class="muted mono">${esc(c.ts)}</span> ${esc(c.t)}</div>`).join("")}
+        <div class="row" style="flex-wrap:nowrap"><label class="sr" for="ic-${g.id}">留言</label><input id="ic-${g.id}" type="text" placeholder="留言討論（J4）" style="flex:1;min-width:0"><button class="btn sm" data-icm="${g.id}">留言</button></div></div></article>`;
+  };
+  const onePager = (g) => R.openSheet({ title: `提案一頁紙：${esc(g.t)}`, wide: true, body: `<div id="opOut" class="ai-out"><span class="thinking">AI 撰寫中…</span></div><div class="row" id="opAct" hidden><button class="btn" id="opPpt">匯出 PPT</button><button class="btn" id="opMd">匯出 Markdown</button></div>`, mount: async (el) => {
+    const o = el.querySelector("#opOut");
+    const demo = `## 提案：${g.t}\n\n**目標客群**：${g.seg}\n\n## 為什麼是現在\n${g.basis.map((b) => `- ${b.replace(/（([NPGJ]\d+)）/g, " [$1]")}`).join("\n")}\n\n## 商品概念\n- 戰場：${g.lines.map((l) => D.LINES[l].name).join("、")}\n- 通路：${g.channel}\n- 對標競品：${g.similar.map((p) => `${R.coName(R.prod(p).co)} [${p}]`).join("、")}\n\n## 風險與因應\n${g.risk.map((r) => `- ${r}`).join("\n")}\n\n## 下一步\n1. 商品開發：兩週內完成初步規格與定價假設。\n2. 精算：評估資本與 IFRS 17 影響 [N23]。\n3. 通路：訪談 2 家合作銀行的需求。`;
+    try { const r = await R.AI.run({ feature: "J 提案一頁紙", prompt: `${R.SYS}\n\n把這個商品構想寫成給主管的提案一頁紙（Markdown）：提案名稱、目標客群、為什麼是現在（附編號）、商品概念、對標競品、風險與因應、下一步（含負責部門）。300 字內。\n\n構想：${JSON.stringify(g)}\n\n${R.ctxProducts(g.similar.map(R.prod).filter(Boolean))}`, demo, onText: ({ text }) => (o.innerHTML = `<div class="md">${R.md(text)}</div>`) });
+      o.innerHTML = `<div class="md">${R.md(r.text)}</div>${R.aiMeta(r)}`; el.querySelector("#opAct").hidden = false;
+      el.querySelector("#opPpt").onclick = () => R.exportPPTX(`提案_${g.t.slice(0, 12)}.pptx`, { title: g.t, sub: "商品機會提案（AI 草稿）", slides: R.mdToSlides(r.text) });
+      el.querySelector("#opMd").onclick = () => R.saveFile(`提案_${g.t.slice(0, 12)}.md`, r.text, r.text);
+    } catch (e) { o.innerHTML = `<div class="callout crit">${esc(e.message)}</div>`; }
+  } });
+
+  // ================= K. REPORTS =================
+  const weekNews = () => R.allNews().filter((n) => R.daysAgo(n.d) <= 7 && R.daysAgo(n.d) >= 0).sort((a, b) => b.imp - a.imp);
+  const weeklyMD = () => {
+    const w = weekNews(); const top = w.filter((n) => n.imp >= 4);
+    return `# 商品與市場情報週報｜2026/09/27–10/03\n\n## 本週重點\n${top.slice(0, 4).map((n) => `- **${n.t}**：${n.impact.text} [${n.id}]`).join("\n")}\n\n## 競品動態\n| 公司 | 動態 | 戰場 | 影響 |\n|---|---|---|---|\n${w.filter((n) => n.co.length).map((n) => `| ${n.co.map(R.coName).join("、")} | ${n.t} [${n.id}] | ${n.lines.map((l) => D.LINES[l].name).join("、")} | ${{ neg: "不利", pos: "有利", neu: "中性" }[n.impact.dir]} |`).join("\n")}\n\n## 數據變化\n- 美元利變宣告利率：安達 4.40%、國泰 4.35%（10 月調升），法巴 4.10%，差距擴大至 0.30 個百分點 [N03] [N07]\n- 分紅戰場月新契約保費 7 月後明顯成長（模擬資料）\n- 2026 上半年新契約保費年增 51.6%，年金險年增 111.6% [N18]\n\n## 四大戰場燈號\n${Object.keys(D.LINES).map((l) => { const h = R.heat(l); return `- ${D.LINES[l].name}：${{ red: "高度競爭", yellow: "需留意", green: "平穩" }[h.lvl]}（近 7 天 ${h.n7} 則）`; }).join("\n")}\n\n## 建議行動\n1. 商品開發：分紅新品對標安聯，評估降低最低保費並加入健康或長照服務 [N01] [P06]\n2. 精算：評估美元利變年金宣告利率調整空間 [N03]\n3. 商品開發＋通路：房貸壽險附約與銀行 App 線上投保列為優先 [N05]\n4. 行銷：準備分紅透明說明素材 [N11]\n\n---\n本週報由 AI 依情報庫自動彙整，標示「模擬」者為示範資料。`;
+  };
+  const WEEKLY_EN = `# Product & Market Intelligence Weekly | 27 Sep – 3 Oct 2026\n\n## Highlights\n- **Allianz's first USD participating policy is scaling through banks**: our planned participating launch will face direct competition for bank shelf space [N01]\n- **Cathay raised its USD declared rate to 4.35%**: our 4.10% now trails the market high (Chubb 4.40%) by 30bp [N03] [N07]\n- **Taishin launched 3-minute in-app mortgage life sign-up**: our mortgage product has no riders and a weaker digital journey [N05]\n- **Regulator considering total-expense-ratio disclosure for investment-linked policies**: favours our fee-light high-net-worth product 豐祿人生 [N08]\n\n## Data\n- USD declared rates: Chubb 4.40%, Cathay 4.35% (raised in October), Cardif 4.10% [N03] [N07]\n- H1 2026 new premiums +51.6% YoY; annuities +111.6% [N18]\n\n## Recommended actions\n1. Product: benchmark the participating launch against Allianz; consider a lower minimum premium and health/LTC services [N01] [P06]\n2. Actuarial: assess room to adjust the USD annuity declared rate [N03]\n3. Product + Distribution: prioritise mortgage-life riders and bank-app sign-up [N05]\n4. Marketing: prepare transparent dividend materials [N11]\n\n---\nAuto-compiled by AI from the intelligence database. Items marked as simulated are demo data.`;
+  R.ROUTES.reports = (v) => {
+    const tab = R.repTab || "weekly";
+    const tabs = [["weekly", "情報週報", "K1"], ["topic", "主題報告", "K2"], ["tables", "我的比較表", "I3"], ["schedule", "定時寄送", "K5"]];
+    v.innerHTML = `<div class="ph"><div><div class="eyebrow">K・報告自動產出</div><h1>報告中心</h1><p>一鍵產出週報與主題報告，可匯出 PPT、Excel、Markdown、HTML，並提供英文版回報法國總部。</p></div></div>
+      <div class="tabs" role="tablist">${tabs.map(([k, t, c]) => `<button role="tab" aria-selected="${tab === k}" data-rt="${k}">${t} <span class="mono small muted">${c}</span></button>`).join("")}</div><div id="repBody"></div>`;
+    R.$$("[data-rt]", v).forEach((b) => (b.onclick = () => { R.repTab = b.dataset.rt; R.route(); }));
+    const el = R.$("#repBody", v);
+    if (tab === "weekly") {
+      let lang = R.repLang || "zh", md = lang === "en" ? WEEKLY_EN : R.weeklyCache || weeklyMD();
+      el.innerHTML = `<div class="row between"><div class="row"><div class="seg"><button data-wl="zh" aria-pressed="${lang === "zh"}">中文</button><button data-wl="en" aria-pressed="${lang === "en"}">English（K4）</button></div><button class="btn" id="wkAI">AI 重寫週報</button></div>
+        <div class="row"><span class="small muted">匯出 K3</span><button class="btn sm" data-ex="pptx">PPT</button><button class="btn sm" data-ex="xlsx">Excel 附錄</button><button class="btn sm" data-ex="md">Markdown</button><button class="btn sm" data-ex="html">HTML（可列印成 PDF）</button></div></div>
+        <article class="card" style="margin-top:12px;max-width:900px"><div class="md" id="wkOut">${R.md(md)}</div><div id="wkMeta">${R.aiMeta({ demo: !R.weeklyLive })}</div></article>`;
+      R.$$("[data-wl]", el).forEach((b) => (b.onclick = () => { R.repLang = b.dataset.wl; R.route(); }));
+      R.$("#wkAI", el).onclick = async () => { const o = R.$("#wkOut", el); o.innerHTML = `<span class="thinking">AI 撰寫週報中，約 20–60 秒…</span>`;
+        try { const r = await R.AI.run({ feature: "K1 週報", cache: false, prompt: `${R.SYS}\n\n${lang === "en" ? "Write in concise business English for BNP Paribas Cardif headquarters. " : ""}請寫本週（2026/09/27–10/03）商品與市場情報週報，Markdown 格式：# 標題、## 本週重點（4 點）、## 競品動態（表格：公司｜動態｜戰場｜影響）、## 數據變化、## 建議行動（4 點，含負責部門）。附編號，600 字內。\n\n本週情報：\n${R.ctxNews(weekNews())}\n\n宣告利率：\n${D.RATES.map((x) => `${R.coName(R.prod(x.p).co)} ${x.v.slice(-2).join("→")}%`).join("\n")}`, demo: lang === "en" ? WEEKLY_EN : weeklyMD(), onText: ({ text }) => (o.innerHTML = R.md(text)) });
+          md = r.text; if (lang === "zh") { R.weeklyCache = r.text; R.weeklyLive = !r.demo; } o.innerHTML = R.md(md); R.$("#wkMeta", el).innerHTML = R.aiMeta(r); R.audit("AI 產生週報", lang); } catch (e) { o.innerHTML = `<div class="callout crit">${esc(e.message)}</div>`; } };
+      R.$$("[data-ex]", el).forEach((b) => (b.onclick = () => {
+        const name = `情報週報_20261003${lang === "en" ? "_EN" : ""}`;
+        if (b.dataset.ex === "md") return R.saveFile(name + ".md", md, md);
+        if (b.dataset.ex === "html") { const h = `<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><title>${name}</title><style>body{font-family:"Noto Sans TC","Microsoft JhengHei",sans-serif;max-width:820px;margin:40px auto;padding:0 20px;line-height:1.7;color:#131a17}table{border-collapse:collapse;width:100%}td,th{border:1px solid #ccc;padding:6px 8px;text-align:left}th{background:#eee}.cite{font-family:monospace;font-size:11px;background:#e0ede8;border:0;border-radius:3px}</style></head><body>${R.md(md)}</body></html>`; return R.saveFile(name + ".html", h, md); }
+        if (b.dataset.ex === "xlsx") return R.exportXLSX(name + ".xlsx", [{ name: "本週情報", rows: [["編號", "日期", "標題", "分類", "公司", "戰場", "重要性", "影響方向", "對法巴的影響", "來源", "資料性質"], ...weekNews().map((n) => [n.id, n.d, n.t, n.cat, n.co.map(R.coName).join("、"), n.lines.map((l) => D.LINES[l].name).join("、"), n.imp, n.impact.dir, n.impact.text, n.url || n.src, n.real ? "公開" : "模擬"])] }, { name: "宣告利率", rows: [["商品", ...D.RATE_MONTHS], ...D.RATES.map((x) => [R.coName(R.prod(x.p).co), ...x.v])] }]);
+        if (b.dataset.ex === "pptx") return R.exportPPTX(name + ".pptx", { title: lang === "en" ? "Product & Market Intelligence Weekly" : "商品與市場情報週報", sub: "2026/09/27–10/03", slides: R.mdToSlides(md) });
+      }));
+    } else if (tab === "topic") {
+      el.innerHTML = `<div class="card"><div class="grid fluid" style="grid-template-columns:minmax(0,2fr) minmax(0,1fr) auto;gap:10px;align-items:end"><div class="field"><label for="tpQ">報告主題</label><input id="tpQ" type="text" value="${esc(R.topicQ || "美元分紅保單市場現況")}"></div>
+        <div class="field"><label for="tpL">聚焦戰場</label><select id="tpL"><option value="">全部</option>${Object.values(D.LINES).map((l) => `<option value="${l.id}" ${l.id === "par" ? "selected" : ""}>${esc(l.name)}</option>`).join("")}</select></div><button class="btn primary" id="tpGo">產生報告</button></div>
+        <div class="row" style="margin-top:8px"><span class="small muted">常用主題：</span>${["美元分紅保單市場現況", "房貸壽險附約趨勢", "投資型保單費用競爭", "美元利變宣告利率走勢"].map((t) => `<button class="chip btnlike" data-tp="${t}">${t}</button>`).join("")}</div></div>
+        <div id="tpOut" style="margin-top:12px"></div>`;
+      R.$$("[data-tp]", el).forEach((b) => (b.onclick = () => { R.$("#tpQ", el).value = b.dataset.tp; R.$("#tpL", el).value = { 美元分紅保單市場現況: "par", 房貸壽險附約趨勢: "mort", 投資型保單費用競爭: "inv", 美元利變宣告利率走勢: "usd" }[b.dataset.tp]; }));
+      R.$("#tpGo", el).onclick = async () => {
+        const q = (R.topicQ = R.$("#tpQ", el).value.trim()), l = R.$("#tpL", el).value; const o = R.$("#tpOut", el);
+        o.innerHTML = `<div class="ai-out"><span class="thinking">AI 撰寫「${esc(q)}」中，約 20–60 秒…</span></div>`;
+        const ns = R.allNews().filter((n) => !l || n.lines.includes(l)), ps = R.allProducts().filter((p) => !l || p.line === l);
+        try { const r = await R.AI.run({ feature: "K2 主題報告", prompt: `${R.SYS}\n\n撰寫主題報告「${q}」，Markdown：# 標題、## 摘要（3 句）、## 市場現況、## 主要競品比較（表格）、## 法規與趨勢、## 對法巴的建議（3 點）。附編號，600 字內。\n\n情報：\n${R.ctxNews(ns)}\n\n商品：\n${R.ctxProducts(ps)}\n\n法規：\n${R.ctxRegs()}`,
+            demo: topicDemo(q, l, ns, ps), onText: ({ text }) => (o.innerHTML = `<div class="ai-out md">${R.md(text)}</div>`) });
+          o.innerHTML = `<article class="card" style="max-width:900px"><div class="md">${R.md(r.text)}</div>${R.aiMeta(r)}<div class="row" style="margin-top:10px"><button class="btn sm" id="tpP">匯出 PPT</button><button class="btn sm" id="tpM">匯出 Markdown</button></div></article>`;
+          R.$("#tpP", o).onclick = () => R.exportPPTX(`${q}.pptx`, { title: q, sub: "主題報告（AI 草稿）", slides: R.mdToSlides(r.text) });
+          R.$("#tpM", o).onclick = () => R.saveFile(`${q}.md`, r.text, r.text); R.audit("AI 主題報告", q);
+        } catch (e) { o.innerHTML = `<div class="callout crit">${esc(e.message)}</div>`; }
+      };
+    } else if (tab === "tables") {
+      el.innerHTML = S.tables.length ? `<div class="stack">${S.tables.map((t) => `<div class="card row between"><div><b style="font-weight:500">${esc(t.t)}</b><div class="note">${esc(t.ts)}・${t.rows.length - 1} 列</div></div><div class="row"><button class="btn sm" data-tv="${t.id}">檢視</button><button class="btn sm" data-tx="${t.id}">匯出 Excel</button><button class="btn sm ghost" data-td="${t.id}">刪除</button></div></div>`).join("")}</div>`
+        : `<div class="empty">還沒有存下的比較表。可以在「競品比較」或「AI 研究助理」的回答中按「存成比較表」。</div>`;
+      R.$$("[data-tv]", el).forEach((b) => (b.onclick = () => { const t = S.tables.find((x) => x.id === b.dataset.tv); R.openSheet({ title: esc(t.t), wide: true, modal: true, body: `<div class="tw"><table class="t"><thead><tr>${t.rows[0].map((c) => `<th>${esc(c)}</th>`).join("")}</tr></thead><tbody>${t.rows.slice(1).map((r) => `<tr>${r.map((c) => `<td>${R.inline(String(c))}</td>`).join("")}</tr>`).join("")}</tbody></table></div>` }); }));
+      R.$$("[data-tx]", el).forEach((b) => (b.onclick = () => { const t = S.tables.find((x) => x.id === b.dataset.tx); R.exportXLSX(`${t.t.slice(0, 20)}.xlsx`, [{ name: "比較表", rows: t.rows }]); }));
+      R.$$("[data-td]", el).forEach((b) => (b.onclick = () => { S.tables = S.tables.filter((x) => x.id !== b.dataset.td); R.save(); R.route(); }));
+    } else {
+      const sch = (S.schedule = S.schedule || { on: true, day: "週一", time: "08:30", to: ["u1", "u2", "u5"], en: ["u5"], teams: false });
+      el.innerHTML = `<div class="grid g2" style="align-items:start"><section class="card stack"><h2 style="font-size:15px">週報定時寄送 <span class="note">K5</span></h2>
+        <label class="row"><input type="checkbox" id="scOn" ${sch.on ? "checked" : ""}> 啟用每週自動寄送</label>
+        <div class="grid g2"><div class="field"><label for="scDay">寄送日</label><select id="scDay">${["週一", "週二", "週三", "週四", "週五"].map((d) => `<option ${sch.day === d ? "selected" : ""}>${d}</option>`).join("")}</select></div><div class="field"><label for="scTime">時間</label><input id="scTime" type="text" value="${esc(sch.time)}"></div></div>
+        <div class="field"><label>收件人（中文版）</label><div class="stack" style="gap:4px">${D.TEAM.map((m) => `<label class="row small"><input type="checkbox" data-to="${m.id}" ${sch.to.includes(m.id) ? "checked" : ""}> ${esc(m.name)}・${esc(m.role)}</label>`).join("")}</div></div>
+        <div class="field"><label>收件人（英文版，回報總部）</label><div class="stack" style="gap:4px">${D.TEAM.map((m) => `<label class="row small"><input type="checkbox" data-en="${m.id}" ${sch.en.includes(m.id) ? "checked" : ""}> ${esc(m.name)}</label>`).join("")}</div></div>
+        <label class="row small muted"><input type="checkbox" disabled> 同步發到 Microsoft Teams 頻道（P2 規劃中）</label>
+        <div class="row"><button class="btn primary" id="scSave">儲存設定</button><button class="btn" id="scTest">預覽測試信</button></div></section>
+        <section class="card"><h2 style="font-size:15px">下次寄送</h2><p class="small ink2" style="margin-top:6px">${sch.on ? `2026/10/05（${esc(sch.day)}）${esc(sch.time)}，寄給 ${sch.to.length} 位同事（中文）與 ${sch.en.length} 位（英文）。` : "目前未啟用。"}</p>
+          <div class="callout small" style="margin-top:10px">原型不會真的寄出 email。正式版會串接公司郵件伺服器或 Microsoft Graph，並由排程服務每週觸發週報產生。</div></section></div>`;
+      R.$("#scSave", el).onclick = () => { sch.on = R.$("#scOn", el).checked; sch.day = R.$("#scDay", el).value; sch.time = R.$("#scTime", el).value; sch.to = R.$$("[data-to]", el).filter((c) => c.checked).map((c) => c.dataset.to); sch.en = R.$$("[data-en]", el).filter((c) => c.checked).map((c) => c.dataset.en); R.save(); R.audit("更新定時寄送", `${sch.day} ${sch.time}`); R.toast("已儲存"); R.route(); };
+      R.$("#scTest", el).onclick = () => R.openSheet({ title: "測試信預覽", modal: true, wide: true, body: `<div class="small muted">寄件者：商品情報雷達 &lt;radar-noreply&gt;<br>收件者：${sch.to.map((u) => esc(R.user(u).name)).join("、")}<br>主旨：【情報週報】2026/09/27–10/03｜本週 ${weekNews().filter((n) => n.imp >= 4).length} 則重要情報</div><hr class="sep"><div class="md">${R.md(weeklyMD())}</div>` });
+    }
+  };
+  const topicDemo = (q, l, ns, ps) => {
+    const self = ps.filter((p) => p.co === "cardif"), comp = ps.filter((p) => p.co !== "cardif").slice(0, 5);
+    return `# ${q}\n\n## 摘要\n${l ? D.LINES[l].name : "各"}戰場競爭升溫，近 30 天有 ${ns.filter((n) => R.daysAgo(n.d) <= 30).length} 則相關情報，其中 ${ns.filter((n) => R.daysAgo(n.d) <= 30 && n.impact.dir === "neg").length} 則對法巴不利。主要壓力來自${[...new Set(ns.flatMap((n) => n.co))].filter((c) => c !== "cardif").slice(0, 3).map(R.coName).join("、")}。法巴在通路與穩健經營上有基礎，但規格需要更新。\n\n## 市場現況\n${ns.slice(0, 4).map((n) => `- ${n.t} [${n.id}]`).join("\n")}\n\n## 主要競品比較\n| 公司 | 商品 | 最低保費 | 賣點 |\n|---|---|---|---|\n${self.concat(comp).map((p) => `| ${R.coName(p.co)} | ${p.name.replace("（示範）", "")} [${p.id}] | ${p.min} | ${p.pros[0]} |`).join("\n")}\n\n## 法規與趨勢\n- IFRS 17／TW-ICS 上路後，分紅與投資型更受重視 [N23]\n- 外幣保單揭露與高齡關懷要求增加（模擬情境）[G4] [G5]\n\n## 對法巴的建議\n1. 對標主要競品，檢視最低保費與費用結構。\n2. 以服務與透明度做差異化。\n3. 與合作銀行同步第四季上架與訓練計畫。`;
+  };
+})();

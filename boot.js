@@ -1,0 +1,56 @@
+/* boot.js — 啟動、頂部工具列 */
+(function () {
+  const R = window.R, esc = R.esc;
+  const role = document.getElementById("roleSel");
+  role.value = S.role;
+  role.onchange = () => { S.role = role.value; R.save(); R.audit("切換角色", R.me().role); R.toast(`已切換為 ${R.me().name}（${R.me().role}）視角`); R.route(); };
+  document.getElementById("menuBtn").onclick = (e) => { e.stopPropagation(); document.getElementById("side").classList.toggle("open"); };
+  document.addEventListener("click", (e) => {
+    const side = document.getElementById("side");
+    if (side.classList.contains("open") && !e.target.closest("#side") && !e.target.closest("#menuBtn")) side.classList.remove("open");
+    if (!e.target.closest("#bellBtn") && !e.target.closest("#bellPop")) document.getElementById("bellPop").hidden = true;
+    if (!e.target.closest(".search")) document.getElementById("gsearchPop").hidden = true;
+  });
+  // bell
+  document.getElementById("bellBtn").onclick = () => { const p = document.getElementById("bellPop"); R.renderBell(); p.hidden = !p.hidden; };
+  // search
+  const gi = document.getElementById("gsearch"), gp = document.getElementById("gsearchPop");
+  const drawSearch = () => {
+    const q = gi.value.trim(); if (!q) { gp.hidden = true; return; }
+    const res = R.search(q);
+    gp.innerHTML = res.map((r) => `<button data-sid="${esc(r.id)}"><span class="chip">${esc(r.k)}</span><span style="flex:1;min-width:0">${esc(r.t)}</span><span class="note">${esc(r.s)}</span></button>`).join("") + `<button data-ask="1"><span class="tag-ai">AI</span><span>問 AI 研究助理：「${esc(q)}」</span></button>`;
+    gp.hidden = false;
+    gp.querySelectorAll("[data-sid]").forEach((b) => (b.onclick = () => { gp.hidden = true; const id = b.dataset.sid; if (id.startsWith("co:")) R.openCompany(id.slice(3)); else R.openTarget(id); }));
+    gp.querySelector("[data-ask]").onclick = () => { gp.hidden = true; R.askAssistant(q); gi.value = ""; };
+  };
+  gi.oninput = drawSearch; gi.onfocus = drawSearch;
+  gi.onkeydown = (e) => { if (e.key === "Enter") { const first = gp.querySelector("button"); if (first) first.click(); } if (e.key === "Escape") gp.hidden = true; };
+  // AI chip
+  const AI = R.AI;
+  const aiSheet = () => R.openSheet({ title: "AI 連線狀態", modal: true, body: AI.live
+    ? `<p>AI 已即時連線。研究助理、比較報告、週報、文件解析等功能會透過團隊伺服器呼叫 Claude 即時產生內容，費用計入團隊的 API 帳戶。</p><p class="note">本瀏覽器累計 AI 呼叫 ${S.ai.calls} 次，可在「後台管理 › AI 用量」查看。</p>${AI.needCode ? `<div class="row"><button class="btn" id="aiOut">登出（清除這台裝置的密碼）</button></div>` : ""}`
+    : AI.server && AI.needCode
+    ? `<p>目前是<b>示範模式</b>。輸入團隊密碼後，所有 AI 功能都會改為即時產生；密碼只會存在這個瀏覽器。</p><form class="row" id="aiForm"><input type="password" id="aiCode" placeholder="團隊密碼" autocomplete="current-password" style="flex:1;min-width:0"><button class="btn primary" type="submit">登入</button></form><p class="note" id="aiMsg"></p>`
+    : `<p>目前是<b>示範模式</b>：沒有連上 AI 伺服器，AI 功能會顯示預先產生的示範回覆（畫面會標示「示範回覆」）。</p><p class="note">${AI.server ? "" : "部署到 Vercel 並設定 ANTHROPIC_API_KEY 後，AI 功能就會改為即時產生。直接用瀏覽器打開 index.html 時只能使用示範模式。"}</p>`,
+    mount: (el) => {
+      const f = el.querySelector("#aiForm");
+      if (f) {
+        const inp = f.querySelector("#aiCode"); inp.focus();
+        f.onsubmit = async (e) => {
+          e.preventDefault(); const code = inp.value.trim(); if (!code) return;
+          el.querySelector("#aiMsg").textContent = "檢查中…";
+          if (await AI.setCode(code)) { R.closeLayer(); R.toast("已登入，AI 改為即時產生"); R.audit("AI 登入", ""); }
+          else { await AI.setCode(""); el.querySelector("#aiMsg").textContent = "密碼不正確，請再試一次。"; inp.select(); }
+        };
+      }
+      const out = el.querySelector("#aiOut");
+      if (out) out.onclick = async () => { await AI.setCode(""); R.closeLayer(); R.toast("已登出，AI 改用示範回覆"); };
+    } });
+  document.getElementById("aiChip").onclick = aiSheet;
+  document.getElementById("tourBtn").onclick = () => R.tour(0);
+  window.addEventListener("hashchange", R.route);
+  R.renderAIChip();
+  R.route();
+  R.renderBell();
+  R.AI.init();
+})();

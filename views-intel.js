@@ -43,26 +43,26 @@
           <div class="small muted">月新契約保費（模擬）${R.fmt(vals[0])} → ${R.fmt(vals[vals.length - 1])} 億</div></button>`; }).join("")}</div></section>`;
     const tlItems = [];
     R.allNews().filter((n) => R.daysAgo(n.d) <= 30 && /新商品|調整|宣告利率|法規|通路/.test(n.cat)).forEach((n) => tlItems.push({ d: n.d, t: n.t, line: n.lines[0], id: n.id, k: n.cat }));
-    R.allProducts().forEach((p) => p.versions.forEach((x) => { if (R.daysAgo(x.d) <= 30 && R.daysAgo(x.d) >= 0) tlItems.push({ d: x.d, t: `${R.coName(p.co)}「${p.name.replace("（示範）", "")}」${x.c}`, line: p.line, id: p.id, k: "商品異動" }); }));
+    R.allProducts().forEach((p) => p.versions.forEach((x) => { if (R.daysAgo(x.d) <= 30 && R.daysAgo(x.d) >= 0) tlItems.push({ d: x.d, t: `${R.coName(p.co)}「${R.pname(p)}」${x.c}`, line: p.line, id: p.id, k: "商品異動" }); }));
     tlItems.sort((a, b) => (a.d < b.d ? 1 : -1));
     sec.A3 = `<section class="card" id="secA3"><div class="card-h"><h2>競品動態時間軸</h2><span class="code">A3・近 30 天</span></div>
       <div class="tl">${tlItems.slice(0, 12).map((x) => `<button class="tl-i" ${/^N/.test(x.id) ? `data-open-news="${x.id}"` : `data-open-product="${x.id}"`}><span class="d">${esc(x.d.slice(5).replace("-", "/"))}</span><span class="m" style="background:${R.lineColor(x.line)}"></span><span class="tx">${esc(x.t)} <span class="note">${esc(x.k)}</span></span></button>`).join("")}</div></section>`;
-    const inv = D.MARKET.invShare.find((x) => x.co === "cardif");
+    const k7 = (R.co("cardif") || {}).k7191;
     sec.A4 = `<section id="secA4"><div class="card-h"><h2>市場關鍵數字</h2><span class="code">A4</span></div><div class="grid g4">
       <div class="card kpi"><span class="lab">2026 上半年新契約保費</span><span class="val">7,673<small>億元</small></span><span class="delta up">▲ 51.6% 年增</span><span class="row">${R.simTag(true)}<button class="cite" data-cite="N18">N18</button></span></div>
       <div class="card kpi"><span class="lab">銀行通路占比（2026 上半年）</span><span class="val">38.0<small>%</small></span><span class="delta muted">2025 全年 40.23%</span><span class="row">${R.simTag(true)}<button class="cite" data-cite="N22">N22</button></span></div>
       <div class="card kpi"><span class="lab">年金險新契約年增（2026 上半年）</span><span class="val">111.6<small>%</small></span><span class="delta muted">約 2,678 億元</span><span class="row">${R.simTag(true)}<button class="cite" data-cite="N18">N18</button></span></div>
-      <div class="card kpi"><span class="lab">法巴投資型新契約市占</span><span class="val">${inv.v}<small>%</small></span><span class="delta muted">第 5 名；安聯 12%</span><span class="row">${R.simTag(false)}<a class="small" href="#market">看市場數據</a></span></div></div></section>`;
+      ${k7 ? `<div class="card kpi"><span class="lab">法巴保費收入變動率（${esc(k7.period)}）</span><span class="val">${k7.growth > 0 ? "+" : ""}${R.fmt(k7.growth, 1)}<small>%</small></span><span class="delta muted">${k7.n} 家中第 ${k7.rank} 名；中位數 ${R.fmt(k7.median, 1)}%</span><span class="row">${R.simTag(true)}<a class="small" href="#market">看市場數據</a></span></div>` : ""}</div></section>`;
     const w = S.watch;
     const mine = R.allNews().filter((n) => n.co.some((c) => w.co.includes(c)) || n.lines.some((l) => w.line.includes(l)) || w.kw.some((k) => n.t.includes(k))).slice(0, 5);
     sec.A5 = `<section class="card" id="secA5"><div class="card-h"><h2>我的追蹤</h2><div class="row"><span class="code">A5</span><a class="btn sm" href="#watch">管理追蹤</a></div></div>
-      <div class="row" style="margin-bottom:8px">${w.co.map((c) => `<span class="chip on">${esc(R.coName(c))}</span>`).join("")}${w.line.map((l) => `<span class="chip on">${esc(D.LINES[l].name)}</span>`).join("")}${w.kw.map((k) => `<span class="chip on">「${esc(k)}」</span>`).join("")}${w.prod.map((p) => `<span class="chip on">${esc(R.prod(p).name.replace("（示範）", ""))}</span>`).join("")}</div>
+      <div class="row" style="margin-bottom:8px">${w.co.map((c) => `<span class="chip on">${esc(R.coName(c))}</span>`).join("")}${w.line.map((l) => `<span class="chip on">${esc(D.LINES[l].name)}</span>`).join("")}${w.kw.map((k) => `<span class="chip on">「${esc(k)}」</span>`).join("")}${w.prod.map((p) => `<span class="chip on">${esc(R.pname(R.prod(p)))}</span>`).join("")}</div>
       <div class="feed" style="margin:0 -18px -18px">${mine.map((n) => newsItem(n, { compact: true })).join("") || `<div class="empty">追蹤清單目前沒有新動態</div>`}</div></section>`;
     // role widgets (A6)
     const myTasks = S.assign.filter((a) => a.to === me.id && !a.done);
     const roleW = {
       pm: `<section class="card"><div class="card-h"><h2>我的待辦</h2><a class="small" href="#collab">全部指派</a></div>${myTasks.map((a) => `<div class="stack" style="gap:2px;padding:8px 0;border-bottom:1px solid var(--line)"><span class="small muted">${esc(R.user(a.by).name)} 指派・期限 ${esc(a.due)}</span><span>${esc(a.note)}</span><span>${R.citeHTML(a.item)}</span></div>`).join("") || `<div class="note">沒有待辦</div>`}</section>`,
-      mkt: `<section class="card"><div class="card-h"><h2>競品話術重點</h2><span class="note">給行銷素材參考</span></div><ul class="md small" style="margin:0;padding-left:18px">${["安聯分紅：主打最低保費 USD 2,000 與長照附約 [N01]", "台新房貸壽險：3 分鐘 App 投保 [N05]", "台新投資型：前置費用 1% [N16]", "南山分紅：近三年實現率逾 100% [N11]"].map((t) => `<li>${R.inline(t)}</li>`).join("")}</ul></section>`,
+      mkt: `<section class="card"><div class="card-h"><h2>競品話術重點</h2><span class="note">給行銷素材參考</span></div><ul class="md small" style="margin:0;padding-left:18px">${["安聯分紅：主打最低保費 USD 2,000 與長照附約 [N01]", "台新房貸壽險：3 分鐘 App 投保 [N05]", "南山分紅：近三年實現率逾 100% [N11]"].map((t) => `<li>${R.inline(t)}</li>`).join("")}</ul></section>`,
       act: `<section class="card"><div class="card-h"><h2>宣告利率快報（10 月）</h2><a class="small" href="#rates">看趨勢</a></div><table class="t"><tbody>${D.RATES.map((r) => { const p = R.prod(r.p); const d = r.v[6] - r.v[5]; return `<tr class="${p.co === "cardif" ? "self" : ""}"><td>${esc(R.coName(p.co))}</td><td class="num">${r.v[6].toFixed(2)}%</td><td class="num ${d > 0 ? "up" : d < 0 ? "down" : "muted"}">${d === 0 ? "—" : (d > 0 ? "▲" : "▼") + Math.abs(d).toFixed(2)}</td></tr>`; }).join("")}</tbody></table></section>`,
       ch: `<section class="card"><div class="card-h"><h2>銀行通路動態</h2><span class="note">法巴主要通路</span></div><div class="feed" style="margin:0 -18px -18px">${R.allNews().filter((n) => /銀行/.test(n.ch) && R.daysAgo(n.d) <= 30).slice(0, 4).map((n) => newsItem(n, { compact: true })).join("")}</div></section>`,
       exec: `<section class="card" id="execSum"><div class="card-h"><h2>管理摘要</h2><div class="row"><button class="btn sm" id="execGen">AI 產生本週摘要</button><button class="btn sm" id="execEn">英文版（回報總部）</button></div></div><div id="execOut" class="md ink2">${R.md(EXEC_DEMO)}</div></section>`,
@@ -75,7 +75,7 @@
     const flush = () => { if (!grp.length) return; body += grp.length === 1 ? grp[0] : `<div class="home-sec"><div>${grp.filter((_, i) => i % 2 === 0).join("")}</div><div>${grp.filter((_, i) => i % 2 === 1).join("")}</div></div>`; grp = []; };
     order.forEach((k) => { const h = k === "role" ? roleW[S.role] : sec[k]; if (FULL[k]) { flush(); body += h; } else grp.push(h); });
     flush();
-    v.innerHTML = `<div class="ph"><div><div class="eyebrow">2026/10/03 週六・${esc(me.role)}視角</div><h1>${esc(me.name)}，今天有 ${top.filter((n) => n.imp >= 4).length} 則需要你注意的情報</h1><p>依 ${esc(me.role)} 的工作重點排列版面。版面依登入身分自動調整（A6）。</p></div>
+    v.innerHTML = `<div class="ph"><div><div class="eyebrow">${esc(R.dateLabel(D.TODAY))}・${esc(me.role)}視角</div><h1>${esc(me.name)}，今天有 ${top.filter((n) => n.imp >= 4).length} 則需要你注意的情報</h1><p>依 ${esc(me.role)} 的工作重點排列版面。版面依登入身分自動調整（A6）。</p></div>
       <div class="acts"><button class="btn" data-go="intel">立即抓取最新情報</button><button class="btn primary" data-go="reports">產出本週週報</button></div></div>
       ${body}`;
     R.$$(".bf", v).forEach((b) => (b.onclick = () => { R.intelFilter = { line: b.dataset.line }; R.go("intel"); }));
@@ -119,7 +119,7 @@
     R.intelFilter = null; R.intelState = f;
     v.innerHTML = `<div class="ph"><div><div class="eyebrow">B・新聞與情報監控</div><h1>情報動態</h1><p>系統自動蒐集新聞、主管機關公告與各公司官網，AI 負責分類、打標籤、評重要性，並寫出對法巴的影響。</p></div>
       <div class="acts"><button class="btn" id="pasteBtn">貼上文章讓 AI 分析</button><button class="btn primary" id="ingestBtn" data-need="edit">立即抓取最新情報</button></div></div>
-      <div class="card" style="padding:12px 16px"><div class="row between"><div class="row small ink2"><span class="light green"><i></i></span>9 個來源・上次抓取 2026-10-03 09:30・本月蒐集 607 則，AI 篩出 ${R.allNews().length} 則相關情報 <a href="#admin">管理來源</a></div>
+      <div class="card" style="padding:12px 16px"><div class="row between"><div class="row small ink2"><span class="light green"><i></i></span>${D.SOURCES.length} 個資料來源・資料快照 ${esc(R.REAL ? R.REAL.meta.snapshot_at : D.TODAY)}・共 ${R.allNews().length} 則情報（公開 ${R.allNews().filter((n) => n.real).length}、模擬 ${R.allNews().filter((n) => !n.real).length}）<a href="#admin">管理來源</a></div>
         <div class="row"><span class="small muted">顯示語言</span><div class="seg" role="group" aria-label="語言"><button data-lang="zh" aria-pressed="${S.lang !== "en"}">中文</button><button data-lang="en" aria-pressed="${S.lang === "en"}">English</button></div></div></div></div>
       <div class="card" style="padding:14px 16px"><div class="grid fgrid" style="grid-template-columns:minmax(0,2fr) repeat(4,minmax(0,1fr));gap:10px" id="filters">
         <div class="field"><label for="fq">關鍵字${f.sem ? "（語意搜尋）" : ""}</label><div class="row" style="flex-wrap:nowrap"><input id="fq" type="search" value="${esc(f.q)}" placeholder="例如：誰在搶銀行通路" style="flex:1"><label class="row small" title="用 AI 理解問題意思再找相關情報"><input type="checkbox" id="fsem" ${f.sem ? "checked" : ""}>語意</label></div></div>
@@ -237,26 +237,26 @@
   R.openNews = (id) => {
     const n = R.news(id); if (!n) return;
     const evs = n.ev ? R.allNews().filter((x) => x.ev === n.ev && x.id !== n.id) : [];
-    const rel = R.allProducts().filter((p) => n.lines.includes(p.line) && (n.co.includes(p.co) || p.co === "cardif")).slice(0, 6);
+    const rel = n.prods ? n.prods.map(R.prod).filter(Boolean).slice(0, 6) : R.allProducts().filter((p) => n.lines.includes(p.line) && (n.co.includes(p.co) || p.co === "cardif")).slice(0, 6);
     const watched = n.co.some((c) => S.watch.co.includes(c));
     const render = (el) => {
       const showEn = el.dataset.en === "1" && n.en;
       el.innerHTML = `
         <div class="row">${R.impHTML(n.imp)}<span class="small">重要性 ${n.imp}/5</span>${R.dirHTML(n.impact.dir)}${R.simTag(n.real)}${n.isNew ? `<span class="tag-ai">新抓取</span>` : ""}</div>
-        <div class="callout"><b>為什麼重要（B4 評分理由）</b><div>${esc(n.why)}</div></div>
-        <section class="stack"><div class="row between"><h3 style="font-size:14px">三行摘要 <span class="note">B5</span></h3><div class="seg"><button data-l="zh" aria-pressed="${!showEn}">中文</button><button data-l="en" aria-pressed="${!!showEn}">English</button></div></div>
+        <div class="callout"><b>為什麼重要（${n.auto ? "規則判讀" : "B4 評分理由"}）</b><div>${esc(n.why)}</div></div>
+        <section class="stack"><div class="row between"><h3 style="font-size:14px">${n.auto ? `重點 <span class="note">規則整理，不是 AI 摘要</span>` : `三行摘要 <span class="note">B5</span>`}</h3><div class="seg"><button data-l="zh" aria-pressed="${!showEn}">中文</button><button data-l="en" aria-pressed="${!!showEn}">English</button></div></div>
           ${showEn ? `<p><b>${esc(n.en.t)}</b></p><ol class="md">${n.en.sum.map((s) => `<li>${esc(s)}</li>`).join("")}</ol>` : `<ol class="md" style="margin:0">${n.sum.map((s) => `<li>${esc(s)}</li>`).join("")}</ol>`}
           ${!n.en ? `<div><button class="btn sm" id="trBtn">AI 翻譯成英文（B10）</button><div id="trOut"></div></div>` : ""}</section>
         <section class="stack"><h3 style="font-size:14px">對法巴的影響</h3><div class="row">${n.impact.lines.map(R.lineChip).join("")}${R.dirHTML(n.impact.dir)}</div><p>${esc(n.impact.text)}</p>
           <div><button class="btn sm" id="deepBtn">AI 深入分析：建議行動</button></div><div id="deepOut"></div></section>
-        <section class="stack"><h3 style="font-size:14px">AI 標籤 <span class="note">B2・B3</span></h3>
+        <section class="stack"><h3 style="font-size:14px">${n.auto ? "標籤 <span class=\"note\">規則判讀</span>" : "AI 標籤 <span class=\"note\">B2・B3</span>"}</h3>
           <table class="t"><tbody><tr><th>分類</th><td>${esc(n.cat)}</td></tr><tr><th>公司</th><td>${n.co.map(R.coChip).join(" ") || "—"}</td></tr><tr><th>險種戰場</th><td>${n.lines.map(R.lineChip).join(" ")}</td></tr><tr><th>幣別</th><td>${esc(n.cur)}</td></tr><tr><th>通路</th><td>${esc(n.ch)}</td></tr><tr><th>目標客群</th><td>${esc(n.seg)}</td></tr></tbody></table></section>
         <section class="stack"><h3 style="font-size:14px">來源 <span class="note">B8</span></h3>
-          <div class="small">${esc(n.src)}・發布 ${esc(n.d)}・擷取 ${esc(n.d)} 09:30</div>
+          <div class="small">${esc(n.src)}・發布 ${esc(n.d)}</div>
           ${n.url ? `<a href="${esc(n.url)}" target="_blank" rel="noopener">開啟原文 ↗</a>` : `<div class="note">此為模擬情境，沒有原文連結。正式版會連到原始報導。</div>`}
           <div class="note">只保存摘要與連結，不轉載全文（O7）。</div></section>
         ${evs.length ? `<section class="stack"><h3 style="font-size:14px">同一事件的其他報導 <span class="note">B6 已合併</span></h3>${evs.map((x) => `<button class="btn ghost" style="justify-content:flex-start;text-align:left;white-space:normal" data-open-news="${x.id}"><span class="mono small muted">${esc(x.d)}</span> ${esc(x.t)}</button>`).join("")}</section>` : ""}
-        ${rel.length ? `<section class="stack"><h3 style="font-size:14px">相關商品</h3><div class="row">${rel.map((p) => `<button class="chip btnlike" data-open-product="${p.id}">${p.co === "cardif" ? "★ " : ""}${esc(R.coName(p.co))}｜${esc(p.name.replace("（示範）", ""))}</button>`).join("")}</div>
+        ${rel.length ? `<section class="stack"><h3 style="font-size:14px">相關商品${n.prodCount > rel.length ? `（共 ${n.prodCount} 張，顯示 ${rel.length} 張）` : ""}</h3><div class="row">${rel.map((p) => `<button class="chip btnlike" data-open-product="${p.id}">${p.co === "cardif" ? "★ " : ""}${esc(R.coName(p.co))}｜${esc(R.pname(p))}</button>`).join("")}</div>
           <div><button class="btn" id="cmpBtn">把這些商品放進競品比較</button></div></section>` : ""}
         <section class="stack"><h3 style="font-size:14px">這則分析準確嗎？ <span class="note">B9 回饋會用來調整模型</span></h3>
           <div class="row"><button class="btn sm" data-fb="useful">有用</button><button class="btn sm" data-fb="irrelevant">不相關</button><select id="fbCat" aria-label="正確分類" style="font-size:12px"><option value="">分類錯了，應該是…</option>${D.CATS.map((c) => `<option>${c}</option>`).join("")}</select>
@@ -290,23 +290,26 @@
   R.ROUTES.regs = (v) => {
     const topics = ["全部", ...Array.from(new Set(D.REGS.map((g) => g.topic)))];
     const cur = R.regTopic || "全部";
-    const list = D.REGS.filter((g) => cur === "全部" || g.topic === cur);
-    const relNews = R.allNews().filter((n) => n.cat === "法規監理");
-    v.innerHTML = `<div class="ph"><div><div class="eyebrow">G・法規與監理動態（商品面）</div><h1>法規動態</h1><p>只看「法規對商品設計的影響」。裁罰案例與稽核追蹤屬於 5-1 題範圍，這裡不處理。</p></div>
+    const all = D.REGS.filter((g) => cur === "全部" || g.topic === cur).sort((a, b) => (a.d < b.d ? 1 : -1));
+    const lim = R.regLimit || 12, list = all.slice(0, lim);
+    const relNews = R.allNews().filter((n) => n.cat === "法規監理").slice(0, 8);
+    v.innerHTML = `<div class="ph"><div><div class="eyebrow">G・法規與監理動態（商品面）</div><h1>法規動態</h1><p>保發中心法規異動與函釋（真實資料，以規則判讀對投資型商品的影響），只看「法規對商品設計的影響」。裁罰案例與稽核追蹤屬於 5-1 題範圍。</p></div>
       <div class="acts"><button class="btn primary" id="regAI">貼上法規條文讓 AI 解析</button></div></div>
       <div class="tabs" role="tablist">${topics.map((t) => `<button role="tab" aria-selected="${t === cur}" data-topic="${esc(t)}">${esc(t)}</button>`).join("")}</div>
       ${cur !== "全部" ? `<div class="callout"><b>專題：${esc(cur)}</b><div>${esc(TOPIC_SUM[cur] || "")}</div></div>` : ""}
       <div class="grid g-main" style="align-items:start"><div class="stack" style="gap:14px">${list.map((g) => `
         <article class="card"><div class="row between"><div class="row"><span class="mono small muted">${esc(g.d)}</span><span class="chip">${esc(g.status)}</span><span class="chip">${esc(g.topic)}</span>${R.simTag(g.real)}</div><span class="mono small muted">${esc(g.id)}</span></div>
           <h2 style="font-size:16px;margin:8px 0">${esc(g.t)}</h2>
-          <p class="ink2"><span class="tag-ai">AI 解析</span> ${esc(g.analysis)}</p>
+          <p class="ink2">${g.auto ? `<span class="tag-real">規則判讀</span>` : `<span class="tag-ai">AI 解析</span>`} ${esc(g.analysis)}</p>
           <div class="grid g2" style="margin-top:10px"><div><div class="small muted">商品設計注意事項（G2）</div><ul class="md small" style="margin:4px 0">${g.design.map((d) => `<li>${esc(d)}</li>`).join("")}</ul></div>
           <div><div class="small muted">受影響的法巴商品線（G3）</div><div class="row" style="margin-top:6px">${g.affected.map((a) => { const L = Object.values(D.LINES).find((l) => l.name === a); return L ? R.lineChip(L.id) : `<span class="chip">${esc(a)}</span>`; }).join("")}</div>
-          <div class="small muted" style="margin-top:8px">受影響商品</div><div class="row" style="margin-top:4px">${R.allProducts().filter((p) => p.co === "cardif" && g.lines.includes(p.line)).map((p) => `<button class="chip btnlike" data-open-product="${p.id}">${esc(p.name.replace("（示範）", ""))}</button>`).join("") || `<span class="note">—</span>`}</div></div></div>
-          ${g.url ? `<a class="small" href="${esc(g.url)}" target="_blank" rel="noopener">來源 ↗</a>` : `<span class="note">模擬情境，無原文連結</span>`}</article>`).join("")}</div>
+          <div class="small muted" style="margin-top:8px">受影響商品</div><div class="row" style="margin-top:4px">${(() => { const ps = g.prods ? g.prods.map(R.prod).filter(Boolean) : R.allProducts().filter((p) => p.co === "cardif" && g.lines.includes(p.line)); const tot = g.prodCount || ps.length; return ps.slice(0, 6).map((p) => `<button class="chip btnlike" data-open-product="${p.id}">${esc(R.pname(p))}</button>`).join("") + (tot > 6 ? `<span class="note">等 ${tot} 張</span>` : "") || `<span class="note">—</span>`; })()}</div></div></div>
+          ${g.url ? `<a class="small" href="${esc(g.url)}" target="_blank" rel="noopener">${g.auto ? esc(g.src) + " 原文" : "來源"} ↗</a>` : `<span class="note">模擬情境，無原文連結</span>`}</article>`).join("")}
+        ${all.length > lim ? `<button class="btn" id="regMore">顯示更多（還有 ${all.length - lim} 則）</button>` : ""}</div>
         <div class="stack" style="gap:14px"><section class="card"><div class="card-h"><h3>相關監理新聞</h3><span class="code">G1</span></div><div class="feed" style="margin:0 -18px -18px">${relNews.map((n) => newsItem(n, { compact: true })).join("")}</div></section>
-        <section class="card"><div class="card-h"><h3>蒐集範圍</h3></div><ul class="md small" style="margin:0"><li>金管會保險局：法規異動、函令、新聞稿（每日）</li><li>壽險公會：自律規範、公告（每週）</li><li>新聞媒體中的監理動態（每小時）</li></ul></section></div></div>`;
-    R.$$("[data-topic]", v).forEach((b) => (b.onclick = () => { R.regTopic = b.dataset.topic; R.route(); }));
+        <section class="card"><div class="card-h"><h3>蒐集範圍</h3></div><ul class="md small" style="margin:0"><li>保發中心法規資料庫：法規異動、行政函釋</li><li>金管會：新聞稿、裁罰案件</li><li>判讀方式：關鍵字與條款比對（規則），標示可能受影響的投資型商品</li></ul></section></div></div>`;
+    R.$$("[data-topic]", v).forEach((b) => (b.onclick = () => { R.regTopic = b.dataset.topic; R.regLimit = 12; R.route(); }));
+    const rm = R.$("#regMore", v); if (rm) rm.onclick = () => { R.regLimit = lim + 20; R.route(); };
     R.$("#regAI", v).onclick = () => R.openSheet({ title: "貼上法規條文讓 AI 解析", modal: true, sub: "G2 法規重點自動解析", body: `
       <div class="field"><label for="rgt">條文或公告內容</label><textarea id="rgt" rows="7">（範例）保險業銷售外幣計價保險商品時，應於建議書以圖表方式揭露匯率變動對保單價值之影響，並至少列示匯率升值、持平、貶值各 10% 之情境。本規定自 2027 年 1 月 1 日起適用於新銷售之商品。</textarea></div>
       <div class="row"><button class="btn primary" id="rgGo">AI 解析</button></div><div id="rgOut"></div>`,
@@ -328,5 +331,8 @@
     "外幣保單": "匯率風險揭露持續強化，美元利變與美元分紅商品的建議書與理專訓練需同步更新。",
     "高齡友善": "高齡客戶投保需強化適合度與關懷，投資型與外幣保單的銀行端流程會受影響。",
     "銀行通路規範": "房貸壽險不得與貸款核准綁定，銀行端話術與告知需清楚。",
+    "投資型商品規範": "規則判讀為會影響投資型商品的法規異動（例如保險經紀、投資型保險、外幣保險相關規定）。卡片列出可能受影響的法巴商品。",
+    "資本與清償能力": "自有資本、風險資本與新一代清償能力制度相關規定，影響商品的資本成本。",
+    "其他法規": "規則判讀沒有對應到特定商品的法規異動，仍需法遵人工判讀。",
   };
 })();

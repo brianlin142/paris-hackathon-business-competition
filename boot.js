@@ -50,6 +50,8 @@
   document.getElementById("tourBtn").onclick = () => R.tour(0);
   window.addEventListener("hashchange", R.route);
   R.renderAIChip();
+  const asOf = document.getElementById("dataAsOf");
+  if (asOf && R.REAL) asOf.textContent = `原型 v0.9・真實資料快照 ${R.REAL.meta.snapshot_at}`;
   R.authBoot();
   R.AI.init();
 })();

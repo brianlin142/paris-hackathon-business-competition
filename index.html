@@ -354,7 +354,7 @@ table.t { width: 100%; border-collapse: collapse; font-size: 13px; }
     <nav class="nav" id="nav"></nav>
     <div class="side-foot">
       <div>3-1 商品與市場情報助手</div>
-      <div>原型版本 v0.9・資料截至 2026/10/03</div>
+      <div id="dataAsOf">原型版本 v0.9・資料截至 2026/10/03</div>
     </div>
   </aside>
   <div class="main">
@@ -378,7 +378,7 @@ table.t { width: 100%; border-collapse: collapse; font-size: 13px; }
         </div>
       </div>
     </header>
-    <div class="demo-band" id="demoBand">原型展示：標「模擬」者為示範資料，非各公司實際資訊；標「公開」者取自公開報導並附來源。</div>
+    <div class="demo-band" id="demoBand">原型展示：標「公開」「條款」者是真實資料（官網條款、主管機關與保發中心資料、新聞），附來源連結；標「模擬」者是示範資料，非各公司實際資訊。</div>
     <main class="view" id="view" tabindex="-1"></main>
   </div>
 </div>
@@ -386,6 +386,8 @@ table.t { width: 100%; border-collapse: collapse; font-size: 13px; }
 <div class="tip" id="tip" hidden></div>
 
 <script src="data.js"></script>
+<script src="real-data.js"></script>
+<script src="real-merge.js"></script>
 <script src="core.js"></script>
 <script src="charts.js"></script>
 <script src="views-intel.js"></script>

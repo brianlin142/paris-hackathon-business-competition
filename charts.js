@@ -122,11 +122,11 @@
     g += `<text x="14" y="${(m.t + H - m.b) / 2}" text-anchor="middle" class="lbl" transform="rotate(-90 14 ${(m.t + H - m.b) / 2})">${esc(o.yName)} →</text>`;
     // spread points that share a coordinate so none hides another
     const seen = {};
-    const pos = pts.map((p) => { const k = p.x + "|" + p.y; const n = (seen[k] = (seen[k] || 0) + 1) - 1; const a = n * 2.4; return [X(p.x) + (n ? Math.cos(a) * 9 : 0), Y(p.y) + (n ? Math.sin(a) * 9 : 0)]; });
+    const pos = pts.map((p) => { const k = p.x + "|" + p.y; const n = (seen[k] = (seen[k] || 0) + 1) - 1; const a = n * 2.4, r = n ? 6 * Math.sqrt(n) : 0; return [X(p.x) + Math.cos(a) * r, Y(p.y) + Math.sin(a) * r]; });
     const sorted = pts.map((p, i) => ({ ...p, i })).sort((a, b) => (a.self ? 1 : 0) - (b.self ? 1 : 0));
     sorted.forEach((p) => {
       g += `<circle class="pt" data-i="${p.i}" cx="${pos[p.i][0]}" cy="${pos[p.i][1]}" r="${p.self ? 7 : 5.5}" fill="${p.self ? "var(--self)" : p.hl ? "var(--s2)" : "var(--muted)"}" stroke="var(--surface)" stroke-width="2" style="cursor:pointer"/>`;
-      if (p.self || p.hl) g += `<text x="${pos[p.i][0] + 10}" y="${pos[p.i][1] + 4}" class="lbl-strong" paint-order="stroke" stroke="var(--surface)" stroke-width="3">${esc(p.short || p.label)}</text>`;
+      if ((p.self || p.hl) && p.short !== null) g += `<text x="${pos[p.i][0] + 10}" y="${pos[p.i][1] + 4}" class="lbl-strong" paint-order="stroke" stroke="var(--surface)" stroke-width="3">${esc(p.short || p.label)}</text>`;
     });
     el.innerHTML = `<div class="legend"><span><i class="dot" style="background:var(--self)"></i>法巴商品</span><span><i class="dot" style="background:var(--muted)"></i>競品</span>${pts.some((p) => p.hl) ? `<span><i class="dot" style="background:var(--s2)"></i>比較中的競品</span>` : ""}</div><div class="chart"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="定位地圖">${g}</svg></div>`;
     el.querySelectorAll(".pt").forEach((c) => { const p = pts[+c.dataset.i]; c.addEventListener("mousemove", (ev) => R.tip.show(`<b>${esc(p.label)}</b><div>${esc(o.xName)}：${R.fmt(p.x, 1)}</div><div>${esc(o.yName)}：${R.fmt(p.y, 1)}</div><div class="muted">點擊查看商品</div>`, ev.clientX, ev.clientY)); c.addEventListener("mouseleave", R.tip.hide); if (p.id) c.addEventListener("click", () => R.openProduct(p.id)); });

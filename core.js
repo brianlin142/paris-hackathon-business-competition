@@ -14,6 +14,10 @@
   R.uid = () => Math.random().toString(36).slice(2, 9);
   R.now = () => { const d = new Date(); const p = (x) => String(x).padStart(2, "0"); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`; };
   R.daysAgo = (ds) => Math.round((new Date(D.TODAY) - new Date(ds)) / 86400000);
+  R.dateLabel = (ds, wd = true) => { const d = new Date(ds + "T00:00:00"); return `${ds.replace(/-/g, "/")}${wd ? " 週" + "日一二三四五六"[d.getDay()] : ""}`; };
+  R.shiftDate = (ds, days) => { const d = new Date(ds + "T00:00:00"); d.setDate(d.getDate() + days); const p = (x) => String(x).padStart(2, "0"); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`; };
+  R.REAL = D.REAL || null; // insurance-intel 匯出的真實資料（real-data.js）
+  R.pname = (p) => (p.short && p.auto ? p.short : p.name.replace("（示範）", ""));
 
   // ---------- data access ----------
   R.allNews = () => D.NEWS.concat(S.newsExtra || []).sort((a, b) => (a.d < b.d ? 1 : a.d > b.d ? -1 : a.id < b.id ? 1 : -1));
@@ -55,6 +59,9 @@
   if (!S || typeof S !== "object") S = JSON.parse(JSON.stringify(DEFAULT));
   for (const k in DEFAULT) if (!(k in S)) S[k] = JSON.parse(JSON.stringify(DEFAULT[k]));
   window.S = S;
+  // 真實資料換掉部分模擬商品後，清掉瀏覽器裡指向已不存在商品的舊紀錄
+  S.watch.prod = (S.watch.prod || []).filter((id) => R.prod(id));
+  S.cmp = (S.cmp || []).filter((id) => R.prod(id));
   R.save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} };
   R.reset = () => { try { localStorage.removeItem(KEY); } catch (e) {} location.hash = "home"; location.reload(); };
 
@@ -277,11 +284,13 @@
     c.title = AI.live ? "AI 功能透過團隊伺服器即時產生" : AI.server && AI.needCode ? "輸入團隊密碼即可啟用即時 AI" : "未連上 AI 伺服器：AI 功能使用預先產生的示範回覆";
   };
   // compact context for prompts
-  R.ctxNews = (list) => (list || R.allNews()).map((n) => `[${n.id}] ${n.d}｜${n.real ? "公開報導" : "模擬情境"}｜${n.cat}｜公司:${n.co.map(R.coName).join("、") || "—"}｜戰場:${n.lines.map((l) => D.LINES[l].name).join("、")}｜重要性${n.imp}｜${n.t}｜摘要:${n.sum.join(" ")}｜影響:${n.impact.text}`).join("\n");
-  R.ctxProducts = (list) => (list || R.allProducts()).map((p) => `[${p.id}] ${R.coName(p.co)}｜${p.name}｜${D.LINES[p.line].name}｜${p.cur}｜上市${p.launch}｜${p.status}｜通路:${p.channel.join("/")}｜最低保費:${p.min}｜年齡:${p.age}｜繳費:${p.pay}｜前置費:${p.fees.front}｜管理費:${p.fees.admin}｜解約費:${p.fees.surrender}｜宣告利率:${R.latestRate(p.id) ?? "—"}｜預定利率:${p.predetermined ?? "—"}｜附約:${p.riders}｜標的數:${p.funds ?? "—"}｜客群:${p.segment}｜優勢:${p.pros.join("；")}｜弱點:${p.cons.join("；")}`).join("\n");
+  R.ctxNews = (list) => (list || R.allNews()).map((n) => `[${n.id}] ${n.d}｜${n.auto ? `${n.src}（規則判讀）` : n.real ? "公開報導" : "模擬情境"}｜${n.cat}｜公司:${n.co.map(R.coName).join("、") || "—"}｜戰場:${n.lines.map((l) => D.LINES[l].name).join("、")}｜重要性${n.imp}｜${n.t}｜摘要:${n.sum.join(" ")}｜影響:${n.impact.text}`).join("\n");
+  R.ctxProducts = (list) => (list || R.allProducts()).map((p) => p.auto
+    ? `[${p.id}] ${R.coName(p.co)}｜${p.name}｜${D.LINES[p.line].name}（${p.sub}）｜${p.cur}｜核准${p.launch}｜${p.status}｜前置費:${p.fees.front}｜解約費:${p.fees.surrender}｜給付:${p.coverage}｜身故型態:${p.deathType}｜撥回等機制:${p.dividend}｜條款特色:${p.pros.join("；")}｜注意:${p.cons.join("；")}｜資料:官網條款規則抽取（公開）`
+    : `[${p.id}] ${R.coName(p.co)}｜${p.name}｜${D.LINES[p.line].name}｜${p.cur}｜上市${p.launch}｜${p.status}｜通路:${p.channel.join("/")}｜最低保費:${p.min}｜年齡:${p.age}｜繳費:${p.pay}｜前置費:${p.fees.front}｜管理費:${p.fees.admin}｜解約費:${p.fees.surrender}｜宣告利率:${R.latestRate(p.id) ?? "—"}｜預定利率:${p.predetermined ?? "—"}｜附約:${p.riders}｜標的數:${p.funds ?? "—"}｜客群:${p.segment}｜優勢:${p.pros.join("；")}｜弱點:${p.cons.join("；")}｜資料:模擬`).join("\n");
   R.ctxCompanies = () => D.COMPANIES.map((c) => `${c.name}（${c.type}，${c.group}）通路:${c.channels.join("/")}｜主力:${c.lines.map((l) => D.LINES[l].name).join("、")}｜${c.strategy}`).join("\n");
-  R.ctxRegs = () => D.REGS.map((g) => `[${g.id}] ${g.d}｜${g.real ? "公開" : "模擬"}｜${g.t}｜${g.analysis}`).join("\n");
-  R.SYS = "你是法國巴黎人壽（法巴人壽）台灣分公司商品開發團隊的市場情報分析師。法巴三大商品主軸：投資型、分紅、房貸壽險，另有美元利變年金；主要通路為銀行。回答用繁體中文、精簡、具體。引用資料時，在句尾用方括號標註資料編號，例如 [N01] 或 [P06]；只能引用下方資料中存在的編號。資料庫查不到的事情要直接說「資料庫中沒有相關資料」，不要編造。標示為模擬的資料是示範情境。";
+  R.ctxRegs = () => D.REGS.map((g) => `[${g.id}] ${g.d}｜${g.auto ? `${g.src}（規則判讀）` : g.real ? "公開" : "模擬"}｜${g.t}｜${g.analysis}`).join("\n");
+  R.SYS = "你是法國巴黎人壽（法巴人壽）台灣分公司商品開發團隊的市場情報分析師。法巴三大商品主軸：投資型、分紅、房貸壽險，另有美元利變年金；主要通路為銀行。投資型商品、法規、保費收入與公司指標是公開的真實資料（條款與主管機關資料，以規則判讀）；分紅、房貸壽險、美元利變商品與部分情報是模擬資料。回答用繁體中文、精簡、具體。引用資料時，在句尾用方括號標註資料編號，例如 [N01] 或 [P06]；只能引用下方資料中存在的編號。資料庫查不到的事情要直接說「資料庫中沒有相關資料」，不要編造。標示為模擬的資料是示範情境。";
 
   // ---------- exports ----------
   const scripts = {};
@@ -439,7 +448,7 @@
   R.ROUTES = {};
   R.NAV = [
     { h: "情報" }, { id: "home", t: "今日總覽", c: "A" }, { id: "intel", t: "情報動態", c: "B" }, { id: "regs", t: "法規動態", c: "G" },
-    { h: "商品" }, { id: "products", t: "商品資料庫", c: "C" }, { id: "compare", t: "競品比較", c: "D" }, { id: "rates", t: "利率與投資標的", c: "F" },
+    { h: "商品" }, { id: "products", t: "商品資料庫", c: "C" }, { id: "compare", t: "競品比較", c: "D" }, { id: "rates", t: "利率與投資型機制", c: "F" },
     { h: "市場" }, { id: "market", t: "市場數據", c: "E" }, { id: "companies", t: "競爭公司", c: "H" },
     { h: "AI 工具" }, { id: "assistant", t: "AI 研究助理", c: "I" }, { id: "ideas", t: "商品機會雷達", c: "J" }, { id: "reports", t: "報告中心", c: "K" },
     { h: "我的" }, { id: "watch", t: "追蹤與通知", c: "L" }, { id: "collab", t: "團隊協作", c: "M" },

@@ -451,7 +451,9 @@
     document.getElementById("nav").innerHTML = R.NAV.map((n) => n.h ? `<div class="nav-h">${n.h}</div>` :
       `<a href="#${n.id}" ${cur === n.id ? 'aria-current="page"' : ""}>${n.t}<span class="code">${n.c}</span></a>`).join("");
   };
-  R.current = () => { const h = (location.hash || "").replace("#", ""); return R.ROUTES[h] ? h : "home"; };
+  // hash 可以帶參數，例如 #event?id=evt_mock_03；R.param("id") 取出參數
+  R.current = () => { const h = (location.hash || "").replace("#", "").split("?")[0]; return R.ROUTES[h] ? h : "home"; };
+  R.param = (k) => new URLSearchParams((location.hash || "").split("?")[1] || "").get(k);
   R.route = () => {
     if (!R.session) return;
     const id = R.current();

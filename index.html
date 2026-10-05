@@ -318,6 +318,72 @@ table.t { width: 100%; border-collapse: collapse; font-size: 13px; }
 .tour .steps i.on { background: var(--accent); }
 .hl { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: 8px; transition: outline-color .3s; }
 
+/* ---------- 角色首頁共用元件（js/components.js） ---------- */
+.sw { width: 8px; height: 8px; border-radius: 2px; display: inline-block; flex: none; }
+.ui-loading { padding: 14px 0; }
+.ui-err { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+.mock-banner { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.ev { display: flex; flex-direction: column; gap: 8px; padding: 14px 0; border-bottom: 1px solid var(--line); min-width: 0; }
+.ev:last-child { border-bottom: 0; }
+.ev:first-child { padding-top: 0; }
+.ev.selectable { cursor: pointer; border-radius: 6px; }
+.ev.selectable.on { box-shadow: inset 3px 0 0 var(--accent); padding-left: 10px; }
+.ev-tags { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.ev-end { margin-left: auto; display: inline-flex; gap: 6px; align-items: center; }
+.ev-imp { font-size: 11px; padding: 0 7px; border-radius: 4px; background: var(--surface-2); color: var(--ink-2); white-space: nowrap; line-height: 1.7; }
+.ev-imp.crit { background: var(--crit); color: #fff; font-weight: 700; }
+.ev-imp.warn { background: var(--serious); color: #2b1200; font-weight: 700; }
+.ev-title { font-size: 15px; font-weight: 700; line-height: 1.5; }
+.ev.compact .ev-title { font-size: 14px; }
+.ev-title a { color: var(--ink); text-decoration: none; }
+.ev-title a:hover { color: var(--accent); text-decoration: underline; }
+.ev-delta { margin-left: 8px; font-size: 13px; font-weight: 500; color: var(--ink-2); white-space: nowrap; }
+.ev-sum { color: var(--ink-2); font-size: 13px; }
+.ev-impact { background: var(--surface-2); border-radius: 6px; padding: 8px 12px; font-size: 13px; }
+.ev-impact-h { font-size: 11px; color: var(--muted); letter-spacing: .04em; margin-bottom: 2px; }
+.ev-impact .dir { margin-right: 2px; }
+.ev-lines { color: var(--ink-2); }
+.ev-metric { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.ev-big { font-size: 22px; font-weight: 700; }
+.ev-actions { font-size: 13px; }
+.ev-actions ul { margin: 4px 0 0; padding-left: 20px; }
+.ev-diff { margin-top: 8px; }
+.ev-hint { color: var(--accent); }
+.ev-foot { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; }
+.ev-conf { font-size: 11px; padding: 0 6px; border-radius: 4px; background: var(--surface-2); color: var(--ink-2); white-space: nowrap; }
+.ev-conf.low { background: var(--warn-soft); color: var(--warn-ink); }
+.ev-btns { margin-left: auto; display: inline-flex; gap: 6px; }
+.kpis { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); }
+.kpis .kpi { position: relative; }
+.kpi-mock { position: absolute; top: 10px; right: 10px; }
+.bf-grid { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+.bf.on { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.ho-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.ho { display: flex; justify-content: space-between; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+.ho:last-child { border-bottom: 0; }
+.ho-main { min-width: 0; flex: 1 1 220px; }
+.ho-main a, .ho-card a { color: var(--ink); font-weight: 500; }
+.ho-side { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+.ho-st { font-size: 11px; padding: 0 7px; border-radius: 999px; white-space: nowrap; line-height: 1.7; }
+.ho-st.open { background: var(--crit-soft); color: var(--crit-ink); }
+.ho-st.in_progress { background: var(--warn-soft); color: var(--warn-ink); }
+.ho-st.done { background: var(--good-soft); color: var(--good-ink); }
+.ho-board { display: grid; gap: 12px; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.ho-col { background: var(--surface-2); border-radius: var(--r); padding: 10px; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.ho-col-h { display: flex; justify-content: space-between; align-items: center; }
+.ho-card { background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; display: flex; flex-direction: column; gap: 2px; font-size: 13px; }
+.ho-none { padding: 4px 2px; }
+.rng { display: flex; flex-direction: column; gap: 18px; }
+.rng-h { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; margin-bottom: 8px; }
+.rng-track { position: relative; height: 22px; background: var(--surface-2); border-radius: 4px; }
+.rng-band { position: absolute; top: 9px; height: 4px; background: var(--ink-2); border-radius: 2px; }
+.rng-med { position: absolute; top: 3px; width: 3px; height: 16px; margin-left: -1.5px; background: var(--ink); border-radius: 1px; }
+.rng-self { position: absolute; top: 4px; width: 14px; height: 14px; margin-left: -7px; border-radius: 50%; background: var(--self); border: 2px solid var(--surface); }
+.rng-nums { display: flex; gap: 6px 14px; flex-wrap: wrap; color: var(--ink-2); margin-top: 6px; }
+.rng-self-t { color: var(--self); font-weight: 700; }
+.legend i.rng-key-band { background: var(--ink-2); height: 4px; }
+.legend i.rng-key-med { width: 3px; height: 12px; background: var(--ink); }
+
 @media (max-width: 1100px) {
   .g4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .g-main, .g3, .home-sec { grid-template-columns: minmax(0, 1fr); }
@@ -343,6 +409,9 @@ table.t { width: 100%; border-collapse: collapse; font-size: 13px; }
   .ph h1 { font-size: 20px; }
   .top-tools .hide-sm { display: none; }
   .role-pick select { max-width: 120px; }
+  .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .ho-board { grid-template-columns: minmax(0, 1fr); }
+  .ev-btns { margin-left: 0; }
 }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
 </style>
@@ -392,6 +461,7 @@ table.t { width: 100%; border-collapse: collapse; font-size: 13px; }
 <script src="mock/mock-db.js"></script>
 <script src="js/api.js"></script>
 <script src="js/roles.js"></script>
+<script src="js/components.js"></script>
 <script src="data.js"></script>
 <script src="data-live.js"></script>
 <script src="live.js"></script>

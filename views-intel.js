@@ -1,17 +1,8 @@
-/* views-intel.js — A 今日總覽、B 情報動態、G 法規動態、情報詳細頁 */
+/* views-intel.js — B 情報動態、G 法規動態、情報詳細頁（A 今日總覽已移到 js/home.js） */
 (function () {
   const R = window.R, D = R.D, esc = R.esc;
 
   // ---------- helpers ----------
-  const heat = (line) => {
-    const recent = R.allNews().filter((n) => n.lines.includes(line) && R.daysAgo(n.d) <= 14);
-    const score = recent.filter((n) => n.impact.dir === "neg").reduce((a, n) => a + n.imp, 0);
-    const lvl = score >= 8 ? "red" : score >= 3 ? "yellow" : "green";
-    return { recent, score, lvl, n7: recent.filter((n) => R.daysAgo(n.d) <= 7).length, n30: R.allNews().filter((n) => n.lines.includes(line) && R.daysAgo(n.d) <= 30).length };
-  };
-  const LV = { red: "高度競爭", yellow: "需留意", green: "平穩" };
-  R.heat = heat;
-
   const newsItem = (n, o = {}) => {
     const evCount = n.ev ? R.allNews().filter((x) => x.ev === n.ev).length : 1;
     const fb = S.fb[n.id];
@@ -27,92 +18,6 @@
       </div></button>`;
   };
   R.newsItem = newsItem;
-
-  // ================= A. HOME =================
-  R.ROUTES.home = (v) => {
-    const me = R.me();
-    // 暫時對照到舊版 5 個角色的版面；步驟 7 會換成新的角色首頁
-    const role = { pm: "pm", marketing: "mkt", actuary: "act", channel: "ch", investment: "pm", exec: "exec" }[window.getCurrentRole()];
-    const top = R.allNews().filter((n) => R.daysAgo(n.d) <= 14).sort((a, b) => b.imp - a.imp || (a.d < b.d ? 1 : -1)).slice(0, 4);
-    const sec = {};
-    sec.A1 = `<section class="card" id="secA1"><div class="card-h"><h2>今日重點</h2><div class="row"><span class="code">A1</span><button class="btn sm" id="a1ai">依我的角色用 AI 重新挑選</button></div></div>
-      <div id="a1list" class="feed" style="margin:0 -18px -18px">${top.map((n) => newsItem(n)).join("")}</div></section>`;
-    sec.A2 = `<section id="secA2"><div class="card-h"><h2>四大戰場燈號</h2><span class="code">A2・近 14 天不利情報加權</span></div>
-      <div class="grid g4">${Object.keys(D.LINES).map((l) => { const h = heat(l); const L = D.LINES[l]; const vals = D.MARKET.byLine[l];
-        return `<button class="bf" data-line="${l}"><div class="bf-h"><b><span class="chip" style="padding:0;border:0;background:none"><span class="sw" style="background:${R.lineColor(l)}"></span></span>${esc(L.name)}</b><span class="light ${h.lvl}"><i></i>${LV[h.lvl]}</span></div>
-          <div class="row between"><div><span class="n tnum">${h.n7}</span> <span class="small muted">則／7 天</span></div>${R.spark(vals, R.lineColor(l))}</div>
-          <div class="small ink2">近 30 天 ${h.n30} 則・不利分數 ${h.score}</div>
-          <div class="small muted">月新契約保費（模擬）${R.fmt(vals[0])} → ${R.fmt(vals[vals.length - 1])} 億</div></button>`; }).join("")}</div></section>`;
-    const tlItems = [];
-    R.allNews().filter((n) => R.daysAgo(n.d) <= 30 && /新商品|調整|宣告利率|法規|通路/.test(n.cat)).forEach((n) => tlItems.push({ d: n.d, t: n.t, line: n.lines[0], id: n.id, k: n.cat }));
-    R.allProducts().forEach((p) => p.versions.forEach((x) => { if (R.daysAgo(x.d) <= 30 && R.daysAgo(x.d) >= 0) tlItems.push({ d: x.d, t: `${R.coName(p.co)}「${p.name.replace("（示範）", "")}」${x.c}`, line: p.line, id: p.id, k: "商品異動" }); }));
-    tlItems.sort((a, b) => (a.d < b.d ? 1 : -1));
-    sec.A3 = `<section class="card" id="secA3"><div class="card-h"><h2>競品動態時間軸</h2><span class="code">A3・近 30 天</span></div>
-      <div class="tl">${tlItems.slice(0, 12).map((x) => `<button class="tl-i" ${/^N/.test(x.id) ? `data-open-news="${x.id}"` : `data-open-product="${x.id}"`}><span class="d">${esc(x.d.slice(5).replace("-", "/"))}</span><span class="m" style="background:${R.lineColor(x.line)}"></span><span class="tx">${esc(x.t)} <span class="note">${esc(x.k)}</span></span></button>`).join("")}</div></section>`;
-    const inv = D.MARKET.invShare.find((x) => x.co === "cardif");
-    sec.A4 = `<section id="secA4"><div class="card-h"><h2>市場關鍵數字</h2><span class="code">A4</span></div><div class="grid g4">
-      <div class="card kpi"><span class="lab">2026 上半年新契約保費</span><span class="val">7,673<small>億元</small></span><span class="delta up">▲ 51.6% 年增</span><span class="row">${R.simTag(true)}<button class="cite" data-cite="N18">N18</button></span></div>
-      <div class="card kpi"><span class="lab">銀行通路占比（2026 上半年）</span><span class="val">38.0<small>%</small></span><span class="delta muted">2025 全年 40.23%</span><span class="row">${R.simTag(true)}<button class="cite" data-cite="N22">N22</button></span></div>
-      <div class="card kpi"><span class="lab">年金險新契約年增（2026 上半年）</span><span class="val">111.6<small>%</small></span><span class="delta muted">約 2,678 億元</span><span class="row">${R.simTag(true)}<button class="cite" data-cite="N18">N18</button></span></div>
-      <div class="card kpi"><span class="lab">法巴投資型新契約市占</span><span class="val">${inv.v}<small>%</small></span><span class="delta muted">第 5 名；安聯 12%</span><span class="row">${R.simTag(false)}<a class="small" href="#market">看市場數據</a></span></div></div></section>`;
-    const w = S.watch;
-    const mine = R.allNews().filter((n) => n.co.some((c) => w.co.includes(c)) || n.lines.some((l) => w.line.includes(l)) || w.kw.some((k) => n.t.includes(k))).slice(0, 5);
-    sec.A5 = `<section class="card" id="secA5"><div class="card-h"><h2>我的追蹤</h2><div class="row"><span class="code">A5</span><a class="btn sm" href="#watch">管理追蹤</a></div></div>
-      <div class="row" style="margin-bottom:8px">${w.co.map((c) => `<span class="chip on">${esc(R.coName(c))}</span>`).join("")}${w.line.map((l) => `<span class="chip on">${esc(D.LINES[l].name)}</span>`).join("")}${w.kw.map((k) => `<span class="chip on">「${esc(k)}」</span>`).join("")}${w.prod.map((p) => `<span class="chip on">${esc(R.prod(p).name.replace("（示範）", ""))}</span>`).join("")}</div>
-      <div class="feed" style="margin:0 -18px -18px">${mine.map((n) => newsItem(n, { compact: true })).join("") || `<div class="empty">追蹤清單目前沒有新動態</div>`}</div></section>`;
-    // role widgets (A6)
-    const myTasks = S.assign.filter((a) => a.to === me.id && !a.done);
-    const roleW = {
-      pm: `<section class="card"><div class="card-h"><h2>我的待辦</h2><a class="small" href="#collab">全部指派</a></div>${myTasks.map((a) => `<div class="stack" style="gap:2px;padding:8px 0;border-bottom:1px solid var(--line)"><span class="small muted">${esc(R.user(a.by).name)} 指派・期限 ${esc(a.due)}</span><span>${esc(a.note)}</span><span>${R.citeHTML(a.item)}</span></div>`).join("") || `<div class="note">沒有待辦</div>`}</section>`,
-      mkt: `<section class="card"><div class="card-h"><h2>競品話術重點</h2><span class="note">給行銷素材參考</span></div><ul class="md small" style="margin:0;padding-left:18px">${["安聯分紅：主打最低保費 USD 2,000 與長照附約 [N01]", "台新房貸壽險：3 分鐘 App 投保 [N05]", "台新投資型：前置費用 1% [N16]", "南山分紅：近三年實現率逾 100% [N11]"].map((t) => `<li>${R.inline(t)}</li>`).join("")}</ul></section>`,
-      act: `<section class="card"><div class="card-h"><h2>宣告利率快報（10 月）</h2><a class="small" href="#rates">看趨勢</a></div><table class="t"><tbody>${D.RATES.map((r) => { const p = R.prod(r.p); const d = r.v[6] - r.v[5]; return `<tr class="${p.co === "cardif" ? "self" : ""}"><td>${esc(R.coName(p.co))}</td><td class="num">${r.v[6].toFixed(2)}%</td><td class="num ${d > 0 ? "up" : d < 0 ? "down" : "muted"}">${d === 0 ? "—" : (d > 0 ? "▲" : "▼") + Math.abs(d).toFixed(2)}</td></tr>`; }).join("")}</tbody></table></section>`,
-      ch: `<section class="card"><div class="card-h"><h2>銀行通路動態</h2><span class="note">法巴主要通路</span></div><div class="feed" style="margin:0 -18px -18px">${R.allNews().filter((n) => /銀行/.test(n.ch) && R.daysAgo(n.d) <= 30).slice(0, 4).map((n) => newsItem(n, { compact: true })).join("")}</div></section>`,
-      exec: `<section class="card" id="execSum"><div class="card-h"><h2>管理摘要</h2><div class="row"><button class="btn sm" id="execGen">AI 產生本週摘要</button><button class="btn sm" id="execEn">英文版（回報總部）</button></div></div><div id="execOut" class="md ink2">${R.md(EXEC_DEMO)}</div></section>`,
-    };
-    const ORDER = { pm: ["A1", "role", "A2", "A3", "A5", "A4"], mkt: ["A1", "A3", "role", "A2", "A4", "A5"], act: ["role", "A1", "A2", "A4", "A3", "A5"], ch: ["role", "A1", "A2", "A3", "A5", "A4"], exec: ["role", "A4", "A2", "A1", "A3", "A5"] };
-    const order = ORDER[role];
-    // two-column composition: first block full width; then pairs
-    const FULL = { A2: 1, A4: 1 };
-    let body = "", grp = [];
-    const flush = () => { if (!grp.length) return; body += grp.length === 1 ? grp[0] : `<div class="home-sec"><div>${grp.filter((_, i) => i % 2 === 0).join("")}</div><div>${grp.filter((_, i) => i % 2 === 1).join("")}</div></div>`; grp = []; };
-    order.forEach((k) => { const h = k === "role" ? roleW[role] : sec[k]; if (FULL[k]) { flush(); body += h; } else grp.push(h); });
-    flush();
-    v.innerHTML = `<div class="ph"><div><div class="eyebrow">2026/10/03 週六・${esc(me.role)}視角</div><h1>${esc(me.name)}，今天有 ${top.filter((n) => n.imp >= 4).length} 則需要你注意的情報</h1><p>依 ${esc(me.role)} 的工作重點排列版面。版面依登入身分自動調整（A6）。</p></div>
-      <div class="acts"><button class="btn" data-go="intel">立即抓取最新情報</button><button class="btn primary" data-go="reports">產出本週週報</button></div></div>
-      ${body}`;
-    R.$$(".bf", v).forEach((b) => (b.onclick = () => { R.intelFilter = { line: b.dataset.line }; R.go("intel"); }));
-    const a1 = R.$("#a1ai", v);
-    if (a1) a1.onclick = async () => {
-      a1.disabled = true; const box = R.$("#a1list", v); box.insertAdjacentHTML("afterbegin", `<div class="thinking" style="padding:12px 18px" id="a1th">AI 正在依「${esc(me.role)}」挑選…</div>`);
-      try {
-        const list = R.allNews().filter((n) => R.daysAgo(n.d) <= 30);
-        const res = await R.AI.run({ feature: "A1 今日重點", json: true, tier: "quick",
-          prompt: `${R.SYS}\n\n使用者角色：${me.role}。從下列近 30 天情報中，挑出這個角色今天最該看的 4 則，依優先順序排列，每則用一句話（30 字內）說明為什麼這個角色該在意。\n只回覆 JSON 陣列：[{"id":"N01","why":"..."}]\n\n${R.ctxNews(list)}`,
-          demo: DEMO_A1[role] });
-        const picks = (Array.isArray(res.data) ? res.data : []).filter((x) => R.news(x.id)).slice(0, 5);
-        box.innerHTML = picks.map((x) => { const n = Object.assign({}, R.news(x.id), { why: x.why }); return newsItem(n); }).join("") + `<div style="padding:0 18px 12px">${R.aiMeta(res, `・角色：${esc(me.role)}`)}</div>`;
-      } catch (e) { R.$("#a1th", v)?.remove(); R.toast(e.message || "AI 失敗"); }
-      a1.disabled = false;
-    };
-    const eg = R.$("#execGen", v);
-    if (eg) {
-      eg.onclick = async () => { const out = R.$("#execOut", v); out.innerHTML = `<span class="thinking">AI 撰寫中…</span>`; eg.disabled = true;
-        try { const r = await R.AI.run({ feature: "A6 管理摘要", prompt: `${R.SYS}\n\n請為主管寫一份本週管理摘要：3 個重點、2 個建議行動，共 150 字內，每點附來源編號。用 Markdown 條列。\n\n${R.ctxNews(R.allNews().filter((n) => R.daysAgo(n.d) <= 14))}`, demo: EXEC_DEMO, onText: ({ text }) => (out.innerHTML = R.md(text)) });
-          out.innerHTML = R.md(r.text) + R.aiMeta(r); } catch (e) { out.innerHTML = `<div class="callout crit">${esc(e.message)}</div>`; } eg.disabled = false; };
-      R.$("#execEn", v).onclick = async () => { const out = R.$("#execOut", v); const src = out.innerText; out.innerHTML = `<span class="thinking">AI 翻譯中…</span>`;
-        try { const r = await R.AI.run({ feature: "B10/K4 英文翻譯", prompt: `Translate this management summary into concise business English for the BNP Paribas Cardif headquarters. Keep the bracketed source IDs like [N01] unchanged. Markdown bullets.\n\n${src}`, demo: EXEC_DEMO_EN, onText: ({ text }) => (out.innerHTML = R.md(text)) });
-          out.innerHTML = R.md(r.text) + R.aiMeta(r); } catch (e) { out.innerHTML = `<div class="callout crit">${esc(e.message)}</div>`; } };
-    }
-  };
-  const EXEC_DEMO = `- **分紅戰場升溫**：安聯首張美元分紅保單在銀行通路放量，最低保費低於我方 [N01] [N02]；凱基也推第二波 [N10]。\n- **美元利變利差擴大**：國泰調升至 4.35%、安達 4.40%，我方 4.10% [N03] [N07]。\n- **房貸壽險數位化**：台新推 App 3 分鐘投保並搭附約 [N05]，富邦搭重大疾病附約 [N15]。\n\n**建議行動**\n1. 加速分紅新品上市，並與合作銀行確認第四季貨架 [N01]。\n2. 房貸壽險附約開發列為優先，同步規劃銀行 API 線上投保 [N05]。`;
-  const EXEC_DEMO_EN = `- **Participating market heating up**: Allianz's first USD participating policy is scaling through banks with a lower minimum premium than ours [N01] [N02]; KGI launched a second product [N10].\n- **USD rate gap widening**: Cathay raised its declared rate to 4.35% and Chubb to 4.40%, versus our 4.10% [N03] [N07].\n- **Mortgage life goes digital**: Taishin launched 3-minute in-app sign-up with riders [N05]; Fubon bundles a critical-illness rider [N15].\n\n**Recommended actions**\n1. Accelerate our participating launch and secure Q4 bank shelf space [N01].\n2. Prioritise mortgage-life riders and plan API-based online sign-up with partner banks [N05].`;
-  const DEMO_A1 = {
-    pm: [{ id: "N01", why: "分紅新品規格要直接對標安聯" }, { id: "N05", why: "房貸壽險附約與線上投保需加速" }, { id: "N16", why: "投資型費用結構面臨低費率挑戰" }, { id: "N08", why: "費用揭露新規影響商品設計" }],
-    mkt: [{ id: "N01", why: "銀行端將主推安聯分紅，需準備對抗話術" }, { id: "N05", why: "台新主打 3 分鐘投保，體驗訴求強" }, { id: "N11", why: "分紅實現率成為行銷比較重點" }, { id: "N14", why: "健康管理回饋可借鏡做差異化" }],
-    act: [{ id: "N03", why: "國泰調升利率，需評估我方調整空間" }, { id: "N07", why: "安達利率高出我方 0.3 個百分點" }, { id: "N04", why: "富邦維持利率，觀察市場分歧" }, { id: "N08", why: "總費用率揭露影響費用設計" }],
-    ch: [{ id: "N01", why: "合作銀行第四季主推安聯分紅" }, { id: "N05", why: "銀行 App 投保改變房貸壽險銷售" }, { id: "N06", why: "金控整併擠壓外商銀保夥伴" }, { id: "N12", why: "保誠加碼銀保，貨架競爭加劇" }],
-    exec: [{ id: "N01", why: "主力分紅戰場出現強勁對手" }, { id: "N03", why: "美元利變利差擴大影響年金銷售" }, { id: "N05", why: "房貸壽險主場面臨數位化挑戰" }, { id: "N22", why: "銀保通路回溫，競爭同步升溫" }],
-  };
 
   // ================= B. INTEL =================
   R.intelFilter = null;

@@ -26,7 +26,8 @@
     let g = "";
     sc.ticks.forEach((t) => { g += `<line x1="${m.l}" x2="${W - m.r}" y1="${y(t)}" y2="${y(t)}" stroke="var(--grid)" stroke-width="1"/><text x="${m.l - 8}" y="${y(t) + 4}" text-anchor="end" class="tnum">${esc(fmt(t))}</text>`; });
     const every = Math.ceil(o.labels.length / 8);
-    o.labels.forEach((l, i) => { if (i % every === 0 || i === o.labels.length - 1) g += `<text x="${x(i)}" y="${H - 8}" text-anchor="middle">${esc(l)}</text>`; });
+    const last = o.labels.length - 1; // 最後一個標籤一定顯示；太靠近它的前一個標籤略過，避免重疊
+    o.labels.forEach((l, i) => { if ((i % every === 0 && (i === last || last - i >= every)) || i === last) g += `<text x="${x(i)}" y="${H - 8}" text-anchor="middle">${esc(l)}</text>`; });
     // end labels with simple collision avoidance
     const ends = o.series.map((s, si) => { const li = s.values.length - 1; return { si, y: y(s.values[li]), v: s.values[li], name: s.name }; }).sort((a, b) => a.y - b.y);
     for (let i = 1; i < ends.length; i++) if (ends[i].y - ends[i - 1].y < 13) ends[i].y = ends[i - 1].y + 13;

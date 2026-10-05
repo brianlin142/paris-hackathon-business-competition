@@ -91,7 +91,7 @@
     const fl = R.ideaLine || "";
     const list = all.filter((g) => !fl || g.lines.includes(fl)).sort((a, b) => b.score + (S.votes[b.id] ? 1 : 0) - (a.score + (S.votes[a.id] ? 1 : 0)));
     v.innerHTML = `<div class="ph"><div><div class="eyebrow">J・商品機會雷達</div><h1>商品機會雷達</h1><p>AI 綜合市場趨勢、競品空缺與法規變化，提出新商品構想，並對應法巴三大主軸。團隊可以按讚與留言，形成點子池。</p></div>
-      <div class="acts"><button class="btn primary" id="genIdea">AI 產生新構想</button></div></div>
+      <div class="acts"><button class="btn primary" id="genIdea" data-need="edit">AI 產生新構想</button></div></div>
       <div class="row">${[["", "全部"], ...Object.values(D.LINES).map((l) => [l.id, l.name])].map(([k, t]) => `<button class="chip btnlike ${fl === k ? "on" : ""}" data-il="${k}">${esc(t)}</button>`).join("")}</div>
       <div class="grid g2" style="align-items:start">${list.map((g) => ideaCard(g)).join("")}</div>`;
     R.$$("[data-il]", v).forEach((b) => (b.onclick = () => { R.ideaLine = b.dataset.il; R.route(); }));
@@ -194,7 +194,7 @@
         <div class="field"><label>收件人（中文版）</label><div class="stack" style="gap:4px">${D.TEAM.map((m) => `<label class="row small"><input type="checkbox" data-to="${m.id}" ${sch.to.includes(m.id) ? "checked" : ""}> ${esc(m.name)}・${esc(m.role)}</label>`).join("")}</div></div>
         <div class="field"><label>收件人（英文版，回報總部）</label><div class="stack" style="gap:4px">${D.TEAM.map((m) => `<label class="row small"><input type="checkbox" data-en="${m.id}" ${sch.en.includes(m.id) ? "checked" : ""}> ${esc(m.name)}</label>`).join("")}</div></div>
         <label class="row small muted"><input type="checkbox" disabled> 同步發到 Microsoft Teams 頻道（P2 規劃中）</label>
-        <div class="row"><button class="btn primary" id="scSave">儲存設定</button><button class="btn" id="scTest">預覽測試信</button></div></section>
+        <div class="row"><button class="btn primary" id="scSave" data-need="edit">儲存設定</button><button class="btn" id="scTest">預覽測試信</button></div></section>
         <section class="card"><h2 style="font-size:15px">下次寄送</h2><p class="small ink2" style="margin-top:6px">${sch.on ? `2026/10/05（${esc(sch.day)}）${esc(sch.time)}，寄給 ${sch.to.length} 位同事（中文）與 ${sch.en.length} 位（英文）。` : "目前未啟用。"}</p>
           <div class="callout small" style="margin-top:10px">原型不會真的寄出 email。正式版會串接公司郵件伺服器或 Microsoft Graph，並由排程服務每週觸發週報產生。</div></section></div>`;
       R.$("#scSave", el).onclick = () => { sch.on = R.$("#scOn", el).checked; sch.day = R.$("#scDay", el).value; sch.time = R.$("#scTime", el).value; sch.to = R.$$("[data-to]", el).filter((c) => c.checked).map((c) => c.dataset.to); sch.en = R.$$("[data-en]", el).filter((c) => c.checked).map((c) => c.dataset.en); R.save(); R.audit("更新定時寄送", `${sch.day} ${sch.time}`); R.toast("已儲存"); R.route(); };

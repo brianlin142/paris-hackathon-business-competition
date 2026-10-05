@@ -75,7 +75,7 @@
     const flush = () => { if (!grp.length) return; body += grp.length === 1 ? grp[0] : `<div class="home-sec"><div>${grp.filter((_, i) => i % 2 === 0).join("")}</div><div>${grp.filter((_, i) => i % 2 === 1).join("")}</div></div>`; grp = []; };
     order.forEach((k) => { const h = k === "role" ? roleW[S.role] : sec[k]; if (FULL[k]) { flush(); body += h; } else grp.push(h); });
     flush();
-    v.innerHTML = `<div class="ph"><div><div class="eyebrow">2026/10/03 週六・${esc(me.role)}視角</div><h1>${esc(me.name)}，今天有 ${top.filter((n) => n.imp >= 4).length} 則需要你注意的情報</h1><p>依 ${esc(me.role)} 的工作重點排列版面。右上角可切換角色（A6）。</p></div>
+    v.innerHTML = `<div class="ph"><div><div class="eyebrow">2026/10/03 週六・${esc(me.role)}視角</div><h1>${esc(me.name)}，今天有 ${top.filter((n) => n.imp >= 4).length} 則需要你注意的情報</h1><p>依 ${esc(me.role)} 的工作重點排列版面。版面依登入身分自動調整（A6）。</p></div>
       <div class="acts"><button class="btn" data-go="intel">立即抓取最新情報</button><button class="btn primary" data-go="reports">產出本週週報</button></div></div>
       ${body}`;
     R.$$(".bf", v).forEach((b) => (b.onclick = () => { R.intelFilter = { line: b.dataset.line }; R.go("intel"); }));
@@ -118,7 +118,7 @@
     const f = Object.assign({ q: "", co: "", line: "", cat: "", imp: 1, real: "", days: 0, merged: true, sem: false }, R.intelState || {}, R.intelFilter || {});
     R.intelFilter = null; R.intelState = f;
     v.innerHTML = `<div class="ph"><div><div class="eyebrow">B・新聞與情報監控</div><h1>情報動態</h1><p>系統自動蒐集新聞、主管機關公告與各公司官網，AI 負責分類、打標籤、評重要性，並寫出對法巴的影響。</p></div>
-      <div class="acts"><button class="btn" id="pasteBtn">貼上文章讓 AI 分析</button><button class="btn primary" id="ingestBtn">立即抓取最新情報</button></div></div>
+      <div class="acts"><button class="btn" id="pasteBtn">貼上文章讓 AI 分析</button><button class="btn primary" id="ingestBtn" data-need="edit">立即抓取最新情報</button></div></div>
       <div class="card" style="padding:12px 16px"><div class="row between"><div class="row small ink2"><span class="light green"><i></i></span>9 個來源・上次抓取 2026-10-03 09:30・本月蒐集 607 則，AI 篩出 ${R.allNews().length} 則相關情報 <a href="#admin">管理來源</a></div>
         <div class="row"><span class="small muted">顯示語言</span><div class="seg" role="group" aria-label="語言"><button data-lang="zh" aria-pressed="${S.lang !== "en"}">中文</button><button data-lang="en" aria-pressed="${S.lang === "en"}">English</button></div></div></div></div>
       <div class="card" style="padding:14px 16px"><div class="grid fgrid" style="grid-template-columns:minmax(0,2fr) repeat(4,minmax(0,1fr));gap:10px" id="filters">
@@ -227,7 +227,7 @@
           const a = normalize(r.data);
           out.innerHTML = `<div class="ai-out"><div class="row"><span class="chip">${esc(a.cat)}</span>${a.co.map((c) => `<span class="chip">${esc(R.coName(c))}</span>`).join("")}${a.lines.map(R.lineChip).join("")}${R.impHTML(a.imp)}${R.dirHTML(a.impact.dir)}</div>
             <p style="margin-top:8px"><b>為什麼重要：</b>${esc(a.why)}</p><ul class="md">${a.sum.map((s) => `<li>${esc(s)}</li>`).join("")}</ul><p><b>對法巴的影響：</b>${esc(a.impact.text)}</p>${R.aiMeta(r)}</div>
-            <div class="row" style="margin-top:10px"><button class="btn primary" id="padd">加入情報庫</button></div>`;
+            <div class="row" style="margin-top:10px"><button class="btn primary" id="padd" data-need="edit">加入情報庫</button></div>`;
           out.querySelector("#padd").onclick = () => { const n = Object.assign({ id: "N" + (100 + S.newsExtra.length), d: D.TODAY, t: t || "使用者貼上的文章", src: "使用者貼上", real: false, url: null, ev: null, isNew: true }, a); S.newsExtra.push(n); R.save(); R.audit("新增情報（貼上）", n.id); R.closeLayer(); R.toast("已加入情報庫"); R.route(); };
         } catch (e) { out.innerHTML = `<div class="callout crit">${esc(e.message)}</div>`; }
       }; } });

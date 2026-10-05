@@ -59,7 +59,7 @@
   R.reset = () => { try { localStorage.removeItem(KEY); } catch (e) {} location.hash = "home"; location.reload(); };
 
   const ROLE_USER = { pm: "u1", mkt: "u2", act: "u3", ch: "u4", exec: "u5" };
-  R.me = () => D.TEAM.find((t) => t.id === ROLE_USER[S.role]);
+  R.me = () => D.TEAM.find((t) => t.id === (R.session ? R.session.uid : ROLE_USER[S.role]));
   R.user = (id) => D.TEAM.find((t) => t.id === id) || { name: id, role: "" };
 
   R.audit = (action, target = "") => {
@@ -364,7 +364,7 @@
         <textarea id="cm-${esc(key)}" rows="2" placeholder="留言，輸入 @ 加同事姓名（例如 @黃精算）" style="flex:1 1 240px"></textarea>
         <div class="stack" style="gap:6px">
           <button class="btn sm primary" data-act="comment">送出留言</button>
-          <button class="btn sm" data-act="assign">指派追蹤</button>
+          <button class="btn sm" data-act="assign" data-need="edit">指派追蹤</button>
           <button class="btn sm" data-act="fav">加入收藏</button>
         </div>
       </div>
@@ -452,6 +452,7 @@
   };
   R.current = () => { const h = (location.hash || "").replace("#", ""); return R.ROUTES[h] ? h : "home"; };
   R.route = () => {
+    if (!R.session) return;
     const id = R.current();
     R.renderNav();
     const v = document.getElementById("view");

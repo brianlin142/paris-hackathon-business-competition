@@ -1,15 +1,15 @@
 /* boot.js — 啟動、頂部工具列 */
 (function () {
   const R = window.R, esc = R.esc;
-  const role = document.getElementById("roleSel");
-  role.value = S.role;
-  role.onchange = () => { S.role = role.value; R.save(); R.audit("切換角色", R.me().role); R.toast(`已切換為 ${R.me().name}（${R.me().role}）視角`); R.route(); };
+  const userPop = document.getElementById("userPop");
+  document.getElementById("userBtn").onclick = (e) => { e.stopPropagation(); userPop.hidden = !userPop.hidden; e.currentTarget.setAttribute("aria-expanded", !userPop.hidden); };
   document.getElementById("menuBtn").onclick = (e) => { e.stopPropagation(); document.getElementById("side").classList.toggle("open"); };
   document.addEventListener("click", (e) => {
     const side = document.getElementById("side");
     if (side.classList.contains("open") && !e.target.closest("#side") && !e.target.closest("#menuBtn")) side.classList.remove("open");
     if (!e.target.closest("#bellBtn") && !e.target.closest("#bellPop")) document.getElementById("bellPop").hidden = true;
     if (!e.target.closest(".search")) document.getElementById("gsearchPop").hidden = true;
+    if (!e.target.closest("#userPop")) { userPop.hidden = true; document.getElementById("userBtn").setAttribute("aria-expanded", "false"); }
   });
   // bell
   document.getElementById("bellBtn").onclick = () => { const p = document.getElementById("bellPop"); R.renderBell(); p.hidden = !p.hidden; };
@@ -50,7 +50,6 @@
   document.getElementById("tourBtn").onclick = () => R.tour(0);
   window.addEventListener("hashchange", R.route);
   R.renderAIChip();
-  R.route();
-  R.renderBell();
+  R.authBoot();
   R.AI.init();
 })();

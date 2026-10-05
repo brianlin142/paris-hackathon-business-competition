@@ -21,7 +21,7 @@
     R.prodState = f;
     const sel = new Set(S.cmp);
     v.innerHTML = `<div class="ph"><div><div class="eyebrow">C・競品商品資料庫</div><h1>商品資料庫</h1><p>AI 從條款與 DM 抽取結構化規格；信心度低的欄位標黃，經人工確認後才算定稿。</p></div>
-      <div class="acts"><button class="btn" id="expP">匯出 Excel</button><button class="btn primary" id="upBtn">上傳 DM／條款（AI 解析）</button></div></div>
+      <div class="acts"><button class="btn" id="expP">匯出 Excel</button><button class="btn primary" id="upBtn" data-need="edit">上傳 DM／條款（AI 解析）</button></div></div>
       <div class="callout warn small">商品規格為示範用模擬資料，非各公司實際條款。只有「豐祿人生」的門檻、費用與投資帳戶數取自公開報導。正式版會從公司官網條款與保險商品資訊公開頁抓取。</div>
       <div class="card" style="padding:12px 16px"><div class="row between"><div class="row">${Object.keys(D.LINES).map((l) => `<button class="chip btnlike ${f.line === l ? "on" : ""}" data-pl="${l}"><span class="sw" style="background:${R.lineColor(l)}"></span>${esc(D.LINES[l].name)}</button>`).join("")}
         <button class="chip btnlike ${f.self ? "on" : ""}" id="pSelf">★ 只看法巴自家（C7）</button><button class="chip btnlike ${f.low ? "on" : ""}" id="pLow">只看待確認欄位</button></div>
@@ -62,10 +62,10 @@
       el.innerHTML = `
         <div class="row">${R.lineChip(p.line)}<span class="chip">${esc(p.status)}</span><span class="chip">${esc(p.cur)}</span>${R.simTag(p.real)}${p.co === "cardif" ? `<span class="chip on">法巴自家商品（比較基準）</span>` : ""}</div>
         <section class="ai-out"><div class="row between"><b>AI 一段話總結</b><button class="btn sm" id="sumBtn">重新產生</button></div><div id="sumOut" class="md" style="margin-top:6px">${R.md(defaultSum(p))}</div></section>
-        <section class="stack"><div class="row between"><h3 style="font-size:14px">規格表 <span class="note">C2 AI 抽取・C3 信心度・O3 人工覆核</span></h3>${pn ? `<button class="btn sm" id="okAll">全部確認無誤</button>` : `<span class="small" style="color:var(--good-ink)">✓ 全部欄位已確認</span>`}</div>
+        <section class="stack"><div class="row between"><h3 style="font-size:14px">規格表 <span class="note">C2 AI 抽取・C3 信心度・O3 人工覆核</span></h3>${pn ? `<button class="btn sm" id="okAll" data-need="edit">全部確認無誤</button>` : `<span class="small" style="color:var(--good-ink)">✓ 全部欄位已確認</span>`}</div>
           <div class="tw"><table class="t"><thead><tr><th>欄位</th><th>內容</th><th>信心度</th><th><span class="sr">動作</span></th></tr></thead><tbody>${SPEC.map(([k, lab]) => { const c = conf(p, k); const r = S.reviews[p.id] && S.reviews[p.id][k];
             return `<tr class="${c < 0.7 ? "lowconf" : ""}"><th scope="row" style="position:static">${esc(lab)}</th><td>${esc(show(val(p, k)))}${r && r.v != null ? ` <span class="note">（${esc(r.u)} 修正）</span>` : ""}</td><td>${r && r.ok ? `<span class="small" style="color:var(--good-ink)">✓ 已確認</span>` : R.confHTML(c)}</td>
-              <td style="white-space:nowrap">${r && r.ok ? "" : `<button class="btn sm ghost" data-ok="${k}">確認</button>`}<button class="btn sm ghost" data-edit="${k}">修正</button></td></tr>`; }).join("")}</tbody></table></div>
+              <td style="white-space:nowrap">${r && r.ok ? "" : `<button class="btn sm ghost" data-ok="${k}" data-need="edit">確認</button>`}<button class="btn sm ghost" data-edit="${k}" data-need="edit">修正</button></td></tr>`; }).join("")}</tbody></table></div>
           <div class="note">原始文件：${p.src ? `<a href="${esc(p.src)}" target="_blank" rel="noopener">公開報導 ↗</a>` : "商品 DM 與條款 PDF（示範版未附原檔）"}・擷取日 2026-10-01</div></section>
         <section class="grid g2"><div><h3 style="font-size:14px">賣點</h3><ul class="md small">${p.pros.map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div><div><h3 style="font-size:14px">弱點</h3><ul class="md small">${p.cons.map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div></section>
         <section class="stack"><h3 style="font-size:14px">版本紀錄 <span class="note">C5</span></h3>${p.versions.length ? `<div class="tl">${p.versions.slice().reverse().map((x) => `<div class="tl-i" style="cursor:default"><span class="d">${esc(x.d)}</span><span class="m" style="background:${R.lineColor(p.line)}"></span><span class="tx">${esc(x.c)}</span></div>`).join("")}</div>` : `<div class="note">尚無異動紀錄</div>`}</section>

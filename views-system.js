@@ -49,7 +49,7 @@
     const me = R.me(); const f = R.asgF || "mine";
     const asg = S.assign.filter((a) => (f === "mine" ? a.to === me.id : f === "byme" ? a.by === me.id : true));
     const cms = Object.entries(S.comments).flatMap(([k, arr]) => arr.map((c) => ({ k, ...c }))).sort((a, b) => (a.ts < b.ts ? 1 : -1));
-    v.innerHTML = `<div class="ph"><div><div class="eyebrow">M・協作功能</div><h1>團隊協作</h1><p>在情報、商品上留言並 @同事、把情報指派給人追蹤、用資料夾整理收藏。目前以「${esc(me.name)}（${esc(me.role)}）」身分操作，可在右上角切換角色。</p></div></div>
+    v.innerHTML = `<div class="ph"><div><div class="eyebrow">M・協作功能</div><h1>團隊協作</h1><p>在情報、商品上留言並 @同事、把情報指派給人追蹤、用資料夾整理收藏。目前以「${esc(me.name)}（${esc(me.role)}）」身分操作，要換人操作請從右上角登出再登入。</p></div></div>
       <div class="grid g-main" style="align-items:start"><section class="card"><div class="card-h"><h2>指派追蹤</h2><div class="row"><span class="code">M2</span><div class="seg">${[["mine", "指派給我"], ["byme", "我指派的"], ["all", "全部"]].map(([k, t]) => `<button data-af="${k}" aria-pressed="${f === k}">${t}</button>`).join("")}</div></div></div>
         ${asg.map((a) => `<div class="row" style="padding:10px 0;border-bottom:1px solid var(--line);align-items:flex-start;flex-wrap:nowrap"><input type="checkbox" data-done="${a.id}" ${a.done ? "checked" : ""} aria-label="完成"><div style="flex:1;min-width:0"><div class="small muted">${esc(R.user(a.by).name)} → <b>${esc(R.user(a.to).name)}</b>・期限 ${esc(a.due)}${a.done ? "・已完成" : ""}</div><div style="${a.done ? "text-decoration:line-through;color:var(--muted)" : ""}">${esc(a.note)}</div><div class="row" style="margin-top:4px">${R.citeHTML(a.item)}<span class="small ink2">${esc(itemLabel(a.item))}</span></div></div></div>`).join("") || `<div class="empty">沒有指派項目</div>`}</section>
         <section class="card"><div class="card-h"><h2>最新留言</h2><span class="code">M1</span></div>${cms.slice(0, 10).map((c) => `<div style="padding:8px 0;border-bottom:1px solid var(--line)"><div class="small"><b>${esc(c.u)}</b> <span class="muted mono">${esc(c.ts)}</span> 在 ${R.citeHTML(c.k)}</div><div class="small">${esc(c.t)}</div></div>`).join("") || `<div class="note">還沒有留言。打開任一則情報或商品，在最下方留言並 @同事。</div>`}</section></div>
@@ -64,12 +64,16 @@
 
   // ================= N. ADMIN =================
   R.ROUTES.admin = (v) => {
+    if (!R.can("admin")) {
+      v.innerHTML = `<div class="ph"><div><div class="eyebrow">N・後台管理</div><h1>後台管理</h1></div></div><div class="callout warn">後台管理只開放給「管理員」。你目前的權限是「${esc(R.perm())}」，如需調整請洽管理員。</div>`;
+      return;
+    }
     const tab = R.admTab || "sources";
     const tabs = [["sources", "資料來源", "N1"], ["targets", "公司與戰場", "N2"], ["users", "使用者與權限", "N3"], ["usage", "AI 用量", "N4"], ["audit", "操作紀錄", "N5"], ["tags", "分類與標籤", "N6"]];
     v.innerHTML = `<div class="ph"><div><div class="eyebrow">N・後台管理</div><h1>後台管理</h1><p>管理資料來源、追蹤範圍、權限與 AI 成本，所有操作都有稽核紀錄。</p></div><div class="acts"><button class="btn" id="resetBtn">重設示範資料</button></div></div>
       <div class="tabs" role="tablist">${tabs.map(([k, t, c]) => `<button role="tab" aria-selected="${tab === k}" data-at="${k}">${t} <span class="mono small muted">${c}</span></button>`).join("")}</div><div id="admBody"></div>`;
     R.$$("[data-at]", v).forEach((b) => (b.onclick = () => { R.admTab = b.dataset.at; R.route(); }));
-    R.$("#resetBtn", v).onclick = () => R.openSheet({ title: "重設示範資料？", modal: true, body: `<p>會清除這個瀏覽器中的追蹤設定、留言、指派、AI 用量與新增的情報、商品，回到初始示範狀態。</p><div class="row"><button class="btn primary" id="rsOk">確定重設</button><button class="btn" data-close>取消</button></div>`, mount: (el) => { el.querySelector("#rsOk").onclick = R.reset; el.querySelector("[data-close]").onclick = R.closeLayer; } });
+    R.$("#resetBtn", v).onclick = () => R.openSheet({ title: "重設示範資料？", modal: true, body: `<p>會清除這個瀏覽器中的追蹤設定、留言、指派、AI 用量與新增的情報、商品，所有人的密碼與權限也會回到預設，回到初始示範狀態。</p><div class="row"><button class="btn primary" id="rsOk">確定重設</button><button class="btn" data-close>取消</button></div>`, mount: (el) => { el.querySelector("#rsOk").onclick = R.reset; el.querySelector("[data-close]").onclick = R.closeLayer; } });
     const el = R.$("#admBody", v);
     if (tab === "sources") {
       const src = D.SOURCES.concat(S.sourcesExtra || []);
@@ -90,9 +94,15 @@
       R.$$("[data-trk]", el).forEach((c) => (c.onchange = () => { off[c.dataset.trk] = !c.checked; R.save(); R.audit(c.checked ? "追蹤公司" : "取消追蹤公司", c.dataset.trk); }));
       R.$("#kwSave", el).onclick = () => { S.lineKw = {}; Object.keys(D.LINES).forEach((l) => (S.lineKw[l] = R.$("#kw-" + l, el).value)); R.save(); R.audit("更新戰場關鍵字", ""); R.toast("已儲存"); };
     } else if (tab === "users") {
-      el.innerHTML = `<div class="tw"><table class="t"><thead><tr><th>姓名</th><th>部門角色</th><th>權限</th><th>說明</th></tr></thead><tbody>${D.TEAM.map((m) => { const u = S.users.find((x) => x.id === m.id) || { perm: "檢視" }; return `<tr><td>${esc(m.name)}</td><td>${esc(m.role)}</td><td><select data-perm="${m.id}" aria-label="${esc(m.name)} 權限">${["管理員", "編輯", "檢視"].map((p) => `<option ${u.perm === p ? "selected" : ""}>${p}</option>`).join("")}</select></td><td class="small ink2">${{ 管理員: "可管理來源、權限與 AI 預算", 編輯: "可修正 AI 抽取結果、新增情報與商品", 檢視: "可閱讀、留言、使用 AI 研究助理" }[u.perm]}</td></tr>`; }).join("")}</tbody></table></div>
-        <p class="note" style="margin-top:8px">正式版建議串接公司 SSO（Azure AD），權限依部門自動帶入。</p>`;
-      R.$$("[data-perm]", el).forEach((s) => (s.onchange = () => { const u = S.users.find((x) => x.id === s.dataset.perm); u.perm = s.value; R.save(); R.audit("變更權限", `${R.user(u.id).name} → ${s.value}`); R.route(); }));
+      el.innerHTML = `<div class="tw"><table class="t"><thead><tr><th>姓名</th><th>部門角色</th><th>權限</th><th>說明</th><th>密碼</th></tr></thead><tbody>${D.TEAM.map((m) => { const u = R.account(m.id); return `<tr><td>${esc(m.name)}${m.id === R.me().id ? ` <span class="note">（你）</span>` : ""}</td><td>${esc(m.role)}</td><td><select data-perm="${m.id}" aria-label="${esc(m.name)} 權限">${["管理員", "編輯", "檢視"].map((p) => `<option ${u.perm === p ? "selected" : ""}>${p}</option>`).join("")}</select></td><td class="small ink2">${{ 管理員: "可管理來源、權限與 AI 預算", 編輯: "可修正 AI 抽取結果、新增情報與商品", 檢視: "可閱讀、留言、使用 AI 研究助理" }[u.perm]}</td>
+          <td style="white-space:nowrap"><span class="small ${R.hasCustomPw(m.id) ? "ink2" : "muted"}">${R.hasCustomPw(m.id) ? "已自訂" : "預設密碼"}</span> ${R.hasCustomPw(m.id) ? `<button class="btn sm ghost" data-pwreset="${m.id}">重設</button>` : ""}</td></tr>`; }).join("")}</tbody></table></div>
+        <p class="note" style="margin-top:8px">忘記密碼時可在這裡重設為預設密碼，本人登入後可從右上角自行修改。正式版建議串接公司 SSO（Azure AD），權限依部門自動帶入。</p>`;
+      R.$$("[data-perm]", el).forEach((s) => (s.onchange = () => {
+        const u = R.account(s.dataset.perm);
+        if (u.perm === "管理員" && s.value !== "管理員" && S.users.filter((x) => x.perm === "管理員").length <= 1) { s.value = "管理員"; return R.toast("至少要保留一位管理員"); }
+        u.perm = s.value; R.save(); R.applyPerm(); R.renderUser(); R.audit("變更權限", `${R.user(u.id).name} → ${s.value}`); R.route();
+      }));
+      R.$$("[data-pwreset]", el).forEach((b) => (b.onclick = () => { const id = b.dataset.pwreset; R.resetPw(id); R.audit("重設密碼", R.user(id).name); R.toast(`已將 ${R.user(id).name} 的密碼重設為預設密碼`); R.route(); }));
     } else if (tab === "usage") {
       const a = S.ai; const tok = Math.round((a.inChars + a.outChars) / 1.5); const pct = Math.min(100, (a.calls / S.budget) * 100);
       el.innerHTML = `<div class="grid g4"><div class="card kpi"><span class="lab">AI 呼叫次數（本瀏覽器）</span><span class="val">${a.calls}</span></div><div class="card kpi"><span class="lab">即時 AI／示範回覆</span><span class="val">${a.live}<small>／${a.demo}</small></span></div><div class="card kpi"><span class="lab">估計 tokens</span><span class="val">${R.fmt(tok)}</span><span class="delta muted">輸入 ${R.fmt(a.inChars)} 字、輸出 ${R.fmt(a.outChars)} 字</span></div>
@@ -140,7 +150,7 @@
           <tr><td>過度依賴 AI 做決策</td><td class="small">AI 產出定位為「草稿與提醒」，決策前需查證，介面全程標示</td></tr>
           <tr><td>機密外洩</td><td class="small">不處理內部與客戶資料；正式版用企業 API、資料不用於模型訓練</td></tr></tbody></table></div></section></div>
       <section class="card"><div class="card-h"><h2>展示範圍、限制與落地架構</h2><span class="note">原型 vs 正式版</span></div>
-        <div class="grid g2"><div><h3 style="font-size:14px">這個原型做到的</h3><ul class="md small"><li>15 個功能模組（A–O）都可操作</li><li>AI 功能在輸入團隊密碼後為即時產生；否則使用示範回覆</li><li>9 則公開報導與官方數據附來源連結；其餘商品規格、新聞情境、宣告利率為模擬資料</li><li>個人設定、留言與指派存在瀏覽器中</li></ul></div>
+        <div class="grid g2"><div><h3 style="font-size:14px">這個原型做到的</h3><ul class="md small"><li>15 個功能模組（A–O）都可操作</li><li>AI 功能在輸入團隊密碼後為即時產生；否則使用示範回覆</li><li>9 則公開報導與官方數據附來源連結；其餘商品規格、新聞情境、宣告利率為模擬資料</li><li>個人設定、留言與指派存在瀏覽器中</li><li>登入密碼以雜湊存在瀏覽器，權限分管理員／編輯／檢視三級（原型示範，正式版改用 SSO）</li></ul></div>
         <div><h3 style="font-size:14px">正式版的架構</h3><div class="stack small" style="gap:6px">${[["資料蒐集", "排程爬蟲＋RSS（GitHub Actions／Cloud Scheduler），遵守 robots"], ["資料庫", "PostgreSQL＋pgvector（情報、商品、版本、向量索引）"], ["AI 層", "Claude API：分類、摘要、規格抽取、RAG 問答，所有輸出附來源"], ["應用層", "Next.js 網頁，SSO 登入，依部門權限"], ["通知", "Email／Microsoft Teams，排程寄送週報"]].map(([a, b], i) => `<div class="row" style="flex-wrap:nowrap;align-items:flex-start"><span class="mono muted" style="flex:none;width:18px">${i + 1}</span><b style="flex:none;width:72px;font-weight:500">${a}</b><span class="ink2">${b}</span></div>`).join("")}</div></div></div></section>`;
   };
 

@@ -60,11 +60,11 @@
 
   // 角色以 js/roles.js 的 getCurrentRole() 為準；沒有登入時用角色反查示範使用者
   const ROLE_USER = { pm: "u1", marketing: "u2", actuary: "u3", channel: "u4", investment: "u6", exec: "u5" };
-  R.me = () => D.TEAM.find((t) => t.id === (R.session ? R.session.uid : ROLE_USER[window.getCurrentRole()]));
+  R.me = () => R.user(R.session ? R.session.uid : ROLE_USER[window.getCurrentRole()]); // R.user 會被 auth.js 換成讀個人資料的版本
   R.user = (id) => D.TEAM.find((t) => t.id === id) || { name: id, role: "" };
 
   R.audit = (action, target = "") => {
-    S.audit.unshift({ ts: R.now(), u: R.me().name, action, target });
+    S.audit.unshift({ ts: R.now(), u: R.me().name, uid: R.me().id, action, target });
     S.audit = S.audit.slice(0, 300);
     R.save();
   };
@@ -245,8 +245,9 @@
   R.renderAIChip = () => {
     const c = document.getElementById("aiChip"); if (!c) return;
     c.classList.toggle("live", AI.live);
-    c.querySelector("span").textContent = AI.live ? "AI 即時連線" : !AI.checked ? "AI 檢查中…" : AI.server && AI.needCode ? "AI 未登入" : "AI 示範模式";
-    c.title = AI.live ? "AI 功能透過團隊伺服器即時產生" : AI.server && AI.needCode ? "輸入團隊密碼即可啟用即時 AI" : "未連上 AI 伺服器：AI 功能使用預先產生的示範回覆";
+    const t = window.I18N.t;
+    c.querySelector("span").textContent = t(AI.live ? "AI 即時連線" : !AI.checked ? "AI 檢查中…" : AI.server && AI.needCode ? "AI 未登入" : "AI 示範模式");
+    c.title = t(AI.live ? "AI 功能透過團隊伺服器即時產生" : AI.server && AI.needCode ? "輸入團隊密碼即可啟用即時 AI" : "未連上 AI 伺服器：AI 功能使用預先產生的示範回覆");
   };
   // compact context for prompts
   R.ctxNews = (list) => (list || R.allNews()).map((n) => `[${n.id}] ${n.d}｜${n.real ? "公開報導" : "模擬情境"}｜${n.cat}｜公司:${n.co.map(R.coName).join("、") || "—"}｜戰場:${n.lines.map((l) => D.LINES[l].name).join("、")}｜重要性${n.imp}｜${n.t}｜摘要:${n.sum.join(" ")}｜影響:${n.impact.text}`).join("\n");
@@ -414,13 +415,14 @@
     { h: "商品" }, { id: "products", t: "商品資料庫", c: "C" }, { id: "compare", t: "競品比較", c: "D" }, { id: "rates", t: "利率與投資標的", c: "F" },
     { h: "市場" }, { id: "market", t: "市場數據", c: "E" }, { id: "companies", t: "競爭公司", c: "H" },
     { h: "AI 工具" }, { id: "assistant", t: "AI 研究助理", c: "I" }, { id: "ideas", t: "商品機會雷達", c: "J" }, { id: "reports", t: "報告中心", c: "K" },
-    { h: "我的" }, { id: "watch", t: "追蹤與通知", c: "L" }, { id: "collab", t: "團隊協作", c: "M" },
+    { h: "我的" }, { id: "account", t: "個人帳戶", c: "P" }, { id: "watch", t: "追蹤與通知", c: "L" }, { id: "collab", t: "團隊協作", c: "M" },
     { h: "系統" }, { id: "admin", t: "後台管理", c: "N" }, { id: "trust", t: "AI 可信度", c: "O" },
   ];
   R.renderNav = () => {
     const cur = { product: "products", event: "home" }[R.current()] || R.current(); // 詳細頁沒有自己的選單項目
-    document.getElementById("nav").innerHTML = R.NAV.map((n) => n.h ? `<div class="nav-h">${n.h}</div>` :
-      `<a href="#${n.id}" ${cur === n.id ? 'aria-current="page"' : ""}>${n.t}<span class="code">${n.c}</span></a>`).join("");
+    const t = window.I18N.t;
+    document.getElementById("nav").innerHTML = R.NAV.map((n) => n.h ? `<div class="nav-h">${t(n.h)}</div>` :
+      `<a href="#${n.id}" ${cur === n.id ? 'aria-current="page"' : ""}>${t(n.t)}<span class="code">${n.c}</span></a>`).join("");
   };
   // hash 可以帶參數，例如 #event?id=evt_mock_03；R.param("id") 取出參數
   R.current = () => { const h = (location.hash || "").replace("#", "").split("?")[0]; return R.ROUTES[h] ? h : "home"; };

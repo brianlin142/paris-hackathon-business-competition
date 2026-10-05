@@ -72,7 +72,7 @@
     };
     R.$$("[data-fline]", v).forEach((b) => (b.onclick = () => { f.line = f.line === b.dataset.fline ? "" : b.dataset.fline; R.route(); }));
     R.$$("[data-merge]", v).forEach((b) => (b.onclick = () => { f.merged = b.dataset.merge === "1"; R.route(); }));
-    R.$$("[data-lang]", v).forEach((b) => (b.onclick = () => { S.lang = b.dataset.lang; R.save(); R.route(); }));
+    R.$$("[data-lang]", v).forEach((b) => (b.onclick = () => R.acct.updatePrefs(R.session.uid, { lang: b.dataset.lang }))); // 跟全站語言設定同步
     R.$("#ingestBtn", v).onclick = () => ingest(() => R.route());
     R.$("#pasteBtn", v).onclick = () => pasteDialog();
   };

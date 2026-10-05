@@ -49,9 +49,21 @@
   document.getElementById("aiChip").onclick = aiSheet;
   // 示範角色：給 demo 影片快速切換，角色以 getCurrentRole() 為準
   const roleSel = document.getElementById("roleSel");
-  roleSel.innerHTML = Object.entries(window.ROLE_CONFIG).map(([k, c]) => `<option value="${k}">${esc(c.name)}（${esc(c.dept)}）</option>`).join("");
-  roleSel.value = window.getCurrentRole();
+  const t = window.I18N.t;
+  const fillRoles = () => {
+    roleSel.innerHTML = Object.entries(window.ROLE_CONFIG).map(([k, c]) => `<option value="${k}">${esc(t(c.name))}（${esc(t(c.dept))}）</option>`).join("");
+    roleSel.value = window.getCurrentRole();
+  };
+  fillRoles();
   roleSel.onchange = () => window.setCurrentRole(roleSel.value);
+  // 切換語言：靜態文字由 I18N.apply 處理，這裡重畫選單、示範角色和目前頁面；舊情報頁的新聞英文標題也跟著切換
+  window.addEventListener("langchange", (e) => {
+    S.lang = e.detail.lang; R.save();
+    fillRoles();
+    R.renderAIChip();
+    if (R.session) { R.renderNav(); R.route(); }
+  });
+  window.I18N.apply();
   window.addEventListener("rolechange", (e) => {
     roleSel.value = e.detail.role;
     if (R.session && R.current() === "home") R.route();

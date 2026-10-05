@@ -429,6 +429,36 @@ table.t { width: 100%; border-collapse: collapse; font-size: 13px; }
 .cmp-t tr.diff-row td, .cmp-t tr.diff-row th[scope=row] { background: var(--warn-soft); }
 .cmp-t th.self-col { box-shadow: inset 0 3px 0 var(--self); }
 
+/* ---------- 個人帳戶（auth.js、js/account.js） ---------- */
+.avatar.lg { width: 56px; height: 56px; font-size: 22px; }
+.avatar.sm { width: 24px; height: 24px; font-size: 11px; }
+.user-pop .menu a { display: block; text-align: left; padding: 8px 10px; border-radius: 6px; color: var(--ink); text-decoration: none; }
+.user-pop .menu a:hover { background: var(--surface-2); }
+.user-pop .menu + .menu, .um-prefs + .menu { border-top: 1px solid var(--line); }
+.um-prefs { border-top: 1px solid var(--line); padding: 8px 14px; display: flex; flex-direction: column; gap: 8px; }
+.um-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.um-row .seg button, .acc-ph + .tabs + div .seg button { padding: 3px 10px; font-size: 12px; }
+.tabs a { padding: 8px 14px; color: var(--ink-2); border-bottom: 2px solid transparent; white-space: nowrap; font-size: 14px; text-decoration: none; }
+.tabs a[aria-selected="true"] { color: var(--accent); border-bottom-color: var(--accent); font-weight: 500; }
+.tabs + #accBody { margin-top: 4px; }
+table.kv th[scope=row] { width: 34%; color: var(--ink-2); font-weight: 500; background: var(--surface-2); }
+.swatch { position: relative; cursor: pointer; }
+.swatch input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.swatch span[aria-hidden] { width: 36px; height: 36px; border-radius: 50%; display: inline-grid; place-items: center; background: var(--c); color: #fff; font-weight: 500; border: 3px solid transparent; box-shadow: 0 0 0 1px var(--line); }
+.swatch input:checked + span { border-color: var(--surface); box-shadow: 0 0 0 2px var(--accent); }
+.swatch input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 2px; }
+.pw-wrap input { width: 100%; padding-right: 60px; }
+.pw-meter { display: flex; gap: 4px; margin-top: 6px; }
+.pw-meter i { flex: 1; height: 4px; border-radius: 2px; background: var(--surface-2); }
+.pw-meter[data-s="1"] i:nth-child(1) { background: var(--crit); }
+.pw-meter[data-s="2"] i:nth-child(-n+2) { background: var(--warn); }
+.pw-meter[data-s="3"] i { background: var(--good); }
+.pw-rules { list-style: none; margin: 6px 0 0; padding: 0; font-size: 12px; color: var(--muted); display: flex; flex-direction: column; gap: 2px; }
+.pw-rules li::before { content: "○ "; }
+.pw-rules li.ok { color: var(--good-ink); }
+.pw-rules li.ok::before { content: "✓ "; }
+.pw-rules.static li::before { content: "・"; }
+
 @media (max-width: 1100px) {
   .g4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .g-main, .g3, .home-sec { grid-template-columns: minmax(0, 1fr); }
@@ -467,37 +497,37 @@ table.t { width: 100%; border-collapse: collapse; font-size: 13px; }
   <aside class="side" id="side" aria-label="主選單">
     <div class="brand">
       <svg width="30" height="30" viewBox="0 0 30 30" aria-hidden="true"><circle cx="15" cy="15" r="13" fill="none" stroke="var(--accent)" stroke-width="1.5"/><circle cx="15" cy="15" r="8" fill="none" stroke="var(--accent)" stroke-width="1" opacity=".55"/><path d="M15 15 L15 2 A13 13 0 0 1 26.3 8.5 Z" fill="var(--accent)" opacity=".28"/><circle cx="21" cy="9.5" r="2" fill="var(--crit)"/><circle cx="15" cy="15" r="1.6" fill="var(--accent)"/></svg>
-      <div><b>商品情報雷達</b><span>Product Intel</span></div>
+      <div><b data-i18n="商品情報雷達">商品情報雷達</b><span>Product Intel</span></div>
     </div>
     <nav class="nav" id="nav"></nav>
     <div class="side-foot">
-      <div>3-1 商品與市場情報助手</div>
-      <div>原型版本 v0.9・資料截至 2026/10/03</div>
+      <div data-i18n="3-1 商品與市場情報助手">3-1 商品與市場情報助手</div>
+      <div data-i18n="原型版本 v0.9・資料截至 2026/10/03">原型版本 v0.9・資料截至 2026/10/03</div>
     </div>
   </aside>
   <div class="main">
     <header class="top">
-      <button class="btn icon-btn menu-btn" id="menuBtn" aria-label="開啟選單"><svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M2 4h14M2 9h14M2 14h14" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linecap="round"/></svg></button>
+      <button class="btn icon-btn menu-btn" id="menuBtn" aria-label="開啟選單" data-i18n-aria="開啟選單"><svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M2 4h14M2 9h14M2 14h14" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linecap="round"/></svg></button>
       <div class="search">
         <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M11 11l3.5 3.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
-        <input id="gsearch" type="search" placeholder="搜尋情報、商品、公司、法規（例如：分紅、安聯、宣告利率）" autocomplete="off" aria-label="全站搜尋">
+        <input id="gsearch" type="search" placeholder="搜尋情報、商品、公司、法規（例如：分紅、安聯、宣告利率）" data-i18n-ph="搜尋情報、商品、公司、法規（例如：分紅、安聯、宣告利率）" autocomplete="off" aria-label="全站搜尋" data-i18n-aria="全站搜尋">
         <div class="search-pop" id="gsearchPop" hidden></div>
       </div>
       <div class="top-tools">
-        <label class="role-pick" title="示範用：快速切換角色視角"><span class="hide-sm">示範角色</span><select id="roleSel" aria-label="示範角色"></select></label>
+        <label class="role-pick" title="示範用：快速切換角色視角" data-i18n-title="示範用：快速切換角色視角"><span class="hide-sm" data-i18n="示範角色">示範角色</span><select id="roleSel" aria-label="示範角色" data-i18n-aria="示範角色"></select></label>
         <button class="ai-chip" id="aiChip" title="AI 連線狀態"><i></i><span>示範模式</span></button>
-        <button class="btn sm hide-sm" id="tourBtn">Demo 導覽</button>
+        <button class="btn sm hide-sm" id="tourBtn" data-i18n="Demo 導覽">Demo 導覽</button>
         <div style="position:relative">
-          <button class="btn icon-btn" id="bellBtn" aria-label="通知"><svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M4.5 12.5V8a4.5 4.5 0 0 1 9 0v4.5l1.5 1.5H3z M7.5 15.5a1.6 1.6 0 0 0 3 0" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg><span class="dot" id="bellDot" hidden>0</span></button>
+          <button class="btn icon-btn" id="bellBtn" aria-label="通知" data-i18n-aria="通知"><svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M4.5 12.5V8a4.5 4.5 0 0 1 9 0v4.5l1.5 1.5H3z M7.5 15.5a1.6 1.6 0 0 0 3 0" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg><span class="dot" id="bellDot" hidden>0</span></button>
           <div class="pop" id="bellPop" hidden></div>
         </div>
         <div style="position:relative">
-          <button class="user-btn" id="userBtn" aria-haspopup="true" aria-expanded="false" aria-label="帳號選單"><span class="avatar" id="userAv"></span><span class="hide-sm" id="userName"></span></button>
+          <button class="user-btn" id="userBtn" aria-haspopup="true" aria-expanded="false" aria-label="帳號選單" data-i18n-aria="帳號選單"><span class="avatar" id="userAv"></span><span class="hide-sm" id="userName"></span></button>
           <div class="pop user-pop" id="userPop" hidden></div>
         </div>
       </div>
     </header>
-    <div class="demo-band" id="demoBand">原型展示：標「模擬」者為示範資料，非各公司實際資訊；標「公開」者取自公開報導並附來源。</div>
+    <div class="demo-band" id="demoBand" data-i18n="原型展示：標「模擬」者為示範資料，非各公司實際資訊；標「公開」者取自公開報導並附來源。">原型展示：標「模擬」者為示範資料，非各公司實際資訊；標「公開」者取自公開報導並附來源。</div>
     <main class="view" id="view" tabindex="-1"></main>
   </div>
 </div>
@@ -507,6 +537,8 @@ table.t { width: 100%; border-collapse: collapse; font-size: 13px; }
 <script src="mock/mock-db.js"></script>
 <script src="js/api.js"></script>
 <script src="js/roles.js"></script>
+<script src="js/i18n.js"></script>
+<script src="js/i18n-en.js"></script>
 <script src="js/components.js"></script>
 <script src="data.js"></script>
 <script src="data-live.js"></script>
@@ -520,6 +552,7 @@ table.t { width: 100%; border-collapse: collapse; font-size: 13px; }
 <script src="views-system.js"></script>
 <script src="js/home.js"></script>
 <script src="js/pages.js"></script>
+<script src="js/account.js"></script>
 <script src="auth.js"></script>
 <script src="boot.js"></script>
 </body></html>

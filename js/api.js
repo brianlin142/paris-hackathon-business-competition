@@ -471,4 +471,46 @@
     battleCard: route("battleCard", mockBattleCard, (s, r) => http("GET", `/battle-card?self=${s}&rival=${r}`)),
     getHome: route("getHome", mockGetHome, (role) => http("GET", "/home?role=" + role)),
   };
+
+  // ---------------- AI 研究助理（沿用現有的 Vercel api/ai.js，不分 mock／真實） ----------------
+  // input：{ messages:[{role, content}], tier, images }；opts：{ accessCode, onText({ text }), signal }
+  // 回傳 { data: { text, truncated }, meta }；失敗 throw { code, message, text（已收到的部分文字） }
+  const AI_ENDPOINT = "api/ai";
+  window.API.chat = async function (input, opts = {}) {
+    let res, text = "", stop = null;
+    try {
+      res = await fetch(AI_ENDPOINT, { method: "POST", headers: { "content-type": "application/json", "x-access-code": opts.accessCode || "" }, body: JSON.stringify(input), signal: opts.signal });
+    } catch (e) {
+      throw { code: opts.signal && opts.signal.aborted ? "cancelled" : "upstream_error", message: "連不上 AI 伺服器", text };
+    }
+    if (!res.ok) {
+      const j = await res.json().catch(() => ({}));
+      throw { code: j.error || (res.status === 401 ? "unauthorized" : "upstream_error"), message: res.statusText, text };
+    }
+    // 回傳是 NDJSON 串流：{"t":"片段"} … 最後 {"done":true,"stop":"end_turn"} 或 {"error":"代碼"}
+    const reader = res.body.getReader(), dec = new TextDecoder();
+    let buf = "";
+    try {
+      for (;;) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buf += dec.decode(value, { stream: true });
+        let i;
+        while ((i = buf.indexOf("\n")) >= 0) {
+          const line = buf.slice(0, i); buf = buf.slice(i + 1);
+          if (!line.trim()) continue;
+          const ev = JSON.parse(line);
+          if (ev.t) { text += ev.t; if (opts.onText) opts.onText({ text }); }
+          else if (ev.error) throw { code: ev.error, message: ev.error, text };
+          else if (ev.done) stop = ev.stop;
+        }
+      }
+    } catch (e) {
+      if (opts.signal && opts.signal.aborted) throw { code: "cancelled", message: "已取消", text };
+      throw e && e.code ? e : { code: "upstream_error", message: "AI 串流中斷", text };
+    }
+    if (!stop) throw { code: "upstream_error", message: "AI 回覆不完整", text };
+    if (!text.trim()) throw { code: "empty_completion", message: "AI 沒有回覆內容", text };
+    return ok({ text, truncated: stop === "max_tokens" });
+  };
 })();

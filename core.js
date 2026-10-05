@@ -194,37 +194,8 @@
     if (m) try { return JSON.parse(m[0]); } catch (e) {}
     throw { code: "invalid_json", text: t };
   };
-  // 呼叫伺服器並讀取串流；onText 每次收到新文字時，帶入目前累積的全文
-  const callAPI = async (body, onText, signal) => {
-    let res, text = "", stop = null;
-    try { res = await fetch(API, { method: "POST", headers: { "content-type": "application/json", "x-access-code": AI.code() }, body: JSON.stringify(body), signal }); }
-    catch (e) { throw { code: signal && signal.aborted ? "cancelled" : "upstream_error", text }; }
-    if (!res.ok) { let j = {}; try { j = await res.json(); } catch (e) {} throw { code: j.error || (res.status === 401 ? "unauthorized" : "upstream_error"), text }; }
-    const reader = res.body.getReader(), dec = new TextDecoder();
-    let buf = "";
-    try {
-      for (;;) {
-        const { value, done } = await reader.read();
-        if (done) break;
-        buf += dec.decode(value, { stream: true });
-        let i;
-        while ((i = buf.indexOf("\n")) >= 0) {
-          const line = buf.slice(0, i); buf = buf.slice(i + 1);
-          if (!line.trim()) continue;
-          const ev = JSON.parse(line);
-          if (ev.t) { text += ev.t; if (onText) onText({ text }); }
-          else if (ev.error) throw { code: ev.error, text };
-          else if (ev.done) stop = ev.stop;
-        }
-      }
-    } catch (e) {
-      if (signal && signal.aborted) throw { code: "cancelled", text };
-      throw e && e.code ? e : { code: "upstream_error", text };
-    }
-    if (!stop) throw { code: "upstream_error", text };
-    if (!text.trim()) throw { code: "empty_completion", text };
-    return { text, truncated: stop === "max_tokens" };
-  };
+  // 呼叫伺服器並讀取串流（實作在 js/api.js 的 API.chat）；onText 每次收到新文字時，帶入目前累積的全文
+  const callAPI = async (body, onText, signal) => (await window.API.chat(body, { accessCode: AI.code(), onText, signal })).data;
   const cache = new Map(); // 同一個問題重複按時直接沿用結果（cache:false 的功能除外）
   // run({feature, prompt, json, tier, onText, signal, demo, cache, images})
   AI.run = async (o) => {
@@ -447,7 +418,7 @@
     { h: "系統" }, { id: "admin", t: "後台管理", c: "N" }, { id: "trust", t: "AI 可信度", c: "O" },
   ];
   R.renderNav = () => {
-    const cur = R.current();
+    const cur = { product: "products", event: "home" }[R.current()] || R.current(); // 詳細頁沒有自己的選單項目
     document.getElementById("nav").innerHTML = R.NAV.map((n) => n.h ? `<div class="nav-h">${n.h}</div>` :
       `<a href="#${n.id}" ${cur === n.id ? 'aria-current="page"' : ""}>${n.t}<span class="code">${n.c}</span></a>`).join("");
   };

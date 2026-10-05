@@ -163,8 +163,7 @@
           ${n.url ? `<a href="${esc(n.url)}" target="_blank" rel="noopener">開啟原文 ↗</a>` : `<div class="note">此為模擬情境，沒有原文連結。正式版會連到原始報導。</div>`}
           <div class="note">只保存摘要與連結，不轉載全文（O7）。</div></section>
         ${evs.length ? `<section class="stack"><h3 style="font-size:14px">同一事件的其他報導 <span class="note">B6 已合併</span></h3>${evs.map((x) => `<button class="btn ghost" style="justify-content:flex-start;text-align:left;white-space:normal" data-open-news="${x.id}"><span class="mono small muted">${esc(x.d)}</span> ${esc(x.t)}</button>`).join("")}</section>` : ""}
-        ${rel.length ? `<section class="stack"><h3 style="font-size:14px">相關商品</h3><div class="row">${rel.map((p) => `<button class="chip btnlike" data-open-product="${p.id}">${p.co === "cardif" ? "★ " : ""}${esc(R.coName(p.co))}｜${esc(p.name.replace("（示範）", ""))}</button>`).join("")}</div>
-          <div><button class="btn" id="cmpBtn">把這些商品放進競品比較</button></div></section>` : ""}
+        ${rel.length ? `<section class="stack"><h3 style="font-size:14px">相關商品</h3><div class="row">${rel.map((p) => `<button class="chip btnlike" data-open-product="${p.id}">${p.co === "cardif" ? "★ " : ""}${esc(R.coName(p.co))}｜${esc(p.name.replace("（示範）", ""))}</button>`).join("")}</div></section>` : ""}
         <section class="stack"><h3 style="font-size:14px">這則分析準確嗎？ <span class="note">B9 回饋會用來調整模型</span></h3>
           <div class="row"><button class="btn sm" data-fb="useful">有用</button><button class="btn sm" data-fb="irrelevant">不相關</button><select id="fbCat" aria-label="正確分類" style="font-size:12px"><option value="">分類錯了，應該是…</option>${D.CATS.map((c) => `<option>${c}</option>`).join("")}</select>
           ${S.fb[n.id] ? `<span class="note">已回饋（${esc(S.fb[n.id].u)}）</span>` : ""}</div></section>
@@ -178,7 +177,6 @@
         try { const r = await R.AI.run({ feature: "B5 深入分析", prompt: `${R.SYS}\n\n針對這則情報，寫出：1) 這件事的本質（一句話）2) 對法巴哪條商品線、哪個商品影響最大 3) 三個具體建議行動（含負責部門：商品開發/精算/行銷/通路）。200 字內，Markdown，附來源編號。\n\n情報：\n${R.ctxNews([n])}\n\n相關商品：\n${prodCtx}`,
             demo: deepDemo(n), onText: ({ text }) => (o.innerHTML = `<div class="ai-out md">${R.md(text)}</div>`) });
           o.innerHTML = `<div class="ai-out"><div class="md">${R.md(r.text)}</div>${R.aiMeta(r)}</div>`; R.audit("AI 深入分析", n.id); } catch (e) { o.innerHTML = `<div class="callout crit">${esc(e.message)}</div>`; } };
-      const cb = el.querySelector("#cmpBtn"); if (cb) cb.onclick = () => { S.cmp = rel.slice(0, 4).map((p) => p.id); R.save(); R.closeLayer(); R.go("compare"); };
       el.querySelectorAll("[data-fb]").forEach((b) => (b.onclick = () => { S.fb[n.id] = { t: b.dataset.fb, u: R.me().name }; R.save(); R.audit("情報回饋", `${n.id}：${b.textContent}`); R.toast("謝謝，回饋已記錄"); render(el); }));
       el.querySelector("#fbCat").onchange = (e) => { if (!e.target.value) return; S.fb[n.id] = { t: "wrongcat", to: e.target.value, u: R.me().name }; R.save(); R.audit("情報回饋：分類錯", `${n.id} → ${e.target.value}`); R.toast(`已回報正確分類：${e.target.value}`); render(el); };
       el.querySelector("#watchBtn").onclick = () => { n.co.forEach((c) => { if (!S.watch.co.includes(c)) S.watch.co.push(c); }); R.save(); R.toast("已加入追蹤清單"); render(el); };
@@ -204,7 +202,7 @@
     const regProducts = (g) => g.live
       ? g.self_products.map((n) => `<span class="chip">${esc(n)}</span>`).join("") + (g.self_count > g.self_products.length ? `<span class="note">等共 ${g.self_count} 張</span>` : "")
       : R.allProducts().filter((p) => p.co === "cardif" && g.lines.includes(p.line)).map((p) => `<button class="chip btnlike" data-open-product="${p.id}">${esc(p.name.replace("（示範）", ""))}</button>`).join("");
-    v.innerHTML = `<div class="ph"><div><div class="eyebrow">G・法規與監理動態（商品面）</div><h1>法規動態</h1><p>只看「法規對商品設計的影響」。裁罰案例與稽核追蹤屬於 5-1 題範圍，這裡不處理。</p></div>
+    v.innerHTML = `<div class="ph"><div><div class="eyebrow">G・法規與監理動態（商品面）</div><h1>法規動態</h1><p>只看「法規對商品設計的影響」。裁罰案例與稽核追蹤屬於 5-1 題範圍，這裡不處理。</p><p class="note">資料來源：法規雷達（data-live.js）。等法規改成事件格式（type＝regulation）後會改接 API。</p></div>
       <div class="acts"><button class="btn primary" id="regAI">貼上法規條文讓 AI 解析</button></div></div>
       ${D.LIVE ? `<div class="callout row between"><span>其中 <b>${D.LIVE.regs}</b> 筆是從保發中心、金管會自動抓取的真實資料（資料最新日期 ${esc(D.LIVE.asOf)}，匯出時間 ${esc(D.LIVE.generated)}），影響為規則判定。</span><button class="chip btnlike${liveOnly ? " on" : ""}" id="regLive">只看真實資料</button></div>` : ""}
       <div class="tabs" role="tablist">${topics.map((t) => `<button role="tab" aria-selected="${t === cur}" data-topic="${esc(t)}">${esc(t)}</button>`).join("")}</div>

@@ -158,8 +158,8 @@
   const STEPS = [
     { t: "1. 首頁：一眼看出哪個戰場有狀況", d: "首頁依角色切換（右上角「示範角色」）。投資型與房貸壽險亮紅燈：安聯投資型管理費調降、國泰房貸壽險放寬條件。", go: "home", pre: () => window.setCurrentRole("pm"), hl: "#w-battlefields" },
     { t: "2. 點開情報：AI 說明為什麼重要、對法巴的影響", d: "三行摘要、影響哪條商品線、來源可追溯，並可一鍵翻成英文。", go: "home", run: () => R.openNews("N01") },
-    { t: "3. 自動比較安聯新品與法巴分紅保單", d: "並排比較差異欄位自動標色，可再產生 AI 比較報告與 SWOT。", go: "compare", pre: () => { S.cmp = ["P02", "P06", "P13"]; R.cmpTab = "table"; R.save(); } },
-    { t: "4. 定位地圖：找出市場空白區", d: "藍點是法巴，淡綠格是沒有商品的空白區。", go: "compare", pre: () => { R.cmpTab = "map"; } },
+    { t: "3. 並排比較：國泰房貸壽險 vs 法巴", d: "差異欄位整列標底色，下方附 AI 比較摘要。可在「商品資料庫」勾選 2–4 張商品比較。", go: "compare?ids=p_mtg_01,r_cathay_mtg" },
+    { t: "4. 跨部門交辦：PM 轉給精算", d: "事件卡按「轉交」就能交給其他部門；精算首頁的收件匣可以改狀態，主管首頁同步看到進度。", go: "home", pre: () => window.setCurrentRole("actuary"), hl: "#w-inbox" },
     { t: "5. 問 AI：我們該怎麼回應？", d: "答案附來源編號，點擊可看原文；查不到會直說。", go: "assistant", pre: () => { R.pendingQ = "安聯推出分紅保單，我們該怎麼回應？"; } },
     { t: "6. 一鍵產出週報（中英版）", d: "可匯出 PPT、Excel、Markdown，並定時寄給團隊與總部。", go: "reports", pre: () => { R.repTab = "weekly"; R.repLang = "en"; } },
   ];

@@ -47,7 +47,7 @@
     reviews: {}, votes: {}, ideaComments: {}, audit: [], ai: { calls: 0, live: 0, demo: 0, inChars: 0, outChars: 0, by: {} },
     chats: [], tables: [], newsExtra: [], productsExtra: [], ideasExtra: [], ingested: [], cmp: ["P02", "P06", "P13"],
     sourcesOff: {}, users: [
-      { id: "u1", perm: "編輯" }, { id: "u2", perm: "編輯" }, { id: "u3", perm: "檢視" }, { id: "u4", perm: "檢視" }, { id: "u5", perm: "管理員" },
+      { id: "u1", perm: "編輯" }, { id: "u2", perm: "編輯" }, { id: "u3", perm: "檢視" }, { id: "u4", perm: "檢視" }, { id: "u6", perm: "檢視" }, { id: "u5", perm: "管理員" },
     ], tagsExtra: [], cats: null, budget: 3000,
   };
   let S;
@@ -58,8 +58,9 @@
   R.save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} };
   R.reset = () => { try { localStorage.removeItem(KEY); } catch (e) {} location.hash = "home"; location.reload(); };
 
-  const ROLE_USER = { pm: "u1", mkt: "u2", act: "u3", ch: "u4", exec: "u5" };
-  R.me = () => D.TEAM.find((t) => t.id === (R.session ? R.session.uid : ROLE_USER[S.role]));
+  // 角色以 js/roles.js 的 getCurrentRole() 為準；沒有登入時用角色反查示範使用者
+  const ROLE_USER = { pm: "u1", marketing: "u2", actuary: "u3", channel: "u4", investment: "u6", exec: "u5" };
+  R.me = () => D.TEAM.find((t) => t.id === (R.session ? R.session.uid : ROLE_USER[window.getCurrentRole()]));
   R.user = (id) => D.TEAM.find((t) => t.id === id) || { name: id, role: "" };
 
   R.audit = (action, target = "") => {

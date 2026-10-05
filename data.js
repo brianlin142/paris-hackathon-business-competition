@@ -411,10 +411,11 @@ window.RADAR_DATA = (function () {
   ];
 
   const TEAM = [
-    { id: "u1", name: "林品妍", role: "商品開發 PM" },
-    { id: "u2", name: "陳行銷", role: "行銷（MKT）" },
+    { id: "u1", name: "林品妍", role: "商品 PM" },
+    { id: "u2", name: "陳行銷", role: "行銷" },
     { id: "u3", name: "黃精算", role: "精算" },
-    { id: "u4", name: "吳通路", role: "通路支援（銀保）" },
+    { id: "u4", name: "吳通路", role: "通路" },
+    { id: "u6", name: "李投資", role: "投資型商品" },
     { id: "u5", name: "張協理", role: "主管" },
   ];
 

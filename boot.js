@@ -47,6 +47,15 @@
       if (out) out.onclick = async () => { await AI.setCode(""); R.closeLayer(); R.toast("已登出，AI 改用示範回覆"); };
     } });
   document.getElementById("aiChip").onclick = aiSheet;
+  // 示範角色：給 demo 影片快速切換，角色以 getCurrentRole() 為準
+  const roleSel = document.getElementById("roleSel");
+  roleSel.innerHTML = Object.entries(window.ROLE_CONFIG).map(([k, c]) => `<option value="${k}">${esc(c.name)}（${esc(c.dept)}）</option>`).join("");
+  roleSel.value = window.getCurrentRole();
+  roleSel.onchange = () => window.setCurrentRole(roleSel.value);
+  window.addEventListener("rolechange", (e) => {
+    roleSel.value = e.detail.role;
+    if (R.session && R.current() === "home") R.route();
+  });
   document.getElementById("tourBtn").onclick = () => R.tour(0);
   window.addEventListener("hashchange", R.route);
   R.renderAIChip();

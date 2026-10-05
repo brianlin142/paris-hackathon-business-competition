@@ -86,6 +86,8 @@ p { margin: 0; }
 .search-pop button { display: flex; width: 100%; text-align: left; gap: 10px; padding: 8px 12px; border: 0; background: none; cursor: pointer; align-items: baseline; }
 .search-pop button:hover, .search-pop button:focus { background: var(--surface-2); }
 .top-tools { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.role-pick { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
+.role-pick select { padding: 4px 8px; font-size: 13px; max-width: 220px; }
 .ai-chip { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); white-space: nowrap; cursor: pointer; }
 .ai-chip i { width: 8px; height: 8px; border-radius: 50%; background: var(--warn); display: inline-block; }
 .ai-chip.live i { background: var(--good); }
@@ -340,6 +342,7 @@ table.t { width: 100%; border-collapse: collapse; font-size: 13px; }
   .item { grid-template-columns: minmax(0, 1fr); gap: 4px; }
   .ph h1 { font-size: 20px; }
   .top-tools .hide-sm { display: none; }
+  .role-pick select { max-width: 120px; }
 }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
 </style>
@@ -366,6 +369,7 @@ table.t { width: 100%; border-collapse: collapse; font-size: 13px; }
         <div class="search-pop" id="gsearchPop" hidden></div>
       </div>
       <div class="top-tools">
+        <label class="role-pick" title="示範用：快速切換角色視角"><span class="hide-sm">示範角色</span><select id="roleSel" aria-label="示範角色"></select></label>
         <button class="ai-chip" id="aiChip" title="AI 連線狀態"><i></i><span>示範模式</span></button>
         <button class="btn sm hide-sm" id="tourBtn">Demo 導覽</button>
         <div style="position:relative">
@@ -385,6 +389,9 @@ table.t { width: 100%; border-collapse: collapse; font-size: 13px; }
 <div id="layer"></div>
 <div class="tip" id="tip" hidden></div>
 
+<script src="mock/mock-db.js"></script>
+<script src="js/api.js"></script>
+<script src="js/roles.js"></script>
 <script src="data.js"></script>
 <script src="data-live.js"></script>
 <script src="live.js"></script>

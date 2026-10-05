@@ -31,6 +31,8 @@
   // ================= A. HOME =================
   R.ROUTES.home = (v) => {
     const me = R.me();
+    // 暫時對照到舊版 5 個角色的版面；步驟 7 會換成新的角色首頁
+    const role = { pm: "pm", marketing: "mkt", actuary: "act", channel: "ch", investment: "pm", exec: "exec" }[window.getCurrentRole()];
     const top = R.allNews().filter((n) => R.daysAgo(n.d) <= 14).sort((a, b) => b.imp - a.imp || (a.d < b.d ? 1 : -1)).slice(0, 4);
     const sec = {};
     sec.A1 = `<section class="card" id="secA1"><div class="card-h"><h2>今日重點</h2><div class="row"><span class="code">A1</span><button class="btn sm" id="a1ai">依我的角色用 AI 重新挑選</button></div></div>
@@ -68,12 +70,12 @@
       exec: `<section class="card" id="execSum"><div class="card-h"><h2>管理摘要</h2><div class="row"><button class="btn sm" id="execGen">AI 產生本週摘要</button><button class="btn sm" id="execEn">英文版（回報總部）</button></div></div><div id="execOut" class="md ink2">${R.md(EXEC_DEMO)}</div></section>`,
     };
     const ORDER = { pm: ["A1", "role", "A2", "A3", "A5", "A4"], mkt: ["A1", "A3", "role", "A2", "A4", "A5"], act: ["role", "A1", "A2", "A4", "A3", "A5"], ch: ["role", "A1", "A2", "A3", "A5", "A4"], exec: ["role", "A4", "A2", "A1", "A3", "A5"] };
-    const order = ORDER[S.role];
+    const order = ORDER[role];
     // two-column composition: first block full width; then pairs
     const FULL = { A2: 1, A4: 1 };
     let body = "", grp = [];
     const flush = () => { if (!grp.length) return; body += grp.length === 1 ? grp[0] : `<div class="home-sec"><div>${grp.filter((_, i) => i % 2 === 0).join("")}</div><div>${grp.filter((_, i) => i % 2 === 1).join("")}</div></div>`; grp = []; };
-    order.forEach((k) => { const h = k === "role" ? roleW[S.role] : sec[k]; if (FULL[k]) { flush(); body += h; } else grp.push(h); });
+    order.forEach((k) => { const h = k === "role" ? roleW[role] : sec[k]; if (FULL[k]) { flush(); body += h; } else grp.push(h); });
     flush();
     v.innerHTML = `<div class="ph"><div><div class="eyebrow">2026/10/03 週六・${esc(me.role)}視角</div><h1>${esc(me.name)}，今天有 ${top.filter((n) => n.imp >= 4).length} 則需要你注意的情報</h1><p>依 ${esc(me.role)} 的工作重點排列版面。版面依登入身分自動調整（A6）。</p></div>
       <div class="acts"><button class="btn" data-go="intel">立即抓取最新情報</button><button class="btn primary" data-go="reports">產出本週週報</button></div></div>
@@ -86,7 +88,7 @@
         const list = R.allNews().filter((n) => R.daysAgo(n.d) <= 30);
         const res = await R.AI.run({ feature: "A1 今日重點", json: true, tier: "quick",
           prompt: `${R.SYS}\n\n使用者角色：${me.role}。從下列近 30 天情報中，挑出這個角色今天最該看的 4 則，依優先順序排列，每則用一句話（30 字內）說明為什麼這個角色該在意。\n只回覆 JSON 陣列：[{"id":"N01","why":"..."}]\n\n${R.ctxNews(list)}`,
-          demo: DEMO_A1[S.role] });
+          demo: DEMO_A1[role] });
         const picks = (Array.isArray(res.data) ? res.data : []).filter((x) => R.news(x.id)).slice(0, 5);
         box.innerHTML = picks.map((x) => { const n = Object.assign({}, R.news(x.id), { why: x.why }); return newsItem(n); }).join("") + `<div style="padding:0 18px 12px">${R.aiMeta(res, `・角色：${esc(me.role)}`)}</div>`;
       } catch (e) { R.$("#a1th", v)?.remove(); R.toast(e.message || "AI 失敗"); }

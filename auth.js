@@ -3,7 +3,7 @@
   const R = window.R, D = R.D, esc = R.esc;
   const KEY = "radar-state-v1", SESS = KEY + ":session", LAST = KEY + ":last", LOCK = KEY + ":lock";
   const DEFAULT_PW = "cardif2026", MAX_TRY = 5, LOCK_MS = 30000;
-  const USER_ROLE = { u1: "pm", u2: "mkt", u3: "act", u4: "ch", u5: "exec" };
+  const USER_ROLE = { u1: "pm", u2: "marketing", u3: "actuary", u4: "channel", u5: "exec", u6: "investment" };
   const RANK = { 檢視: 0, 編輯: 1, 管理員: 2 }, NEED = { edit: [1, "編輯"], admin: [2, "管理員"] };
 
   // ---------- storage ----------
@@ -113,6 +113,8 @@
       set(localStorage, LAST, user.value);
       const s = { uid: user.value };
       set(f.querySelector("#lgRem").checked ? localStorage : sessionStorage, SESS, s);
+      // 登入時切到帳號對應的角色；重新整理（自動登入）時保留示範角色選單的選擇
+      if (USER_ROLE[s.uid]) window.setCurrentRole(USER_ROLE[s.uid]);
       start(s);
       R.audit("登入", R.me().role);
       R.toast(`歡迎，${R.me().name}`);
@@ -158,7 +160,6 @@
   // ---------- session ----------
   const start = (s) => {
     R.session = s;
-    if (USER_ROLE[s.uid]) { S.role = USER_ROLE[s.uid]; R.save(); }
     document.getElementById("login").hidden = true;
     document.getElementById("login").innerHTML = "";
     document.getElementById("app").hidden = false;

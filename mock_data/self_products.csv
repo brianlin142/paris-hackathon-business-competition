@@ -1,0 +1,9 @@
+id,company_id,name,line,currency,launch_month,is_mock
+p_inv_01,cardif,變額年金保險A（模擬）,investment,USD,2023-01,true
+p_inv_02,cardif,高資產投資型（模擬）,investment,USD,2026-05,true
+p_par_01,cardif,美元分紅終身壽險A（模擬）,participating,USD,2023-06,true
+p_par_02,cardif,美元分紅終身壽險B（模擬，2026H2新品）,participating,USD,2026-08,true
+p_mtg_01,cardif,房貸壽險A（模擬）,mortgage_term,TWD,2020-01,true
+p_usd_01,cardif,美元利變終身壽險A（模擬）,usd_interest,USD,2022-01,true
+p_ann_01,cardif,美元利變年金A（模擬）,annuity,USD,2022-01,true
+p_hlt_01,cardif,房貸族健康附約（模擬）,health,TWD,2026-09,true

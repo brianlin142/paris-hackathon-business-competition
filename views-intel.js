@@ -290,23 +290,31 @@
   R.ROUTES.regs = (v) => {
     const topics = ["全部", ...Array.from(new Set(D.REGS.map((g) => g.topic)))];
     const cur = R.regTopic || "全部";
-    const list = D.REGS.filter((g) => cur === "全部" || g.topic === cur);
+    const liveOnly = !!(D.LIVE && R.regLiveOnly);
+    const list = D.REGS.filter((g) => (cur === "全部" || g.topic === cur) && (!liveOnly || g.live));
     const relNews = R.allNews().filter((n) => n.cat === "法規監理");
+    // live：情報平台自動抓取（保發中心、金管會新聞稿），影響是規則判定、受影響商品是真實商品名稱
+    const regProducts = (g) => g.live
+      ? g.self_products.map((n) => `<span class="chip">${esc(n)}</span>`).join("") + (g.self_count > g.self_products.length ? `<span class="note">等共 ${g.self_count} 張</span>` : "")
+      : R.allProducts().filter((p) => p.co === "cardif" && g.lines.includes(p.line)).map((p) => `<button class="chip btnlike" data-open-product="${p.id}">${esc(p.name.replace("（示範）", ""))}</button>`).join("");
     v.innerHTML = `<div class="ph"><div><div class="eyebrow">G・法規與監理動態（商品面）</div><h1>法規動態</h1><p>只看「法規對商品設計的影響」。裁罰案例與稽核追蹤屬於 5-1 題範圍，這裡不處理。</p></div>
       <div class="acts"><button class="btn primary" id="regAI">貼上法規條文讓 AI 解析</button></div></div>
+      ${D.LIVE ? `<div class="callout row between"><span>其中 <b>${D.LIVE.regs}</b> 筆是從保發中心、金管會自動抓取的真實資料（資料最新日期 ${esc(D.LIVE.asOf)}，匯出時間 ${esc(D.LIVE.generated)}），影響為規則判定。</span><button class="chip btnlike${liveOnly ? " on" : ""}" id="regLive">只看真實資料</button></div>` : ""}
       <div class="tabs" role="tablist">${topics.map((t) => `<button role="tab" aria-selected="${t === cur}" data-topic="${esc(t)}">${esc(t)}</button>`).join("")}</div>
-      ${cur !== "全部" ? `<div class="callout"><b>專題：${esc(cur)}</b><div>${esc(TOPIC_SUM[cur] || "")}</div></div>` : ""}
+      ${cur !== "全部" && TOPIC_SUM[cur] ? `<div class="callout"><b>專題：${esc(cur)}</b><div>${esc(TOPIC_SUM[cur])}</div></div>` : ""}
       <div class="grid g-main" style="align-items:start"><div class="stack" style="gap:14px">${list.map((g) => `
-        <article class="card"><div class="row between"><div class="row"><span class="mono small muted">${esc(g.d)}</span><span class="chip">${esc(g.status)}</span><span class="chip">${esc(g.topic)}</span>${R.simTag(g.real)}</div><span class="mono small muted">${esc(g.id)}</span></div>
+        <article class="card"><div class="row between"><div class="row"><span class="mono small muted">${esc(g.d)}</span><span class="chip">${esc(g.status)}</span><span class="chip">${esc(g.topic)}</span>${g.live ? `<span class="chip">${esc(g.src)}</span>` : ""}${R.simTag(g.real)}</div><span class="mono small muted">${esc(g.id)}</span></div>
           <h2 style="font-size:16px;margin:8px 0">${esc(g.t)}</h2>
-          <p class="ink2"><span class="tag-ai">AI 解析</span> ${esc(g.analysis)}</p>
-          <div class="grid g2" style="margin-top:10px"><div><div class="small muted">商品設計注意事項（G2）</div><ul class="md small" style="margin:4px 0">${g.design.map((d) => `<li>${esc(d)}</li>`).join("")}</ul></div>
-          <div><div class="small muted">受影響的法巴商品線（G3）</div><div class="row" style="margin-top:6px">${g.affected.map((a) => { const L = Object.values(D.LINES).find((l) => l.name === a); return L ? R.lineChip(L.id) : `<span class="chip">${esc(a)}</span>`; }).join("")}</div>
-          <div class="small muted" style="margin-top:8px">受影響商品</div><div class="row" style="margin-top:4px">${R.allProducts().filter((p) => p.co === "cardif" && g.lines.includes(p.line)).map((p) => `<button class="chip btnlike" data-open-product="${p.id}">${esc(p.name.replace("（示範）", ""))}</button>`).join("") || `<span class="note">—</span>`}</div></div></div>
+          <p class="ink2">${g.live ? `<span class="chip">規則判定</span>` : `<span class="tag-ai">AI 解析</span>`} ${esc(g.analysis)}</p>
+          <div class="grid g2" style="margin-top:10px"><div><div class="small muted">${g.live ? "建議檢視" : "商品設計注意事項（G2）"}</div>${g.design.length ? `<ul class="md small" style="margin:4px 0">${g.design.map((d) => `<li>${esc(d)}</li>`).join("")}</ul>` : `<div class="note" style="margin-top:6px">—</div>`}</div>
+          <div><div class="small muted">受影響的法巴商品線（G3）</div><div class="row" style="margin-top:6px">${g.affected.map((a) => { const L = Object.values(D.LINES).find((l) => l.name === a); return L ? R.lineChip(L.id) : `<span class="chip">${esc(a)}</span>`; }).join("") || `<span class="note">—</span>`}</div>
+          <div class="small muted" style="margin-top:8px">受影響商品</div><div class="row" style="margin-top:4px">${regProducts(g) || `<span class="note">—</span>`}</div></div></div>
           ${g.url ? `<a class="small" href="${esc(g.url)}" target="_blank" rel="noopener">來源 ↗</a>` : `<span class="note">模擬情境，無原文連結</span>`}</article>`).join("")}</div>
         <div class="stack" style="gap:14px"><section class="card"><div class="card-h"><h3>相關監理新聞</h3><span class="code">G1</span></div><div class="feed" style="margin:0 -18px -18px">${relNews.map((n) => newsItem(n, { compact: true })).join("")}</div></section>
         <section class="card"><div class="card-h"><h3>蒐集範圍</h3></div><ul class="md small" style="margin:0"><li>金管會保險局：法規異動、函令、新聞稿（每日）</li><li>壽險公會：自律規範、公告（每週）</li><li>新聞媒體中的監理動態（每小時）</li></ul></section></div></div>`;
     R.$$("[data-topic]", v).forEach((b) => (b.onclick = () => { R.regTopic = b.dataset.topic; R.route(); }));
+    const lb = R.$("#regLive", v);
+    if (lb) lb.onclick = () => { R.regLiveOnly = !R.regLiveOnly; R.route(); };
     R.$("#regAI", v).onclick = () => R.openSheet({ title: "貼上法規條文讓 AI 解析", modal: true, sub: "G2 法規重點自動解析", body: `
       <div class="field"><label for="rgt">條文或公告內容</label><textarea id="rgt" rows="7">（範例）保險業銷售外幣計價保險商品時，應於建議書以圖表方式揭露匯率變動對保單價值之影響，並至少列示匯率升值、持平、貶值各 10% 之情境。本規定自 2027 年 1 月 1 日起適用於新銷售之商品。</textarea></div>
       <div class="row"><button class="btn primary" id="rgGo">AI 解析</button></div><div id="rgOut"></div>`,

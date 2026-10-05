@@ -1,5 +1,6 @@
 /* core.js — 狀態、工具、AI、匯出、介面元件、路由 */
 (function () {
+  const T = (s, vars) => window.I18N.t(s, vars); // 介面文字翻譯（js/i18n.js）；這個檔案的 t 常被當區域變數，所以用 T
   const D = window.RADAR_DATA;
   const R = (window.R = {});
   R.D = D;
@@ -113,13 +114,13 @@
   };
 
   // ---------- small components ----------
-  R.simTag = (real) => (real ? `<span class="tag-real">公開</span>` : `<span class="tag-sim">模擬</span>`);
-  R.impHTML = (n) => `<span class="imp l${n}" title="重要性 ${n}/5" aria-label="重要性 ${n}/5"><i></i><i></i><i></i><i></i><i></i></span>`;
-  R.dirHTML = (d) => ({ neg: `<span class="dir neg">▼ 對法巴不利</span>`, pos: `<span class="dir pos">▲ 對法巴有利</span>`, neu: `<span class="dir neu">● 中性觀察</span>` }[d] || "");
-  R.lineChip = (id) => { const L = D.LINES[id]; return L ? `<span class="chip"><span class="sw" style="background:${R.lineColor(id)}"></span>${esc(L.name)}</span>` : ""; };
+  R.simTag = (real) => (real ? `<span class="tag-real">${T("公開")}</span>` : `<span class="tag-sim">${T("模擬")}</span>`);
+  R.impHTML = (n) => `<span class="imp l${n}" title="${T("重要性 {n}/5", { n })}" aria-label="${T("重要性 {n}/5", { n })}"><i></i><i></i><i></i><i></i><i></i></span>`;
+  R.dirHTML = (d) => ({ neg: `<span class="dir neg">${T("▼ 對法巴不利")}</span>`, pos: `<span class="dir pos">${T("▲ 對法巴有利")}</span>`, neu: `<span class="dir neu">${T("● 中性觀察")}</span>` }[d] || "");
+  R.lineChip = (id) => { const L = D.LINES[id]; return L ? `<span class="chip"><span class="sw" style="background:${R.lineColor(id)}"></span>${esc(T(L.name))}</span>` : ""; };
   R.coChip = (id) => `<button class="chip btnlike" data-open-co="${esc(id)}">${esc(R.coName(id))}</button>`;
-  R.confHTML = (v) => { if (v == null) return ""; const low = v < 0.7; return `<span class="conf ${low ? "low" : ""}" title="AI 抽取信心度 ${Math.round(v * 100)}%"><i><b style="width:${Math.round(v * 100)}%"></b></i>${Math.round(v * 100)}%</span>`; };
-  R.aiMeta = (r, extra = "") => `<div class="ai-meta"><span><span class="tag-ai">AI 產生</span> ${r && r.demo ? "示範回覆（預先產生）" : "即時產生"}${r && r.ms ? `・${(r.ms / 1000).toFixed(1)} 秒` : ""}${extra}</span><span>僅供參考，決策前請點開來源查證</span></div>`;
+  R.confHTML = (v) => { if (v == null) return ""; const low = v < 0.7; return `<span class="conf ${low ? "low" : ""}" title="${T("AI 抽取信心度 {p}%", { p: Math.round(v * 100) })}"><i><b style="width:${Math.round(v * 100)}%"></b></i>${Math.round(v * 100)}%</span>`; };
+  R.aiMeta = (r, extra = "") => `<div class="ai-meta"><span><span class="tag-ai">${T("AI 產生")}</span> ${r && r.demo ? "示範回覆（預先產生）" : "即時產生"}${r && r.ms ? `・${(r.ms / 1000).toFixed(1)} 秒` : ""}${extra}</span><span>${T("僅供參考，決策前請點開來源查證")}</span></div>`;
 
   // ---------- toast / sheet / modal ----------
   let toastTimer;
@@ -135,7 +136,7 @@
   R.openSheet = ({ title, sub = "", body = "", mount, modal = false, wide = false }) => {
     lastFocus = document.activeElement;
     layer().innerHTML = `<div class="scrim" data-close></div><section class="${modal ? "modal" : "sheet"}" role="dialog" aria-modal="true" aria-label="${esc(title)}" ${wide ? 'style="width:min(900px,100%)"' : ""}>
-      <div class="sheet-h"><div class="stack" style="gap:4px;min-width:0"><h2>${title}</h2>${sub ? `<div class="row small muted">${sub}</div>` : ""}</div><button class="btn icon-btn ghost" data-close aria-label="關閉">✕</button></div>
+      <div class="sheet-h"><div class="stack" style="gap:4px;min-width:0"><h2>${title}</h2>${sub ? `<div class="row small muted">${sub}</div>` : ""}</div><button class="btn icon-btn ghost" data-close aria-label="${T("關閉")}">✕</button></div>
       <div class="sheet-b">${body}</div></section>`;
     document.body.style.overflow = "hidden";
     const el = layer().querySelector(".sheet-b");
@@ -147,13 +148,13 @@
   document.addEventListener("keydown", (e) => { if (e.key === "Escape" && layer().innerHTML) R.closeLayer(); });
 
   R.textModal = (title, text, note = "") => {
-    R.openSheet({ title, modal: true, body: `${note ? `<p class="note">${note}</p>` : ""}<textarea id="tmText" rows="16" readonly>${esc(text)}</textarea><div class="row"><button class="btn primary" id="tmCopy">複製全文</button></div>`,
+    R.openSheet({ title, modal: true, body: `${note ? `<p class="note">${note}</p>` : ""}<textarea id="tmText" rows="16" readonly>${esc(text)}</textarea><div class="row"><button class="btn primary" id="tmCopy">${T("複製全文")}</button></div>`,
       mount: (el) => { el.querySelector("#tmCopy").onclick = () => R.copy(text, el.querySelector("#tmText")); } });
   };
   R.copy = (text, fallbackEl) => {
     try {
-      navigator.clipboard.writeText(text).then(() => R.toast("已複製"), () => { if (fallbackEl) { fallbackEl.select(); R.toast("請按 Ctrl+C 複製已選取內容"); } });
-    } catch (e) { if (fallbackEl) { fallbackEl.select(); R.toast("請按 Ctrl+C 複製已選取內容"); } }
+      navigator.clipboard.writeText(text).then(() => R.toast(T("已複製")), () => { if (fallbackEl) { fallbackEl.select(); R.toast(T("請按 Ctrl+C 複製已選取內容")); } });
+    } catch (e) { if (fallbackEl) { fallbackEl.select(); R.toast(T("請按 Ctrl+C 複製已選取內容")); } }
   };
 
   // ---------- AI ----------
@@ -220,7 +221,7 @@
       } catch (e) {
         if (e && e.code === "cancelled") throw e;
         if (e && (e.code === "unauthorized" || e.code === "no_key")) {
-          AI.live = false; R.renderAIChip(); R.toast(e.code === "no_key" ? "伺服器尚未設定 API 金鑰，改用示範回覆" : "團隊密碼錯誤或已變更，改用示範回覆");
+          AI.live = false; R.renderAIChip(); R.toast(T(e.code === "no_key" ? "伺服器尚未設定 API 金鑰，改用示範回覆" : "團隊密碼錯誤或已變更，改用示範回覆"));
         } else {
           const err = new Error(e && e.code === "image_too_large" ? "圖片太大（上限 3MB），請壓縮後再試，或改用 PDF／文字。" : ERR[e && e.code] || "AI 發生錯誤，請再試一次。"); err.code = e && e.code; err.partial = e && e.text; throw err;
         }
@@ -273,10 +274,10 @@
       const url = URL.createObjectURL(blob), a = document.createElement("a");
       a.href = url; a.download = filename; document.body.appendChild(a); a.click(); a.remove();
       setTimeout(() => URL.revokeObjectURL(url), 30000);
-      R.toast(`已下載 ${filename}`); R.audit("匯出檔案", filename); return true;
+      R.toast(T("已下載 {f}", { f: filename })); R.audit("匯出檔案", filename); return true;
     } catch (e) {
       if (textFallback != null) R.textModal(`匯出：${filename}`, textFallback, "這個瀏覽器無法直接下載檔案。以下為檔案內容，可複製使用。");
-      else R.toast("下載失敗，請再試一次");
+      else R.toast(T("下載失敗，請再試一次"));
       return false;
     }
   };
@@ -330,15 +331,15 @@
     const list = S.comments[key] || [];
     const asg = S.assign.filter((a) => a.item === key);
     return `<div class="stack" data-collab="${esc(key)}">
-      <h3 style="font-size:14px">團隊協作 <span class="note">M1–M3</span></h3>
-      ${asg.map((a) => `<div class="callout ${a.done ? "" : "warn"} small">指派給 <b>${esc(R.user(a.to).name)}</b>（${esc(R.user(a.by).name)} 指派，期限 ${esc(a.due)}）：${esc(a.note)} ${a.done ? "・已完成" : ""}</div>`).join("")}
-      <div class="stack" style="gap:8px">${list.map((c) => `<div class="small"><b>${esc(c.u)}</b> <span class="muted mono">${esc(c.ts)}</span><div>${esc(c.t).replace(/@(\S+)/g, '<b style="color:var(--accent)">@$1</b>')}</div></div>`).join("") || `<div class="note">還沒有留言。可以 @同事 討論這則${esc(label)}。</div>`}</div>
+      <h3 style="font-size:14px">${T("團隊協作")} <span class="note">M1–M3</span></h3>
+      ${asg.map((a) => `<div class="callout ${a.done ? "" : "warn"} small">${T("指派給")} <b>${esc(R.user(a.to).name)}</b>（${esc(R.user(a.by).name)} 指派，期限 ${esc(a.due)}）：${esc(a.note)} ${a.done ? "・已完成" : ""}</div>`).join("")}
+      <div class="stack" style="gap:8px">${list.map((c) => `<div class="small"><b>${esc(c.u)}</b> <span class="muted mono">${esc(c.ts)}</span><div>${esc(c.t).replace(/@(\S+)/g, '<b style="color:var(--accent)">@$1</b>')}</div></div>`).join("") || `<div class="note">${T("還沒有留言。可以 @同事 討論這則")}${esc(label)}。</div>`}</div>
       <div class="row" style="align-items:flex-start">
-        <textarea id="cm-${esc(key)}" rows="2" placeholder="留言，輸入 @ 加同事姓名（例如 @黃精算）" style="flex:1 1 240px"></textarea>
+        <textarea id="cm-${esc(key)}" rows="2" placeholder="${T("留言，輸入 @ 加同事姓名（例如 @黃精算）")}" style="flex:1 1 240px"></textarea>
         <div class="stack" style="gap:6px">
-          <button class="btn sm primary" data-act="comment">送出留言</button>
-          <button class="btn sm" data-act="assign" data-need="edit">指派追蹤</button>
-          <button class="btn sm" data-act="fav">加入收藏</button>
+          <button class="btn sm primary" data-act="comment">${T("送出留言")}</button>
+          <button class="btn sm" data-act="assign" data-need="edit">${T("指派追蹤")}</button>
+          <button class="btn sm" data-act="fav">${T("加入收藏")}</button>
         </div>
       </div>
     </div>`;
@@ -350,30 +351,30 @@
         const ta = box.querySelector("textarea"); const t = ta.value.trim(); if (!t) return;
         (S.comments[key] = S.comments[key] || []).push({ u: R.me().name, ts: R.now(), t }); R.save(); R.audit("留言", key);
         const ment = D.TEAM.filter((m) => t.includes("@" + m.name));
-        R.toast(ment.length ? `已留言並通知 ${ment.map((m) => m.name).join("、")}` : "已留言"); rerender && rerender();
+        R.toast(ment.length ? T("已留言並通知 {who}", { who: ment.map((m) => m.name).join("、") }) : T("已留言")); rerender && rerender();
       };
       box.querySelector('[data-act="assign"]').onclick = () => R.assignDialog(key, rerender);
       box.querySelector('[data-act="fav"]').onclick = () => R.favDialog(key);
     });
   };
   R.assignDialog = (key, after) => {
-    R.openSheet({ title: "指派追蹤", modal: true, sub: esc(key), body: `
-      <div class="grid g2"><div class="field"><label for="asTo">指派給</label><select id="asTo">${D.TEAM.map((m) => `<option value="${m.id}">${esc(m.name)}・${esc(m.role)}</option>`).join("")}</select></div>
-      <div class="field"><label for="asDue">期限</label><input id="asDue" type="text" value="2026-10-09"></div></div>
-      <div class="field"><label for="asNote">交辦說明</label><textarea id="asNote" rows="3">請追蹤這則情報並評估對我們的影響</textarea></div>
-      <div class="row"><button class="btn primary" id="asOk">指派</button></div>`,
+    R.openSheet({ title: T("指派追蹤"), modal: true, sub: esc(key), body: `
+      <div class="grid g2"><div class="field"><label for="asTo">${T("指派給")}</label><select id="asTo">${D.TEAM.map((m) => `<option value="${m.id}">${esc(m.name)}・${esc(m.role)}</option>`).join("")}</select></div>
+      <div class="field"><label for="asDue">${T("期限")}</label><input id="asDue" type="text" value="2026-10-09"></div></div>
+      <div class="field"><label for="asNote">${T("交辦說明")}</label><textarea id="asNote" rows="3">${T("請追蹤這則情報並評估對我們的影響")}</textarea></div>
+      <div class="row"><button class="btn primary" id="asOk">${T("指派")}</button></div>`,
       mount: (el) => { el.querySelector("#asOk").onclick = () => {
         const a = { id: R.uid(), item: key, to: el.querySelector("#asTo").value, by: R.me().id, due: el.querySelector("#asDue").value, note: el.querySelector("#asNote").value, done: false };
-        S.assign.unshift(a); R.save(); R.audit("指派追蹤", `${key} → ${R.user(a.to).name}`); R.closeLayer(); R.toast(`已指派給 ${R.user(a.to).name}`); after && after(); }; } });
+        S.assign.unshift(a); R.save(); R.audit("指派追蹤", `${key} → ${R.user(a.to).name}`); R.closeLayer(); R.toast(T("已指派給 {name}", { name: R.user(a.to).name })); after && after(); }; } });
   };
   R.favDialog = (key) => {
-    R.openSheet({ title: "加入收藏資料夾", modal: true, body: `
-      <div class="stack">${S.folders.map((f) => `<label class="row"><input type="checkbox" value="${f.id}" ${f.items.includes(key) ? "checked" : ""}> ${esc(f.name)} <span class="note">${f.items.length} 項</span></label>`).join("")}</div>
-      <div class="row"><input id="fvNew" type="text" placeholder="新資料夾名稱" style="flex:1"><button class="btn" id="fvAdd">新增資料夾</button></div>
-      <div class="row"><button class="btn primary" id="fvOk">儲存</button></div>`,
+    R.openSheet({ title: T("加入收藏資料夾"), modal: true, body: `
+      <div class="stack">${S.folders.map((f) => `<label class="row"><input type="checkbox" value="${f.id}" ${f.items.includes(key) ? "checked" : ""}> ${esc(f.name)} <span class="note">${f.items.length} ${T("項")}</span></label>`).join("")}</div>
+      <div class="row"><input id="fvNew" type="text" placeholder="${T("新資料夾名稱")}" style="flex:1"><button class="btn" id="fvAdd">${T("新增資料夾")}</button></div>
+      <div class="row"><button class="btn primary" id="fvOk">${T("儲存")}</button></div>`,
       mount: (el) => {
-        el.querySelector("#fvAdd").onclick = () => { const n = el.querySelector("#fvNew").value.trim(); if (!n) return; S.folders.push({ id: R.uid(), name: n, items: [key] }); R.save(); R.closeLayer(); R.toast(`已建立「${n}」並加入`); };
-        el.querySelector("#fvOk").onclick = () => { const on = R.$$("input[type=checkbox]", el).filter((c) => c.checked).map((c) => c.value); S.folders.forEach((f) => { const has = f.items.includes(key); if (on.includes(f.id) && !has) f.items.push(key); if (!on.includes(f.id) && has) f.items = f.items.filter((x) => x !== key); }); R.save(); R.audit("更新收藏", key); R.closeLayer(); R.toast("已更新收藏"); };
+        el.querySelector("#fvAdd").onclick = () => { const n = el.querySelector("#fvNew").value.trim(); if (!n) return; S.folders.push({ id: R.uid(), name: n, items: [key] }); R.save(); R.closeLayer(); R.toast(T("已建立「{n}」並加入", { n })); };
+        el.querySelector("#fvOk").onclick = () => { const on = R.$$("input[type=checkbox]", el).filter((c) => c.checked).map((c) => c.value); S.folders.forEach((f) => { const has = f.items.includes(key); if (on.includes(f.id) && !has) f.items.push(key); if (!on.includes(f.id) && has) f.items = f.items.filter((x) => x !== key); }); R.save(); R.audit("更新收藏", key); R.closeLayer(); R.toast(T("已更新收藏")); };
       } });
   };
 
@@ -395,9 +396,9 @@
     const list = R.notifications(); const unread = list.filter((n) => !S.read[n.id]).length;
     const dot = document.getElementById("bellDot"); dot.hidden = !unread; dot.textContent = unread;
     const pop = document.getElementById("bellPop");
-    pop.innerHTML = `<div class="pop-h"><b>通知中心</b><div class="row"><button class="btn sm ghost" id="readAll">全部已讀</button><a class="btn sm ghost" href="#watch">規則設定</a></div></div>` +
-      (list.map((n) => `<button class="notif ${S.read[n.id] ? "" : "unread"}" data-nid="${n.id}" data-target="${n.target}"><div class="small muted">${esc(n.rule)}・${esc(n.d)}</div><div>${esc(n.t)}</div></button>`).join("") || `<div class="empty">目前沒有符合規則的通知</div>`) +
-      `<div class="pop-h small muted">頻率：${esc(S.freq)}${S.email ? "・同步寄送 email" : ""}</div>`;
+    pop.innerHTML = `<div class="pop-h"><b>${T("通知中心")}</b><div class="row"><button class="btn sm ghost" id="readAll">${T("全部已讀")}</button><a class="btn sm ghost" href="#watch">${T("規則設定")}</a></div></div>` +
+      (list.map((n) => `<button class="notif ${S.read[n.id] ? "" : "unread"}" data-nid="${n.id}" data-target="${n.target}"><div class="small muted">${esc(n.rule)}・${esc(n.d)}</div><div>${esc(n.t)}</div></button>`).join("") || `<div class="empty">${T("目前沒有符合規則的通知")}</div>`) +
+      `<div class="pop-h small muted">${T("頻率：")}${esc(T(S.freq))}${S.email ? `・${T("同步寄送 email")}` : ""}</div>`;
     pop.querySelector("#readAll").onclick = (e) => { e.stopPropagation(); list.forEach((n) => (S.read[n.id] = 1)); R.save(); R.renderBell(); };
     pop.querySelectorAll(".notif").forEach((b) => (b.onclick = () => { S.read[b.dataset.nid] = 1; R.save(); pop.hidden = true; R.renderBell(); R.openTarget(b.dataset.target); }));
   };
@@ -433,7 +434,7 @@
     R.renderNav();
     const v = document.getElementById("view");
     v.innerHTML = "";
-    try { R.ROUTES[id](v); } catch (e) { console.error(e); v.innerHTML = `<div class="callout crit">這一頁載入失敗：${esc(e.message)}</div>`; }
+    try { R.ROUTES[id](v); } catch (e) { console.error(e); v.innerHTML = `<div class="callout crit">${T("這一頁載入失敗：")}${esc(e.message)}</div>`; }
     document.getElementById("side").classList.remove("open");
     window.scrollTo(0, 0);
   };

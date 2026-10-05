@@ -3,6 +3,14 @@
   const R = window.R, D = R.D, esc = R.esc;
 
   // ---------- helpers ----------
+  // 戰場熱度：報告中心的週報會用到
+  const heat = (line) => {
+    const recent = R.allNews().filter((n) => n.lines.includes(line) && R.daysAgo(n.d) <= 14);
+    const score = recent.filter((n) => n.impact.dir === "neg").reduce((a, n) => a + n.imp, 0);
+    const lvl = score >= 8 ? "red" : score >= 3 ? "yellow" : "green";
+    return { recent, score, lvl, n7: recent.filter((n) => R.daysAgo(n.d) <= 7).length, n30: R.allNews().filter((n) => n.lines.includes(line) && R.daysAgo(n.d) <= 30).length };
+  };
+  R.heat = heat;
   const newsItem = (n, o = {}) => {
     const evCount = n.ev ? R.allNews().filter((x) => x.ev === n.ev).length : 1;
     const fb = S.fb[n.id];

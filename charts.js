@@ -53,6 +53,33 @@
     svg.querySelector(".hit").addEventListener("mouseleave", () => { xh.setAttribute("visibility", "hidden"); R.tip.hide(); });
   };
 
+  // Range plot（分布點圖）：每列一家公司，細線＝最低到最高、粗框＝中間 50%（四分位）、圓點＝中位數，所有列共用同一個尺度。
+  // rows:[{label, n, min, p25, med, p75, max, self}]；o.ref＝參考線（例如市場中位數）、o.fmt、o.unit
+  R.rangePlot = (el, rows, o = {}) => {
+    const fmt = o.fmt || ((v) => R.fmt(v, 2));
+    const lo0 = Math.min(...rows.map((r) => r.min)), hi0 = Math.max(...rows.map((r) => r.max));
+    const sc = nice(lo0 - (hi0 - lo0) * 0.05, hi0 + (hi0 - lo0) * 0.05, 4);
+    const pct = (v) => ((v - sc.lo) / (sc.hi - sc.lo || 1)) * 100;
+    const axis = `<div style="position:relative;height:16px">${sc.ticks.map((t) => `<span class="small muted tnum" style="position:absolute;left:${pct(t)}%;transform:translateX(-50%)">${esc(fmt(t))}</span>`).join("")}</div>`;
+    const grid = sc.ticks.map((t) => `<span style="position:absolute;left:${pct(t)}%;top:0;bottom:0;border-left:1px solid var(--grid)"></span>`).join("")
+      + (o.ref != null ? `<span title="參考線" style="position:absolute;left:${pct(o.ref)}%;top:-2px;bottom:-2px;border-left:2px dashed var(--axis)"></span>` : "");
+    el.innerHTML = `<div class="stack" style="gap:10px">
+      ${rows.map((r, k) => `<div class="rp" data-k="${k}" style="display:grid;grid-template-columns:minmax(72px,100px) minmax(0,1fr) 56px;gap:10px;align-items:center">
+        <span class="small ${r.self ? "" : "ink2"}" style="${r.self ? "font-weight:700" : ""};white-space:nowrap">${esc(r.label)}</span>
+        <span style="position:relative;height:22px;display:block">${grid}
+          <span style="position:absolute;top:10px;height:2px;left:${pct(r.min)}%;width:${pct(r.max) - pct(r.min)}%;background:var(--line-strong)"></span>
+          <span style="position:absolute;top:4px;height:14px;left:${pct(r.p25)}%;width:${Math.max(0.6, pct(r.p75) - pct(r.p25))}%;background:var(--accent);opacity:.35;border-radius:3px"></span>
+          <span style="position:absolute;top:5px;width:12px;height:12px;margin-left:-6px;left:${pct(r.med)}%;background:var(--accent);border:2px solid var(--surface);border-radius:50%"></span></span>
+        <span class="small tnum" style="text-align:right">${esc(fmt(r.med))}${esc(o.unit || "")}</span></div>`).join("")}
+      <div style="display:grid;grid-template-columns:minmax(72px,100px) minmax(0,1fr) 56px;gap:10px"><span></span>${axis}<span></span></div></div>`;
+    el.querySelectorAll(".rp").forEach((row) => {
+      const r = rows[+row.dataset.k];
+      row.addEventListener("mousemove", (ev) => R.tip.show(`<b>${esc(r.label)}</b>${r.n ? `<div class="muted">${r.n} 張商品</div>` : ""}
+        ${[["最高", r.max], ["前 25%", r.p75], ["中位數", r.med], ["後 25%", r.p25], ["最低", r.min]].map(([k, v]) => `<div class="r"><span>${k}</span><span class="tnum">${esc(fmt(v))}${esc(o.unit || "")}</span></div>`).join("")}`, ev.clientX, ev.clientY));
+      row.addEventListener("mouseleave", R.tip.hide);
+    });
+  };
+
   // Horizontal bars (HTML). items:[{label, value, color, self, note, id}]
   R.hbar = (el, items, o = {}) => {
     const max = o.max || Math.max(...items.map((i) => i.value)) * 1.05;
@@ -123,11 +150,11 @@
     g += `<text x="14" y="${(m.t + H - m.b) / 2}" text-anchor="middle" class="lbl" transform="rotate(-90 14 ${(m.t + H - m.b) / 2})">${esc(o.yName)} →</text>`;
     // spread points that share a coordinate so none hides another
     const seen = {};
-    const pos = pts.map((p) => { const k = p.x + "|" + p.y; const n = (seen[k] = (seen[k] || 0) + 1) - 1; const a = n * 2.4; return [X(p.x) + (n ? Math.cos(a) * 9 : 0), Y(p.y) + (n ? Math.sin(a) * 9 : 0)]; });
+    const pos = pts.map((p) => { const k = p.x + "|" + p.y; const n = (seen[k] = (seen[k] || 0) + 1) - 1; const a = n * 2.4, r = n ? 6 * Math.sqrt(n) : 0; return [X(p.x) + Math.cos(a) * r, Y(p.y) + Math.sin(a) * r]; });
     const sorted = pts.map((p, i) => ({ ...p, i })).sort((a, b) => (a.self ? 1 : 0) - (b.self ? 1 : 0));
     sorted.forEach((p) => {
       g += `<circle class="pt" data-i="${p.i}" cx="${pos[p.i][0]}" cy="${pos[p.i][1]}" r="${p.self ? 7 : 5.5}" fill="${p.self ? "var(--self)" : p.hl ? "var(--s2)" : "var(--muted)"}" stroke="var(--surface)" stroke-width="2" style="cursor:pointer"/>`;
-      if (p.self || p.hl) g += `<text x="${pos[p.i][0] + 10}" y="${pos[p.i][1] + 4}" class="lbl-strong" paint-order="stroke" stroke="var(--surface)" stroke-width="3">${esc(p.short || p.label)}</text>`;
+      if ((p.self || p.hl) && p.short !== null) g += `<text x="${pos[p.i][0] + 10}" y="${pos[p.i][1] + 4}" class="lbl-strong" paint-order="stroke" stroke="var(--surface)" stroke-width="3">${esc(p.short || p.label)}</text>`;
     });
     el.innerHTML = `<div class="legend"><span><i class="dot" style="background:var(--self)"></i>法巴商品</span><span><i class="dot" style="background:var(--muted)"></i>競品</span>${pts.some((p) => p.hl) ? `<span><i class="dot" style="background:var(--s2)"></i>比較中的競品</span>` : ""}</div><div class="chart"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="定位地圖">${g}</svg></div>`;
     el.querySelectorAll(".pt").forEach((c) => { const p = pts[+c.dataset.i]; c.addEventListener("mousemove", (ev) => R.tip.show(`<b>${esc(p.label)}</b><div>${esc(o.xName)}：${R.fmt(p.x, 1)}</div><div>${esc(o.yName)}：${R.fmt(p.y, 1)}</div><div class="muted">點擊查看商品</div>`, ev.clientX, ev.clientY)); c.addEventListener("mouseleave", R.tip.hide); if (p.id) c.addEventListener("click", () => R.openProduct(p.id)); });

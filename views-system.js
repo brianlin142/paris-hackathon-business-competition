@@ -13,8 +13,8 @@
           <div><div class="small muted">${T("公司")}</div><div class="row" style="margin-top:4px">${D.COMPANIES.filter((c) => !c.self).map((c) => `<button class="chip btnlike ${w.co.includes(c.id) ? "on" : ""}" data-wco="${c.id}">${esc(c.name)}</button>`).join("")}</div></div>
           <div><div class="small muted">${T("險種戰場")}</div><div class="row" style="margin-top:4px">${Object.values(D.LINES).map((l) => `<button class="chip btnlike ${w.line.includes(l.id) ? "on" : ""}" data-wl="${l.id}"><span class="sw" style="background:${R.lineColor(l.id)}"></span>${esc(l.name)}</button>`).join("")}</div></div>
           <div><div class="small muted">${T("關鍵字")}</div><div class="row" style="margin-top:4px">${w.kw.map((k) => `<span class="chip on">${esc(k)}<button class="btn sm ghost" style="padding:0 4px" data-rkw="${esc(k)}" aria-label="${T("移除")}">✕</button></span>`).join("")}<input id="kwIn" type="text" placeholder="${T("新增關鍵字")}" style="width:120px"><button class="btn sm" id="kwAdd">${T("新增")}</button></div></div>
-          <div><div class="small muted">${T("商品")}</div><div class="stack" style="gap:4px;margin-top:4px">${w.prod.map((p) => R.prod(p)).filter(Boolean).map((p) => `<div class="row between"><button class="chip btnlike" data-open-product="${p.id}">${esc(R.coName(p.co))}｜${esc(p.name.replace("（示範）", ""))}</button><button class="btn sm ghost" data-rp="${p.id}">${T("移除")}</button></div>`).join("")}
-            <select id="pAdd" aria-label="${T("新增追蹤商品")}"><option value="">${T("＋ 追蹤商品")}</option>${R.allProducts().filter((p) => !w.prod.includes(p.id)).map((p) => `<option value="${p.id}">${esc(R.coName(p.co))}｜${esc(p.name.replace("（示範）", ""))}</option>`).join("")}</select></div></div></section>
+          <div><div class="small muted">${T("商品")}</div><div class="stack" style="gap:4px;margin-top:4px">${w.prod.map((p) => R.prod(p)).filter(Boolean).map((p) => `<div class="row between"><button class="chip btnlike" data-open-product="${p.id}">${esc(R.coName(p.co))}｜${esc(R.pname(p))}</button><button class="btn sm ghost" data-rp="${p.id}">${T("移除")}</button></div>`).join("")}
+            <select id="pAdd" aria-label="${T("新增追蹤商品")}"><option value="">${T("＋ 追蹤商品")}</option>${R.allProducts().filter((p) => !w.prod.includes(p.id)).map((p) => `<option value="${p.id}">${esc(R.coName(p.co))}｜${esc(R.pname(p))}</option>`).join("")}</select></div></div></section>
         <section class="card stack"><div class="card-h" style="margin:0"><h2>${T("警示規則")}</h2><span class="code">L2</span></div>
           ${S.rules.map((r) => `<div class="row between" style="padding:6px 0;border-bottom:1px solid var(--line)"><label class="row"><input type="checkbox" data-ron="${r.id}" ${r.on ? "checked" : ""}> ${esc(r.label)}</label><button class="btn sm ghost" data-rdel="${r.id}">${T("刪除")}</button></div>`).join("")}
           <div class="grid fluid" style="grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) auto;gap:8px;align-items:end;margin-top:6px">
@@ -78,7 +78,7 @@
     const el = R.$("#admBody", v);
     if (tab === "sources") {
       const src = D.SOURCES.concat(S.sourcesExtra || []);
-      el.innerHTML = `<div class="tw"><table class="t"><thead><tr><th>${T("啟用")}</th><th>${T("來源")}</th><th>${T("類型")}</th><th>${T("抓取頻率")}</th><th>${T("狀態")}</th><th>${T("上次抓取")}</th><th class="num">${T("本月筆數")}</th><th></th></tr></thead><tbody>${src.map((s) => { const off = S.sourcesOff[s.id];
+      el.innerHTML = `<div class="tw"><table class="t"><thead><tr><th>${T("啟用")}</th><th>${T("來源")}</th><th>${T("類型")}</th><th>${T("抓取頻率")}</th><th>${T("狀態")}</th><th>${T("上次抓取")}</th><th class="num">${T("筆數")}</th><th></th></tr></thead><tbody>${src.map((s) => { const off = S.sourcesOff[s.id];
         return `<tr><td><input type="checkbox" data-son="${s.id}" ${off ? "" : "checked"} aria-label="${T("啟用")} ${esc(s.name)}"></td><td>${esc(s.name)}${s.err ? `<div class="small" style="color:var(--crit-ink)">${esc(s.err)}</div>` : ""}</td><td class="small">${esc(T(s.type))}</td><td class="small">${esc(T(s.freq))}</td>
         <td>${off ? `<span class="small muted">${T("已停用")}</span>` : s.status === "ok" ? `<span class="light green"><i></i>${T("正常")}</span>` : s.status === "warn" ? `<span class="light yellow"><i></i>${T("需調整")}</span>` : `<span class="light red"><i></i>${T("錯誤")}</span>`}</td><td class="mono small">${esc(s.last)}</td><td class="num">${s.items}</td><td><button class="btn sm ghost" data-stest="${s.id}">${T("測試")}</button></td></tr>`; }).join("")}</tbody></table></div>
         <section class="card" style="margin-top:14px"><h3 style="font-size:14px">${T("新增資料來源")}</h3><div class="grid fluid" style="grid-template-columns:minmax(0,1.4fr) minmax(0,1.4fr) minmax(0,1fr) minmax(0,1fr) auto;gap:8px;align-items:end;margin-top:8px">
@@ -86,7 +86,7 @@
           <div class="field"><label for="snT">${T("類型")}</label><select id="snT"><option value="新聞 RSS">${T("新聞 RSS")}</option><option value="官方網站">${T("官方網站")}</option><option value="公司網站">${T("公司網站")}</option><option value="關鍵字 RSS">${T("關鍵字 RSS")}</option></select></div><div class="field"><label for="snF">${T("頻率")}</label><select id="snF"><option value="每小時">${T("每小時")}</option><option value="每日">${T("每日")}</option><option value="每週">${T("每週")}</option></select></div><button class="btn primary" id="snAdd">${T("新增")}</button></div>
           <p class="note" style="margin-top:6px">${T("新增前系統會檢查 robots.txt 與網站使用條款，只存摘要與連結（O7）。")}</p></section>`;
       R.$$("[data-son]", el).forEach((c) => (c.onchange = () => { S.sourcesOff[c.dataset.son] = !c.checked; R.save(); R.audit(c.checked ? "啟用來源" : "停用來源", c.dataset.son); R.route(); }));
-      R.$$("[data-stest]", el).forEach((b) => (b.onclick = async () => { b.textContent = T("測試中…"); await R.sleep(700); const s = src.find((x) => x.id === b.dataset.stest); b.textContent = T("測試"); R.toast(T(s.status === "err" ? "{name}：連線被拒（robots 規則）" : "{name}：連線正常（示範）", { name: s.name })); }));
+      R.$$("[data-stest]", el).forEach((b) => (b.onclick = async () => { b.textContent = T("測試中…"); await R.sleep(700); const s = src.find((x) => x.id === b.dataset.stest); b.textContent = T("測試"); R.toast(s.status === "err" ? T("{name}：連線被拒（robots 規則）", { name: s.name }) : s.last && s.last !== "尚未抓取" ? `${s.name}：最後抓取 ${s.last}，共 ${s.items} 筆（測試按鈕為示範，不會真的連線）` : T("{name}：連線正常（示範）", { name: s.name })); }));
       R.$("#snAdd", el).onclick = () => { const n = R.$("#snN", el).value.trim(); if (!n) return R.toast(T("請輸入名稱")); (S.sourcesExtra = S.sourcesExtra || []).push({ id: "S" + R.uid(), name: n, type: R.$("#snT", el).value, freq: R.$("#snF", el).value, status: "ok", last: "尚未抓取", items: 0 }); R.save(); R.audit("新增資料來源", n); R.route(); };
     } else if (tab === "targets") {
       const off = (S.trackOff = S.trackOff || {});
@@ -144,7 +144,7 @@
   R.ROUTES.trust = (v) => {
     const low = R.allProducts().map((p) => ({ p, n: R.SPEC.filter(([k]) => { const r = S.reviews[p.id] && S.reviews[p.id][k]; if (r && r.ok) return false; const c = p.conf && p.conf[k.split(".")[0]]; return c != null && c < 0.7; }).length })).filter((x) => x.n);
     const O = [
-      ["O1", "每個 AI 產出都有來源", "摘要、比較、問答都以 [N01]、[P06] 這類編號標註出處，點擊即可看到原文或商品規格。", "intel"],
+      ["O1", "每個 AI 產出都有來源", "摘要、比較、問答都以 [N500]、[P400] 這類編號標註出處，點擊即可看到原文或商品規格。", "intel"],
       ["O2", "信心度標示", "AI 從條款抽取的每個欄位都有信心度，低於 70% 標黃並列入待確認清單。", "products"],
       ["O3", "人工覆核", "編輯權限的同事可以確認或修正 AI 抽取的值，修正後標記「已確認」並寫入操作紀錄。", "products"],
       ["O4", "免責標示", "所有 AI 產生的內容都標示「AI 產生，僅供參考」，匯出的報告也會附上。", "reports"],
@@ -155,7 +155,7 @@
     v.innerHTML = `<div class="ph"><div><div class="eyebrow">${T("O・AI 可信度與合規設計")}</div><h1>${T("AI 可信度")}</h1><p>${T("評審與法遵最常問的問題：AI 會不會亂講？資料從哪裡來？誰負責？這一頁整理系統怎麼回答這些問題。")}</p></div></div>
       <div class="grid g3">${O.map(([c, t, d, go]) => `<article class="card stack" style="gap:6px"><div class="row between"><span class="mono small muted">${c}</span><a class="small" href="#${go}">${T("在哪裡看到 →")}</a></div><h2 style="font-size:15px">${T(t)}</h2><p class="small ink2">${T(d)}</p></article>`).join("")}
         <article class="card stack" style="gap:6px;background:var(--accent-soft);border-color:var(--accent)"><span class="mono small muted">${T("狀態")}</span><h2 style="font-size:15px">${T("AI 連線：")}${T(R.AI.live ? "即時" : "示範模式")}</h2><p class="small ink2">${R.AI.live ? "AI 功能透過團隊伺服器即時產生，費用計入團隊的 API 帳戶。" : "目前未連上 AI 伺服器，AI 功能使用預先產生的示範回覆。點右上角的 AI 狀態輸入團隊密碼後，即可即時產生。"}</p></article></div>
-      <div class="grid g2" style="align-items:start"><section class="card"><div class="card-h"><h2>${T("待人工確認的 AI 抽取結果")}</h2><span class="code">O2・O3</span></div>${low.map((x) => `<div class="row between" style="padding:6px 0;border-bottom:1px solid var(--line)"><button class="chip btnlike" data-open-product="${x.p.id}">${esc(R.coName(x.p.co))}｜${esc(x.p.name.replace("（示範）", ""))}</button><span class="chip" style="background:var(--warn-soft)">${x.n} ${T("欄待確認")}</span></div>`).join("") || `<div class="note">${T("全部已確認")}</div>`}</section>
+      <div class="grid g2" style="align-items:start"><section class="card"><div class="card-h"><h2>${T("待人工確認的 AI 抽取結果")}</h2><span class="code">O2・O3</span></div>${low.map((x) => `<div class="row between" style="padding:6px 0;border-bottom:1px solid var(--line)"><button class="chip btnlike" data-open-product="${x.p.id}">${esc(R.coName(x.p.co))}｜${esc(R.pname(x.p))}</button><span class="chip" style="background:var(--warn-soft)">${x.n} ${T("欄待確認")}</span></div>`).join("") || `<div class="note">${T("全部已確認")}</div>`}</section>
         <section class="card"><div class="card-h"><h2>${T("風險評估")}</h2><span class="note">${T("競賽要求：限制與風險")}</span></div><div class="tw"><table class="t"><thead><tr><th>${T("風險")}</th><th>${T("因應")}</th></tr></thead><tbody>
           <tr><td>${T("AI 幻覺（編造不存在的資訊）")}</td><td class="small">${T("只根據資料庫回答、強制附來源編號、查不到直接說沒有；高影響內容需人工覆核")}</td></tr>
           <tr><td>${T("資料過時或來源失效")}</td><td class="small">${T("每個來源顯示上次抓取時間與狀態，異常會在後台標紅")}</td></tr>
@@ -164,24 +164,24 @@
           <tr><td>${T("過度依賴 AI 做決策")}</td><td class="small">${T("AI 產出定位為「草稿與提醒」，決策前需查證，介面全程標示")}</td></tr>
           <tr><td>${T("機密外洩")}</td><td class="small">${T("不處理內部與客戶資料；正式版用企業 API、資料不用於模型訓練")}</td></tr></tbody></table></div></section></div>
       <section class="card"><div class="card-h"><h2>${T("展示範圍、限制與落地架構")}</h2><span class="note">${T("原型 vs 正式版")}</span></div>
-        <div class="grid g2"><div><h3 style="font-size:14px">${T("這個原型做到的")}</h3><ul class="md small"><li>${T("15 個功能模組（A–O）都可操作")}</li><li>${T("AI 功能在輸入團隊密碼後為即時產生；否則使用示範回覆")}</li><li>${T("9 則公開報導與官方數據附來源連結；其餘商品規格、新聞情境、宣告利率為模擬資料")}</li><li>${T("個人設定、留言與指派存在瀏覽器中")}</li><li>${T("登入密碼以雜湊存在瀏覽器，權限分管理員／編輯／檢視三級（原型示範，正式版改用 SSO）")}</li></ul></div>
-        <div><h3 style="font-size:14px">${T("正式版的架構")}</h3><div class="stack small" style="gap:6px">${[["資料蒐集", "排程爬蟲＋RSS（GitHub Actions／Cloud Scheduler），遵守 robots"], ["資料庫", "PostgreSQL＋pgvector（情報、商品、版本、向量索引）"], ["AI 層", "Claude API：分類、摘要、規格抽取、RAG 問答，所有輸出附來源"], ["應用層", "Next.js 網頁，SSO 登入，依部門權限"], ["通知", "Email／Microsoft Teams，排程寄送週報"]].map(([a, b], i) => `<div class="row" style="flex-wrap:nowrap;align-items:flex-start"><span class="mono muted" style="flex:none;width:18px">${i + 1}</span><b style="flex:none;width:72px;font-weight:500">${a}</b><span class="ink2">${b}</span></div>`).join("")}</div></div></div></section>`;
+        <div class="grid g2"><div><h3 style="font-size:14px">${T("這個原型做到的")}</h3><ul class="md small"><li>${T("15 個功能模組（A–O）都可操作")}</li><li>${T("AI 功能在輸入團隊密碼後為即時產生；否則使用示範回覆")}</li><li>所有商品、情報、法規、宣告利率與市場數據都是公開的真實資料，由 insurance-intel 爬蟲每天自動更新（${esc(R.REAL.meta.snapshot_at)}），附來源連結</li><li>分紅、房貸壽險、美元利變商品只有銀行上架清單的名稱與險種，沒有費用與保費門檻；銀行銷售量、客群等法巴內部資料沒有公開來源，不顯示</li><li>${T("個人設定、留言與指派存在瀏覽器中")}</li><li>${T("登入密碼以雜湊存在瀏覽器，權限分管理員／編輯／檢視三級（原型示範，正式版改用 SSO）")}</li></ul></div>
+        <div><h3 style="font-size:14px">${T("正式版的架構")}</h3><div class="stack small" style="gap:6px">${[["資料蒐集", "排程爬蟲＋RSS（原型：本機 launchd 每天兩次；正式版改 Cloud Scheduler），遵守 robots"], ["資料庫", "PostgreSQL＋pgvector（情報、商品、版本、向量索引）"], ["AI 層", "Claude API：分類、摘要、規格抽取、RAG 問答，所有輸出附來源"], ["應用層", "Next.js 網頁，SSO 登入，依部門權限"], ["通知", "Email／Microsoft Teams，排程寄送週報"]].map(([a, b], i) => `<div class="row" style="flex-wrap:nowrap;align-items:flex-start"><span class="mono muted" style="flex:none;width:18px">${i + 1}</span><b style="flex:none;width:72px;font-weight:500">${a}</b><span class="ink2">${b}</span></div>`).join("")}</div></div></div></section>`;
   };
 
   // ================= Demo tour =================
   const STEPS = [
-    { t: "1. 首頁：一眼看出哪個戰場有狀況", d: "首頁依角色切換（右上角「示範角色」）。投資型與房貸壽險亮紅燈：安聯投資型管理費調降、國泰房貸壽險放寬條件。", go: "home", pre: () => window.setCurrentRole("pm"), hl: "#w-battlefields" },
-    { t: "2. 點開情報：AI 說明為什麼重要、對法巴的影響", d: "三行摘要、影響哪條商品線、來源可追溯，並可一鍵翻成英文。", go: "home", run: () => R.openNews("N01") },
-    { t: "3. 並排比較：國泰房貸壽險 vs 法巴", d: "差異欄位整列標底色，下方附 AI 比較摘要。可在「商品資料庫」勾選 2–4 張商品比較。", go: "compare?ids=p_mtg_01,r_cathay_mtg" },
+    { t: "1. 首頁：一眼看出哪個戰場有狀況", d: "首頁依角色切換（右上角「示範角色」）。戰場燈號與事件卡都來自爬蟲抓到的真實資料：金管會、保發中心、宣告利率、銀行上架、新核准商品。", go: "home", pre: () => window.setCurrentRole("pm"), hl: "#w-battlefields" },
+    { t: "2. 點開情報：為什麼重要、對法巴的影響", d: "重點、影響哪條商品線、來源可追溯（附原文連結）。", go: () => { const n = R.allNews().slice().sort((a, b) => b.imp - a.imp)[0]; return n ? `event?id=${n.id}` : "home"; } },
+    { t: "3. 並排比較：法巴與競品的投資型商品", d: "條款欄位並排，差異欄位整列標底色。可在「商品資料庫」勾選 2–4 張商品比較。", go: () => { const inv = R.allProducts().filter((p) => p.auto); const self = inv.find((p) => p.co === "cardif"); const ids = [self].concat(inv.filter((p) => p.co !== "cardif" && p.sub === (self || {}).sub).slice(0, 2)).filter(Boolean).map((p) => p.id); return `compare?ids=${ids.join(",")}`; } },
     { t: "4. 跨部門交辦：PM 轉給精算", d: "事件卡按「轉交」就能交給其他部門；精算首頁的收件匣可以改狀態，主管首頁同步看到進度。", go: "home", pre: () => window.setCurrentRole("actuary"), hl: "#w-inbox" },
-    { t: "5. 問 AI：我們該怎麼回應？", d: "答案附來源編號，點擊可看原文；查不到會直說。", go: "assistant", pre: () => { R.pendingQ = "安聯推出分紅保單，我們該怎麼回應？"; } },
+    { t: "5. 問 AI：我們該怎麼回應？", d: "答案附來源編號，點擊可看原文；查不到會直說。", go: "assistant", pre: () => { R.pendingQ = "各家美元利變商品的宣告利率水準如何？"; } },
     { t: "6. 一鍵產出週報（中英版）", d: "可匯出 PPT、Excel、Markdown，並定時寄給團隊與總部。", go: "reports", pre: () => { R.repTab = "weekly"; R.repLang = "en"; } },
   ];
   R.tour = (i = 0) => {
     let box = document.querySelector(".tour"); if (!box) { box = document.createElement("div"); box.className = "tour"; box.setAttribute("role", "dialog"); box.setAttribute("aria-label", "Demo 導覽"); document.body.appendChild(box); }
     const s = STEPS[i]; R.closeLayer();
     if (s.pre) s.pre();
-    R.go(s.go);
+    R.go(typeof s.go === "function" ? s.go() : s.go);
     setTimeout(() => { R.$$(".hl").forEach((e) => e.classList.remove("hl")); if (s.hl) { const e = R.$(s.hl); if (e) { e.classList.add("hl"); e.scrollIntoView({ block: "center", behavior: "smooth" }); } } if (s.run) s.run(); }, 80);
     box.innerHTML = `<div class="steps">${STEPS.map((_, k) => `<i class="${k <= i ? "on" : ""}"></i>`).join("")}</div><b>${esc(T(s.t))}</b><p class="small ink2">${esc(T(s.d))}</p><div class="row between"><button class="btn sm ghost" id="tX">${T("結束導覽")}</button><div class="row">${i ? `<button class="btn sm" id="tP">${T("上一步")}</button>` : ""}${i < STEPS.length - 1 ? `<button class="btn sm primary" id="tN">${T("下一步")}</button>` : `<button class="btn sm primary" id="tX2">${T("完成")}</button>`}</div></div>`;
     box.querySelector("#tX").onclick = () => { box.remove(); R.$$(".hl").forEach((e) => e.classList.remove("hl")); };

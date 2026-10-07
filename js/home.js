@@ -132,6 +132,7 @@
     new_premium_total: "新契約保費總額",
     channel_share: s.dimension === "bank" ? "銀行通路占比" : "通路占比",
     new_premium_yoy: s.dimension === "annuity" ? "年金險新契約保費年增率" : "新契約保費年增率",
+    fx_share: "外幣保單占新契約保費", premium_income: "人身保險業保費收入（含續期）", declared_rate_median: "美元利變宣告利率中位數",
   }[s.metric] || s.metric);
   const statPeriod = (p) => (/^\d{4}$/.test(p) ? t("{y} 年", { y: p }) : /^\d{4}H[12]$/.test(p) ? t(p.endsWith("1") ? "{y} 上半年" : "{y} 下半年", { y: p.slice(0, 4) }) : p);
   const statValue = (s) => (s.unit === "TWD" ? (s.value >= 1e12 ? `${num(s.value / 1e12, 2)}<small>${t("兆元")}</small>` : `${num(s.value / 1e8, 0)}<small>${t("億元")}</small>`)
@@ -180,7 +181,7 @@
           <div class="tw" style="margin-top:12px"><table class="t"><thead><tr><th>${t("公司")}</th><th>${t("商品")}</th><th class="num">${t("最新宣告利率")}</th><th class="num">${t("較上月（百分點）")}</th></tr></thead><tbody>${rows.map((s) => {
             const c = s.change_pct_pt;
             return `<tr class="${s.company_id === "cardif" ? "self" : ""}"><td>${esc(s.company_name)}</td><td><a href="#product?id=${encodeURIComponent(s.product_id)}">${esc(s.product_name)}</a></td><td class="num">${num(s.latest, 2)}%</td><td class="num ${c > 0 ? "up" : c < 0 ? "down" : "muted"}">${c > 0 ? "+" : ""}${num(c, 2)}</td></tr>`;
-          }).join("")}</tbody></table></div><p class="note" style="margin-top:6px">${t("法巴商品以粗線標示；資料為模擬")}</p>`;
+          }).join("")}</tbody></table></div><p class="note" style="margin-top:6px">${t("資料為各公司官網公告的宣告利率（銀行上架商品）；法巴官網未公告美元利變宣告利率")}</p>`;
         const labels = rows[0].points.map((p) => monthLabel(p.month));
         const vals = rows.flatMap((s) => s.points.map((p) => p.rate_pct));
         let k = 0;

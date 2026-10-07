@@ -88,7 +88,7 @@
       alert = `<div class="ev-metric"><span class="ev-big tnum">${esc(fromTo(d, card.type))}</span>${period ? `<span class="small muted">${esc(period)}</span>` : ""}</div>`;
       if ((d.suggested_actions || []).length) alert += `<div class="ev-actions"><b>${t("建議動作")}</b><ul>${d.suggested_actions.map((a) => `<li>${esc(a)}</li>`).join("")}</ul></div>`;
     }
-    const srcs = (card.sources || []).map((s) => (safeUrl(s.url) ? `<a href="${esc(s.url)}" target="_blank" rel="noopener noreferrer">${esc(s.title)}</a>` : `<span>${t("模擬資料")}</span>`)).join("、") || "—";
+    const srcs = (card.sources || []).map((s) => (safeUrl(s.url) ? `<a href="${esc(s.url)}" target="_blank" rel="noopener noreferrer">${esc(s.title)}</a>` : `<span>${esc(s.title || t("模擬資料"))}</span>`)).join("、") || "—";
     const c = card.ai && card.ai.confidence;
     const conf = c == null ? "" : c >= 0.8 ? `<span class="ev-conf">${t("AI 信心度 高")}</span>` : c >= 0.6 ? `<span class="ev-conf">${t("AI 信心度 中")}</span>` : `<span class="ev-conf low">${t("AI 信心度 低，建議人工確認")}</span>`;
     const pids = card.product_ids || [];

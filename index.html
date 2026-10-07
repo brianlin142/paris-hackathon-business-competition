@@ -502,7 +502,7 @@ table.kv th[scope=row] { width: 34%; color: var(--ink-2); font-weight: 500; back
     <nav class="nav" id="nav"></nav>
     <div class="side-foot">
       <div data-i18n="3-1 商品與市場情報助手">3-1 商品與市場情報助手</div>
-      <div data-i18n="原型版本 v0.9・資料截至 2026/10/03">原型版本 v0.9・資料截至 2026/10/03</div>
+      <div id="dataAsOf" data-i18n="原型版本 v0.9・資料截至 2026/10/03">原型版本 v0.9・資料截至 2026/10/03</div>
     </div>
   </aside>
   <div class="main">
@@ -527,7 +527,7 @@ table.kv th[scope=row] { width: 34%; color: var(--ink-2); font-weight: 500; back
         </div>
       </div>
     </header>
-    <div class="demo-band" id="demoBand" data-i18n="原型展示：標「模擬」者為示範資料，非各公司實際資訊；標「公開」者取自公開報導並附來源。">原型展示：標「模擬」者為示範資料，非各公司實際資訊；標「公開」者取自公開報導並附來源。</div>
+    <div class="demo-band" id="demoBand">原型展示：所有資料都是公開的真實資料（各公司官網條款與宣告利率、銀行上架清單、金管會與保發中心、新聞 RSS），由爬蟲每天自動更新，附來源連結。</div>
     <main class="view" id="view" tabindex="-1"></main>
   </div>
 </div>
@@ -542,8 +542,9 @@ table.kv th[scope=row] { width: 34%; color: var(--ink-2); font-weight: 500; back
 <script src="js/i18n-en-legacy.js"></script>
 <script src="js/components.js"></script>
 <script src="data.js"></script>
-<script src="data-live.js"></script>
-<script src="live.js"></script>
+<script src="real-data.js"></script>
+<script src="real-merge.js"></script>
+<script src="real-db.js"></script>
 <script src="core.js"></script>
 <script src="charts.js"></script>
 <script src="views-intel.js"></script>

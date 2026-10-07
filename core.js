@@ -20,9 +20,10 @@
   R.pname = (p) => (p.short && p.auto ? p.short : p.name.replace("（示範）", ""));
 
   // ---------- data access ----------
-  R.allNews = () => D.NEWS.concat(S.newsExtra || []).sort((a, b) => (a.d < b.d ? 1 : a.d > b.d ? -1 : a.id < b.id ? 1 : -1));
+  // hidden：被真實資料取代的模擬情報（例如模擬的宣告利率新聞），不出現在列表，但舊的引用編號仍可點開
+  R.allNews = () => D.NEWS.filter((n) => !n.hidden).concat(S.newsExtra || []).sort((a, b) => (a.d < b.d ? 1 : a.d > b.d ? -1 : a.id < b.id ? 1 : -1));
   R.allProducts = () => D.PRODUCTS.concat(S.productsExtra || []);
-  R.news = (id) => R.allNews().find((n) => n.id === id);
+  R.news = (id) => D.NEWS.concat(S.newsExtra || []).find((n) => n.id === id);
   R.prod = (id) => R.allProducts().find((p) => p.id === id);
   R.co = (id) => D.COMPANIES.find((c) => c.id === id);
   R.coName = (id) => (R.co(id) || {}).name || id;
@@ -30,26 +31,26 @@
   R.lineColor = (id) => `var(--s${(D.LINES[id] || { slot: 8 }).slot})`;
   R.reg = (id) => D.REGS.find((g) => g.id === id);
   R.idea = (id) => D.IDEAS.concat(S.ideasExtra || []).find((g) => g.id === id);
+  // 宣告利率序列：模擬資料是 {p: 商品id, v}；真實資料是每家公司的中位數 {co, label, v}，不對應單一商品
+  R.rateCo = (r) => r.co || (R.prod(r.p) || {}).co;
+  R.rateName = (r) => r.label || `${R.coName(R.rateCo(r))}｜${R.pname(R.prod(r.p))}`;
   R.latestRate = (pid) => { const r = D.RATES.find((x) => x.p === pid); return r ? r.v[r.v.length - 1] : (R.prod(pid) || {}).declared; };
 
   // ---------- state ----------
   const KEY = "radar-state-v1";
   const DEFAULT = {
     role: "pm", lang: "zh",
-    watch: { co: ["allianz", "taishin", "cathay"], line: ["par", "mort"], kw: ["分紅", "宣告利率"], prod: ["P06", "P20"] },
+    watch: { co: ["cathay", "fubon", "kgi"], line: ["par", "mort"], kw: ["分紅", "宣告利率"], prod: [] },
     rules: [
-      { id: "r1", type: "co_new", co: "allianz", label: "安聯有新商品或商品調整", on: true },
+      { id: "r1", type: "co_new", co: "cathay", label: "國泰有新商品或商品調整", on: true },
       { id: "r2", type: "rate_above", v: 4.3, label: "任一公司美元利變宣告利率 ≥ 4.30%", on: true },
       { id: "r3", type: "imp", v: 5, label: "任何重要性 5 的情報", on: true },
       { id: "r4", type: "keyword", kw: "房貸", label: "關鍵字「房貸」", on: true },
     ],
-    freq: "即時", email: true, read: {}, fb: {}, comments: {}, assign: [
-      { id: "a1", item: "N01", to: "u1", by: "u5", due: "2026-10-08", note: "請比較安聯分紅新品與我們規劃中的分紅商品，週三前給我一頁摘要", done: false },
-      { id: "a2", item: "N03", to: "u3", by: "u1", due: "2026-10-10", note: "評估美元利變年金宣告利率調整空間", done: false },
-    ],
-    folders: [{ id: "f1", name: "Q4 分紅競品", items: ["N01", "P06", "P13"] }, { id: "f2", name: "房貸壽險附約研究", items: ["N05", "N15", "J1"] }],
+    freq: "即時", email: true, read: {}, fb: {}, comments: {}, assign: [],
+    folders: [],
     reviews: {}, votes: {}, ideaComments: {}, audit: [], ai: { calls: 0, live: 0, demo: 0, inChars: 0, outChars: 0, by: {} },
-    chats: [], tables: [], newsExtra: [], productsExtra: [], ideasExtra: [], ingested: [], cmp: ["P02", "P06", "P13"],
+    chats: [], tables: [], newsExtra: [], productsExtra: [], ideasExtra: [], ingested: [], cmp: [],
     sourcesOff: {}, users: [
       { id: "u1", perm: "編輯" }, { id: "u2", perm: "編輯" }, { id: "u3", perm: "檢視" }, { id: "u4", perm: "檢視" }, { id: "u5", perm: "管理員" },
     ], tagsExtra: [], cats: null, budget: 3000,
@@ -59,9 +60,27 @@
   if (!S || typeof S !== "object") S = JSON.parse(JSON.stringify(DEFAULT));
   for (const k in DEFAULT) if (!(k in S)) S[k] = JSON.parse(JSON.stringify(DEFAULT[k]));
   window.S = S;
-  // 真實資料換掉部分模擬商品後，清掉瀏覽器裡指向已不存在商品的舊紀錄
+  // 預設狀態用真實資料填：比較清單放法巴與兩張競品分紅、指派與收藏夾指向最新的高重要性情報
+  const firstNews = (f) => (R.allNews().find(f) || {}).id;
+  const DEMO_STATE = () => {
+    const par = R.allProducts().filter((p) => p.line === "par");
+    const cmp = [par.find((p) => p.co === "cardif"), ...par.filter((p) => p.co !== "cardif").slice(0, 2)].filter(Boolean).map((p) => p.id);
+    const nRate = firstNews((n) => n.cat === "宣告利率"), nComp = firstNews((n) => n.cat === "競品新商品"), nReg = firstNews((n) => n.cat === "法規監理" && n.imp >= 4);
+    return {
+      cmp,
+      assign: [nComp && { id: "a1", item: nComp, to: "u1", by: "u5", due: R.shiftDate(D.TODAY, 1), note: "請比較這批競品新商品和我們同險種商品的費用與機制，給我一頁摘要", done: false },
+        nRate && { id: "a2", item: nRate, to: "u3", by: "u1", due: R.shiftDate(D.TODAY, 3), note: "評估各家宣告利率動向對我們美元商品的影響", done: false }].filter(Boolean),
+      folders: [{ id: "f1", name: "分紅競品", items: cmp.slice(1).concat(nComp ? [nComp] : []) }, { id: "f2", name: "法規追蹤", items: nReg ? [nReg] : [] }],
+    };
+  };
+  // 舊版瀏覽器資料裡指向模擬商品、模擬情報的紀錄全部清掉（模擬資料已移除）
+  const okRef = (id) => !!(R.news(id) || R.prod(id) || R.reg(id) || R.idea(id) || (S.newsExtra || []).some((n) => n.id === id));
+  if (!S.realOnly) { const d = DEMO_STATE(); Object.assign(S, d); S.newsExtra = []; S.productsExtra = (S.productsExtra || []).filter((p) => p.uploaded); S.ingested = []; S.realOnly = 1; }
   S.watch.prod = (S.watch.prod || []).filter((id) => R.prod(id));
   S.cmp = (S.cmp || []).filter((id) => R.prod(id));
+  S.assign = (S.assign || []).filter((a) => okRef(a.item));
+  S.folders = (S.folders || []).map((f) => Object.assign(f, { items: f.items.filter(okRef) }));
+  S.watch.co = S.watch.co.filter((c) => R.co(c));
   R.save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} };
   R.reset = () => { try { localStorage.removeItem(KEY); } catch (e) {} location.hash = "home"; location.reload(); };
 
@@ -284,13 +303,14 @@
     c.title = AI.live ? "AI 功能透過團隊伺服器即時產生" : AI.server && AI.needCode ? "輸入團隊密碼即可啟用即時 AI" : "未連上 AI 伺服器：AI 功能使用預先產生的示範回覆";
   };
   // compact context for prompts
-  R.ctxNews = (list) => (list || R.allNews()).map((n) => `[${n.id}] ${n.d}｜${n.auto ? `${n.src}（規則判讀）` : n.real ? "公開報導" : "模擬情境"}｜${n.cat}｜公司:${n.co.map(R.coName).join("、") || "—"}｜戰場:${n.lines.map((l) => D.LINES[l].name).join("、")}｜重要性${n.imp}｜${n.t}｜摘要:${n.sum.join(" ")}｜影響:${n.impact.text}`).join("\n");
+  R.ctxNews = (list) => (list || R.allNews()).map((n) => `[${n.id}] ${n.d}｜${n.auto ? `${n.src}（規則判讀）` : "公開報導"}｜${n.cat}｜公司:${n.co.map(R.coName).join("、") || "—"}｜戰場:${n.lines.map((l) => D.LINES[l].name).join("、")}｜重要性${n.imp}｜${n.t}｜摘要:${n.sum.join(" ")}｜影響:${n.impact.text}`).join("\n");
   R.ctxProducts = (list) => (list || R.allProducts()).map((p) => p.auto
     ? `[${p.id}] ${R.coName(p.co)}｜${p.name}｜${D.LINES[p.line].name}（${p.sub}）｜${p.cur}｜核准${p.launch}｜${p.status}｜前置費:${p.fees.front}｜解約費:${p.fees.surrender}｜給付:${p.coverage}｜身故型態:${p.deathType}｜撥回等機制:${p.dividend}｜條款特色:${p.pros.join("；")}｜注意:${p.cons.join("；")}｜資料:官網條款規則抽取（公開）`
-    : `[${p.id}] ${R.coName(p.co)}｜${p.name}｜${D.LINES[p.line].name}｜${p.cur}｜上市${p.launch}｜${p.status}｜通路:${p.channel.join("/")}｜最低保費:${p.min}｜年齡:${p.age}｜繳費:${p.pay}｜前置費:${p.fees.front}｜管理費:${p.fees.admin}｜解約費:${p.fees.surrender}｜宣告利率:${R.latestRate(p.id) ?? "—"}｜預定利率:${p.predetermined ?? "—"}｜附約:${p.riders}｜標的數:${p.funds ?? "—"}｜客群:${p.segment}｜優勢:${p.pros.join("；")}｜弱點:${p.cons.join("；")}｜資料:模擬`).join("\n");
+    : p.shelf ? `[${p.id}] ${R.coName(p.co)}｜${p.name}｜${D.LINES[p.line].name}${p.sub ? `（${p.sub}）` : ""}｜${p.cur}｜上架銀行:${(p.banks || []).join("/")}｜宣告利率:${p.declared != null ? `${p.declared}%（${p.declaredMonth}）` : "—"}｜資料:銀行官網上架清單（公開，只有名稱與險種）`
+    : `[${p.id}] ${R.coName(p.co)}｜${p.name}｜${D.LINES[p.line].name}｜${p.cur}｜上市${p.launch}｜${p.status}｜通路:${p.channel.join("/")}｜最低保費:${p.min}｜年齡:${p.age}｜繳費:${p.pay}｜前置費:${p.fees.front}｜管理費:${p.fees.admin}｜解約費:${p.fees.surrender}｜宣告利率:${R.latestRate(p.id) ?? "—"}｜預定利率:${p.predetermined ?? "—"}｜附約:${p.riders}｜標的數:${p.funds ?? "—"}｜客群:${p.segment}｜優勢:${p.pros.join("；")}｜弱點:${p.cons.join("；")}｜資料:${p.uploaded ? "使用者上傳、AI 抽取" : "公開"}`).join("\n");
   R.ctxCompanies = () => D.COMPANIES.map((c) => `${c.name}（${c.type}，${c.group}）通路:${c.channels.join("/")}｜主力:${c.lines.map((l) => D.LINES[l].name).join("、")}｜${c.strategy}`).join("\n");
-  R.ctxRegs = () => D.REGS.map((g) => `[${g.id}] ${g.d}｜${g.auto ? `${g.src}（規則判讀）` : g.real ? "公開" : "模擬"}｜${g.t}｜${g.analysis}`).join("\n");
-  R.SYS = "你是法國巴黎人壽（法巴人壽）台灣分公司商品開發團隊的市場情報分析師。法巴三大商品主軸：投資型、分紅、房貸壽險，另有美元利變年金；主要通路為銀行。投資型商品、法規、保費收入與公司指標是公開的真實資料（條款與主管機關資料，以規則判讀）；分紅、房貸壽險、美元利變商品與部分情報是模擬資料。回答用繁體中文、精簡、具體。引用資料時，在句尾用方括號標註資料編號，例如 [N01] 或 [P06]；只能引用下方資料中存在的編號。資料庫查不到的事情要直接說「資料庫中沒有相關資料」，不要編造。標示為模擬的資料是示範情境。";
+  R.ctxRegs = () => D.REGS.map((g) => `[${g.id}] ${g.d}｜${g.auto ? `${g.src}（規則判讀）` : "公開"}｜${g.t}｜${g.analysis}`).join("\n");
+  R.SYS = "你是法國巴黎人壽（法巴人壽）台灣分公司商品開發團隊的市場情報分析師。法巴三大商品主軸：投資型、分紅、房貸壽險，另有美元利變年金；主要通路為銀行。下方資料全部是公開的真實資料，由爬蟲定期抓取並以規則判讀：投資型商品取自各公司官網條款；分紅、房貸壽險、美元利變商品取自銀行官網上架清單（只有名稱與險種，沒有費用、保費門檻）；宣告利率取自各公司官網；情報與法規取自金管會、保發中心、新聞 RSS。回答用繁體中文、精簡、具體。引用資料時，在句尾用方括號標註資料編號，例如 [N01] 或 [P06]；只能引用下方資料中存在的編號。資料庫查不到的事情要直接說「資料庫中沒有相關資料」，不要編造。";
 
   // ---------- exports ----------
   const scripts = {};
@@ -422,7 +442,7 @@
       if (r.type === "co_new") recent.filter((n) => n.co.includes(r.co) && /新商品|調整/.test(n.cat)).forEach((n) => out.push({ id: `${r.id}-${n.id}`, rule: r.label, t: n.t, d: n.d, target: n.id }));
       if (r.type === "imp") recent.filter((n) => n.imp >= r.v).forEach((n) => out.push({ id: `${r.id}-${n.id}`, rule: r.label, t: n.t, d: n.d, target: n.id }));
       if (r.type === "keyword") recent.filter((n) => (n.t + n.sum.join("")).includes(r.kw)).forEach((n) => out.push({ id: `${r.id}-${n.id}`, rule: r.label, t: n.t, d: n.d, target: n.id }));
-      if (r.type === "rate_above") D.RATES.forEach((x) => { const v = x.v[x.v.length - 1]; const p = R.prod(x.p); if (v >= r.v && p.co !== "cardif") out.push({ id: `${r.id}-${x.p}`, rule: r.label, t: `${R.coName(p.co)}「${p.name}」10 月宣告利率 ${v.toFixed(2)}%`, d: "2026-10-01", target: x.p }); });
+      if (r.type === "rate_above") D.RATES.forEach((x) => { const v = x.v[x.v.length - 1]; const co = R.rateCo(x); if (v >= r.v && co !== "cardif") out.push({ id: `${r.id}-${x.p || x.co}`, rule: r.label, t: `${R.rateName(x)} ${D.RATE_MONTHS[D.RATE_MONTHS.length - 1].slice(5).replace(/^0/, "")} 月宣告利率 ${v.toFixed(2)}%`, d: `${D.RATE_MONTHS[D.RATE_MONTHS.length - 1]}-01`, target: x.p || `rates:${x.co}` }); });
     });
     const seen = new Set();
     return out.filter((n) => (seen.has(n.target) ? false : seen.add(n.target))).sort((a, b) => (a.d < b.d ? 1 : -1));
@@ -441,6 +461,7 @@
     if (/^N/.test(id)) return R.openNews(id);
     if (/^P/.test(id)) return R.openProduct(id);
     if (/^G/.test(id)) { location.hash = "regs"; return; }
+    if (/^rates:/.test(id)) { location.hash = "rates"; return; }
     if (/^J/.test(id)) { location.hash = "ideas"; return; }
   };
 

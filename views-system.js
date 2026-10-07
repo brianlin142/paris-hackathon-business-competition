@@ -130,7 +130,7 @@
   R.ROUTES.trust = (v) => {
     const low = R.allProducts().map((p) => ({ p, n: R.SPEC.filter(([k]) => { const r = S.reviews[p.id] && S.reviews[p.id][k]; if (r && r.ok) return false; const c = p.conf && p.conf[k.split(".")[0]]; return c != null && c < 0.7; }).length })).filter((x) => x.n);
     const O = [
-      ["O1", "每個 AI 產出都有來源", "摘要、比較、問答都以 [N01]、[P06] 這類編號標註出處，點擊即可看到原文或商品規格。", "intel"],
+      ["O1", "每個 AI 產出都有來源", "摘要、比較、問答都以 [N500]、[P400] 這類編號標註出處，點擊即可看到原文或商品規格。", "intel"],
       ["O2", "信心度標示", "AI 從條款抽取的每個欄位都有信心度，低於 70% 標黃並列入待確認清單。", "products"],
       ["O3", "人工覆核", "編輯權限的同事可以確認或修正 AI 抽取的值，修正後標記「已確認」並寫入操作紀錄。", "products"],
       ["O4", "免責標示", "所有 AI 產生的內容都標示「AI 產生，僅供參考」，匯出的報告也會附上。", "reports"],
@@ -150,17 +150,17 @@
           <tr><td>過度依賴 AI 做決策</td><td class="small">AI 產出定位為「草稿與提醒」，決策前需查證，介面全程標示</td></tr>
           <tr><td>機密外洩</td><td class="small">不處理內部與客戶資料；正式版用企業 API、資料不用於模型訓練</td></tr></tbody></table></div></section></div>
       <section class="card"><div class="card-h"><h2>展示範圍、限制與落地架構</h2><span class="note">原型 vs 正式版</span></div>
-        <div class="grid g2"><div><h3 style="font-size:14px">這個原型做到的</h3><ul class="md small"><li>15 個功能模組（A–O）都可操作</li><li>AI 功能在輸入團隊密碼後為即時產生；否則使用示範回覆</li><li>9 則公開報導與官方數據附來源連結；其餘商品規格、新聞情境、宣告利率為模擬資料</li><li>個人設定、留言與指派存在瀏覽器中</li><li>登入密碼以雜湊存在瀏覽器，權限分管理員／編輯／檢視三級（原型示範，正式版改用 SSO）</li></ul></div>
-        <div><h3 style="font-size:14px">正式版的架構</h3><div class="stack small" style="gap:6px">${[["資料蒐集", "排程爬蟲＋RSS（GitHub Actions／Cloud Scheduler），遵守 robots"], ["資料庫", "PostgreSQL＋pgvector（情報、商品、版本、向量索引）"], ["AI 層", "Claude API：分類、摘要、規格抽取、RAG 問答，所有輸出附來源"], ["應用層", "Next.js 網頁，SSO 登入，依部門權限"], ["通知", "Email／Microsoft Teams，排程寄送週報"]].map(([a, b], i) => `<div class="row" style="flex-wrap:nowrap;align-items:flex-start"><span class="mono muted" style="flex:none;width:18px">${i + 1}</span><b style="flex:none;width:72px;font-weight:500">${a}</b><span class="ink2">${b}</span></div>`).join("")}</div></div></div></section>`;
+        <div class="grid g2"><div><h3 style="font-size:14px">這個原型做到的</h3><ul class="md small"><li>15 個功能模組（A–O）都可操作</li><li>AI 功能在輸入團隊密碼後為即時產生；否則使用示範回覆</li><li>所有商品、情報、法規、宣告利率與市場數據都是公開的真實資料，由 insurance-intel 爬蟲每天自動更新（${esc(R.REAL.meta.snapshot_at)}），附來源連結</li><li>分紅、房貸壽險、美元利變商品只有銀行上架清單的名稱與險種，沒有費用與保費門檻</li><li>個人設定、留言與指派存在瀏覽器中</li><li>登入密碼以雜湊存在瀏覽器，權限分管理員／編輯／檢視三級（原型示範，正式版改用 SSO）</li></ul></div>
+        <div><h3 style="font-size:14px">正式版的架構</h3><div class="stack small" style="gap:6px">${[["資料蒐集", "排程爬蟲＋RSS（原型：本機 launchd 每天兩次；正式版改 Cloud Scheduler），遵守 robots"], ["資料庫", "PostgreSQL＋pgvector（情報、商品、版本、向量索引）"], ["AI 層", "Claude API：分類、摘要、規格抽取、RAG 問答，所有輸出附來源"], ["應用層", "Next.js 網頁，SSO 登入，依部門權限"], ["通知", "Email／Microsoft Teams，排程寄送週報"]].map(([a, b], i) => `<div class="row" style="flex-wrap:nowrap;align-items:flex-start"><span class="mono muted" style="flex:none;width:18px">${i + 1}</span><b style="flex:none;width:72px;font-weight:500">${a}</b><span class="ink2">${b}</span></div>`).join("")}</div></div></div></section>`;
   };
 
   // ================= Demo tour =================
   const STEPS = [
-    { t: "1. 首頁：一眼看出哪個戰場有狀況", d: "分紅與房貸壽險亮紅燈。今日重點第一則是安聯分紅保單在銀行通路放量。", go: "home", hl: "#secA2" },
-    { t: "2. 點開情報：AI 說明為什麼重要、對法巴的影響", d: "三行摘要、影響哪條商品線、來源可追溯，並可一鍵翻成英文。", go: "home", run: () => R.openNews("N01") },
-    { t: "3. 自動比較安聯新品與法巴分紅保單", d: "並排比較差異欄位自動標色，可再產生 AI 比較報告與 SWOT。", go: "compare", pre: () => { S.cmp = ["P02", "P06", "P13"]; R.cmpTab = "table"; R.save(); } },
+    { t: "1. 首頁：一眼看出哪個戰場有狀況", d: "四大戰場燈號依近 14 天的真實情報計算，今日重點依重要性排序。", go: "home", hl: "#secA2" },
+    { t: "2. 點開情報：為什麼重要、對法巴的影響", d: "重點、影響哪條商品線、來源可追溯，並可一鍵翻成英文。", go: "home", run: () => { const n = R.allNews().slice().sort((a, b) => b.imp - a.imp)[0]; if (n) R.openNews(n.id); } },
+    { t: "3. 並排比較法巴與競品的投資型商品", d: "條款欄位並排，差異自動標色，可再產生 AI 比較報告與 SWOT。", go: "compare", pre: () => { const inv = R.allProducts().filter((p) => p.auto); const self = inv.find((p) => p.co === "cardif"); S.cmp = [self].concat(inv.filter((p) => p.co !== "cardif" && p.sub === (self || {}).sub).slice(0, 2)).filter(Boolean).map((p) => p.id); R.cmpTab = "table"; R.save(); } },
     { t: "4. 定位地圖：找出市場空白區", d: "藍點是法巴，淡綠格是沒有商品的空白區。", go: "compare", pre: () => { R.cmpTab = "map"; } },
-    { t: "5. 問 AI：我們該怎麼回應？", d: "答案附來源編號，點擊可看原文；查不到會直說。", go: "assistant", pre: () => { R.pendingQ = "安聯推出分紅保單，我們該怎麼回應？"; } },
+    { t: "5. 問 AI：我們該怎麼回應？", d: "答案附來源編號，點擊可看原文；查不到會直說。", go: "assistant", pre: () => { R.pendingQ = "各家美元利變商品的宣告利率水準如何？"; } },
     { t: "6. 一鍵產出週報（中英版）", d: "可匯出 PPT、Excel、Markdown，並定時寄給團隊與總部。", go: "reports", pre: () => { R.repTab = "weekly"; R.repLang = "en"; } },
   ];
   R.tour = (i = 0) => {

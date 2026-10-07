@@ -4,29 +4,43 @@
 
   // ================= I. ASSISTANT =================
   const SUGG = [
-    "最近半年有哪幾家推出美元分紅保單？",
+    "哪些公司在銀行通路上架分紅保單？",
     "法巴和國泰的投資型商品條款差在哪？",
-    "我們的美元利變年金宣告利率在市場上排第幾？",
-    "房貸壽險的競爭對手最近有什麼動作？",
-    "安聯推出分紅保單，我們該怎麼回應？",
+    "各家美元利變商品的宣告利率水準如何？",
+    "房貸壽險在銀行通路有哪些競品？",
+    "最近有哪些法規會影響投資型商品？",
     "友邦去年的分紅實現率是多少？",
   ];
+  // 示範模式的回答：用資料庫裡的真實資料即時算出來
+  const byCo = (ps) => { const m = {}; ps.forEach((p) => (m[p.co] = m[p.co] || []).push(p)); return Object.entries(m).sort((a, b) => b[1].length - a[1].length); };
   const DEMO_ANS = {
-    [SUGG[0]]: `近半年（2026/4 以來）推出美元分紅保單的有 2 家：\n\n| 公司 | 商品 | 上市 | 重點 |\n|---|---|---|---|\n| 安聯人壽 | 美元分紅終身壽險 | 2026-07 | 首張分紅保單，最低保費 USD 2,000，可加長照附約 [P06] [N02] |\n| 凱基人壽 | 第二張美元分紅終身壽險 | 2026-09 | 以保經代通路為主，6 年期短繳 [N10] |\n\n另外，安聯已在銀行通路放量 [N01]。友邦 [P13]、南山 [P24] 的分紅商品是在更早之前上市。\n\n【追問】安聯分紅和我們的分紅商品差在哪？｜分紅實現率資料有哪些？｜銀行通路哪幾家在主推分紅？`,
-    [SUGG[2]]: `10 月美元利變商品宣告利率排名（共 5 張）：\n\n| 排名 | 公司 | 宣告利率 |\n|---|---|---|\n| 1 | 安達 | 4.40% [P11] |\n| 2 | 國泰 | 4.35% [P14] |\n| 3 | 富邦 | 4.30% [P17] |\n| 4 | 保誠 | 4.25% [P09] |\n| 5 | **法巴** | **4.10%** [P05] |\n\n法巴排第 5，與最高的安達差 0.30 個百分點。國泰 10 月剛調升 [N03]、安達 9 月調升 [N07]，差距正在擴大。（利率為示範模擬資料）\n\n【追問】調升利率對我們的影響是什麼？｜有沒有對手調降利率？｜除了利率還能怎麼競爭？`,
-    [SUGG[3]]: `近 30 天房貸壽險對手有 4 個動作：\n\n- **台新人壽**：在集團銀行 App 上線 3 分鐘線上投保，可加購意外傷害附約 [N05] [P20]。\n- **台新新光整併**：集團銀行分行增加，房貸壽險交叉銷售列為重點 KPI [N06]。\n- **富邦人壽**：房貸壽險搭配重大疾病附約銷售 [N15] [P18]。\n- **第一金人壽**：房貸壽險保費年增 15% [N13]。\n\n共同趨勢是「附約＋數位投保」。法巴房貸壽險目前沒有附約 [P03]，而總經理已公開表示正在評估健康、傷害附約 [N20]。\n\n【追問】房貸壽險附約的商品構想？｜銀行端有什麼規範要注意？｜我們的房貸壽險和國泰比如何？`,
-    [SUGG[4]]: `建議分三個層次回應：\n\n1. **商品**：下半年分紅新品評估把最低保費降到 USD 2,000 以下（安聯為 USD 2,000 [P06]，我們是 USD 3,000 [P02]），並加入健康管理或長照服務。\n2. **通路**：本週與前三大合作銀行確認第四季主推清單，避免貨架被安聯擠壓 [N01]。\n3. **溝通**：準備「分紅透明說明」素材，因為南山已用實現率做話術 [N11]，友邦也推健康管理回饋 [N14]。\n\n要注意的是，IFRS 17 讓分紅商品更受各家重視，競爭會持續 [N23]。\n\n【追問】幫我做安聯和法巴分紅商品的 SWOT｜分紅新品的最低保費要降多少？｜哪些銀行在主推安聯？`,
-    [SUGG[5]]: `資料庫中沒有相關資料。\n\n目前收錄的是友邦的美元分紅終身壽險規格 [P13] 和健康管理回饋計畫的報導 [N14]，但沒有友邦公布分紅實現率的資料。\n\n建議到壽險公會或友邦官網的「分紅保單紅利實現率」揭露頁查詢；若要長期追蹤，可在後台新增這個資料來源。\n\n【追問】哪幾家公司有公布分紅實現率？｜南山的分紅實現率是多少？｜怎麼新增資料來源？`,
+    [SUGG[0]]: () => {
+      const ps = R.allProducts().filter((p) => p.line === "par"); if (!ps.length) return "資料庫中沒有相關資料。";
+      return `銀行官網上架清單中共有 ${ps.length} 張分紅保單：\n\n| 公司 | 張數 | 例 | 上架銀行 |\n|---|---|---|---|\n${byCo(ps).map(([co, xs]) => `| ${R.coName(co)} | ${xs.length} | ${xs.slice(0, 2).map((p) => `${R.pname(p)} [${p.id}]`).join("、")} | ${[...new Set(xs.flatMap((p) => p.banks || []))].join("、")} |`).join("\n")}\n\n上架清單只有商品名稱與險種，最低保費、預定利率等規格資料庫中沒有相關資料。\n\n【追問】哪些分紅保單是美元計價？｜法巴的分紅保單在哪些銀行上架？｜最近有哪家銀行新上架分紅保單？`;
+    },
+    [SUGG[1]]: () => {
+      const st = (co) => { const ps = R.allProducts().filter((p) => p.auto && p.line === "inv" && p.co === co); return { n: ps.length, free: ps.filter((p) => p.premCharge === 0).length, dist: ps.filter((p) => p.feat.dist).length, front: R.median(ps.map((p) => p.premCharge)), surr: R.median(ps.map((p) => p.surrMax)), ex: ps.slice(0, 2) }; };
+      const a = st("cardif"), b = st("cathay"); if (!a.n || !b.n) return "資料庫中沒有相關資料。";
+      const f = (x) => (x == null ? "—" : R.fmt(x, 1) + "%");
+      return `依兩家官網條款（規則抽取）比較：\n\n| 項目 | 法巴 | 國泰 |\n|---|---|---|\n| 投資型商品數 | ${a.n} 張 | ${b.n} 張 |\n| 條款載明免收前置費用 | ${a.free} 張 | ${b.free} 張 |\n| 有提解／撥回機制 | ${a.dist} 張 | ${b.dist} 張 |\n| 前置費用中位數 | ${f(a.front)} | ${f(b.front)} |\n| 解約費用上限中位數 | ${f(a.surr)} | ${f(b.surr)} |\n\n例：法巴 ${a.ex.map((p) => `${R.pname(p)} [${p.id}]`).join("、")}；國泰 ${b.ex.map((p) => `${R.pname(p)} [${p.id}]`).join("、")}。\n\n條款沒有最低保費、通路與投資標的清單，這部分資料庫中沒有相關資料。\n\n【追問】哪家的投資型商品最多免收前置費用？｜法巴最近新核准了哪些投資型商品？｜最近有哪些法規會影響投資型商品？`;
+    },
+    [SUGG[2]]: () => {
+      const X = D.RATES_REAL; if (!X) return "資料庫中沒有相關資料。";
+      const rn = R.allNews().filter((n) => n.cat === "宣告利率").slice(0, 2);
+      return `${X.latest} 各公司官網公告的美元利變商品宣告利率（全部收錄商品）：\n\n| 公司 | 張數 | 最低 | 中位數 | 最高 |\n|---|---|---|---|---|\n${X.dist.slice().sort((a, b) => b.med - a.med).map((d) => `| ${R.coName(d.co)} | ${d.n} | ${d.min.toFixed(2)}% | ${d.med.toFixed(2)}% | ${d.max.toFixed(2)}% |`).join("\n")}\n\n市場中位數 ${X.market.med}%（${X.market.n} 張）。最近一次有調整的月份：${X.last_change || "近 7 個月沒有"}${rn.length ? ` ${rn.map((n) => `[${n.id}]`).join(" ")}` : ""}。法巴官網沒有公告美元利變宣告利率，資料庫中沒有法巴的數字。\n\n【追問】哪家公司最近調整過宣告利率？｜宣告利率最高的商品是哪幾張？｜美元利變商品在哪些銀行上架？`;
+    },
+    [SUGG[3]]: () => {
+      const ps = R.allProducts().filter((p) => p.line === "mort"); if (!ps.length) return "資料庫中沒有相關資料。";
+      return `銀行官網上架清單中，房貸壽險類共 ${ps.length} 張：\n\n${byCo(ps).map(([co, xs]) => `- **${R.coName(co)}**：${xs.map((p) => `${R.pname(p)}（${(p.banks || []).join("、")}）[${p.id}]`).join("、")}`).join("\n")}\n\n上架清單只有名稱，附約、費率等規格資料庫中沒有相關資料。\n\n【追問】法巴的房貸壽險在哪些銀行上架？｜最近銀行上架有什麼異動？｜房貸壽險相關法規有哪些？`;
+    },
+    [SUGG[4]]: () => {
+      const gs = D.REGS.filter((g) => g.affected && g.affected.includes("投資型")).sort((a, b) => (a.d < b.d ? 1 : -1)).slice(0, 5); if (!gs.length) return "資料庫中沒有相關資料。";
+      return `近期規則判讀為會影響投資型商品的法規（保發中心、金管會）：\n\n${gs.map((g) => `- ${g.d}｜${g.t}（${g.status}）${g.prodCount ? `，可能影響法巴 ${g.prodCount} 張商品` : ""} [${g.id}]`).join("\n")}\n\n影響判讀是規則比對，仍需法遵人工確認。\n\n【追問】有哪些法規草案還在預告期？｜這些法規影響哪幾張法巴商品？｜最近有哪些同業裁罰案？`;
+    },
+    [SUGG[5]]: () => `資料庫中沒有相關資料。\n\n目前收錄的是各公司投資型商品條款、銀行上架清單（含友邦 ${R.allProducts().filter((p) => p.co === "aia").length} 張商品）與官網宣告利率，沒有分紅實現率的資料。\n\n建議到壽險公會或友邦官網的「分紅保單紅利實現率」揭露頁查詢；要長期追蹤可以在爬蟲新增這個資料來源。\n\n【追問】哪幾家公司有分紅保單在銀行上架？｜友邦有哪些商品在銀行上架？｜各家宣告利率水準如何？`,
   };
-  // 用真實條款資料算出的示範回答
-  DEMO_ANS[SUGG[1]] = (() => {
-    const st = (co) => { const ps = R.allProducts().filter((p) => p.auto && p.co === co); return { n: ps.length, free: ps.filter((p) => p.premCharge === 0).length, dist: ps.filter((p) => p.feat.dist).length, front: R.median(ps.map((p) => p.premCharge)), surr: R.median(ps.map((p) => p.surrMax)), ex: ps.slice(0, 2) }; };
-    const a = st("cardif"), b = st("cathay"); if (!a.n || !b.n) return "資料庫中沒有相關資料。";
-    const f = (x) => (x == null ? "—" : R.fmt(x, 1) + "%");
-    return `依兩家官網條款（規則抽取）比較：\n\n| 項目 | 法巴 | 國泰 |\n|---|---|---|\n| 投資型商品數 | ${a.n} 張 | ${b.n} 張 |\n| 條款載明免收前置費用 | ${a.free} 張 | ${b.free} 張 |\n| 有提解／撥回機制 | ${a.dist} 張 | ${b.dist} 張 |\n| 前置費用中位數 | ${f(a.front)} | ${f(b.front)} |\n| 解約費用上限中位數 | ${f(a.surr)} | ${f(b.surr)} |\n\n例：法巴 ${a.ex.map((p) => `${R.pname(p)} [${p.id}]`).join("、")}；國泰 ${b.ex.map((p) => `${R.pname(p)} [${p.id}]`).join("、")}。\n\n條款沒有最低保費、通路與投資標的清單，這部分資料庫中沒有相關資料。\n\n【追問】哪家的投資型商品最多免收前置費用？｜法巴最近新核准了哪些投資型商品？｜最近有哪些法規會影響投資型商品？`;
-  })();
   const splitFollow = (t) => { const m = t.match(/【追問】([^\n]*)\s*$/); if (!m) return { body: t, fq: [] }; return { body: t.slice(0, m.index).trim(), fq: m[1].split(/[｜|]/).map((x) => x.trim()).filter(Boolean).slice(0, 3) }; };
-  const ctxAll = () => `## 情報\n${R.ctxNews()}\n\n## 商品\n${R.ctxProducts()}\n\n## 公司\n${R.ctxCompanies()}\n\n## 法規\n${R.ctxRegs()}\n\n## 宣告利率（10 月，模擬）\n${D.RATES.map((r) => `[${r.p}] ${R.coName(R.prod(r.p).co)} ${r.v[r.v.length - 1]}%`).join("\n")}`;
+  const ctxAll = () => `## 情報\n${R.ctxNews()}\n\n## 商品\n${R.ctxProducts()}\n\n## 公司\n${R.ctxCompanies()}\n\n## 法規\n${R.ctxRegs()}\n\n## 宣告利率（${D.RATE_MONTHS[D.RATE_MONTHS.length - 1]}，${D.RATES_REAL ? "各公司官網" : "模擬"}）\n${D.RATES.map((r) => `${r.p ? `[${r.p}] ` : ""}${R.rateName(r)} ${r.v[r.v.length - 1]}%`).join("\n")}`;
   const RULES = () => `${R.SYS}\n\n回答規則：\n- 先直接回答，再補充。可以用表格。\n- 每個事實後面附資料編號。\n- 問題如果資料庫查不到，第一句就說「資料庫中沒有相關資料」，再說有什麼相關資料。\n- 最後一行固定寫：【追問】問題一｜問題二｜問題三（三個使用者可能想接著問的問題）\n\n以下是資料庫：\n${ctxAll()}`;
   let chat = { id: null, turns: [] }, ctl = null;
   R.askAssistant = (q) => { R.pendingQ = q; R.go("assistant"); };
@@ -69,7 +83,7 @@
       ctl = new AbortController(); R.$("#stop", v).hidden = false; R.$("#send", v).disabled = true;
       const turns = [{ role: "user", content: RULES() }, { role: "assistant", content: "好，我會只根據資料庫回答並附編號。" }, ...chat.turns.slice(-8).map((t) => ({ role: t.role, content: t.content }))];
       try {
-        const r = await R.AI.run({ feature: "I 研究助理", prompt: turns, cache: false, signal: ctl.signal, demo: DEMO_ANS[q] || `示範模式只能回答右側的建議問題。輸入團隊密碼連上 AI 後，就能即時回答「${q}」。\n\n【追問】${SUGG.slice(0, 3).join("｜")}`,
+        const r = await R.AI.run({ feature: "I 研究助理", prompt: turns, cache: false, signal: ctl.signal, demo: DEMO_ANS[q] ? DEMO_ANS[q]() : `示範模式只能回答右側的建議問題。輸入團隊密碼連上 AI 後，就能即時回答「${q}」。\n\n【追問】${SUGG.slice(0, 3).join("｜")}`,
           onText: ({ text }) => { holder.innerHTML = `<div class="ai-out"><div class="md">${R.md(splitFollow(text).body)}</div></div>`; } });
         chat.turns.push({ role: "assistant", content: r.text, meta: { demo: r.demo, ms: r.ms } });
       } catch (e) {
@@ -108,12 +122,23 @@
       const btn = R.$("#genIdea", v); btn.disabled = true; btn.textContent = "AI 構思中…";
       try {
         const r = await R.AI.run({ feature: "J1 機會構想", json: true, prompt: `${R.SYS}\n\n根據下列情報、競品與法規，提出 2 個「目前資料庫中還沒有」的新商品構想，要對應法巴三主軸（投資型／分紅／房貸壽險）或美元年金。只回覆 JSON 陣列：[{"t":"構想名稱","lines":["inv|par|mort|usd"],"score":0到100的機會分數,"seg":"目標客群","basis":["市場依據，附編號"],"similar":["相似商品編號"],"risk":["風險"],"channel":"適合通路","fit":"對應法巴哪個主軸"}]\n已有構想：${all.map((g) => g.t).join("；")}\n\n${R.ctxNews()}\n\n${R.ctxProducts()}\n\n${R.ctxRegs()}`,
-          demo: [{ t: "高齡友善簡化版美元年金：數位關懷提問＋保證提領", lines: ["usd"], score: 72, seg: "60–75 歲退休族", basis: ["高齡投保關懷提問要求（G5）", "年金險上半年年增 111.6%（N18）", "富邦利率持平，利率競賽可能趨緩（N04）"], similar: ["P05", "P11", "P17"], risk: ["保證提領增加資本需求", "需銀行端系統配合錄音錄影"], channel: "銀行理專＋數位關懷工具", fit: "延伸美元利變年金，呼應高齡友善監理方向。" },
-            { t: "分紅保單透明儀表板：保戶 App 看分紅情境與實現率", lines: ["par"], score: 70, seg: "既有分紅保戶、銀行理專", basis: ["分紅實現率成比較重點（N11）", "友邦推健康管理回饋（N14）", "安聯分紅新品搶市（N01）"], similar: ["P06", "P13", "P24"], risk: ["數位開發成本", "實現率不佳時的溝通風險"], channel: "保戶 App＋銀行理專工具", fit: "主軸二：分紅保單差異化。" }] });
+          demo: ideaDemo() });
         const arr = (Array.isArray(r.data) ? r.data : []).slice(0, 3).map((g, i) => ({ id: "J" + (10 + S.ideasExtra.length + i), t: String(g.t || "新構想"), lines: (g.lines || []).filter((l) => D.LINES[l]), score: Math.max(0, Math.min(100, +g.score || 60)), votes: 0, seg: g.seg || "—", basis: (g.basis || []).map(String), similar: (g.similar || []).filter((p) => R.prod(p)), risk: (g.risk || []).map(String), channel: g.channel || "—", fit: g.fit || "", ai: true, live: !r.demo }));
         S.ideasExtra.push(...arr); R.save(); R.audit("AI 產生構想", arr.map((a) => a.id).join(",")); R.toast(`新增 ${arr.length} 個構想`); R.route();
       } catch (e) { R.toast(e.message); btn.disabled = false; btn.textContent = "AI 產生新構想"; }
     };
+  };
+  // 示範模式的新構想：依真實資料組出依據與類似商品
+  const ideaDemo = () => {
+    const usd = R.allProducts().filter((p) => p.line === "usd" && p.declared != null).sort((a, b) => b.declared - a.declared);
+    const reg = D.REGS.find((g) => g.status === "草案預告");
+    const fx = D.MARKET.fx && D.MARKET.fx.points.slice(-1)[0];
+    return [{ t: "美元利變年金＋保證提領：銀行通路的退休現金流商品", lines: ["usd"], score: 68, seg: "55–70 歲退休族",
+      basis: [usd.length ? `銀行上架的美元利變商品中，宣告利率最高 ${usd[0].declared}%（${R.coName(usd[0].co)}）[${usd[0].id}]` : "", fx ? `${fx.p}外幣保單占新契約保費 ${fx.fx}%（金管會）` : "", R.news("N18") ? "年金險上半年新契約年增 111.6% [N18]" : ""].filter(Boolean),
+      similar: usd.slice(0, 3).map((p) => p.id), risk: ["保證提領增加資本需求", "匯率風險揭露要求"], channel: "銀行理專", fit: "延伸美元利變年金。" },
+      { t: "法規草案對應：投資型商品費用與揭露先行調整", lines: ["inv"], score: 62, seg: "既有投資型客戶",
+      basis: [reg ? `金管會法規草案預告：${reg.t.slice(0, 30)} [${reg.id}]` : "草案預告期間可先準備"],
+      similar: R.allProducts().filter((p) => p.auto && p.co !== "cardif" && p.premCharge === 0).slice(0, 3).map((p) => p.id), risk: ["草案可能修改", "費用調整影響通路佣金"], channel: "銀行", fit: "主軸一：投資型。" }];
   };
   const ideaCard = (g) => {
     const cm = S.ideaComments[g.id] || [];
@@ -131,7 +156,7 @@
   };
   const onePager = (g) => R.openSheet({ title: `提案一頁紙：${esc(g.t)}`, wide: true, body: `<div id="opOut" class="ai-out"><span class="thinking">AI 撰寫中…</span></div><div class="row" id="opAct" hidden><button class="btn" id="opPpt">匯出 PPT</button><button class="btn" id="opMd">匯出 Markdown</button></div>`, mount: async (el) => {
     const o = el.querySelector("#opOut");
-    const demo = `## 提案：${g.t}\n\n**目標客群**：${g.seg}\n\n## 為什麼是現在\n${g.basis.map((b) => `- ${b.replace(/（([NPGJ]\d+)）/g, " [$1]")}`).join("\n")}\n\n## 商品概念\n- 戰場：${g.lines.map((l) => D.LINES[l].name).join("、")}\n- 通路：${g.channel}\n- 對標競品：${g.similar.map((p) => `${R.coName(R.prod(p).co)} [${p}]`).join("、")}\n\n## 風險與因應\n${g.risk.map((r) => `- ${r}`).join("\n")}\n\n## 下一步\n1. 商品開發：兩週內完成初步規格與定價假設。\n2. 精算：評估資本與 IFRS 17 影響 [N23]。\n3. 通路：訪談 2 家合作銀行的需求。`;
+    const demo = `## 提案：${g.t}\n\n**目標客群**：${g.seg}\n\n## 為什麼是現在\n${g.basis.map((b) => `- ${b.replace(/（([NPGJ]\d+)）/g, " [$1]")}`).join("\n")}\n\n## 商品概念\n- 戰場：${g.lines.map((l) => D.LINES[l].name).join("、")}\n- 通路：${g.channel}\n- 對標競品：${g.similar.map((p) => `${R.coName(R.prod(p).co)} [${p}]`).join("、")}\n\n## 風險與因應\n${g.risk.map((r) => `- ${r}`).join("\n")}\n\n## 下一步\n1. 商品開發：兩週內完成初步規格與定價假設。\n2. 精算：評估資本與 IFRS 17 影響${R.news("N23") ? " [N23]" : ""}。\n3. 通路：訪談 2 家合作銀行的需求。`;
     try { const r = await R.AI.run({ feature: "J 提案一頁紙", prompt: `${R.SYS}\n\n把這個商品構想寫成給主管的提案一頁紙（Markdown）：提案名稱、目標客群、為什麼是現在（附編號）、商品概念、對標競品、風險與因應、下一步（含負責部門）。300 字內。\n\n構想：${JSON.stringify(g)}\n\n${R.ctxProducts(g.similar.map(R.prod).filter(Boolean))}`, demo, onText: ({ text }) => (o.innerHTML = `<div class="md">${R.md(text)}</div>`) });
       o.innerHTML = `<div class="md">${R.md(r.text)}</div>${R.aiMeta(r)}`; el.querySelector("#opAct").hidden = false;
       el.querySelector("#opPpt").onclick = () => R.exportPPTX(`提案_${g.t.slice(0, 12)}.pptx`, { title: g.t, sub: "商品機會提案（AI 草稿）", slides: R.mdToSlides(r.text) });
@@ -140,12 +165,20 @@
   } });
 
   // ================= K. REPORTS =================
+  // 週報的「數據變化」：宣告利率、外幣占比、保費收入（真實資料）
+  const dataLines = () => {
+    const out = [], X = D.RATES_REAL, fx = D.MARKET.fx;
+    if (X) out.push(`- 美元利變宣告利率（${X.latest}）：${X.dist.map((d) => `${R.coName(d.co)} 中位數 ${d.med.toFixed(2)}%`).join("、")}；最近一次調整 ${X.last_change || "近 7 個月沒有"}`);
+    if (fx && fx.points.length) { const a = fx.points[fx.points.length - 2], b = fx.points[fx.points.length - 1]; out.push(`- 外幣保單占新契約保費：${b.p} ${b.fx}%${a ? `（去年同期 ${a.fx}%）` : ""}（金管會）`); }
+    const dem = R.REAL.market.demand; if (dem && dem.conclusions && dem.conclusions[0]) out.push(`- ${dem.conclusions[0]}`);
+    return out;
+  };
   const weekNews = () => R.allNews().filter((n) => R.daysAgo(n.d) <= 7 && R.daysAgo(n.d) >= 0).sort((a, b) => b.imp - a.imp);
   const weeklyMD = () => {
     const w = weekNews(); const top = w.filter((n) => n.imp >= 4);
-    return `# 商品與市場情報週報｜${R.shiftDate(D.TODAY, -6).replace(/-/g, "/")}–${D.TODAY.slice(5).replace("-", "/")}\n\n## 本週重點\n${top.slice(0, 4).map((n) => `- **${n.t}**：${n.impact.text} [${n.id}]`).join("\n")}\n\n## 競品動態\n| 公司 | 動態 | 戰場 | 影響 |\n|---|---|---|---|\n${w.filter((n) => n.co.length).map((n) => `| ${n.co.map(R.coName).join("、")} | ${n.t} [${n.id}] | ${n.lines.map((l) => D.LINES[l].name).join("、")} | ${{ neg: "不利", pos: "有利", neu: "中性" }[n.impact.dir]} |`).join("\n")}\n\n## 數據變化\n- 美元利變宣告利率：安達 4.40%、國泰 4.35%（10 月調升），法巴 4.10%，差距擴大至 0.30 個百分點 [N03] [N07]\n- 分紅戰場月新契約保費 7 月後明顯成長（模擬資料）\n- 2026 上半年新契約保費年增 51.6%，年金險年增 111.6% [N18]\n\n## 四大戰場燈號\n${Object.keys(D.LINES).map((l) => { const h = R.heat(l); return `- ${D.LINES[l].name}：${{ red: "高度競爭", yellow: "需留意", green: "平穩" }[h.lvl]}（近 7 天 ${h.n7} 則）`; }).join("\n")}\n\n## 建議行動\n1. 商品開發：分紅新品對標安聯，評估降低最低保費並加入健康或長照服務 [N01] [P06]\n2. 精算：評估美元利變年金宣告利率調整空間 [N03]\n3. 商品開發＋通路：房貸壽險附約與銀行 App 線上投保列為優先 [N05]\n4. 行銷：準備分紅透明說明素材 [N11]\n\n---\n本週報由 AI 依情報庫自動彙整，標示「模擬」者為示範資料。`;
+    return `# 商品與市場情報週報｜${R.shiftDate(D.TODAY, -6).replace(/-/g, "/")}–${D.TODAY.slice(5).replace("-", "/")}\n\n## 本週重點\n${top.slice(0, 4).map((n) => `- **${n.t}**：${n.impact.text} [${n.id}]`).join("\n")}\n\n## 競品動態\n| 公司 | 動態 | 戰場 | 影響 |\n|---|---|---|---|\n${w.filter((n) => n.co.length).map((n) => `| ${n.co.map(R.coName).join("、")} | ${n.t} [${n.id}] | ${n.lines.map((l) => D.LINES[l].name).join("、")} | ${{ neg: "不利", pos: "有利", neu: "中性" }[n.impact.dir]} |`).join("\n")}\\n\\n## 數據變化\\n${dataLines().join("\\n")}\\n\\n## 四大戰場燈號\n${Object.keys(D.LINES).map((l) => { const h = R.heat(l); return `- ${D.LINES[l].name}：${{ red: "高度競爭", yellow: "需留意", green: "平穩" }[h.lvl]}（近 7 天 ${h.n7} 則）`; }).join("\n")}\\n\\n## 建議行動\\n${top.slice(0, 3).map((n, i) => `${i + 1}. ${n.lines.length ? D.LINES[n.lines[0]].name : "相關"}商品負責人：檢視「${n.t.slice(0, 30)}」的影響 [${n.id}]`).join("\\n") || "1. 本週沒有重要性 4 以上的情報。"}\\n\\n---\\n本週報依爬蟲資料（${R.REAL.meta.snapshot_at}）自動彙整，全部為公開資料。`;
   };
-  const WEEKLY_EN = `# Product & Market Intelligence Weekly | 27 Sep – 3 Oct 2026\n\n## Highlights\n- **Allianz's first USD participating policy is scaling through banks**: our planned participating launch will face direct competition for bank shelf space [N01]\n- **Cathay raised its USD declared rate to 4.35%**: our 4.10% now trails the market high (Chubb 4.40%) by 30bp [N03] [N07]\n- **Taishin launched 3-minute in-app mortgage life sign-up**: our mortgage product has no riders and a weaker digital journey [N05]\n- **Regulator considering total-expense-ratio disclosure for investment-linked policies**: favours our fee-light high-net-worth product 豐祿人生 [N08]\n\n## Data\n- USD declared rates: Chubb 4.40%, Cathay 4.35% (raised in October), Cardif 4.10% [N03] [N07]\n- H1 2026 new premiums +51.6% YoY; annuities +111.6% [N18]\n\n## Recommended actions\n1. Product: benchmark the participating launch against Allianz; consider a lower minimum premium and health/LTC services [N01] [P06]\n2. Actuarial: assess room to adjust the USD annuity declared rate [N03]\n3. Product + Distribution: prioritise mortgage-life riders and bank-app sign-up [N05]\n4. Marketing: prepare transparent dividend materials [N11]\n\n---\nAuto-compiled by AI from the intelligence database. Items marked as simulated are demo data.`;
+  const WEEKLY_EN = () => `# Product & Market Intelligence Weekly | ${R.shiftDate(D.TODAY, -6)} – ${D.TODAY}\n\n## This week\n${weekNews().slice(0, 6).map((n) => `- [${n.id}] ${n.d} ${n.t}`).join("\n") || "- No new items this week."}\n\n## Data\n${D.RATES_REAL ? `- USD declared rates (${D.RATES_REAL.latest}): ${D.RATES_REAL.dist.map((d) => `${d.co} median ${d.med.toFixed(2)}%`).join(", ")}` : ""}\n\n---\nTitles are in Chinese. Connect the AI service to generate a full English report.`;
   R.ROUTES.reports = (v) => {
     const tab = R.repTab || "weekly";
     const tabs = [["weekly", "情報週報", "K1"], ["topic", "主題報告", "K2"], ["tables", "我的比較表", "I3"], ["schedule", "定時寄送", "K5"]];
@@ -154,19 +187,19 @@
     R.$$("[data-rt]", v).forEach((b) => (b.onclick = () => { R.repTab = b.dataset.rt; R.route(); }));
     const el = R.$("#repBody", v);
     if (tab === "weekly") {
-      let lang = R.repLang || "zh", md = lang === "en" ? WEEKLY_EN : R.weeklyCache || weeklyMD();
+      let lang = R.repLang || "zh", md = lang === "en" ? WEEKLY_EN() : R.weeklyCache || weeklyMD();
       el.innerHTML = `<div class="row between"><div class="row"><div class="seg"><button data-wl="zh" aria-pressed="${lang === "zh"}">中文</button><button data-wl="en" aria-pressed="${lang === "en"}">English（K4）</button></div><button class="btn" id="wkAI">AI 重寫週報</button></div>
         <div class="row"><span class="small muted">匯出 K3</span><button class="btn sm" data-ex="pptx">PPT</button><button class="btn sm" data-ex="xlsx">Excel 附錄</button><button class="btn sm" data-ex="md">Markdown</button><button class="btn sm" data-ex="html">HTML（可列印成 PDF）</button></div></div>
         <article class="card" style="margin-top:12px;max-width:900px"><div class="md" id="wkOut">${R.md(md)}</div><div id="wkMeta">${R.aiMeta({ demo: !R.weeklyLive })}</div></article>`;
       R.$$("[data-wl]", el).forEach((b) => (b.onclick = () => { R.repLang = b.dataset.wl; R.route(); }));
       R.$("#wkAI", el).onclick = async () => { const o = R.$("#wkOut", el); o.innerHTML = `<span class="thinking">AI 撰寫週報中，約 20–60 秒…</span>`;
-        try { const r = await R.AI.run({ feature: "K1 週報", cache: false, prompt: `${R.SYS}\n\n${lang === "en" ? "Write in concise business English for BNP Paribas Cardif headquarters. " : ""}請寫本週（${R.shiftDate(D.TODAY, -6).replace(/-/g, "/")}–${D.TODAY.slice(5).replace("-", "/")}）商品與市場情報週報，Markdown 格式：# 標題、## 本週重點（4 點）、## 競品動態（表格：公司｜動態｜戰場｜影響）、## 數據變化、## 建議行動（4 點，含負責部門）。附編號，600 字內。\n\n本週情報：\n${R.ctxNews(weekNews())}\n\n宣告利率：\n${D.RATES.map((x) => `${R.coName(R.prod(x.p).co)} ${x.v.slice(-2).join("→")}%`).join("\n")}`, demo: lang === "en" ? WEEKLY_EN : weeklyMD(), onText: ({ text }) => (o.innerHTML = R.md(text)) });
+        try { const r = await R.AI.run({ feature: "K1 週報", cache: false, prompt: `${R.SYS}\n\n${lang === "en" ? "Write in concise business English for BNP Paribas Cardif headquarters. " : ""}請寫本週（${R.shiftDate(D.TODAY, -6).replace(/-/g, "/")}–${D.TODAY.slice(5).replace("-", "/")}）商品與市場情報週報，Markdown 格式：# 標題、## 本週重點（4 點）、## 競品動態（表格：公司｜動態｜戰場｜影響）、## 數據變化、## 建議行動（4 點，含負責部門）。附編號，600 字內。\n\n本週情報：\n${R.ctxNews(weekNews())}\n\n宣告利率：\n${D.RATES.map((x) => `${R.rateName(x)} ${x.v.slice(-2).join("→")}%`).join("\n")}`, demo: lang === "en" ? WEEKLY_EN() : weeklyMD(), onText: ({ text }) => (o.innerHTML = R.md(text)) });
           md = r.text; if (lang === "zh") { R.weeklyCache = r.text; R.weeklyLive = !r.demo; } o.innerHTML = R.md(md); R.$("#wkMeta", el).innerHTML = R.aiMeta(r); R.audit("AI 產生週報", lang); } catch (e) { o.innerHTML = `<div class="callout crit">${esc(e.message)}</div>`; } };
       R.$$("[data-ex]", el).forEach((b) => (b.onclick = () => {
-        const name = `情報週報_20261003${lang === "en" ? "_EN" : ""}`;
+        const name = `情報週報_${D.TODAY.replace(/-/g, "")}${lang === "en" ? "_EN" : ""}`;
         if (b.dataset.ex === "md") return R.saveFile(name + ".md", md, md);
         if (b.dataset.ex === "html") { const h = `<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><title>${name}</title><style>body{font-family:"Noto Sans TC","Microsoft JhengHei",sans-serif;max-width:820px;margin:40px auto;padding:0 20px;line-height:1.7;color:#131a17}table{border-collapse:collapse;width:100%}td,th{border:1px solid #ccc;padding:6px 8px;text-align:left}th{background:#eee}.cite{font-family:monospace;font-size:11px;background:#e0ede8;border:0;border-radius:3px}</style></head><body>${R.md(md)}</body></html>`; return R.saveFile(name + ".html", h, md); }
-        if (b.dataset.ex === "xlsx") return R.exportXLSX(name + ".xlsx", [{ name: "本週情報", rows: [["編號", "日期", "標題", "分類", "公司", "戰場", "重要性", "影響方向", "對法巴的影響", "來源", "資料性質"], ...weekNews().map((n) => [n.id, n.d, n.t, n.cat, n.co.map(R.coName).join("、"), n.lines.map((l) => D.LINES[l].name).join("、"), n.imp, n.impact.dir, n.impact.text, n.url || n.src, n.real ? "公開" : "模擬"])] }, { name: "宣告利率", rows: [["商品", ...D.RATE_MONTHS], ...D.RATES.map((x) => [R.coName(R.prod(x.p).co), ...x.v])] }]);
+        if (b.dataset.ex === "xlsx") return R.exportXLSX(name + ".xlsx", [{ name: "本週情報", rows: [["編號", "日期", "標題", "分類", "公司", "戰場", "重要性", "影響方向", "對法巴的影響", "來源", "資料性質"], ...weekNews().map((n) => [n.id, n.d, n.t, n.cat, n.co.map(R.coName).join("、"), n.lines.map((l) => D.LINES[l].name).join("、"), n.imp, n.impact.dir, n.impact.text, n.url || n.src, n.auto ? "爬蟲規則判讀" : "公開報導"])] }, { name: "宣告利率（各公司中位數）", rows: [["公司", ...D.RATE_MONTHS], ...D.RATES.map((x) => [R.rateName(x), ...x.v])] }]);
         if (b.dataset.ex === "pptx") return R.exportPPTX(name + ".pptx", { title: lang === "en" ? "Product & Market Intelligence Weekly" : "商品與市場情報週報", sub: `${R.shiftDate(D.TODAY, -6).replace(/-/g, "/")}–${D.TODAY.slice(5).replace("-", "/")}`, slides: R.mdToSlides(md) });
       }));
     } else if (tab === "topic") {
@@ -201,7 +234,7 @@
         <div class="field"><label>收件人（英文版，回報總部）</label><div class="stack" style="gap:4px">${D.TEAM.map((m) => `<label class="row small"><input type="checkbox" data-en="${m.id}" ${sch.en.includes(m.id) ? "checked" : ""}> ${esc(m.name)}</label>`).join("")}</div></div>
         <label class="row small muted"><input type="checkbox" disabled> 同步發到 Microsoft Teams 頻道（P2 規劃中）</label>
         <div class="row"><button class="btn primary" id="scSave" data-need="edit">儲存設定</button><button class="btn" id="scTest">預覽測試信</button></div></section>
-        <section class="card"><h2 style="font-size:15px">下次寄送</h2><p class="small ink2" style="margin-top:6px">${sch.on ? `2026/10/05（${esc(sch.day)}）${esc(sch.time)}，寄給 ${sch.to.length} 位同事（中文）與 ${sch.en.length} 位（英文）。` : "目前未啟用。"}</p>
+        <section class="card"><h2 style="font-size:15px">下次寄送</h2><p class="small ink2" style="margin-top:6px">${sch.on ? `下一個${esc(sch.day)} ${esc(sch.time)}，寄給 ${sch.to.length} 位同事（中文）與 ${sch.en.length} 位（英文）。` : "目前未啟用。"}</p>
           <div class="callout small" style="margin-top:10px">原型不會真的寄出 email。正式版會串接公司郵件伺服器或 Microsoft Graph，並由排程服務每週觸發週報產生。</div></section></div>`;
       R.$("#scSave", el).onclick = () => { sch.on = R.$("#scOn", el).checked; sch.day = R.$("#scDay", el).value; sch.time = R.$("#scTime", el).value; sch.to = R.$$("[data-to]", el).filter((c) => c.checked).map((c) => c.dataset.to); sch.en = R.$$("[data-en]", el).filter((c) => c.checked).map((c) => c.dataset.en); R.save(); R.audit("更新定時寄送", `${sch.day} ${sch.time}`); R.toast("已儲存"); R.route(); };
       R.$("#scTest", el).onclick = () => R.openSheet({ title: "測試信預覽", modal: true, wide: true, body: `<div class="small muted">寄件者：商品情報雷達 &lt;radar-noreply&gt;<br>收件者：${sch.to.map((u) => esc(R.user(u).name)).join("、")}<br>主旨：【情報週報】${R.shiftDate(D.TODAY, -6).replace(/-/g, "/")}–${D.TODAY.slice(5).replace("-", "/")}｜本週 ${weekNews().filter((n) => n.imp >= 4).length} 則重要情報</div><hr class="sep"><div class="md">${R.md(weeklyMD())}</div>` });
@@ -209,6 +242,6 @@
   };
   const topicDemo = (q, l, ns, ps) => {
     const self = ps.filter((p) => p.co === "cardif"), comp = ps.filter((p) => p.co !== "cardif").slice(0, 5);
-    return `# ${q}\n\n## 摘要\n${l ? D.LINES[l].name : "各"}戰場競爭升溫，近 30 天有 ${ns.filter((n) => R.daysAgo(n.d) <= 30).length} 則相關情報，其中 ${ns.filter((n) => R.daysAgo(n.d) <= 30 && n.impact.dir === "neg").length} 則對法巴不利。主要壓力來自${[...new Set(ns.flatMap((n) => n.co))].filter((c) => c !== "cardif").slice(0, 3).map(R.coName).join("、")}。法巴在通路與穩健經營上有基礎，但規格需要更新。\n\n## 市場現況\n${ns.slice(0, 4).map((n) => `- ${n.t} [${n.id}]`).join("\n")}\n\n## 主要競品比較\n| 公司 | 商品 | 最低保費 | 賣點 |\n|---|---|---|---|\n${self.concat(comp).map((p) => `| ${R.coName(p.co)} | ${R.pname(p)} [${p.id}] | ${p.min} | ${p.pros[0]} |`).join("\n")}\n\n## 法規與趨勢\n- IFRS 17／TW-ICS 上路後，分紅與投資型更受重視 [N23]\n- 外幣保單揭露與高齡關懷要求增加（模擬情境）[G4] [G5]\n\n## 對法巴的建議\n1. 對標主要競品，檢視最低保費與費用結構。\n2. 以服務與透明度做差異化。\n3. 與合作銀行同步第四季上架與訓練計畫。`;
+    return `# ${q}\n\n## 摘要\n${l ? D.LINES[l].name : "各"}戰場近 30 天有 ${ns.filter((n) => R.daysAgo(n.d) <= 30).length} 則相關情報，其中 ${ns.filter((n) => R.daysAgo(n.d) <= 30 && n.impact.dir === "neg").length} 則對法巴不利。主要壓力來自${[...new Set(ns.flatMap((n) => n.co))].filter((c) => c !== "cardif").slice(0, 3).map(R.coName).join("、")}。\n\n## 市場現況\n${ns.slice(0, 4).map((n) => `- ${n.t} [${n.id}]`).join("\n")}\n\n## 主要競品比較\n| 公司 | 商品 | 特色 |\n|---|---|---|\n${self.slice(0, 2).concat(comp).map((p) => `| ${R.coName(p.co)} | ${R.pname(p)} [${p.id}] | ${p.pros[0]} |`).join("\n")}\n\n## 法規與趨勢\n${D.REGS.slice().sort((a, b) => (a.d < b.d ? 1 : -1)).filter((g) => !l || l === "inv" ? g.affected.includes("投資型") || !l : true).slice(0, 3).map((g) => `- ${g.t.slice(0, 40)} [${g.id}]`).join("\n")}\n\n## 對法巴的建議\n1. 對標主要競品，檢視費用結構與給付機制。\n2. 追蹤銀行上架異動，掌握通路貨架變化。\n3. 依法規動態調整送審與銷售文件。`;
   };
 })();

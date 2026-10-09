@@ -40,7 +40,7 @@
     return s;
   };
   const product_versions = D.PRODUCTS.map((p) => ({ id: `v_${p.id}`, product_id: p.id, captured_at: ts(X.meta.snapshot_at.replace(" ", "T") + ":00+08:00"), specs: specOf(p), doc_url: p.src || p.rateSrc || null, is_mock: false }));
-  Object.assign(window.UI.SPEC_LABEL, { product_type: "險種", mechanisms: "撥回／加值／停利機制", death_benefit: "身故給付型態", coverage: "給付項目", banks: "上架銀行" });
+  Object.assign(window.UI.SPEC_LABEL, { product_type: "險種細類", mechanisms: "撥回／加值／停利機制", death_benefit: "身故給付型態", coverage: "給付項目", banks: "上架銀行" });
 
   const declared_rates = D.PRODUCTS.filter((p) => p.rateHist).flatMap((p) => p.rateHist.map(([month, rate_pct]) => ({ product_id: p.id, month, rate_pct, currency: "USD" })));
 

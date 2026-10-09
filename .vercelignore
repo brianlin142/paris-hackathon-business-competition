@@ -2,3 +2,5 @@
 .env.*
 dev-server.js
 部署說明.md
+.DS_Store
+商品情報雷達_後端交接/

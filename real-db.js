@@ -55,7 +55,7 @@
     const type = reg ? "regulation" : TYPE[n.cat] || "news";
     const lines = LINES_OF(n);
     const roles = ROLES[type].concat(lines.includes("investment") ? ["investment"] : []).filter((r, i, a) => a.indexOf(r) === i);
-    const sum = reg ? n.analysis : (n.sum || []).join("；");
+    const sum = n.gist || (reg ? n.analysis : (n.sum || []).join("；"));   // 有原文主旨就用主旨
     return {
       id: n.id, type, title: n.t, summary: sum, impact_text: reg ? (n.design || []).join("；") || n.analysis : (n.impact || {}).text || "",
       impact_dir: reg ? "neutral" : DIR[(n.impact || {}).dir] || "neutral", importance: n.imp || 3, lines, company_ids: n.co || [],

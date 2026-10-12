@@ -20,6 +20,7 @@
       <div class="date">${esc(n.d.slice(5).replace("-", "/"))}<div>${R.impHTML(n.imp)}</div></div>
       <div style="min-width:0">
         <h3>${esc(title)}</h3>
+        ${n.gist && !(S.lang === "en" && n.en) ? `<div class="gist">${esc(n.gist)}</div>` : ""}
         ${o.compact ? "" : `<div class="why">${esc(n.why)}</div>`}
         <div class="meta"><span class="chip">${esc(T(n.cat))}</span>${n.co.map((c) => `<span class="chip">${esc(R.coName(c))}</span>`).join("")}${n.lines.map(R.lineChip).join("")}${R.dirHTML(n.impact.dir)}${R.simTag(n.real)}
           ${o.merged && evCount > 1 ? `<span class="badge">${evCount} ${T("則相關報導已合併")}</span>` : ""}${fb ? `<span class="note">${T("已回饋：")}${esc({ useful: "有用", irrelevant: "不相關", wrongcat: "分類錯" }[fb.t] || "")}</span>` : ""}
@@ -157,6 +158,7 @@
       const showEn = el.dataset.en === "1" && n.en;
       el.innerHTML = `
         <div class="row">${R.impHTML(n.imp)}<span class="small">重要性 ${n.imp}/5</span>${R.dirHTML(n.impact.dir)}${R.simTag(n.real)}${n.isNew ? `<span class="tag-ai">新抓取</span>` : ""}</div>
+        ${n.gist ? `<section class="stack"><h3 style="font-size:14px">主旨 <span class="note">取自原文，規則擷取</span></h3><p class="gist-lg">${esc(n.gist)}</p></section>` : ""}
         <div class="callout"><b>為什麼重要（${n.auto ? "規則判讀" : "B4 評分理由"}）</b><div>${esc(n.why)}</div></div>
         <section class="stack"><div class="row between"><h3 style="font-size:14px">${n.auto ? `重點 <span class="note">規則整理，不是 AI 摘要</span>` : `三行摘要 <span class="note">B5</span>`}</h3><div class="seg"><button data-l="zh" aria-pressed="${!showEn}">中文</button><button data-l="en" aria-pressed="${!!showEn}">English</button></div></div>
           ${showEn ? `<p><b>${esc(n.en.t)}</b></p><ol class="md">${n.en.sum.map((s) => `<li>${esc(s)}</li>`).join("")}</ol>` : `<ol class="md" style="margin:0">${n.sum.map((s) => `<li>${esc(s)}</li>`).join("")}</ol>`}
@@ -211,7 +213,7 @@
       ${cur !== "全部" && TOPIC_SUM[cur] ? `<div class="callout"><b>${T("專題：")}${esc(cur)}</b><div>${esc(TOPIC_SUM[cur])}</div></div>` : ""}
       <div class="grid g-main" style="align-items:start"><div class="stack" style="gap:14px">${list.map((g) => `
         <article class="card"><div class="row between"><div class="row"><span class="mono small muted">${esc(g.d)}</span><span class="chip">${esc(g.status)}</span><span class="chip">${esc(g.topic)}</span>${g.live ? `<span class="chip">${esc(g.src)}</span>` : ""}${R.simTag(g.real)}</div><span class="mono small muted">${esc(g.id)}</span></div>
-          <h2 style="font-size:16px;margin:8px 0">${esc(g.t)}</h2>
+          <h2 style="font-size:16px;margin:8px 0">${esc(g.t)}</h2>${g.gist ? `<p class="gist">${esc(g.gist)}</p>` : ""}
           <p class="ink2">${g.auto ? `<span class="tag-real">規則判讀</span>` : `<span class="tag-ai">AI 解析</span>`} ${esc(g.analysis)}</p>
           <div class="grid g2" style="margin-top:10px"><div><div class="small muted">商品設計注意事項（G2）</div><ul class="md small" style="margin:4px 0">${g.design.map((d) => `<li>${esc(d)}</li>`).join("")}</ul></div>
           <div><div class="small muted">受影響的法巴商品線（G3）</div><div class="row" style="margin-top:6px">${g.affected.map((a) => { const L = Object.values(D.LINES).find((l) => l.name === a); return L ? R.lineChip(L.id) : `<span class="chip">${esc(a)}</span>`; }).join("")}</div>

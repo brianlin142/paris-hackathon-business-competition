@@ -60,7 +60,7 @@
   // 原型：資料存在這個瀏覽器的 localStorage（S.users）。接上 Supabase 登入後，只要換掉 R.acct 裡面的實作，
   // 個人帳戶頁、使用者選單、後台管理都不用改（對照見後端交接第 2 批的帳號系統文件）。
   const AVATAR_COLORS = ["#14594a", "#2a78d6", "#4a3aa7", "#c2541f", "#b42323", "#48514c"];
-  const PREF_DEFAULT = { defaultRole: "", theme: "system", lang: "" }; // lang 空白＝還沒設定，登入時沿用登入畫面選的語言
+  const PREF_DEFAULT = { theme: "system", lang: "" }; // lang 空白＝還沒設定，登入時沿用登入畫面選的語言
   const PW_RULES = [
     { id: "len", label: "至少 8 個字", ok: (pw) => pw.length >= 8 },
     { id: "mix", label: "包含英文和數字", ok: (pw) => /[A-Za-z]/.test(pw) && /\d/.test(pw) },
@@ -214,7 +214,7 @@
       if (!R.acct.prefs(s.uid).lang) a.prefs = Object.assign({}, a.prefs, { lang: window.I18N.lang });
       const p = R.acct.prefs(s.uid);
       applyPrefs(p);
-      window.setCurrentRole(p.defaultRole || roleOf(s.uid));
+      history.replaceState(null, "", location.pathname + location.search + "#home"); // 登入後一律先到首頁
       start(s);
       R.audit("登入", R.me().role);
       R.toast(t("歡迎，{name}", { name: R.me().name }));
@@ -231,16 +231,17 @@
     document.getElementById("userName").textContent = p.name;
     const pop = document.getElementById("userPop");
     pop.innerHTML = `<div class="pop-h"><div class="row" style="flex-wrap:nowrap;gap:10px;min-width:0">${R.avatar(uid)}<div style="min-width:0"><b>${esc(p.name)}</b><div class="small muted">${esc(t(p.roleName))}・${esc(t(p.dept))}</div></div></div><span class="chip">${esc(t(p.perm))}</span></div>
-      <div class="menu"><a href="#account" id="umAcc">${t("個人帳戶")}</a><button type="button" id="umPw">${t("修改密碼")}</button></div>
+      <div class="menu">${R.USER_NAV.map((n) => `<a href="#${n.id}" data-um-link>${t(n.t)}</a>`).join("")}<button type="button" id="umPw">${t("修改密碼")}</button></div>
       <div class="um-prefs"><div class="um-row"><span class="small ink2">${t("外觀")}</span>${seg("外觀", pref.theme, [["light", t("淺色")], ["dark", t("深色")], ["system", t("跟隨系統")]])}</div>
         <div class="um-row"><span class="small ink2">${t("語言")}</span>${seg("語言", pref.lang || window.I18N.lang, [["zh", "中文"], ["en", "English"]])}</div></div>
       <div class="menu"><button type="button" id="umOut">${t("登出")}</button></div>`;
     const close = () => { pop.hidden = true; document.getElementById("userBtn").setAttribute("aria-expanded", "false"); };
-    pop.querySelector("#umAcc").onclick = close;
+    pop.querySelectorAll("[data-um-link]").forEach((a) => (a.onclick = close));
     pop.querySelector("#umPw").onclick = () => { close(); R.pwDialog(); };
     pop.querySelector("#umOut").onclick = () => R.logout();
     pop.querySelectorAll("[data-um-theme]").forEach((b) => (b.onclick = (e) => { e.stopPropagation(); R.acct.updatePrefs(uid, { theme: b.dataset.umTheme }); renderUser(); }));
     pop.querySelectorAll("[data-um-lang]").forEach((b) => (b.onclick = (e) => { e.stopPropagation(); R.acct.updatePrefs(uid, { lang: b.dataset.umLang }); }));
+    if (R.renderChatBadge) R.renderChatBadge(); // 團隊協作的未讀數
   };
 
   // ---------- 修改密碼視窗 ----------

@@ -4,12 +4,41 @@
   const R = window.R, esc = R.esc;
   const userPop = document.getElementById("userPop");
   document.getElementById("userBtn").onclick = (e) => { e.stopPropagation(); userPop.hidden = !userPop.hidden; e.currentTarget.setAttribute("aria-expanded", !userPop.hidden); };
-  document.getElementById("menuBtn").onclick = (e) => { e.stopPropagation(); document.getElementById("side").classList.toggle("open"); };
+  // 手機：漢堡按鈕展開主選單
+  document.getElementById("menuBtn").onclick = (e) => {
+    e.stopPropagation();
+    const nav = document.getElementById("nav"), open = !nav.classList.contains("open");
+    R.closeMenus(); closeSearch();
+    nav.classList.toggle("open", open); e.currentTarget.setAttribute("aria-expanded", String(open));
+  };
+  // 主選單大項：點擊展開／收合（觸控裝置沒有滑鼠移上去的效果）
+  document.getElementById("nav").addEventListener("click", (e) => {
+    const b = e.target.closest(".mg-btn"); if (!b) return;
+    const mg = b.parentElement, open = !mg.classList.contains("open");
+    R.$$(".mg.open").forEach((m) => { if (m !== mg) { m.classList.remove("open"); m.querySelector(".mg-btn").setAttribute("aria-expanded", "false"); } });
+    mg.classList.toggle("open", open); b.setAttribute("aria-expanded", String(open));
+  });
+  // 桌機：滑鼠移開時收起用點擊打開的面板
+  document.getElementById("nav").addEventListener("mouseleave", () => { if (!document.getElementById("nav").classList.contains("open")) R.closeMenus(); });
+  // 滑鼠移到別的大項時，收起先前用點擊打開的面板，避免兩個面板疊在一起
+  document.getElementById("nav").addEventListener("mouseover", (e) => {
+    const mg = e.target.closest(".mg"); if (!mg || document.getElementById("nav").classList.contains("open")) return;
+    R.$$(".mg.open").forEach((m) => { if (m !== mg) { m.classList.remove("open"); m.querySelector(".mg-btn").setAttribute("aria-expanded", "false"); } });
+  });
+  // 搜尋：點圖示展開搜尋框
+  const sPanel = document.getElementById("searchPanel"), sBtn = document.getElementById("searchBtn");
+  function closeSearch() { sPanel.hidden = true; sBtn.setAttribute("aria-expanded", "false"); document.getElementById("gsearchPop").hidden = true; }
+  sBtn.onclick = (e) => {
+    e.stopPropagation();
+    const open = sPanel.hidden; R.closeMenus(); closeSearch();
+    if (open) { sPanel.hidden = false; sBtn.setAttribute("aria-expanded", "true"); document.getElementById("gsearch").focus(); }
+  };
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") { R.closeMenus(); closeSearch(); } });
+  window.addEventListener("hashchange", closeSearch);
   document.addEventListener("click", (e) => {
-    const side = document.getElementById("side");
-    if (side.classList.contains("open") && !e.target.closest("#side") && !e.target.closest("#menuBtn")) side.classList.remove("open");
+    if (!e.target.closest("#nav") && !e.target.closest("#menuBtn")) R.closeMenus();
     if (!e.target.closest("#bellBtn") && !e.target.closest("#bellPop")) document.getElementById("bellPop").hidden = true;
-    if (!e.target.closest(".search")) document.getElementById("gsearchPop").hidden = true;
+    if (!e.target.closest("#searchPanel") && !e.target.closest("#searchBtn")) closeSearch();
     if (!e.target.closest("#userPop")) { userPop.hidden = true; document.getElementById("userBtn").setAttribute("aria-expanded", "false"); }
   });
   // bell
@@ -21,11 +50,11 @@
     const res = R.search(q);
     gp.innerHTML = res.map((r) => `<button data-sid="${esc(r.id)}"><span class="chip">${esc(r.k)}</span><span style="flex:1;min-width:0">${esc(r.t)}</span><span class="note">${esc(r.s)}</span></button>`).join("") + `<button data-ask="1"><span class="tag-ai">AI</span><span>${T("問 AI 研究助理：「")}${esc(q)}」</span></button>`;
     gp.hidden = false;
-    gp.querySelectorAll("[data-sid]").forEach((b) => (b.onclick = () => { gp.hidden = true; const id = b.dataset.sid; if (id.startsWith("co:")) R.openCompany(id.slice(3)); else R.openTarget(id); }));
-    gp.querySelector("[data-ask]").onclick = () => { gp.hidden = true; R.askAssistant(q); gi.value = ""; };
+    gp.querySelectorAll("[data-sid]").forEach((b) => (b.onclick = () => { closeSearch(); gi.value = ""; const id = b.dataset.sid; if (id.startsWith("co:")) R.openCompany(id.slice(3)); else R.openTarget(id); }));
+    gp.querySelector("[data-ask]").onclick = () => { closeSearch(); R.askAssistant(q); gi.value = ""; };
   };
   gi.oninput = drawSearch; gi.onfocus = drawSearch;
-  gi.onkeydown = (e) => { if (e.key === "Enter") { const first = gp.querySelector("button"); if (first) first.click(); } if (e.key === "Escape") gp.hidden = true; };
+  gi.onkeydown = (e) => { if (e.key === "Enter") { const first = gp.querySelector("button"); if (first) first.click(); } if (e.key === "Escape") closeSearch(); };
   // AI chip
   const AI = R.AI;
   const aiSheet = () => R.openSheet({ title: T("AI 連線狀態"), modal: true, body: AI.live
@@ -48,32 +77,18 @@
       if (out) out.onclick = async () => { await AI.setCode(""); R.closeLayer(); R.toast(T("已登出，AI 改用示範回覆")); };
     } });
   document.getElementById("aiChip").onclick = aiSheet;
-  // 示範角色：給 demo 影片快速切換，角色以 getCurrentRole() 為準
-  const roleSel = document.getElementById("roleSel");
   const t = window.I18N.t;
-  const fillRoles = () => {
-    roleSel.innerHTML = Object.entries(window.ROLE_CONFIG).map(([k, c]) => `<option value="${k}">${esc(t(c.name))}（${esc(t(c.dept))}）</option>`).join("");
-    roleSel.value = window.getCurrentRole();
-  };
-  fillRoles();
-  roleSel.onchange = () => window.setCurrentRole(roleSel.value);
-  // 切換語言：靜態文字由 I18N.apply 處理，這裡重畫選單、示範角色和目前頁面；舊情報頁的新聞英文標題也跟著切換
+  // 切換語言：靜態文字由 I18N.apply 處理，這裡重畫選單和目前頁面；舊情報頁的新聞英文標題也跟著切換
   window.addEventListener("langchange", (e) => {
     S.lang = e.detail.lang; R.save();
-    fillRoles();
     R.renderAIChip();
     if (R.session) { R.renderNav(); R.route(); }
   });
   window.I18N.apply();
-  window.addEventListener("rolechange", (e) => {
-    roleSel.value = e.detail.role;
-    if (R.session && R.current() === "home") R.route();
-  });
+  window.addEventListener("rolechange", () => { if (R.session && R.current() === "home") R.route(); });
   document.getElementById("tourBtn").onclick = () => R.tour(0);
   window.addEventListener("hashchange", R.route);
   R.renderAIChip();
-  const asOf = document.getElementById("dataAsOf");
-  if (asOf && R.REAL) asOf.textContent = `原型 v0.9・真實資料快照 ${R.REAL.meta.snapshot_at}`;
   R.authBoot();
   R.AI.init();
 })();

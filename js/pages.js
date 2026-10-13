@@ -12,10 +12,9 @@
   const STATUS = { on_sale: "銷售中", discontinued: "停售", suspended: "暫停銷售" };
   const CHANNEL = { bank: "銀行", agent: "業務員／經代", digital: "網路投保" };
   const isSelf = (p) => p.company_id === "cardif";
-  const selfTag = (p) => (isSelf(p) ? `<span class="chip on">${t("自家")}</span>` : "");
-  const mockTag = (x) => (x && x.is_mock ? `<span class="tag-sim">${t("模擬資料")}</span>` : "");
+  const selfTag = (p) => (isSelf(p) ? `<span class="chip on">${t("自家")}</span>` : ""); // 並排比較頁、事件頁仍在用
   const prodLink = (p) => `<a href="#product?id=${encodeURIComponent(p.id)}">${esc(p.company_name ? p.company_name + "｜" : "")}${esc(p.name)}</a>`;
-  const backBtn = () => `<button class="btn sm ghost" type="button" data-back>${t("← 返回")}</button>`;
+  const backBtn = () => `<button class="btn ghost back" type="button" data-back>${t("← 返回")}</button>`;
   // 有上一頁就回上一頁，直接開網址進來的就回首頁
   document.addEventListener("click", (e) => { if (e.target.closest("[data-back]")) { e.preventDefault(); if (history.length > 1) history.back(); else location.hash = "home"; } });
 
@@ -57,46 +56,56 @@
   });
 
   // ================= 商品清單 =================
-  const pf = { company: "", line: "", self: "" };
+  // 篩選：關鍵字（商品名稱）、公司、險種、全部／自家／競品；每頁 30 筆；勾選 2–4 張可並排比較
+  const pf = { q: "", company: "", line: "", self: "", page: 1 };
+  // 其他頁面帶篩選條件進商品資料庫（例如競爭公司的「看全部」、利率頁的公司列）
+  R.productFilter = (o) => Object.assign(pf, { q: "", company: "", line: "", self: "", page: 1 }, o);
   R.ROUTES.products = (v) => {
-    v.innerHTML = `<div class="ph"><div><div class="eyebrow">${t("C・商品資料庫")}</div><h1>${t("商品資料庫")}</h1><p>${t("依公司、險種篩選；勾選 2–4 張商品可以並排比較。")}</p></div></div>
-      <section class="card"><div class="row" style="margin-bottom:12px">
-          <label class="sr" for="pfCo">${t("公司")}</label><select id="pfCo"><option value="">${t("全部公司")}</option></select>
-          <label class="sr" for="pfLine">${t("險種")}</label><select id="pfLine"><option value="">${t("全部險種")}</option>${Object.keys(API.LINES).map((k) => `<option value="${k}" ${pf.line === k ? "selected" : ""}>${esc(U.lineName(k))}</option>`).join("")}</select>
-          <div class="seg" role="group" aria-label="${t("自家或競品")}">${[["", "全部"], ["self", "自家"], ["rival", "競品"]].map(([k, label]) => `<button type="button" data-self="${k}" aria-pressed="${pf.self === k}">${t(label)}</button>`).join("")}</div>
-        </div>
-        <div id="pList"></div>
-        <div class="cmp-bar"><span id="pPicked" class="small ink2"></span><a class="btn primary" id="pGo" href="#compare">${t("並排比較")}</a></div></section>`;
+    v.innerHTML = `<div class="ph"><div class="ph-row"><h1>${t("商品資料庫")}</h1><a class="btn primary lg" id="pGo" href="#compare" role="button">${t("並排比較")}</a></div></div>
+      <div class="filters pfilters">
+        <div class="field f-q"><label for="pfQ">${t("關鍵字")}</label><input id="pfQ" type="search" value="${esc(pf.q)}" placeholder="${t("輸入商品名稱，例如：美元、變額年金")}"></div>
+        <div class="field"><label for="pfCo">${t("公司")}</label><select id="pfCo"><option value="">${t("全部公司")}</option></select></div>
+        <div class="field"><label for="pfLine">${t("險種")}</label><select id="pfLine"><option value="">${t("全部險種")}</option>${Object.keys(API.LINES).map((k) => `<option value="${k}" ${pf.line === k ? "selected" : ""}>${esc(U.lineName(k))}</option>`).join("")}</select></div>
+        <div class="field"><span class="flabel">${t("自家／競品")}</span><div class="seg seg-lg" role="group" aria-label="${t("自家或競品")}">${[["", "全部"], ["self", "自家"], ["rival", "競品"]].map(([k, label]) => `<button type="button" data-self="${k}" aria-pressed="${pf.self === k}">${t(label)}</button>`).join("")}</div></div>
+      </div>
+      <section class="card list-card"><div id="pList"></div><div id="pPager"></div></section>`;
     // 公司選單：從全部商品取出公司
     API.listProducts({}).then((r) => {
       const cos = [...new Map(r.data.map((p) => [p.company_id, p.company_name])).entries()].sort((a, b) => (a[0] === "cardif" ? -1 : b[0] === "cardif" ? 1 : 0));
       v.querySelector("#pfCo").insertAdjacentHTML("beforeend", cos.map(([id, n]) => `<option value="${esc(id)}" ${pf.company === id ? "selected" : ""}>${esc(n)}</option>`).join(""));
     }).catch(() => {});
-    v.querySelector("#pfCo").onchange = (e) => { pf.company = e.target.value; loadProducts(v); };
-    v.querySelector("#pfLine").onchange = (e) => { pf.line = e.target.value; loadProducts(v); };
-    v.querySelectorAll("[data-self]").forEach((b) => (b.onclick = () => { pf.self = b.dataset.self; v.querySelectorAll("[data-self]").forEach((x) => x.setAttribute("aria-pressed", String(x === b))); loadProducts(v); }));
+    v.querySelector("#pfQ").oninput = (e) => { pf.q = e.target.value.trim(); pf.page = 1; loadProducts(v); };
+    v.querySelector("#pfCo").onchange = (e) => { pf.company = e.target.value; pf.page = 1; loadProducts(v); };
+    v.querySelector("#pfLine").onchange = (e) => { pf.line = e.target.value; pf.page = 1; loadProducts(v); };
+    v.querySelectorAll("[data-self]").forEach((b) => (b.onclick = () => { pf.self = b.dataset.self; pf.page = 1; v.querySelectorAll("[data-self]").forEach((x) => x.setAttribute("aria-pressed", String(x === b))); loadProducts(v); }));
+    v.querySelector("#pPager").onclick = (e) => { const b = e.target.closest("[data-page]"); if (!b) return; pf.page = +b.dataset.page; loadProducts(v); v.querySelector("#pList").scrollIntoView({ block: "start", behavior: "smooth" }); };
+    v.querySelector("#pGo").onclick = (e) => { if (picked.length < 2) e.preventDefault(); };
     loadProducts(v);
     updatePicked(v);
   };
+  // 「並排比較（n）」：勾選未滿 2 張時不能按
   function updatePicked(v) {
     const go = v.querySelector("#pGo"), n = picked.length;
-    v.querySelector("#pPicked").textContent = n ? t("已選 {n} 張（最多 4 張）", { n }) : t("勾選 2–4 張商品後可並排比較");
+    go.textContent = n ? t("並排比較（{n}）", { n }) : t("並排比較");
     go.href = compareHref(picked);
     go.classList.toggle("disabled", n < 2);
     go.setAttribute("aria-disabled", String(n < 2));
   }
   function loadProducts(v) {
-    const el = v.querySelector("#pList");
+    const el = v.querySelector("#pList"), pager = v.querySelector("#pPager");
     const q = {};
     if (pf.company) q.company = pf.company;
     if (pf.line) q.line = pf.line;
     if (pf.self) q.is_self = pf.self === "self";
     U.loadInto(el, async () => {
-      const rows = (await API.listProducts(q)).data.slice().sort((a, b) => (isSelf(b) ? 1 : 0) - (isSelf(a) ? 1 : 0) || a.line.localeCompare(b.line));
+      let rows = (await API.listProducts(q)).data.slice().sort((a, b) => (isSelf(b) ? 1 : 0) - (isSelf(a) ? 1 : 0) || a.line.localeCompare(b.line));
+      if (pf.q) { const k = pf.q.toLowerCase(); rows = rows.filter((p) => p.name.toLowerCase().includes(k)); }
+      const pg = R.paginate(rows, pf.page, 30); pf.page = pg.page;
+      pager.innerHTML = R.pagerHTML(pg);
       if (!rows.length) return `<div class="empty">${t("沒有符合條件的商品")}</div>`;
-      return `<div class="tw"><table class="t"><thead><tr><th><span class="sr">${t("選取比較")}</span></th><th>${t("公司")}</th><th>${t("商品")}</th><th>${t("險種")}</th><th>${t("幣別")}</th><th>${t("通路")}</th><th>${t("上市日")}</th><th>${t("狀態")}</th></tr></thead><tbody>${rows.map((p) =>
+      return `<div class="tw tw-plain"><table class="t t-lg"><thead><tr><th><span class="sr">${t("選取比較")}</span></th><th>${t("公司")}</th><th>${t("商品")}</th><th>${t("險種")}</th><th>${t("幣別")}</th><th>${t("通路")}</th><th>${t("上市日")}</th><th>${t("狀態")}</th></tr></thead><tbody>${pg.rows.map((p) =>
         `<tr class="${isSelf(p) ? "self" : ""}"><td><input type="checkbox" data-pick="${esc(p.id)}" aria-label="${t("選取")} ${esc(p.name)}" ${picked.includes(p.id) ? "checked" : ""}></td>
-          <td>${esc(p.company_name)} ${selfTag(p)}</td><td><a href="#product?id=${encodeURIComponent(p.id)}">${esc(p.name)}</a> ${mockTag(p)}</td><td>${U.lineChip(p.line)}</td><td>${esc(p.currency)}</td>
+          <td>${esc(p.company_name)}</td><td><a href="#product?id=${encodeURIComponent(p.id)}">${esc(p.name)}</a></td><td>${esc(U.lineName(p.line))}</td><td>${esc(p.currency)}</td>
           <td>${esc((p.channels || []).map((c) => t(CHANNEL[c] || c)).join("、"))}</td><td class="tnum">${U.fmtDate(p.launch_date)}</td><td>${esc(t(STATUS[p.status] || p.status))}</td></tr>`).join("")}</tbody></table></div>`;
     }, (box) => box.querySelectorAll("[data-pick]").forEach((c) => (c.onchange = () => {
       if (c.checked) { pick(c.dataset.pick); if (picked.length === 4) box.querySelectorAll("[data-pick]").forEach((x) => (x.checked = picked.includes(x.dataset.pick))); }
@@ -106,18 +115,36 @@
   }
 
   // ================= 商品詳細 =================
+  // 版面：左邊銷量趨勢（主角），右邊最新規格＋版本紀錄，最下面相關新聞（近一個月）
   R.ROUTES.product = (v) => {
     const id = R.param("id");
-    v.innerHTML = `<div class="ph"><div><div class="eyebrow" id="pdCo">${t("商品詳細")}</div><h1 id="pdH">${t("商品")}</h1><div class="row" id="pdTags" style="margin-top:6px"></div></div>
+    v.innerHTML = `<div class="ph"><div><h1 id="pdH">${t("商品")}</h1></div>
       <div class="acts">${backBtn()}<button class="btn" type="button" id="pdPick" hidden>${t("加入比較")}</button><a class="btn primary" id="pdGo" href="#compare" hidden>${t("並排比較")}</a></div></div>
-      <div class="grid g2"><section class="card"><div class="card-h"><h2>${t("最新規格")}</h2></div><div id="pdSpec"></div></section>
-        <section class="card"><div class="card-h"><h2>${t("版本紀錄")}</h2></div><div id="pdVer"></div></section></div>
-      <section class="card"><div class="card-h"><h2>${t("相關事件")}</h2></div><div id="pdEv"></div></section>`;
+      <div class="pd-grid"><section class="card pd-sales"><div class="card-h"><h2>${t("銷量趨勢")}</h2><span class="muted small">${t("模擬數據")}</span></div><div id="pdSales"></div></section>
+        <section class="card pd-side"><h2 class="pd-h">${t("最新規格")}</h2><div id="pdSpec"></div><h2 class="pd-h pd-h2">${t("版本紀錄")}</h2><div id="pdVer"></div></section></div>
+      <section class="card"><div class="card-h"><h2>${t("相關新聞")}</h2><span class="muted small">${t("近一個月")}</span></div><div id="pdEv"></div></section>`;
     loadProduct(v, id);
   };
+  // 模擬銷量：以商品 id 當種子，同一張商品每次看到的數字都一樣（之後接法巴內部銷售資料）
+  function mockSales(p) {
+    let h = 0; for (const c of p.id) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+    const rnd = () => ((h = (h * 1664525 + 1013904223) >>> 0) / 4294967296);
+    const base = isSelf(p) ? 260 + rnd() * 520 : 120 + rnd() * 380, trend = (rnd() - 0.4) * 0.05;
+    const end = new Date(R.D.TODAY + "T00:00:00");
+    return Array.from({ length: 12 }, (_, i) => {
+      const d = new Date(end.getFullYear(), end.getMonth() - 12 + i, 1);
+      return { label: `${d.getFullYear() % 100}/${String(d.getMonth() + 1).padStart(2, "0")}`, v: Math.round(base * (1 + trend * i) * (0.85 + rnd() * 0.3)) };
+    });
+  }
+  function drawSales(el, p) {
+    const pts = mockSales(p), last = pts[pts.length - 1].v, prev = pts[pts.length - 2].v, mom = Math.round(((last - prev) / prev) * 1000) / 10;
+    el.innerHTML = `<div class="pd-kpi"><span class="pd-big tnum">${U.num(last)}<small>${t("件")}</small></span><span class="pd-kpi-l">${t("{m} 新契約件數", { m: pts[pts.length - 1].label })}</span><span class="tnum ${mom >= 0 ? "up" : "down"}">${mom >= 0 ? "▲" : "▼"} ${Math.abs(mom)}% ${t("較上月")}</span></div><div id="pdChart"></div>
+      <div class="pd-stats"><div><span>${t("近 12 個月合計")}</span><b>${U.num(pts.reduce((a, x) => a + x.v, 0))} ${t("件")}</b></div><div><span>${t("月平均")}</span><b>${U.num(Math.round(pts.reduce((a, x) => a + x.v, 0) / pts.length))} ${t("件")}</b></div><div><span>${t("最高月份")}</span><b>${esc(pts.reduce((a, x) => (x.v > a.v ? x : a)).label)}</b></div></div>`;
+    R.lineChart(el.querySelector("#pdChart"), { labels: pts.map((x) => x.label), series: [{ name: t("新契約件數"), short: " ", values: pts.map((x) => x.v), color: "var(--accent)", strong: true }], area: true, height: 360, unit: t(" 件"), yMin: 0, aria: t("近 12 個月銷量趨勢") });
+  }
   async function loadProduct(v, id) {
-    const spec = v.querySelector("#pdSpec"), ver = v.querySelector("#pdVer"), evs = v.querySelector("#pdEv");
-    [spec, ver, evs].forEach((el) => (el.innerHTML = U.loadingHTML()));
+    const spec = v.querySelector("#pdSpec"), ver = v.querySelector("#pdVer"), evs = v.querySelector("#pdEv"), sales = v.querySelector("#pdSales");
+    [spec, ver, evs, sales].forEach((el) => (el.innerHTML = U.loadingHTML()));
     let p;
     try {
       if (!id) throw { code: "bad_request", message: t("網址缺少商品 id") };
@@ -125,25 +152,24 @@
     } catch (err) {
       spec.innerHTML = U.errorHTML(err);
       spec.querySelector("[data-retry]").onclick = () => loadProduct(v, id);
-      ver.innerHTML = evs.innerHTML = "";
+      ver.innerHTML = evs.innerHTML = sales.innerHTML = "";
       return;
     }
     if (!v.isConnected) return;
-    v.querySelector("#pdCo").textContent = p.company_name;
     v.querySelector("#pdH").textContent = p.name;
-    v.querySelector("#pdTags").innerHTML = `${U.lineChip(p.line)}<span class="chip">${esc(p.currency)}</span><span class="chip">${esc(t(STATUS[p.status] || p.status))}</span><span class="chip">${t("上市")} ${U.fmtDate(p.launch_date)}</span>${selfTag(p)}${mockTag(p)}`;
     const btn = v.querySelector("#pdPick"), go = v.querySelector("#pdGo");
     const sync = () => { btn.textContent = t(picked.includes(p.id) ? "已在比較清單" : "加入比較"); btn.disabled = picked.includes(p.id); go.hidden = picked.length < 2; go.href = compareHref(picked); go.textContent = t("並排比較（{n}）", { n: picked.length }); };
     btn.hidden = false;
     btn.onclick = () => { pick(p.id); R.toast(t("已加入比較清單（{n} 張）", { n: picked.length })); sync(); };
     sync();
-    spec.innerHTML = p.latest_specs
-      ? `<div class="tw"><table class="t"><tbody>${Object.entries(p.latest_specs).map(([k, val]) => `<tr><th scope="row">${esc(t(U.SPEC_LABEL[k] || k))}</th><td>${esc(U.specValue(val))}</td></tr>`).join("")}</tbody></table></div>`
-      : `<div class="empty">${t("尚未建立規格")}</div>`;
+    drawSales(sales, p);
+    // 原本標題下方的標籤（險種、幣別、銷售狀態、上市日、自家）改放在規格表最上面
+    const base = [["公司", p.company_name], ["自家／競品", isSelf(p) ? t("法巴自家商品") : t("競品")], ["險種", U.lineName(p.line)], ["幣別", p.currency], ["銷售狀態", t(STATUS[p.status] || p.status)], ["上市日", U.fmtDate(p.launch_date)]];
+    spec.innerHTML = `<table class="t kv-t"><tbody>${base.map(([k, val]) => `<tr><th scope="row">${esc(t(k))}</th><td>${esc(val)}</td></tr>`).join("")}${Object.entries(p.latest_specs || {}).map(([k, val]) => `<tr><th scope="row">${esc(t(U.SPEC_LABEL[k] || k))}</th><td>${esc(U.specValue(val))}</td></tr>`).join("")}</tbody></table>`;
     const vs = p.versions || [];
     ver.innerHTML = vs.length ? `<ol class="ver-list">${vs.slice().reverse().map((x, i, arr) => {
       const prev = arr[i + 1];
-      return `<li><div class="row between"><b class="tnum">${U.fmtDate(x.captured_at)}</b>${mockTag(x)}</div>${x.doc_url ? `<a class="small" href="${esc(x.doc_url)}" target="_blank" rel="noopener noreferrer">${t("原始文件")}</a>` : ""}
+      return `<li><div class="row between"><b class="tnum">${U.fmtDate(x.captured_at)}</b>${x.doc_url ? `<a class="small" href="${esc(x.doc_url)}" target="_blank" rel="noopener noreferrer">${t("原始文件")} ↗</a>` : ""}</div>
         ${prev ? `<div><button class="btn sm" type="button" data-ver="${esc(prev.id)}|${esc(x.id)}" aria-expanded="false">${t("查看與上一版差異")}</button><div class="ver-diff" hidden></div></div>` : `<div class="small muted">${t("第一版")}</div>`}</li>`;
     }).join("")}</ol>` : `<div class="empty">${t("沒有版本紀錄")}</div>`;
     ver.querySelectorAll("[data-ver]").forEach((b) => (b.onclick = () => {
@@ -154,7 +180,15 @@
         U.loadInto(box, async () => { const r = await API.diffProduct(p.id, from, to); box.dataset.loaded = "1"; return U.renderDiffTable(r.data); });
       }
     }));
-    evs.innerHTML = (p.events || []).map((c) => U.renderEventCard(c, { compact: true, diff: true })).join("") || `<div class="empty">${t("沒有相關事件")}</div>`;
+    // 相關新聞：和情報動態是同一份資料（id 相同），點擊直接打開同一個中央彈出視窗；只列近一個月
+    const recent = (p.events || []).filter((e) => R.daysAgo(e.published_at.slice(0, 10)) <= 31).sort((a, b) => b.published_at.localeCompare(a.published_at));
+    evs.innerHTML = recent.length ? `<div class="nlist">${recent.map((e) => `<button type="button" class="nrow" data-ev-id="${esc(e.id)}"><span class="nrow-d tnum">${esc(e.published_at.slice(5, 10).replace("-", "/"))}</span><span class="nrow-t">${esc(e.title)}</span></button>`).join("")}</div>` : `<div class="empty">${t("近一個月沒有相關新聞")}</div>`;
+    evs.querySelectorAll("[data-ev-id]").forEach((b) => (b.onclick = () => {
+      const id = b.dataset.evId;
+      if (R.news(id) || R.reg(id)) return R.openTarget(id);
+      const e = recent.find((x) => x.id === id), src = (e.sources || [])[0] || {}; // 還沒進情報動態的新聞（例如待抓取的那幾則）就用事件資料開
+      R.openDetail({ title: e.title, date: e.published_at.slice(0, 10), summary: R.newsSummary({ id: e.id, gist: e.summary }), src: src.title, url: src.url, link: R.shareLink("intel", "news", e.id) });
+    }));
   }
 
   // ================= 並排比較 =================

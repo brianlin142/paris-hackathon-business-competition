@@ -462,4 +462,16 @@ window.I18N_EN = {
   "已將 {name} 的部門角色改為「{role}」": "Changed {name}'s department role to \"{role}\"",
   "至少要保留一位管理員": "At least one admin is required",
   "已將 {name} 的密碼重設為預設密碼": "Reset {name}'s password to the default",
+  // ---------- 改版：頂部主選單 ----------
+  "搜尋": "Search",
+  "利率與投資型機制": "Rates & investment mechanisms",
+  "競品、市場與監理新聞，每天自動更新": "Competitor, market and regulatory news, updated daily",
+  "保險法規異動、函釋與草案預告": "Insurance regulation changes, rulings and draft notices",
+  "各公司商品規格、版本紀錄與並排比較": "Product specs, version history and side-by-side comparison",
+  "美元利變宣告利率與投資型條款機制": "USD declared rates and investment-linked policy mechanisms",
+  "保費收入、通路結構與同業經營指標": "Premium income, channel mix and peer indicators",
+  "各家公司檔案與正面競爭矩陣": "Company profiles and head-to-head matrix",
+  "用自然語言問市場與競品問題": "Ask market and competitor questions in plain language",
+  "綜合趨勢與競品空缺，提出商品機會": "Spot product opportunities from trends and competitor gaps",
+  "一鍵產出週報與主題報告": "Generate weekly and topic reports in one click",
 };

@@ -37,6 +37,26 @@
   R.rateName = (r) => r.label || `${R.coName(R.rateCo(r))}｜${R.pname(R.prod(r.p))}`;
   R.latestRate = (pid) => { const r = D.RATES.find((x) => x.p === pid); return r ? r.v[r.v.length - 1] : (R.prod(pid) || {}).declared; };
 
+  // ---------- 重點摘要（爬蟲的摘要欄位 → 模擬摘要 → 原文主旨） ----------
+  const MS = () => window.MOCK_SUMMARY || { news: {}, regs: {} };
+  const realSum = (x) => (x.summary || "").trim(); // 爬蟲之後提供的摘要欄位（見後端交接文件）
+  R.firstSentence = (s) => { s = String(s || "").trim(); const i = s.search(/[。！？]/); return i >= 0 ? s.slice(0, i + 1) : s; };
+  R.newsSummary = (n) => realSum(n) || MS().news[n.id] || n.gist || "";
+  R.regSummary = (g) => realSum(g) || (MS().regs[g.id] || {}).sum || g.gist || (/規則判讀/.test(g.analysis || "") ? "" : g.analysis) || "";
+  R.regLine = (g) => (MS().regs[g.id] || {}).line || R.firstSentence(R.regSummary(g));
+  // 重點法規：長期重點（手動指定）＋近 30 天自動挑出最重要的一則（近 30 天沒有就放寬到 90 天）
+  // 分數＝重要度 ×10＋跟商品設計有關的關鍵字 8 分＋越新越高（最多 10 分）；只跟產險有關的不列入
+  R.REG_PINNED = ["G1"];
+  const REG_KW = /商品|保單|給付|保險金|投資型|分紅|年金|利率|清償|資本|IFRS|ICS|外幣|高齡|適合度/;
+  R.regScore = (g) => (g.imp || 3) * 10 + (REG_KW.test(g.t + (g.gist || "")) ? 8 : 0) + Math.max(0, 10 - R.daysAgo(g.d) / 3);
+  R.topRegs = (n = 1) => {
+    const ok = (g, days) => R.daysAgo(g.d) <= days && !R.REG_PINNED.includes(g.id) && !/財產保險/.test(g.t);
+    let c = D.REGS.filter((g) => ok(g, 30));
+    if (!c.length) c = D.REGS.filter((g) => ok(g, 90));
+    return c.sort((a, b) => R.regScore(b) - R.regScore(a) || (a.d < b.d ? 1 : -1)).slice(0, n);
+  };
+  R.featuredRegs = () => R.REG_PINNED.map(R.reg).filter(Boolean).concat(R.topRegs(1)).slice(0, 2);
+
   // ---------- state ----------
   const KEY = "radar-state-v1";
   const DEFAULT = {
@@ -82,6 +102,24 @@
   S.assign = (S.assign || []).filter((a) => okRef(a.item));
   S.folders = (S.folders || []).map((f) => Object.assign(f, { items: f.items.filter(okRef) }));
   S.watch.co = S.watch.co.filter((c) => R.co(c));
+  // ---------- 追蹤公司（跟著登入帳號；之後改由後端存） ----------
+  // S.follows[uid] = { 公司id: 追蹤時間 ISO }；S.readBy[uid] = { 通知id: 1 }
+  S.follows = S.follows || {}; S.readBy = S.readBy || {};
+  const uidNow = () => (R.session ? R.session.uid : null);
+  R.readMap = () => { const u = uidNow(); return u ? (S.readBy[u] = S.readBy[u] || {}) : {}; };
+  R.followMap = () => {
+    const u = uidNow(); if (!u) return {};
+    if (!S.follows[u]) { // 第一次：把舊版（存在這個瀏覽器、不分帳號）的追蹤清單轉給目前登入的人
+      S.follows[u] = {}; const now = new Date().toISOString();
+      (S.watch.co || []).filter((c) => R.co(c)).forEach((c) => { S.follows[u][c] = now; R.allNews().filter((n) => n.co.includes(c)).forEach((n) => (R.readMap()["news:" + n.id] = 1)); });
+      R.save();
+    }
+    return S.follows[u];
+  };
+  R.isFollowing = (co) => !!R.followMap()[co];
+  // 追蹤當下已經存在的新聞都標為已讀；之後才出現的新聞才算未讀
+  R.follow = (co) => { const m = R.followMap(); if (m[co]) return; m[co] = new Date().toISOString(); R.allNews().filter((n) => n.co.includes(co)).forEach((n) => (R.readMap()["news:" + n.id] = 1)); R.save(); window.dispatchEvent(new CustomEvent("followchange")); };
+  R.unfollow = (co) => { const m = R.followMap(); delete m[co]; R.save(); window.dispatchEvent(new CustomEvent("followchange")); };
   R.save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} };
   R.reset = () => { try { localStorage.removeItem(KEY); } catch (e) {} location.hash = "home"; location.reload(); };
 
@@ -159,10 +197,11 @@
   const layer = () => document.getElementById("layer");
   let lastFocus = null;
   R.closeLayer = () => { layer().innerHTML = ""; document.body.style.overflow = ""; if (lastFocus && lastFocus.focus) try { lastFocus.focus(); } catch (e) {} };
-  R.openSheet = ({ title, sub = "", body = "", mount, modal = false, wide = false }) => {
+  // head：放在標題旁邊的元素（例如「追蹤這家公司」按鈕）
+  R.openSheet = ({ title, sub = "", body = "", mount, modal = false, wide = false, cls = "", head = "" }) => {
     lastFocus = document.activeElement;
-    layer().innerHTML = `<div class="scrim" data-close></div><section class="${modal ? "modal" : "sheet"}" role="dialog" aria-modal="true" aria-label="${esc(title)}" ${wide ? 'style="width:min(900px,100%)"' : ""}>
-      <div class="sheet-h"><div class="stack" style="gap:4px;min-width:0"><h2>${title}</h2>${sub ? `<div class="row small muted">${sub}</div>` : ""}</div><button class="btn icon-btn ghost" data-close aria-label="${T("關閉")}">✕</button></div>
+    layer().innerHTML = `<div class="scrim" data-close></div><section class="${modal ? "modal" : "sheet"} ${cls}" role="dialog" aria-modal="true" aria-label="${esc(title.replace(/<[^>]+>/g, ""))}" ${wide ? 'style="width:min(900px,100%)"' : ""}>
+      <div class="sheet-h"><div class="stack" style="gap:4px;min-width:0"><div class="sheet-title"><h2>${title}</h2>${head}</div>${sub ? `<div class="row small muted">${sub}</div>` : ""}</div><button class="btn icon-btn ghost" data-close aria-label="${T("關閉")}">✕</button></div>
       <div class="sheet-b">${body}</div></section>`;
     document.body.style.overflow = "hidden";
     const el = layer().querySelector(".sheet-b");
@@ -171,7 +210,47 @@
     if (mount) mount(el);
     return el;
   };
-  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && layer().innerHTML) R.closeLayer(); });
+  // 第二層：新聞／法規的中央彈出視窗可以疊在側邊欄（例如競爭公司）上面，關掉後回到側邊欄
+  const top = () => document.getElementById("layer2") || document.body.appendChild(Object.assign(document.createElement("div"), { id: "layer2" }));
+  let topFocus = null;
+  R.closeTop = () => { if (!top().innerHTML) return; top().innerHTML = ""; if (!layer().innerHTML) document.body.style.overflow = ""; if (topFocus && topFocus.focus) try { topFocus.focus(); } catch (e) {} };
+  R.openTop = ({ title, sub = "", body = "", mount, cls = "" }) => {
+    topFocus = document.activeElement;
+    top().innerHTML = `<div class="scrim top" data-close-top></div><section class="modal ${cls}" role="dialog" aria-modal="true" aria-label="${esc(title.replace(/<[^>]+>/g, ""))}">
+      <div class="sheet-h"><div class="stack" style="gap:4px;min-width:0"><h2>${title}</h2>${sub ? `<div class="row small muted">${sub}</div>` : ""}</div><button class="btn icon-btn ghost" data-close-top aria-label="${T("關閉")}">✕</button></div>
+      <div class="sheet-b">${body}</div></section>`;
+    document.body.style.overflow = "hidden";
+    top().querySelectorAll("[data-close-top]").forEach((b) => b.addEventListener("click", R.closeTop));
+    const btn = top().querySelector(".sheet-h [data-close-top]"); if (btn) btn.focus();
+    const el = top().querySelector(".sheet-b"); if (mount) mount(el); return el;
+  };
+  document.addEventListener("keydown", (e) => { if (e.key !== "Escape") return; if (top().innerHTML) R.closeTop(); else if (layer().innerHTML) R.closeLayer(); });
+
+  // 新聞、法規共用的中央彈出視窗：標題、日期、重點摘要、來源、開啟原文、複製連結（foot 可放相關商品）
+  R.openDetail = ({ title, date, summary, src, url, link, foot = "" }) => {
+    const href = /^https?:\/\//i.test(url || "") ? url : null;
+    R.openTop({ title: esc(title), sub: `<span class="tnum">${esc(R.dateLabel(date, false))}</span>`, cls: "detail", body: `
+      <section class="d-sum"><h3>${T("重點摘要")}</h3><p>${esc(summary || T("摘要整理中，請開啟原文查看完整內容。"))}</p></section>
+      ${src ? `<div class="d-src">${T("來源：")}${esc(src)}</div>` : ""}
+      <div class="d-btns">${href ? `<a class="btn primary lg" href="${esc(href)}" target="_blank" rel="noopener noreferrer">${T("開啟原文")} ↗</a>` : ""}<button class="btn lg" type="button" data-copy-link>${T("複製連結")}</button></div>
+      ${foot}`,
+      mount: (el) => {
+        const b = el.querySelector("[data-copy-link]"); let timer;
+        b.onclick = () => {
+          const done = () => { b.textContent = T("已複製 ✓"); b.classList.add("copied"); clearTimeout(timer); timer = setTimeout(() => { b.textContent = T("複製連結"); b.classList.remove("copied"); }, 2000); R.toast(T("已複製")); };
+          try { navigator.clipboard.writeText(href || link).then(done, () => R.textModal(T("複製連結"), href || link)); } catch (e) { R.textModal(T("複製連結"), href || link); }
+        };
+      } });
+  };
+  // 站內連結：例如 #intel?news=N509，打開網頁時直接跳出那一則
+  R.shareLink = (route, key, id) => `${location.origin}${location.pathname}#${route}?${key}=${encodeURIComponent(id)}`;
+  // 分頁：每頁 per 筆；pagerHTML 產生頁碼按鈕（data-page）
+  R.paginate = (list, page, per = 30) => { const pages = Math.max(1, Math.ceil(list.length / per)); page = Math.min(Math.max(1, page || 1), pages); return { rows: list.slice((page - 1) * per, page * per), page, pages, total: list.length }; };
+  R.pagerHTML = ({ page, pages }) => {
+    if (pages <= 1) return "";
+    const nums = []; for (let i = 1; i <= pages; i++) if (i === 1 || i === pages || Math.abs(i - page) <= 2) nums.push(i); else if (nums[nums.length - 1] !== "…") nums.push("…");
+    return `<nav class="pager" aria-label="${T("分頁")}"><button type="button" data-page="${page - 1}" ${page === 1 ? "disabled" : ""} aria-label="${T("上一頁")}">‹</button>${nums.map((i) => i === "…" ? `<span>…</span>` : `<button type="button" data-page="${i}" ${i === page ? 'aria-current="page"' : ""}>${i}</button>`).join("")}<button type="button" data-page="${page + 1}" ${page === pages ? "disabled" : ""} aria-label="${T("下一頁")}">›</button></nav>`;
+  };
 
   R.textModal = (title, text, note = "") => {
     R.openSheet({ title, modal: true, body: `${note ? `<p class="note">${note}</p>` : ""}<textarea id="tmText" rows="16" readonly>${esc(text)}</textarea><div class="row"><button class="btn primary" id="tmCopy">${T("複製全文")}</button></div>`,
@@ -407,53 +486,76 @@
       } });
   };
 
-  // ---------- notifications (L) ----------
+  // ---------- 通知：追蹤公司的新聞＋任務（新任務、成員提交） ----------
+  // 新聞：從「追蹤日往前推一個月」開始列；追蹤當下已存在的標為已讀（R.follow），之後才出現的才算未讀
+  // 每則：{ id, kind: "news"|"task", co（公司名）, t（標題）, at（排序用時間）, d（顯示日期）, target }
   R.notifications = () => {
-    const out = [];
-    const rules = S.rules.filter((r) => r.on);
-    const recent = R.allNews().filter((n) => R.daysAgo(n.d) <= 30);
-    rules.forEach((r) => {
-      if (r.type === "co_new") recent.filter((n) => n.co.includes(r.co) && /新商品|調整/.test(n.cat)).forEach((n) => out.push({ id: `${r.id}-${n.id}`, rule: r.label, t: n.t, d: n.d, target: n.id }));
-      if (r.type === "imp") recent.filter((n) => n.imp >= r.v).forEach((n) => out.push({ id: `${r.id}-${n.id}`, rule: r.label, t: n.t, d: n.d, target: n.id }));
-      if (r.type === "keyword") recent.filter((n) => (n.t + n.sum.join("")).includes(r.kw)).forEach((n) => out.push({ id: `${r.id}-${n.id}`, rule: r.label, t: n.t, d: n.d, target: n.id }));
-      if (r.type === "rate_above") D.RATES.forEach((x) => { const v = x.v[x.v.length - 1]; const co = R.rateCo(x); if (v >= r.v && co !== "cardif") out.push({ id: `${r.id}-${x.p || x.co}`, rule: r.label, t: `${R.rateName(x)} ${D.RATE_MONTHS[D.RATE_MONTHS.length - 1].slice(5).replace(/^0/, "")} 月宣告利率 ${v.toFixed(2)}%`, d: `${D.RATE_MONTHS[D.RATE_MONTHS.length - 1]}-01`, target: x.p || `rates:${x.co}` }); });
+    const fm = R.followMap(), out = [], seen = new Set();
+    R.allNews().forEach((n) => {
+      const co = n.co.find((c) => fm[c] && n.d >= R.shiftDate(fm[c].slice(0, 10), -30));
+      if (!co || seen.has(n.id)) return; seen.add(n.id);
+      out.push({ id: "news:" + n.id, kind: "news", co: R.coName(co), coId: co, t: n.t, at: n.d + "T09:00:00", d: n.d, target: n.id });
     });
-    const seen = new Set();
-    return out.filter((n) => (seen.has(n.target) ? false : seen.add(n.target))).sort((a, b) => (a.d < b.d ? 1 : -1));
+    if (R.collab) R.collab.taskNotifs().forEach((x) => out.push(Object.assign({ d: x.at.slice(0, 10) }, x)));
+    return out.sort((a, b) => (a.at < b.at ? 1 : -1));
   };
+  R.isRead = (id) => !!R.readMap()[id];
+  R.markRead = (id) => { R.readMap()[id] = 1; R.save(); R.renderBell(); };
+  const ICON = {
+    news: `<svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true"><rect x="2.5" y="3.5" width="15" height="13" rx="2" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M5.5 7h9M5.5 10h9M5.5 13h5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>`,
+    task: `<svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true"><rect x="4" y="3.5" width="12" height="14" rx="2" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M7.5 3.5V2.5h5v1M7 10l2 2 4-4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
+  };
+  // 一則通知：小圖示區分新聞／任務；公司名稱與日期小而淡、標題最明顯；未讀＝標題加粗＋品牌色小圓點
+  R.notifRow = (n) => `<button type="button" class="nt-row ${R.isRead(n.id) ? "" : "unread"}" data-nid="${esc(n.id)}" data-target="${esc(n.target)}" ${n.coId ? `data-co="${esc(n.coId)}"` : ""}>
+      <span class="nt-ic ${n.kind}" title="${T(n.kind === "task" ? "任務" : "新聞")}">${ICON[n.kind]}</span>
+      <span class="nt-main"><span class="nt-meta">${n.co ? `${esc(n.co)}｜` : ""}${esc(n.d.slice(5).replace("-", "/"))}</span><span class="nt-t">${R.isRead(n.id) ? "" : `<i class="nt-dot" aria-label="${T("未讀")}"></i>`}${esc(n.t)}</span></span></button>`;
+  R.openNotif = (nid, target) => { R.markRead(nid); R.openTarget(target); };
   R.renderBell = () => {
-    const list = R.notifications(); const unread = list.filter((n) => !S.read[n.id]).length;
-    const dot = document.getElementById("bellDot"); dot.hidden = !unread; dot.textContent = unread;
+    if (!R.session) return;
+    const list = R.notifications(), unread = list.filter((n) => !R.isRead(n.id)).length;
+    const dot = document.getElementById("bellDot"); dot.hidden = !unread; dot.textContent = unread > 99 ? "99+" : unread;
     const pop = document.getElementById("bellPop");
-    pop.innerHTML = `<div class="pop-h"><b>${T("通知中心")}</b><div class="row"><button class="btn sm ghost" id="readAll">${T("全部已讀")}</button><a class="btn sm ghost" href="#watch">${T("規則設定")}</a></div></div>` +
-      (list.map((n) => `<button class="notif ${S.read[n.id] ? "" : "unread"}" data-nid="${n.id}" data-target="${n.target}"><div class="small muted">${esc(n.rule)}・${esc(n.d)}</div><div>${esc(n.t)}</div></button>`).join("") || `<div class="empty">${T("目前沒有符合規則的通知")}</div>`) +
-      `<div class="pop-h small muted">${T("頻率：")}${esc(T(S.freq))}${S.email ? `・${T("同步寄送 email")}` : ""}</div>`;
-    pop.querySelector("#readAll").onclick = (e) => { e.stopPropagation(); list.forEach((n) => (S.read[n.id] = 1)); R.save(); R.renderBell(); };
-    pop.querySelectorAll(".notif").forEach((b) => (b.onclick = () => { S.read[b.dataset.nid] = 1; R.save(); pop.hidden = true; R.renderBell(); R.openTarget(b.dataset.target); }));
+    pop.innerHTML = `<div class="pop-h"><b>${T("通知")}</b>${unread ? `<span class="small muted">${T("{n} 則未讀", { n: unread })}</span>` : ""}</div>
+      <div class="bell-list">${list.slice(0, 5).map(R.notifRow).join("") || `<div class="empty">${T("目前沒有通知。追蹤公司後，這家公司有新聞就會通知你。")}</div>`}</div>
+      <div class="bell-foot"><a class="btn" href="#watch">${T("查看全部通知")}</a></div>`;
+    pop.querySelectorAll(".nt-row").forEach((b) => (b.onclick = () => { pop.hidden = true; R.openNotif(b.dataset.nid, b.dataset.target); }));
+    pop.querySelector(".bell-foot a").onclick = () => { pop.hidden = true; };
   };
+  window.addEventListener("followchange", () => R.renderBell());
   R.openTarget = (id) => {
+    if (/^task:/.test(id)) { location.hash = "collab?task=" + encodeURIComponent(id.slice(5)); return; }
     if (/^N/.test(id)) return R.openNews(id);
     if (/^P/.test(id)) return R.openProduct(id);
-    if (/^G/.test(id)) { location.hash = "regs"; return; }
+    if (/^G/.test(id)) return R.openReg(id);
     if (/^rates:/.test(id)) { location.hash = "rates"; return; }
     if (/^J/.test(id)) { location.hash = "ideas"; return; }
   };
 
   // ---------- router ----------
   R.ROUTES = {};
+  // 主選單：4 個大項，滑鼠移上去（或點擊）展開 mega menu；個人帳戶等放在右上角頭像選單
   R.NAV = [
-    { h: "情報" }, { id: "home", t: "今日總覽", c: "A" }, { id: "intel", t: "情報動態", c: "B" }, { id: "regs", t: "法規動態", c: "G" },
-    { h: "商品" }, { id: "products", t: "商品資料庫", c: "C" }, { id: "compare", t: "競品比較", c: "D" }, { id: "rates", t: "利率與投資型機制", c: "F" },
-    { h: "市場" }, { id: "market", t: "市場數據", c: "E" }, { id: "companies", t: "競爭公司", c: "H" },
-    { h: "AI 工具" }, { id: "assistant", t: "AI 研究助理", c: "I" }, { id: "ideas", t: "商品機會雷達", c: "J" }, { id: "reports", t: "報告中心", c: "K" },
-    { h: "我的" }, { id: "account", t: "個人帳戶", c: "P" }, { id: "watch", t: "追蹤與通知", c: "L" }, { id: "collab", t: "團隊協作", c: "M" },
-    { h: "系統" }, { id: "admin", t: "後台管理", c: "N" }, { id: "trust", t: "AI 可信度", c: "O" },
+    { h: "情報", items: [{ id: "intel", t: "情報動態", d: "競品、市場與監理新聞，每天自動更新" }, { id: "regs", t: "法規動態", d: "保險法規異動、函釋與草案預告" }] },
+    { h: "商品", items: [{ id: "products", t: "商品資料庫", d: "各公司商品規格、版本紀錄與並排比較" }, { id: "rates", t: "利率與投資型機制", d: "美元利變宣告利率與投資型條款機制" }] },
+    { h: "市場", items: [{ id: "market", t: "市場數據", d: "保費收入、通路結構與同業經營指標" }, { id: "companies", t: "競爭公司", d: "各家公司檔案與正面競爭矩陣" }] },
+    { h: "AI 工具", items: [{ id: "assistant", t: "AI 研究助理", d: "用自然語言問市場與競品問題" }, { id: "ideas", t: "商品機會雷達", d: "綜合趨勢與競品空缺，提出商品機會" }, { id: "reports", t: "報告中心", d: "一鍵產出週報與主題報告" }] },
   ];
+  R.USER_NAV = [{ id: "account", t: "個人帳戶" }, { id: "watch", t: "追蹤與通知" }, { id: "collab", t: "團隊協作" }, { id: "admin", t: "後台管理" }, { id: "trust", t: "AI 可信度" }];
+  const caret = `<svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 4.5 6 8l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
   R.renderNav = () => {
-    const cur = { product: "products", event: "home" }[R.current()] || R.current(); // 詳細頁沒有自己的選單項目
+    const cur = { product: "products", compare: "products" }[R.current()] || R.current(); // 詳細頁沒有自己的選單項目
     const t = window.I18N.t;
-    document.getElementById("nav").innerHTML = R.NAV.map((n) => n.h ? `<div class="nav-h">${t(n.h)}</div>` :
-      `<a href="#${n.id}" ${cur === n.id ? 'aria-current="page"' : ""}>${t(n.t)}<span class="code">${n.c}</span></a>`).join("");
+    document.getElementById("nav").innerHTML = R.NAV.map((g, i) => `<div class="mg${g.items.some((n) => n.id === cur) ? " cur" : ""}">
+      <button type="button" class="mg-btn" aria-expanded="false" aria-controls="mega${i}">${t(g.h)}${caret}</button>
+      <div class="mega" id="mega${i}"><div class="wrap mega-in"><div class="mega-h">${t(g.h)}</div>
+        <div class="mega-items">${g.items.map((n) => `<a href="#${n.id}" ${cur === n.id ? 'aria-current="page"' : ""}><b>${t(n.t)}</b><span>${t(n.d)}</span></a>`).join("")}</div></div></div></div>`).join("");
+  };
+  // 關閉所有下拉面板（換頁、點外面、按 Esc 時）
+  R.closeMenus = () => {
+    R.$$(".mg.open").forEach((m) => { m.classList.remove("open"); m.querySelector(".mg-btn").setAttribute("aria-expanded", "false"); });
+    const nav = document.getElementById("nav"); if (nav) nav.classList.remove("open");
+    const mb = document.getElementById("menuBtn"); if (mb) mb.setAttribute("aria-expanded", "false");
+    if (document.activeElement && document.activeElement.closest && document.activeElement.closest(".mega")) document.activeElement.blur();
   };
   // hash 可以帶參數，例如 #event?id=evt_mock_03；R.param("id") 取出參數
   R.current = () => { const h = (location.hash || "").replace("#", "").split("?")[0]; return R.ROUTES[h] ? h : "home"; };
@@ -463,9 +565,10 @@
     const id = R.current();
     R.renderNav();
     const v = document.getElementById("view");
-    v.innerHTML = "";
+    if (layer().innerHTML || top().innerHTML) { layer().innerHTML = ""; top().innerHTML = ""; document.body.style.overflow = ""; } // 換頁時關掉彈出視窗
+    v.innerHTML = ""; v.className = "view"; // 首頁會加上 view-full（滿版海報）
     try { R.ROUTES[id](v); } catch (e) { console.error(e); v.innerHTML = `<div class="callout crit">${T("這一頁載入失敗：")}${esc(e.message)}</div>`; }
-    document.getElementById("side").classList.remove("open");
+    R.closeMenus();
     window.scrollTo(0, 0);
   };
   R.go = (id) => { if (location.hash === "#" + id) R.route(); else location.hash = id; };

@@ -45,7 +45,10 @@
   };
 
   const KEY = "demo_role";
+  // 登入後一律用帳號的部門角色（管理員可在後台修改）；沒有登入時才讀舊的示範設定
   window.getCurrentRole = function () {
+    const R = window.R;
+    if (R && R.session && R.acct) { const role = R.acct.profile(R.session.uid).role; if (window.ROLE_CONFIG[role]) return role; }
     let r = null;
     try { r = localStorage.getItem(KEY); } catch (e) { /* 無痕模式等情況 */ }
     r = window.LEGACY_ROLE_MAP[r] || r;

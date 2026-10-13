@@ -15,9 +15,10 @@
   };
   R.nice = nice;
 
-  // Line chart. opts: {labels, series:[{name,color,values,strong}], yFmt, height, yMin, yMax, unit}
+  // Line chart. opts: {labels, series:[{name,color,values,strong}], yFmt, height, yMin, yMax, unit, width, legend, big}
+  // width：畫布寬度（全寬圖表用 1000 左右，字才不會被放得太大）；legend:false 不畫圖例（只留線尾的名稱）；big：字放大
   R.lineChart = (el, o) => {
-    const W = 600, H = o.height || 260, m = { l: 48, r: 110, t: 12, b: 28 };
+    const W = o.width || 600, H = o.height || 260, m = { l: o.big ? 56 : 48, r: o.big ? 170 : 110, t: 12, b: o.big ? 34 : 28 };
     const all = o.series.flatMap((s) => s.values).filter((v) => v != null);
     const sc = nice(o.yMin ?? Math.min(...all), o.yMax ?? Math.max(...all), 4);
     const x = (i) => m.l + (i * (W - m.l - m.r)) / Math.max(1, o.labels.length - 1);
@@ -30,7 +31,8 @@
     o.labels.forEach((l, i) => { if ((i % every === 0 && (i === last || last - i >= every)) || i === last) g += `<text x="${x(i)}" y="${H - 8}" text-anchor="middle">${esc(l)}</text>`; });
     // end labels with simple collision avoidance
     const ends = o.series.map((s, si) => { const li = s.values.length - 1; return { si, y: y(s.values[li]), v: s.values[li], name: s.name }; }).sort((a, b) => a.y - b.y);
-    for (let i = 1; i < ends.length; i++) if (ends[i].y - ends[i - 1].y < 13) ends[i].y = ends[i - 1].y + 13;
+    const gap = o.big ? 20 : 13;
+    for (let i = 1; i < ends.length; i++) if (ends[i].y - ends[i - 1].y < gap) ends[i].y = ends[i - 1].y + gap;
     o.series.forEach((s) => {
       const pts = s.values.map((v, i) => (v == null ? null : [x(i), y(v)])).filter(Boolean);
       if (o.area && o.series.length === 1) g += `<path d="M${pts[0][0]},${y(sc.lo)} L${pts.map((p) => p.join(",")).join(" L")} L${pts[pts.length - 1][0]},${y(sc.lo)} Z" fill="${s.color}" opacity=".1"/>`;
@@ -40,8 +42,8 @@
     ends.forEach((e) => { const s = o.series[e.si]; g += `<text x="${W - m.r + 10}" y="${e.y + 4}" class="${s.strong ? "lbl-strong" : "lbl"}">${esc(s.short || s.name)} ${esc(fmt(e.v))}</text>`; });
     g += `<line class="xh" x1="0" x2="0" y1="${m.t}" y2="${H - m.b}" stroke="var(--axis)" stroke-width="1" visibility="hidden"/>`;
     g += `<rect class="hit" x="${m.l - 10}" y="0" width="${W - m.l - m.r + 20}" height="${H}" fill="transparent"/>`;
-    const legend = o.series.length > 1 ? `<div class="legend">${o.series.map((s) => `<span><i style="background:${s.color}"></i>${esc(s.name)}</span>`).join("")}</div>` : "";
-    el.innerHTML = `${legend}<div class="chart"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(o.aria || "折線圖")}">${g}</svg></div>`;
+    const legend = o.series.length > 1 && o.legend !== false ? `<div class="legend">${o.series.map((s) => `<span><i style="background:${s.color}"></i>${esc(s.name)}</span>`).join("")}</div>` : "";
+    el.innerHTML = `${legend}<div class="chart${o.big ? " big" : ""}"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(o.aria || "折線圖")}">${g}</svg></div>`;
     const svg = el.querySelector("svg"), xh = svg.querySelector(".xh");
     svg.querySelector(".hit").addEventListener("mousemove", (ev) => {
       const r = svg.getBoundingClientRect(); const px = ((ev.clientX - r.left) / r.width) * W;
@@ -98,6 +100,18 @@
     });
   };
 
+  // 橫向長條圖（大字版）：每列一條，數字標在條的末端；ref＝參考線（例如市場中位數），線旁直接標示 refLabel
+  // items:[{label, value, self}]；o:{fmt, min, ref, refLabel}
+  R.barsRef = (el, items, o = {}) => {
+    const fmt = o.fmt || ((v) => R.fmt(v, 1));
+    const lo = o.min ?? 0, hi = Math.max(...items.map((i) => i.value), o.ref ?? -Infinity) * 1.02;
+    const pct = (v) => ((v - lo) / (hi - lo || 1)) * 100;
+    // 參考線只畫在長條的區域：左邊扣掉公司名稱欄（--lw）與間距，右邊扣掉留給數字的空間（--vw）
+    const at = (v) => `calc(var(--lw) + 16px + (100% - var(--lw) - 16px - var(--vw)) * ${(pct(v) / 100).toFixed(4)})`;
+    el.innerHTML = `<div class="bref${o.ref != null ? " has-ref" : ""}">${o.ref != null ? `<div class="bref-ref" style="left:${at(o.ref)}"><span>${esc(o.refLabel || fmt(o.ref))}</span></div>` : ""}
+      ${items.map((it) => `<div class="bref-row${it.self ? " self" : ""}"><span class="bref-l">${esc(it.label)}</span><span class="bref-t"><span class="bref-b" style="width:${Math.max(1, pct(it.value))}%"></span><span class="bref-v tnum" style="left:calc(${Math.max(1, pct(it.value))}% + 10px)">${esc(fmt(it.value))}</span></span></div>`).join("")}</div>`;
+  };
+
   // 100% stacked rows. rows:[{label, parts:[{k, v, color}]}]
   R.stack100 = (el, rows, keys) => {
     el.innerHTML = `<div class="legend">${keys.map((k) => `<span><i class="box" style="background:${k.color}"></i>${esc(k.name)}</span>`).join("")}</div>
@@ -113,7 +127,7 @@
 
   // Columns. items:[{label, value, note, color, tag}]
   R.columns = (el, items, o = {}) => {
-    const W = 520, H = o.height || 220, m = { l: 48, r: 10, t: 18, b: 30 };
+    const W = o.width || 520, H = o.height || 220, m = { l: o.big ? 60 : 48, r: 10, t: o.big ? 26 : 18, b: o.big ? 36 : 30 };
     const sc = nice(0, Math.max(...items.map((i) => i.value)), 4);
     const bw = Math.min(24 * 1.6, ((W - m.l - m.r) / items.length) * 0.5);
     const x = (i) => m.l + ((i + 0.5) * (W - m.l - m.r)) / items.length;
@@ -126,7 +140,7 @@
       g += `<text x="${x(i)}" y="${y0 - 6}" text-anchor="middle" class="lbl tnum">${R.fmt(it.value)}</text><text x="${x(i)}" y="${H - 10}" text-anchor="middle">${esc(it.label)}</text>`;
     });
     g += `<line x1="${m.l}" x2="${W - m.r}" y1="${y(0)}" y2="${y(0)}" stroke="var(--axis)"/>`;
-    el.innerHTML = `<div class="chart"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(o.aria || "長條圖")}">${g}</svg></div>`;
+    el.innerHTML = `<div class="chart${o.big ? " big" : ""}"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(o.aria || "長條圖")}">${g}</svg></div>`;
     el.querySelectorAll(".col").forEach((c) => { const it = items[+c.dataset.i]; c.addEventListener("mousemove", (ev) => R.tip.show(`<b>${esc(it.label)}</b><div class="tnum">${R.fmt(it.value)} ${esc(o.unit || "")}</div>${it.note ? `<div class="muted">${esc(it.note)}</div>` : ""}`, ev.clientX, ev.clientY)); c.addEventListener("mouseleave", R.tip.hide); });
   };
 

@@ -4,64 +4,54 @@
   const R = window.R, D = R.D, esc = R.esc;
 
   // ================= L. WATCH =================
-  const RULE_T = { co_new: "公司有新商品或調整", rate_above: "美元利變宣告利率高於", imp: "情報重要性達到", keyword: "標題含關鍵字" };
+  // 左邊 2/3：通知（追蹤公司的新聞＋任務）；右邊 1/3：我的追蹤（只追蹤公司）
+  // 點已追蹤的公司：用底色強調那家公司的通知（其他稍微變淡），再點一次取消；不篩選
+  let watchSel = null;
   R.ROUTES.watch = (v) => {
-    const w = S.watch; const notes = R.notifications();
-    v.innerHTML = `<div class="ph"><div><div class="eyebrow">${T("L・追蹤清單與通知")}</div><h1>${T("追蹤與通知")}</h1><p>${T("訂閱公司、商品、險種與關鍵字；設定警示規則後，符合的情報會出現在右上角通知中心，並依頻率寄送 email。")}</p></div></div>
-      <div class="grid g2" style="align-items:start">
-        <section class="card stack"><div class="card-h" style="margin:0"><h2>${T("我的追蹤")}</h2><span class="code">L1</span></div>
-          <div><div class="small muted">${T("公司")}</div><div class="row" style="margin-top:4px">${D.COMPANIES.filter((c) => !c.self).map((c) => `<button class="chip btnlike ${w.co.includes(c.id) ? "on" : ""}" data-wco="${c.id}">${esc(c.name)}</button>`).join("")}</div></div>
-          <div><div class="small muted">${T("險種戰場")}</div><div class="row" style="margin-top:4px">${Object.values(D.LINES).map((l) => `<button class="chip btnlike ${w.line.includes(l.id) ? "on" : ""}" data-wl="${l.id}"><span class="sw" style="background:${R.lineColor(l.id)}"></span>${esc(l.name)}</button>`).join("")}</div></div>
-          <div><div class="small muted">${T("關鍵字")}</div><div class="row" style="margin-top:4px">${w.kw.map((k) => `<span class="chip on">${esc(k)}<button class="btn sm ghost" style="padding:0 4px" data-rkw="${esc(k)}" aria-label="${T("移除")}">✕</button></span>`).join("")}<input id="kwIn" type="text" placeholder="${T("新增關鍵字")}" style="width:120px"><button class="btn sm" id="kwAdd">${T("新增")}</button></div></div>
-          <div><div class="small muted">${T("商品")}</div><div class="stack" style="gap:4px;margin-top:4px">${w.prod.map((p) => R.prod(p)).filter(Boolean).map((p) => `<div class="row between"><button class="chip btnlike" data-open-product="${p.id}">${esc(R.coName(p.co))}｜${esc(R.pname(p))}</button><button class="btn sm ghost" data-rp="${p.id}">${T("移除")}</button></div>`).join("")}
-            <select id="pAdd" aria-label="${T("新增追蹤商品")}"><option value="">${T("＋ 追蹤商品")}</option>${R.allProducts().filter((p) => !w.prod.includes(p.id)).map((p) => `<option value="${p.id}">${esc(R.coName(p.co))}｜${esc(R.pname(p))}</option>`).join("")}</select></div></div></section>
-        <section class="card stack"><div class="card-h" style="margin:0"><h2>${T("警示規則")}</h2><span class="code">L2</span></div>
-          ${S.rules.map((r) => `<div class="row between" style="padding:6px 0;border-bottom:1px solid var(--line)"><label class="row"><input type="checkbox" data-ron="${r.id}" ${r.on ? "checked" : ""}> ${esc(r.label)}</label><button class="btn sm ghost" data-rdel="${r.id}">${T("刪除")}</button></div>`).join("")}
-          <div class="grid fluid" style="grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) auto;gap:8px;align-items:end;margin-top:6px">
-            <div class="field"><label for="rType">${T("新增規則")}</label><select id="rType">${Object.entries(RULE_T).map(([k, t]) => `<option value="${k}">${t}</option>`).join("")}</select></div>
-            <div class="field" id="rParam"></div><button class="btn primary" id="rAdd">${T("新增")}</button></div></section>
-        <section class="card stack"><div class="card-h" style="margin:0"><h2>${T("通知頻率")}</h2><span class="code">L4</span></div>
-          <div class="seg" role="group">${["即時", "每日摘要", "每週"].map((f) => `<button data-freq="${f}" aria-pressed="${S.freq === f}">${T(f)}</button>`).join("")}</div>
-          <label class="row"><input type="checkbox" id="emOn" ${S.email ? "checked" : ""}> ${T("同步寄送 email")}</label><p class="note">${T("即時：站內通知立刻出現；每日摘要：每天 08:30 寄一封彙整信；每週：併入週一週報。")}</p></section>
-        <section class="card"><div class="card-h"><h2>${T("通知中心")}</h2><div class="row"><span class="code">L3</span><span class="badge">${notes.filter((n) => !S.read[n.id]).length} ${T("則未讀")}</span></div></div>
-          <div class="stack" style="gap:0">${notes.map((n) => `<button class="notif ${S.read[n.id] ? "" : "unread"}" data-nt="${n.target}" data-nid="${n.id}"><div class="small muted">${esc(n.rule)}・${esc(n.d)}</div><div>${esc(n.t)}</div></button>`).join("") || `<div class="empty">${T("沒有通知")}</div>`}</div></section></div>`;
-    const re = () => { R.save(); R.renderBell(); R.route(); };
-    R.$$("[data-wco]", v).forEach((b) => (b.onclick = () => { const id = b.dataset.wco; w.co = w.co.includes(id) ? w.co.filter((x) => x !== id) : w.co.concat(id); re(); }));
-    R.$$("[data-wl]", v).forEach((b) => (b.onclick = () => { const id = b.dataset.wl; w.line = w.line.includes(id) ? w.line.filter((x) => x !== id) : w.line.concat(id); re(); }));
-    R.$$("[data-rkw]", v).forEach((b) => (b.onclick = () => { w.kw = w.kw.filter((x) => x !== b.dataset.rkw); re(); }));
-    R.$("#kwAdd", v).onclick = () => { const k = R.$("#kwIn", v).value.trim(); if (k && !w.kw.includes(k)) { w.kw.push(k); re(); } };
-    R.$$("[data-rp]", v).forEach((b) => (b.onclick = () => { w.prod = w.prod.filter((x) => x !== b.dataset.rp); re(); }));
-    R.$("#pAdd", v).onchange = (e) => { if (e.target.value) { w.prod.push(e.target.value); re(); } };
-    R.$$("[data-ron]", v).forEach((c) => (c.onchange = () => { S.rules.find((r) => r.id === c.dataset.ron).on = c.checked; R.audit("切換通知規則", c.dataset.ron); re(); }));
-    R.$$("[data-rdel]", v).forEach((b) => (b.onclick = () => { S.rules = S.rules.filter((r) => r.id !== b.dataset.rdel); re(); }));
-    const param = () => { const t = R.$("#rType", v).value; R.$("#rParam", v).innerHTML = t === "co_new" ? `<label for="rp">${T("公司")}</label><select id="rp">${D.COMPANIES.filter((c) => !c.self).map((c) => `<option value="${c.id}">${esc(c.name)}</option>`).join("")}</select>` : t === "rate_above" ? `<label for="rp">${T("門檻（%）")}</label><input id="rp" type="number" step="0.05" value="4.35">` : t === "imp" ? `<label for="rp">${T("重要性")}</label><select id="rp"><option>4</option><option>5</option></select>` : `<label for="rp">${T("關鍵字")}</label><input id="rp" type="text" value="長照">`; };
-    param(); R.$("#rType", v).onchange = param;
-    R.$("#rAdd", v).onclick = () => { const t = R.$("#rType", v).value, p = R.$("#rp", v).value; if (!p) return;
-      const r = { id: R.uid(), type: t, on: true }; if (t === "co_new") { r.co = p; r.label = `${R.coName(p)}有新商品或商品調整`; } else if (t === "rate_above") { r.v = +p; r.label = `任一公司美元利變宣告利率 ≥ ${(+p).toFixed(2)}%`; } else if (t === "imp") { r.v = +p; r.label = `任何重要性 ${p} 以上的情報`; } else { r.kw = p; r.label = `關鍵字「${p}」`; }
-      S.rules.push(r); R.audit("新增通知規則", r.label); re(); };
-    R.$$("[data-freq]", v).forEach((b) => (b.onclick = () => { S.freq = b.dataset.freq; re(); }));
-    R.$("#emOn", v).onchange = (e) => { S.email = e.target.checked; re(); };
-    R.$$("[data-nt]", v).forEach((b) => (b.onclick = () => { S.read[b.dataset.nid] = 1; R.save(); R.renderBell(); R.openTarget(b.dataset.nt); }));
+    const uid = R.session.uid, emailOn = !!(S.emailBy && S.emailBy[uid]);
+    v.innerHTML = `<div class="contents" id="watchPage"><div class="ph"><div class="ph-row"><h1>${T("追蹤與通知")}</h1>
+        <label class="switch"><input type="checkbox" id="emOn" ${emailOn ? "checked" : ""}><span class="switch-ui" aria-hidden="true"></span>${T("同步寄送 email")}</label></div></div>
+      <div class="watch-grid">
+        <section class="card nt-card"><h2 class="sec-h">${T("通知")}</h2><div id="ntList" class="nt-list"></div></section>
+        <section class="card fw-card"><h2 class="sec-h">${T("我的追蹤")}</h2>
+          <div class="fw-search"><input id="fwQ" type="search" placeholder="${T("搜尋公司，例如：安聯、國泰")}" autocomplete="off" aria-label="${T("搜尋公司")}"><div id="fwHits" class="fw-hits"></div></div>
+          <ul id="fwList" class="fw-list"></ul></section>
+      </div></div>`;
+    const drawList = () => {
+      const list = R.notifications();
+      R.$("#ntList", v).innerHTML = list.map(R.notifRow).join("") || `<div class="empty">${T("目前沒有通知。追蹤公司後，這家公司有新聞就會通知你；指派給你的任務也會出現在這裡。")}</div>`;
+      highlight(false);
+    };
+    const drawFollows = () => {
+      const fm = R.followMap(), ids = Object.keys(fm).filter((c) => R.co(c)).sort((a, b) => (fm[a] < fm[b] ? 1 : -1));
+      if (watchSel && !fm[watchSel]) watchSel = null;
+      R.$("#fwList", v).innerHTML = ids.map((c) => `<li class="${watchSel === c ? "sel" : ""}"><button type="button" class="fw-name" data-sel="${esc(c)}" aria-pressed="${watchSel === c}">${esc(R.coName(c))}</button><button type="button" class="btn sm" data-unf="${esc(c)}">${T("取消追蹤")}</button></li>`).join("") || `<li class="fw-empty">${T("還沒有追蹤任何公司。用上面的搜尋框加入。")}</li>`;
+    };
+    const drawHits = () => {
+      const q = R.$("#fwQ", v).value.trim().toLowerCase(), box = R.$("#fwHits", v);
+      if (!q) { box.innerHTML = ""; return; }
+      const hits = D.COMPANIES.filter((c) => !c.self && [c.name, c.full, c.group].some((x) => String(x || "").toLowerCase().includes(q)));
+      box.innerHTML = hits.map((c) => `<div class="fw-hit"><span>${esc(c.name)}</span>${R.isFollowing(c.id) ? `<span class="muted small">${T("已追蹤")}</span>` : `<button type="button" class="btn primary sm" data-fol="${esc(c.id)}">${T("追蹤")}</button>`}</div>`).join("") || `<div class="fw-hit muted">${T("找不到符合的公司")}</div>`;
+    };
+    // 強調選中的公司：那家公司的通知加底色，其他變淡；捲到第一則
+    const highlight = (scroll) => {
+      const rows = R.$$(".nt-row", R.$("#ntList", v));
+      rows.forEach((r) => { const on = !!watchSel && r.dataset.co === watchSel; r.classList.toggle("nt-hl", on); r.classList.toggle("nt-dim", !!watchSel && !on); });
+      if (scroll && watchSel) { const first = rows.find((r) => r.classList.contains("nt-hl")); if (first) first.scrollIntoView({ block: "center", behavior: "smooth" }); else R.toast(T("{name}目前沒有通知", { name: R.coName(watchSel) })); }
+    };
+    drawFollows(); drawList();
+    R.$("#fwQ", v).oninput = drawHits;
+    R.$("#emOn", v).onchange = (e) => { S.emailBy = S.emailBy || {}; S.emailBy[uid] = e.target.checked; R.save(); R.toast(T(e.target.checked ? "已開啟：通知會同步寄到你的 email" : "已關閉 email 通知")); };
+    R.$("#watchPage", v).addEventListener("click", (e) => {
+      const n = e.target.closest(".nt-row"); if (n) { R.openNotif(n.dataset.nid, n.dataset.target); n.classList.remove("unread"); const d = n.querySelector(".nt-dot"); if (d) d.remove(); return; }
+      const f = e.target.closest("[data-fol]"); if (f) { R.follow(f.dataset.fol); R.toast(T("已追蹤{name}", { name: R.coName(f.dataset.fol) })); drawHits(); drawFollows(); drawList(); return; }
+      const u = e.target.closest("[data-unf]"); if (u) { R.unfollow(u.dataset.unf); drawHits(); drawFollows(); drawList(); return; }
+      const sel = e.target.closest("[data-sel]"); if (sel) { watchSel = watchSel === sel.dataset.sel ? null : sel.dataset.sel; drawFollows(); highlight(true); }
+    });
   };
+  window.addEventListener("hashchange", () => { if (R.current() !== "watch") watchSel = null; });
 
-  // ================= M. COLLAB =================
-  const itemLabel = (id) => { const n = R.news(id), p = R.prod(id), j = R.idea(id); return n ? n.t : p ? `${R.coName(p.co)}｜${p.name}` : j ? j.t : id; };
-  R.ROUTES.collab = (v) => {
-    const me = R.me(); const f = R.asgF || "mine";
-    const asg = S.assign.filter((a) => (f === "mine" ? a.to === me.id : f === "byme" ? a.by === me.id : true));
-    const cms = Object.entries(S.comments).flatMap(([k, arr]) => arr.map((c) => ({ k, ...c }))).sort((a, b) => (a.ts < b.ts ? 1 : -1));
-    v.innerHTML = `<div class="ph"><div><div class="eyebrow">${T("M・協作功能")}</div><h1>${T("團隊協作")}</h1><p>${T("在情報、商品上留言並 @同事、把情報指派給人追蹤、用資料夾整理收藏。目前以「")}${esc(me.name)}（${esc(me.role)}${T("）」身分操作，要換人操作請從右上角登出再登入。")}</p></div></div>
-      <div class="grid g-main" style="align-items:start"><section class="card"><div class="card-h"><h2>${T("指派追蹤")}</h2><div class="row"><span class="code">M2</span><div class="seg">${[["mine", "指派給我"], ["byme", "我指派的"], ["all", "全部"]].map(([k, t]) => `<button data-af="${k}" aria-pressed="${f === k}">${T(t)}</button>`).join("")}</div></div></div>
-        ${asg.map((a) => `<div class="row" style="padding:10px 0;border-bottom:1px solid var(--line);align-items:flex-start;flex-wrap:nowrap"><input type="checkbox" data-done="${a.id}" ${a.done ? "checked" : ""} aria-label="${T("完成")}"><div style="flex:1;min-width:0"><div class="small muted">${esc(R.user(a.by).name)} → <b>${esc(R.user(a.to).name)}</b>${T("・期限")} ${esc(a.due)}${a.done ? "・已完成" : ""}</div><div style="${a.done ? "text-decoration:line-through;color:var(--muted)" : ""}">${esc(a.note)}</div><div class="row" style="margin-top:4px">${R.citeHTML(a.item)}<span class="small ink2">${esc(itemLabel(a.item))}</span></div></div></div>`).join("") || `<div class="empty">${T("沒有指派項目")}</div>`}</section>
-        <section class="card"><div class="card-h"><h2>${T("最新留言")}</h2><span class="code">M1</span></div>${cms.slice(0, 10).map((c) => `<div style="padding:8px 0;border-bottom:1px solid var(--line)"><div class="small"><b>${esc(c.u)}</b> <span class="muted mono">${esc(c.ts)}</span> ${T("在")} ${R.citeHTML(c.k)}</div><div class="small">${esc(c.t)}</div></div>`).join("") || `<div class="note">${T("還沒有留言。打開任一則情報或商品，在最下方留言並 @同事。")}</div>`}</section></div>
-      <section class="card"><div class="card-h"><h2>${T("收藏資料夾")}</h2><div class="row"><span class="code">M3</span><input id="fdName" type="text" placeholder="${T("新資料夾名稱")}"><button class="btn sm" id="fdAdd">${T("新增資料夾")}</button></div></div>
-        <div class="grid g3">${S.folders.map((fd) => `<div class="card" style="background:var(--surface-2)"><div class="row between"><b>${esc(fd.name)}</b><button class="btn sm ghost" data-fdel="${fd.id}">${T("刪除")}</button></div><div class="note">${fd.items.length} ${T("項・團隊共享")}</div><div class="stack" style="gap:4px;margin-top:8px">${fd.items.map((i) => `<div class="row small" style="flex-wrap:nowrap">${R.citeHTML(i)}<span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(itemLabel(i))}</span></div>`).join("")}</div></div>`).join("")}</div></section>
-      <section class="card"><div class="card-h"><h2>${T("團隊成員")}</h2><span class="note">${T("示範使用者")}</span></div><div class="row">${D.TEAM.map((m) => `<span class="chip ${m.id === me.id ? "on" : ""}">${esc(m.name)}・${esc(m.role)}</span>`).join("")}</div></section>`;
-    R.$$("[data-af]", v).forEach((b) => (b.onclick = () => { R.asgF = b.dataset.af; R.route(); }));
-    R.$$("[data-done]", v).forEach((c) => (c.onchange = () => { const a = S.assign.find((x) => x.id === c.dataset.done); a.done = c.checked; R.save(); R.audit(c.checked ? "完成指派" : "重開指派", a.item); R.route(); }));
-    R.$("#fdAdd", v).onclick = () => { const n = R.$("#fdName", v).value.trim(); if (!n) return; S.folders.push({ id: R.uid(), name: n, items: [] }); R.save(); R.route(); };
-    R.$$("[data-fdel]", v).forEach((b) => (b.onclick = () => { S.folders = S.folders.filter((x) => x.id !== b.dataset.fdel); R.save(); R.route(); }));
-  };
+  // M. 團隊協作移到 js/collab.js
 
   // ================= N. ADMIN =================
   R.ROUTES.admin = (v) => {
@@ -170,10 +160,10 @@
 
   // ================= Demo tour =================
   const STEPS = [
-    { t: "1. 首頁：一眼看出哪個戰場有狀況", d: "首頁依角色切換（右上角「示範角色」）。戰場燈號與事件卡都來自爬蟲抓到的真實資料：金管會、保發中心、宣告利率、銀行上架、新核准商品。", go: "home", pre: () => window.setCurrentRole("pm"), hl: "#w-battlefields" },
-    { t: "2. 點開情報：為什麼重要、對法巴的影響", d: "重點、影響哪條商品線、來源可追溯（附原文連結）。", go: () => { const n = R.allNews().slice().sort((a, b) => b.imp - a.imp)[0]; return n ? `event?id=${n.id}` : "home"; } },
+    { t: "1. 首頁：今天最重要的三件事", d: "輪播海報整理今日最重要的動態，順序依登入者的部門調整；內容依爬蟲每天更新的真實資料自動挑選。", go: "home", hl: ".hero" },
+    { t: "2. 點開情報：重點摘要與原文", d: "每則新聞都有重點摘要、來源與原文連結，也會列出這則新聞提到的商品。", go: () => { const n = R.allNews().slice().sort((a, b) => b.imp - a.imp)[0]; return n ? `intel?news=${n.id}` : "intel"; } },
     { t: "3. 並排比較：法巴與競品的投資型商品", d: "條款欄位並排，差異欄位整列標底色。可在「商品資料庫」勾選 2–4 張商品比較。", go: () => { const inv = R.allProducts().filter((p) => p.auto); const self = inv.find((p) => p.co === "cardif"); const ids = [self].concat(inv.filter((p) => p.co !== "cardif" && p.sub === (self || {}).sub).slice(0, 2)).filter(Boolean).map((p) => p.id); return `compare?ids=${ids.join(",")}`; } },
-    { t: "4. 跨部門交辦：PM 轉給精算", d: "事件卡按「轉交」就能交給其他部門；精算首頁的收件匣可以改狀態，主管首頁同步看到進度。", go: "home", pre: () => window.setCurrentRole("actuary"), hl: "#w-inbox" },
+    { t: "4. 團隊協作：主管指派任務", d: "主管可以指派個人或小組任務；成員提交文字或檔案後，主管按完成或退回，聊天室會同步收到訊息。", go: "collab" },
     { t: "5. 問 AI：我們該怎麼回應？", d: "答案附來源編號，點擊可看原文；查不到會直說。", go: "assistant", pre: () => { R.pendingQ = "各家美元利變商品的宣告利率水準如何？"; } },
     { t: "6. 一鍵產出週報（中英版）", d: "可匯出 PPT、Excel、Markdown，並定時寄給團隊與總部。", go: "reports", pre: () => { R.repTab = "weekly"; R.repLang = "en"; } },
   ];

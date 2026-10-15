@@ -134,17 +134,6 @@
     return r;
   };
 
-  // ---- 並排比較的摘要：mock 版是固定文字，改成依真實規格整理 ----
-  const compare = API.compare;
-  API.compare = async (ids) => {
-    const r = await compare(ids);
-    const c = r.data, lab = (k) => window.UI.SPEC_LABEL[k] || k;
-    c.report_md = `## 規則比較摘要\n- 差異欄位：${c.differing_fields.map(lab).join("、") || "無"}\n` +
-      c.differing_fields.slice(0, 4).map((k) => `- ${lab(k)}：${c.products.map((p) => `${p.name} ${window.UI.specValue((p.latest_specs || {})[k])}`).join("；")}`).join("\n") +
-      "\n- 依官網條款與銀行上架清單整理，連上 AI 後可產生完整比較。";
-    c.is_mock = false; c.confidence = null;
-    return r;
-  };
 
   // 模擬資料提示列：資料已全部是真實資料
   window.UI.renderMockBanner = () => `<div class="callout small" role="note">資料全部來自公開來源（官網條款與宣告利率、銀行上架清單、金管會、保發中心、新聞 RSS），由爬蟲自動更新・快照 ${window.UI.esc(X.meta.snapshot_at)}</div>`;

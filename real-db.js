@@ -31,16 +31,23 @@
     if (p.sub) s.product_type = p.sub;
     if (p.pay && p.pay !== "—") s.pay_years = p.pay;
     if (p.premCharge != null) s.fee_front_pct = p.premCharge;
-    if (p.fees && p.fees.surrender && p.fees.surrender !== "—") s.surrender_fee = p.fees.surrender;
+    if (p.surrMax != null) s.surrender_max_pct = p.surrMax;
+    else if (p.fees && p.fees.surrender && p.fees.surrender !== "—") s.surrender_fee = p.fees.surrender;
     if (p.declared != null) s.declared_rate_pct = p.declared;
-    if (p.dividend && p.dividend !== "—") s.mechanisms = p.dividend;
+    if (p.feat) {   // 條款規則抽取的給付機制：有／無（商品開發看市場上多少商品有這個機制）
+      const yn = (b) => (b ? "有" : "無");
+      Object.assign(s, { has_distribution: yn(p.feat.dist), has_stop_profit: yn(p.feat.stop), has_bonus: yn(p.feat.bonus),
+        has_min_death_guarantee: yn(p.feat.minG), has_partial_withdrawal: yn(p.feat.wd) });
+    }
+    if (p.cur && p.cur !== "—") s.currencies = p.cur.split("／").filter(Boolean);
     if (p.deathType && p.deathType !== "—") s.death_benefit = p.deathType;
     if (p.coverage && p.coverage !== "—") s.coverage = p.coverage;
     if (p.banks && p.banks.length) s.banks = p.banks;
     return s;
   };
   const product_versions = D.PRODUCTS.map((p) => ({ id: `v_${p.id}`, product_id: p.id, captured_at: ts(X.meta.snapshot_at.replace(" ", "T") + ":00+08:00"), specs: specOf(p), doc_url: p.src || p.rateSrc || null, is_mock: false }));
-  Object.assign(window.UI.SPEC_LABEL, { product_type: "險種細類", mechanisms: "撥回／加值／停利機制", death_benefit: "身故給付型態", coverage: "給付項目", banks: "上架銀行" });
+  Object.assign(window.UI.SPEC_LABEL, { surrender_max_pct: "解約費用上限(%)", has_distribution: "提解／撥回", has_stop_profit: "停利機制", has_bonus: "加值給付",
+    has_min_death_guarantee: "最低身故保證", has_partial_withdrawal: "部分提領", currencies: "計價幣別", product_type: "險種細類", mechanisms: "撥回／加值／停利機制", death_benefit: "身故給付型態", coverage: "給付項目", banks: "上架銀行" });
 
   const declared_rates = D.PRODUCTS.filter((p) => p.rateHist).flatMap((p) => p.rateHist.map(([month, rate_pct]) => ({ product_id: p.id, month, rate_pct, currency: "USD" })));
 

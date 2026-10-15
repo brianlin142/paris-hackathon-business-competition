@@ -68,6 +68,7 @@ GET  /api/v1/home?role=pm        → { role, kpis[], highlights[], widgets{} }�
 GET  /api/v1/products/:id        → 商品＋versions[]＋latest_specs＋相關 events
 GET  /api/v1/products/:id/diff?from=&to=   → [{ field, from, to }]
 POST /api/v1/compare             { product_ids: [] } → AI 比較報告（有快取）
+GET  /api/v1/market/peers?line=&product_type=   同險種（可限險種細類）銷售中商品＋各自最新 specs；並排比較頁的「規格定位」「機制矩陣」用（前端 API.marketPeers）
 GET  /api/v1/rates?line=         → 每張商品一條序列 [{ product_id, company_name, points[{month, rate_pct}], latest, change_pct_pt }]
 GET  /api/v1/price-bands?line=   → [{ line, profile, min, median, max, self_premium, samples[] }]
 GET  /api/v1/sales/summary?group_by=bank,line&from=&to=  → [{ bank_id, bank_name, line, policies, premium_twd, yoy_pct }]

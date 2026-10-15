@@ -179,6 +179,16 @@
     });
   }
 
+  // 市場同類商品（規格定位、機制矩陣用）：同險種（可再限險種細類）、銷售中，每張附最新規格
+  function mockMarketPeers(f = {}) {
+    let rows = db().products.filter((p) => (!f.line || p.line === f.line) && p.status !== "discontinued").map((p) => {
+      const vs = versionsOf(p.id);
+      return { ...p, company_name: companyName(p.company_id), specs: vs.length ? vs[vs.length - 1].specs : {} };
+    });
+    if (f.product_type) rows = rows.filter((p) => p.specs.product_type === f.product_type);
+    return ok(rows, { total: rows.length });
+  }
+
   // ---------------- 精算 ----------------
   function mockListRates(f = {}) {
     let rows = db().declared_rates.slice();
@@ -437,6 +447,8 @@
     diffProduct: route("diffProduct", mockDiffProduct,
       (id, from, to) => http("GET", `/products/${id}/diff?from=${from || ""}&to=${to || ""}`)),
     compare: route("compare", mockCompare, (ids) => http("POST", "/compare", { product_ids: ids })),
+    marketPeers: route("marketPeers", mockMarketPeers,
+      (f = {}) => http("GET", `/market/peers?line=${f.line || ""}&product_type=${encodeURIComponent(f.product_type || "")}`)),
     listRates: route("listRates", mockListRates, (f = {}) => http("GET", "/rates?line=" + (f.line || ""))),
     priceBands: route("priceBands", mockPriceBands, (f = {}) => http("GET", "/price-bands?line=" + (f.line || ""))),
     listMarketStats: route("listMarketStats", () => ok(db().market_stats), () => table("market_stats")),

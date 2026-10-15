@@ -192,14 +192,24 @@
   }
 
   // ================= 並排比較 =================
-  const DEFAULT_CMP = ["p_mtg_01", "r_cathay_mtg"];
   R.ROUTES.compare = (v) => {
     const fromUrl = (R.param("ids") || "").split(",").map((s) => s.trim()).filter(Boolean);
-    const ids = fromUrl.length ? fromUrl : picked.length >= 2 ? picked.slice() : DEFAULT_CMP;
-    v.innerHTML = `<div class="ph"><div><div class="eyebrow">${t("D・競品比較")}</div><h1>${t("並排比較")}</h1><p>${t("選 2–4 張商品，差異欄位整列標底色；下方是 AI 比較摘要。")}</p></div></div>
+    const ids = fromUrl.length ? fromUrl : picked.length >= 2 ? picked.slice() : null;
+    if (!ids) {   // 沒指定商品：預設放法巴一張投資型商品和兩張同險種細類的競品
+      v.innerHTML = U.loadingHTML();
+      API.marketPeers({ line: "investment" }).then((r) => {
+        const self = r.data.find(isSelf);
+        const rest = self ? r.data.filter((p) => !isSelf(p) && p.specs.product_type === self.specs.product_type).slice(0, 2) : r.data.slice(0, 2);
+        location.hash = compareHref([self].concat(rest).filter(Boolean).map((p) => p.id)).slice(1);
+      }).catch((e) => { v.innerHTML = U.errorHTML(e); });
+      return;
+    }
+    v.innerHTML = `<div class="ph"><div><div class="eyebrow">${t("D・競品比較")}</div><h1>${t("並排比較")}</h1><p>${t("選 2–4 張商品，差異欄位整列標底色；下方是 AI 比較摘要，以及給商品開發用的規格定位與機制矩陣。")}</p></div></div>
       <section class="card"><div class="row" id="cmpPicked"></div></section>
       <section class="card"><div class="card-h"><h2>${t("規格對照")}</h2><span class="note"><span class="sw" style="background:var(--warn-soft);border:1px solid var(--warn)"></span> ${t("有差異的欄位")}</span></div><div id="cmpTable"></div></section>
-      <section class="card"><div class="card-h"><h2>${t("AI 比較摘要")}</h2></div><div id="cmpReport"></div></section>`;
+      <section class="card"><div class="card-h"><h2>${t("AI 比較摘要")}</h2></div><div id="cmpReport"></div></section>
+      <section class="card" id="cmpPos"><div class="card-h"><h2>${t("規格定位：草案 vs 市場")}</h2><span class="note">${t("商品開發・調整草案規格，看每個欄位在同險種商品中的位置")}</span></div><div id="posBody"></div></section>
+      <section class="card" id="cmpMx"><div class="card-h"><h2>${t("機制矩陣")}</h2><span class="note">${t("各公司銷售中的同險種商品，有這個機制的張數與比例")}</span></div><div id="mxBody"></div></section>`;
     const go = (next) => { location.hash = compareHref(next).slice(1); };
     const table = v.querySelector("#cmpTable"), report = v.querySelector("#cmpReport");
     report.innerHTML = U.loadingHTML();
@@ -226,5 +236,113 @@
       const rows = r.fields.map((k) => `<tr class="${diff.has(k) ? "diff-row" : ""}"><th scope="row">${esc(t(U.SPEC_LABEL[k] || k))}${diff.has(k) ? `<span class="sr">${t("（有差異）")}</span>` : ""}</th>${ps.map((p) => `<td>${esc(U.specValue((p.latest_specs || {})[k]))}</td>`).join("")}</tr>`).join("");
       return `<div class="tw"><table class="t cmp-t"><thead>${head}</thead><tbody>${meta}${rows}</tbody></table></div><p class="note" style="margin-top:6px">${t("共 {n} 個欄位，{d} 個有差異", { n: r.fields.length, d: r.differing_fields.length })}</p>`;
     });
+    devTools(v, ids, go);
   };
+
+  // ================= 商品開發：規格定位、機制矩陣 =================
+  // 資料是各公司官網條款的規則抽取（投資型）；草案的調整只存在這個瀏覽器分頁，不會寫回資料
+  const NUMS = [["fee_front_pct", "前置費用率", "%"], ["surrender_max_pct", "解約費用上限", "%"]];
+  const MECHS = [["has_distribution", "提解／撥回"], ["has_stop_profit", "停利機制"], ["has_bonus", "加值給付"],
+    ["has_min_death_guarantee", "最低身故保證"], ["has_partial_withdrawal", "部分提領"]];
+  const CUR = { twd: "只有台幣", fx1: "單一外幣", multi: "多幣別（3 種以上）" };
+  const curKind = (c) => { c = (c || []).filter((x) => x !== "TWD"); return !c.length ? "twd" : c.length >= 3 || c.includes("FX") ? "multi" : "fx1"; };
+  const q = (xs, f) => { if (!xs.length) return null; const k = (xs.length - 1) * f, lo = Math.floor(k); return xs[lo] + (xs[Math.min(lo + 1, xs.length - 1)] - xs[lo]) * (k - lo); };
+  const fmt = (x) => (x == null ? "—" : U.num(Math.round(x * 100) / 100));
+  const dev = { type: null, baseId: null, draft: null };   // 換頁回來時保留草案
+
+  const draftFrom = (p) => {
+    const s = (p && p.specs) || {}, d = { cur: curKind(s.currencies) };
+    NUMS.forEach(([k]) => (d[k] = s[k] ?? null));
+    MECHS.forEach(([k]) => (d[k] = s[k] === "有"));
+    return d;
+  };
+
+  async function devTools(v, ids, go) {
+    const pos = v.querySelector("#posBody"), mx = v.querySelector("#mxBody");
+    if (!pos) return;
+    pos.innerHTML = mx.innerHTML = U.loadingHTML();
+    let all;
+    try { all = (await API.marketPeers({ line: "investment" })).data.filter((p) => p.specs.product_type); }
+    catch (e) { pos.innerHTML = mx.innerHTML = U.errorHTML(e); return; }
+    if (!all.length) { pos.innerHTML = mx.innerHTML = `<div class="empty">${t("沒有投資型商品的條款資料")}</div>`; return; }
+    const types = Object.entries(all.reduce((a, p) => ((a[p.specs.product_type] = (a[p.specs.product_type] || 0) + 1), a), {})).sort((a, b) => b[1] - a[1]).map((x) => x[0]);
+    // 起點：比較清單裡的法巴商品 → 其他商品的險種細類裡的第一張法巴商品
+    const inCmp = all.filter((p) => ids.includes(p.id));
+    if (!dev.type || !types.includes(dev.type)) {
+      const b = inCmp.find(isSelf) || inCmp[0] || all.find(isSelf);
+      dev.type = b ? b.specs.product_type : types[0]; dev.baseId = b && isSelf(b) ? b.id : ""; dev.draft = null;
+    }
+    const peersOf = () => all.filter((p) => p.specs.product_type === dev.type);
+    const selfs = () => peersOf().filter(isSelf);
+    if (!dev.draft) dev.draft = draftFrom(all.find((p) => p.id === dev.baseId) || null);
+
+    const drawPos = () => {
+      const peers = peersOf().filter((p) => p.id !== dev.baseId), d = dev.draft, N = peers.length;
+      const numRow = ([k, label, unit]) => {
+        const vals = peers.map((p) => p.specs[k]).filter((x) => typeof x === "number").sort((a, b) => a - b);
+        const miss = N - vals.length, x = d[k];
+        if (!vals.length) return `<tr><th scope="row">${t(label)}</th><td colspan="3" class="muted">${t("同類商品條款都沒有載明")}</td></tr>`;
+        const lo = vals[0], hi = vals[vals.length - 1], span = hi - lo || 1, P = (y) => Math.max(0, Math.min(100, ((y - lo) / span) * 100));
+        const [p25, med, p75] = [q(vals, 0.25), q(vals, 0.5), q(vals, 0.75)];
+        const rank = x == null ? null : vals.filter((y) => y < x).length + 1, same = x == null ? 0 : vals.filter((y) => y === x).length;
+        const flag = x == null ? "" : x > p75 ? `<span class="chip warn">${t("高於 75% 的同類商品")}</span>` : x < p25 ? `<span class="chip good">${t("低於 75% 的同類商品")}</span>` : `<span class="chip">${t("市場中段")}</span>`;
+        const bar = `<div class="pos-bar" aria-hidden="true"><span class="pos-range"></span><span class="pos-box" style="left:${P(p25)}%;width:${Math.max(1, P(p75) - P(p25))}%"></span><span class="pos-med" style="left:${P(med)}%"></span>${x == null ? "" : `<span class="pos-me" style="left:${P(x)}%"></span>`}</div>
+          <div class="pos-axis small muted tnum"><span>${fmt(lo)}${unit}</span><span>${t("中位數")} ${fmt(med)}${unit}</span><span>${fmt(hi)}${unit}</span></div>`;
+        return `<tr><th scope="row">${t(label)}</th>
+          <td><input type="number" step="0.5" min="0" id="dv-${k}" data-num="${k}" value="${x == null ? "" : x}" style="width:5.5em"> ${unit}</td>
+          <td style="min-width:220px">${bar}</td>
+          <td class="small">${x == null ? `<span class="muted">${t("輸入數值看位置")}</span>` : `${t("第 {r} 低／{n} 張", { r: rank, n: vals.length })}${same > 1 ? `（${t("{s} 張相同", { s: same })}）` : ""}<div>${flag}</div>`}${miss ? `<div class="note">${t("另有 {m} 張條款未載明", { m: miss })}</div>` : ""}</td></tr>`;
+      };
+      const mechRow = ([k, label]) => {
+        const has = peers.filter((p) => p.specs[k] === "有"), share = N ? has.length / N : 0, me = d[k];
+        const flag = me && share < 0.25 ? `<span class="chip good">${t("差異化：市場少見")}</span>` : !me && share >= 0.6 ? `<span class="chip warn">${t("多數競品有")}</span>` : me ? `<span class="chip">${t("跟上市場")}</span>` : "";
+        return `<tr><th scope="row">${t(label)}</th><td><label class="row small"><input type="checkbox" id="dv-${k}" data-mech="${k}" ${me ? "checked" : ""}> ${t(me ? "有" : "無")}</label></td>
+          <td><div class="pos-share" aria-hidden="true"><span style="width:${Math.round(share * 100)}%"></span></div></td>
+          <td class="small">${t("{a}／{n} 張有（{p}%）", { a: has.length, n: N, p: Math.round(share * 100) })}<div>${flag}</div></td></tr>`;
+      };
+      const curCnt = Object.keys(CUR).map((c) => [c, peers.filter((p) => curKind(p.specs.currencies) === c).length]);
+      const curRow = `<tr><th scope="row">${t("計價幣別")}</th><td><select id="dv-cur" data-cur>${Object.entries(CUR).map(([k, l]) => `<option value="${k}" ${d.cur === k ? "selected" : ""}>${t(l)}</option>`).join("")}</select></td>
+        <td colspan="2" class="small">${curCnt.map(([c, n]) => `<span class="${c === d.cur ? "" : "muted"}">${t(CUR[c])} ${n}（${N ? Math.round((n / N) * 100) : 0}%）</span>`).join("・")}</td></tr>`;
+      // 最接近草案的競品：費用差距（依市場全距標準化）＋機制、幣別不同的數量
+      const range = (k) => { const v2 = peers.map((p) => p.specs[k]).filter((x) => typeof x === "number"); return v2.length ? Math.max(...v2) - Math.min(...v2) || 1 : 1; };
+      const dist = (p) => NUMS.reduce((a, [k]) => a + (d[k] != null && typeof p.specs[k] === "number" ? Math.abs(p.specs[k] - d[k]) / range(k) : 0.5), 0)
+        + MECHS.reduce((a, [k]) => a + ((p.specs[k] === "有") !== d[k] ? 0.5 : 0), 0) + (curKind(p.specs.currencies) !== d.cur ? 0.5 : 0);
+      const near = peers.filter((p) => !isSelf(p)).map((p) => ({ p, s: dist(p) })).sort((a, b) => a.s - b.s).slice(0, 3);
+      pos.innerHTML = `<div class="row" style="gap:12px;flex-wrap:wrap;margin-bottom:10px">
+          <label class="small">${t("險種細類")} <select id="dvType">${types.map((x) => `<option ${x === dev.type ? "selected" : ""}>${esc(x)}</option>`).join("")}</select></label>
+          <label class="small">${t("草案起點")} <select id="dvBase"><option value="">${t("空白草案")}</option>${selfs().map((p) => `<option value="${esc(p.id)}" ${p.id === dev.baseId ? "selected" : ""}>${t("法巴")}｜${esc(p.name)}</option>`).join("")}</select></label>
+          <button class="btn sm ghost" type="button" id="dvReset">${t("還原")}</button></div>
+        <div class="tw"><table class="t pos-t"><thead><tr><th scope="col">${t("欄位")}</th><th scope="col">${t("草案")}</th><th scope="col">${t("同險種市場分布")}</th><th scope="col">${t("位置")}</th></tr></thead>
+          <tbody>${NUMS.map(numRow).join("")}${MECHS.map(mechRow).join("")}${curRow}</tbody></table></div>
+        <p class="note" style="margin-top:6px">${t("比較對象：銷售中的{type} {n} 張（各公司官網條款，規則抽取）。灰色長條是最低到最高，色塊是中間 50%，細線是中位數，圓點是草案。草案只存在這個分頁，不會寫回資料。", { type: dev.type, n: N })}</p>
+        ${near.length ? `<div class="stack" style="gap:6px;margin-top:12px"><b class="small">${t("和草案最接近的競品")}</b><div class="row" style="gap:8px;flex-wrap:wrap">${near.map(({ p }) => `<a class="chip btnlike" href="#product?id=${encodeURIComponent(p.id)}">${esc(p.company_name)}｜${esc(p.name)}</a>`).join("")}
+          <button class="btn sm" type="button" id="dvCmp">${t("把這 {n} 張放進比較", { n: near.length })}</button></div></div>` : ""}`;
+      pos.querySelector("#dvType").onchange = (e) => { dev.type = e.target.value; dev.baseId = (selfs()[0] || {}).id || ""; dev.draft = draftFrom(all.find((p) => p.id === dev.baseId)); drawPos(); drawMx(); };
+      pos.querySelector("#dvBase").onchange = (e) => { dev.baseId = e.target.value; dev.draft = draftFrom(all.find((p) => p.id === dev.baseId)); drawPos(); };
+      pos.querySelector("#dvReset").onclick = () => { dev.draft = draftFrom(all.find((p) => p.id === dev.baseId)); drawPos(); };
+      pos.querySelectorAll("[data-num]").forEach((el) => (el.onchange = () => { const x = el.value.trim(); dev.draft[el.dataset.num] = x === "" || isNaN(+x) ? null : +x; drawPos(); }));
+      pos.querySelectorAll("[data-mech]").forEach((el) => (el.onchange = () => { dev.draft[el.dataset.mech] = el.checked; drawPos(); }));
+      pos.querySelector("[data-cur]").onchange = (e) => { dev.draft.cur = e.target.value; drawPos(); };
+      const c = pos.querySelector("#dvCmp"); if (c) c.onclick = () => go([dev.baseId].filter(Boolean).concat(near.map((x) => x.p.id)).slice(0, 4));
+    };
+
+    const drawMx = () => {
+      const peers = peersOf();
+      const cos = Object.values(peers.reduce((a, p) => ((a[p.company_id] = a[p.company_id] || { id: p.company_id, name: p.company_name, ps: [] }).ps.push(p), a), {}))
+        .sort((a, b) => (b.id === "cardif") - (a.id === "cardif") || b.ps.length - a.ps.length);
+      const cols = [["fee0", "免收前置費用", (p) => p.specs.fee_front_pct === 0]].concat(MECHS.map(([k, l]) => [k, l, (p) => p.specs[k] === "有"]))
+        .concat([["fx", "外幣計價", (p) => curKind(p.specs.currencies) !== "twd"], ["multi", "多幣別", (p) => curKind(p.specs.currencies) === "multi"]]);
+      const medOf = (ps, k) => { const v2 = ps.map((p) => p.specs[k]).filter((x) => typeof x === "number").sort((a, b) => a - b); return v2.length ? q(v2, 0.5) : null; };
+      const cell = (ps, f) => { const has = ps.filter(f), pct = ps.length ? has.length / ps.length : 0;
+        return `<td class="num mx-c" style="--a:${(pct * 0.55).toFixed(2)}" title="${esc(has.slice(0, 6).map((p) => p.name).join("、") + (has.length > 6 ? "…" : ""))}">${has.length ? `${has.length}<span class="small muted">（${Math.round(pct * 100)}%）</span>` : `<span class="muted">—</span>`}</td>`; };
+      const row = (c, total) => `<tr class="${c.id === "cardif" ? "self" : ""} ${total ? "mx-total" : ""}"><th scope="row">${esc(c.name)}</th><td class="num">${c.ps.length}</td>${cols.map(([, , f]) => cell(c.ps, f)).join("")}
+        <td class="num">${fmt(medOf(c.ps, "fee_front_pct"))}</td><td class="num">${fmt(medOf(c.ps, "surrender_max_pct"))}</td></tr>`;
+      const gaps = cols.filter(([, , f]) => peers.filter(f).length / (peers.length || 1) < 0.15).map(([, l]) => t(l));
+      mx.innerHTML = `<div class="row small" style="margin-bottom:8px">${t("險種細類")}：<b>${esc(dev.type)}</b><span class="note">${t("（跟上方規格定位同步）")}</span></div>
+        <div class="tw"><table class="t mx-t"><thead><tr><th scope="col">${t("公司")}</th><th scope="col" class="num">${t("張數")}</th>${cols.map(([, l]) => `<th scope="col" class="num">${t(l)}</th>`).join("")}<th scope="col" class="num">${t("前置費用中位數(%)")}</th><th scope="col" class="num">${t("解約上限中位數(%)")}</th></tr></thead>
+          <tbody>${cos.map((c) => row(c)).join("")}${row({ id: "all", name: t("市場合計"), ps: peers }, true)}</tbody></table></div>
+        <p class="note" style="margin-top:6px">${t("格子顏色越深，該公司有這個機制的商品比例越高；滑過格子看商品名稱。")}${gaps.length ? t("市場上少於 15% 商品有的機制：{g}，可能是差異化機會，也可能沒有需求。", { g: gaps.join("、") }) : ""}</p>`;
+    };
+    drawPos(); drawMx();
+  }
 })();

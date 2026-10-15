@@ -1,6 +1,9 @@
 /* api/ai.js — AI 代理伺服器（Vercel Function）
- * 前端把 prompt 送到這裡，這裡用藏在環境變數裡的 API 金鑰呼叫 Claude，再把文字以串流回傳。
- * 環境變數：ANTHROPIC_API_KEY（必填）、ACCESS_CODE（團隊密碼，建議設定）
+ * 前端把 prompt 送到這裡，這裡用藏在環境變數裡的 API 金鑰呼叫模型，再把文字以串流回傳。
+ * 模型供應商（擇一，兩個都設時用 Ollama）：
+ *   OLLAMA_API_KEY     Ollama Cloud（https://ollama.com）；模型可用 OLLAMA_MODEL、OLLAMA_MODEL_QUICK、OLLAMA_MODEL_VISION 覆寫
+ *   ANTHROPIC_API_KEY  Claude
+ * ACCESS_CODE（團隊密碼，建議設定）
  * 回傳格式（NDJSON，一行一個 JSON）：{"t":"文字片段"} … 最後 {"done":true,"stop":"end_turn"} 或 {"error":"代碼"}
  */
 import Anthropic from "@anthropic-ai/sdk";
@@ -13,7 +16,17 @@ const MAX_TOKENS = 16000;
 const LIMITS = { messages: 40, chars: 400000, images: 4, imageB64: 4500000 };
 const IMAGE_TYPES = ["image/png", "image/jpeg", "image/webp", "image/gif"];
 
-const client = new Anthropic(); // 從 ANTHROPIC_API_KEY 讀取金鑰
+let _client = null;
+const client = () => (_client = _client || new Anthropic()); // 從 ANTHROPIC_API_KEY 讀取金鑰；只有用 Claude 時才建立
+
+// Ollama Cloud：預設模型依 2026-10-15 實測（繁體中文品質與速度）挑選
+const OLLAMA = {
+  url: "https://ollama.com/api/chat",
+  model: () => process.env.OLLAMA_MODEL || "deepseek-v4-pro:0813",        // 報告、分析
+  quick: () => process.env.OLLAMA_MODEL_QUICK || "glm-5.3-flash",         // 翻譯、摘要、分類
+  vision: () => process.env.OLLAMA_MODEL_VISION || "kimi-k3",             // 上傳 DM 圖片的規格抽取
+};
+const provider = () => (process.env.OLLAMA_API_KEY ? "ollama" : process.env.ANTHROPIC_API_KEY ? "anthropic" : null);
 
 const json = (body, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
@@ -64,18 +77,70 @@ const errorCode = (e) => {
 
 // 健康檢查：前端開啟時呼叫，判斷要用即時 AI 還是示範模式
 export function GET(req) {
-  return json({ ok: Boolean(process.env.ANTHROPIC_API_KEY), needCode: Boolean(process.env.ACCESS_CODE), authorized: authorized(req) });
+  return json({ ok: Boolean(provider()), provider: provider(), needCode: Boolean(process.env.ACCESS_CODE), authorized: authorized(req) });
+}
+
+const NDJSON = { "content-type": "application/x-ndjson; charset=utf-8", "cache-control": "no-store", "x-accel-buffering": "no" };
+
+// Ollama：訊息格式是 {role, content, images:[base64]}，串流回傳每行 {message:{content}, done, done_reason}
+function ollamaStream(messages, images, tier) {
+  const msgs = messages.map((m) => ({ role: m.role, content: m.content }));
+  if (images && images.length) msgs[msgs.length - 1].images = images.map((im) => im.data);
+  const model = images && images.length ? OLLAMA.vision() : tier === "quick" ? OLLAMA.quick() : OLLAMA.model();
+  const ac = new AbortController();
+  const enc = new TextEncoder(), dec = new TextDecoder();
+  const out = new ReadableStream({
+    async start(controller) {
+      const send = (o) => { try { controller.enqueue(enc.encode(JSON.stringify(o) + "\n")); } catch (e) {} };
+      try {
+        const res = await fetch(OLLAMA.url, {
+          method: "POST", signal: ac.signal,
+          headers: { "content-type": "application/json", authorization: "Bearer " + process.env.OLLAMA_API_KEY },
+          body: JSON.stringify({ model, messages: msgs, stream: true, options: { num_predict: MAX_TOKENS } }),
+        });
+        if (!res.ok) {
+          console.error("Ollama error:", res.status, (await res.text().catch(() => "")).slice(0, 300));
+          send({ error: res.status === 401 || res.status === 403 ? "server_auth" : res.status === 429 ? "rate_limited" : res.status === 400 ? "bad_request" : "upstream_error" });
+        } else {
+          let buf = "", reason = null;
+          for await (const chunk of res.body) {
+            buf += dec.decode(chunk, { stream: true });
+            let i;
+            while ((i = buf.indexOf("\n")) >= 0) {
+              const line = buf.slice(0, i).trim(); buf = buf.slice(i + 1);
+              if (!line) continue;
+              const ev = JSON.parse(line);
+              if (ev.error) throw new Error(ev.error);
+              if (ev.message && ev.message.content) send({ t: ev.message.content });
+              if (ev.done) reason = ev.done_reason;
+            }
+          }
+          send({ done: true, stop: reason === "length" ? "max_tokens" : "end_turn" });
+        }
+      } catch (e) {
+        if (!ac.signal.aborted) { console.error("Ollama error:", e); send({ error: "upstream_error" }); }
+      }
+      try { controller.close(); } catch (e) {}
+    },
+    cancel() { ac.abort(); },
+  });
+  return new Response(out, { headers: NDJSON });
 }
 
 export async function POST(req) {
-  if (!process.env.ANTHROPIC_API_KEY) return json({ error: "no_key" }, 503);
+  if (!provider()) return json({ error: "no_key" }, 503);
   if (!authorized(req)) return json({ error: "unauthorized" }, 401);
   let body;
   try { body = await req.json(); } catch (e) { return json({ error: "bad_request" }, 400); }
+  if (provider() === "ollama") {
+    const plain = buildMessages(body && body.messages, null);   // 先檢查格式（不把圖片塞進 content）
+    if (!plain || (body.images != null && !buildMessages(body.messages, body.images))) return json({ error: "bad_request" }, 400);
+    return ollamaStream(plain, body.images, body.tier);
+  }
   const messages = buildMessages(body && body.messages, body && body.images);
   if (!messages) return json({ error: "bad_request" }, 400);
 
-  const stream = client.beta.messages.stream({
+  const stream = client().beta.messages.stream({
     model: MODEL,
     max_tokens: MAX_TOKENS,
     output_config: { effort: EFFORT[body.tier] || EFFORT.default },

@@ -58,10 +58,13 @@
   // AI chip
   const AI = R.AI;
   const aiSheet = () => R.openSheet({ title: T("AI 連線狀態"), modal: true, body: AI.live
-    ? `<p>${T("AI 已即時連線。研究助理、比較報告、週報、文件解析等功能會透過團隊伺服器呼叫 Claude 即時產生內容，費用計入團隊的 API 帳戶。")}</p><p class="note">${T("本瀏覽器累計 AI 呼叫")} ${S.ai.calls} ${T("次，可在「後台管理 › AI 用量」查看。")}</p>${AI.needCode ? `<div class="row"><button class="btn" id="aiOut">${T("登出（清除這台裝置的密碼）")}</button></div>` : ""}`
+    ? `<p>${T("AI 已即時連線。研究助理、比較分析、週報、文件解析等功能會透過團隊伺服器即時產生內容，費用計入團隊的 AI 帳戶。")}</p>
+      ${AI.models.length ? `<div class="field"><label for="aiModel">${T("使用的模型")}</label><select id="aiModel">${AI.models.map((m) => `<option value="${R.esc(m.id)}" ${m.id === AI.model() ? "selected" : ""}>${R.esc(m.label)}</option>`).join("")}</select>
+        <p class="note" id="aiModelNote">${R.esc((AI.models.find((m) => m.id === AI.model()) || AI.models[0]).note)}</p><p class="note">${T("選擇只存在這個瀏覽器；上傳圖片時若選的模型不能讀圖，會自動改用能讀圖的模型。")}</p></div>` : ""}
+      <p class="note">${T("本瀏覽器累計 AI 呼叫")} ${S.ai.calls} ${T("次，可在「後台管理 › AI 用量」查看。")}</p>${AI.needCode ? `<div class="row"><button class="btn" id="aiOut">${T("登出（清除這台裝置的密碼）")}</button></div>` : ""}`
     : AI.server && AI.needCode
     ? `<p>${T("目前是")}<b>${T("示範模式")}</b>${T("。輸入團隊密碼後，所有 AI 功能都會改為即時產生；密碼只會存在這個瀏覽器。")}</p><form class="row" id="aiForm"><input type="password" id="aiCode" placeholder="${T("團隊密碼")}" autocomplete="current-password" style="flex:1;min-width:0"><button class="btn primary" type="submit">${T("登入")}</button></form><p class="note" id="aiMsg"></p>`
-    : `<p>${T("目前是")}<b>${T("示範模式")}</b>${T("：沒有連上 AI 伺服器，AI 功能會顯示預先產生的示範回覆（畫面會標示「示範回覆」）。")}</p><p class="note">${AI.server ? "" : "部署到 Vercel 並設定 ANTHROPIC_API_KEY 後，AI 功能就會改為即時產生。直接用瀏覽器打開 index.html 時只能使用示範模式。"}</p>`,
+    : `<p>${T("目前是")}<b>${T("示範模式")}</b>${T("：沒有連上 AI 伺服器，AI 功能會顯示預先產生的示範回覆（畫面會標示「示範回覆」）。")}</p><p class="note">${AI.server ? "" : "部署到 Vercel 並設定 OLLAMA_API_KEY（或 ANTHROPIC_API_KEY）後，AI 功能就會改為即時產生。直接用瀏覽器打開 index.html 時只能使用示範模式。"}</p>`,
     mount: (el) => {
       const f = el.querySelector("#aiForm");
       if (f) {
@@ -73,6 +76,8 @@
           else { await AI.setCode(""); el.querySelector("#aiMsg").textContent = T("密碼不正確，請再試一次。"); inp.select(); }
         };
       }
+      const ms = el.querySelector("#aiModel");
+      if (ms) ms.onchange = () => { AI.setModel(ms.value); const m = AI.models.find((x) => x.id === ms.value) || {}; el.querySelector("#aiModelNote").textContent = m.note || ""; R.toast(T("已改用 {m}", { m: m.label || ms.value })); R.audit("切換 AI 模型", ms.value); };
       const out = el.querySelector("#aiOut");
       if (out) out.onclick = async () => { await AI.setCode(""); R.closeLayer(); R.toast(T("已登出，AI 改用示範回覆")); };
     } });

@@ -266,6 +266,12 @@
   // 透過自己的伺服器（api/ai.js）呼叫 Claude；連不上伺服器或沒有團隊密碼時改用示範回覆
   const API = "api/ai", CODE_KEY = KEY + ":code";
   const AI = (R.AI = { live: false, checked: false, server: false, needCode: false });
+  // 使用者選的模型（存在這個瀏覽器）；auto＝伺服器依任務挑選
+  const MODEL_KEY = "radar-ai-model";
+  AI.models = [];
+  AI.model = () => { try { return localStorage.getItem(MODEL_KEY) || "auto"; } catch (e) { return "auto"; } };
+  AI.setModel = (m) => { try { localStorage.setItem(MODEL_KEY, m); } catch (e) {} R.renderAIChip(); };
+  AI.modelLabel = () => (AI.models.find((x) => x.id === AI.model()) || AI.models[0] || { label: "" }).label;
   AI.code = () => { try { return localStorage.getItem(CODE_KEY) || ""; } catch (e) { return ""; } };
   AI.setCode = async (code) => {
     try { if (code) localStorage.setItem(CODE_KEY, code); else localStorage.removeItem(CODE_KEY); } catch (e) {}
@@ -276,7 +282,7 @@
     AI.live = false;
     try {
       const r = await fetch(API, { headers: { "x-access-code": AI.code() }, cache: "no-store" });
-      if (r.ok) { const s = await r.json(); AI.server = !!s.ok; AI.needCode = !!s.needCode; AI.live = !!(s.ok && s.authorized); }
+      if (r.ok) { const s = await r.json(); AI.server = !!s.ok; AI.needCode = !!s.needCode; AI.live = !!(s.ok && s.authorized); AI.models = s.models || []; AI.provider = s.provider; }
     } catch (e) {}
     AI.checked = true;
     R.renderAIChip();
@@ -285,7 +291,7 @@
     S.ai.calls++; S.ai[live ? "live" : "demo"]++; S.ai.inChars += inLen; S.ai.outChars += outLen;
     S.ai.by[feature] = (S.ai.by[feature] || 0) + 1; R.save(); R.renderAIChip();
   };
-  const ERR = { rate_limited: "AI 請求太頻繁或已達用量上限，請稍後再試。", overloaded: "AI 服務目前忙碌中，請稍後再試。", server_auth: "伺服器的 API 金鑰無效，請管理者到 Vercel 檢查 ANTHROPIC_API_KEY。", refused: "AI 無法處理這段內容，請換個說法。", bad_request: "內容太長或格式有誤，請縮短後再試。", invalid_json: "AI 回覆格式無法解析，請再試一次。", empty_completion: "AI 沒有產生內容，請簡化問題。", upstream_error: "連線中斷，請再試一次。" };
+  const ERR = { rate_limited: "AI 請求太頻繁或已達用量上限，請稍後再試。", overloaded: "AI 服務目前忙碌中，請稍後再試。", server_auth: "伺服器的 AI 金鑰無效，請管理者到 Vercel 檢查 OLLAMA_API_KEY（或 ANTHROPIC_API_KEY）。", refused: "AI 無法處理這段內容，請換個說法。", bad_request: "內容太長或格式有誤，請縮短後再試。", invalid_json: "AI 回覆格式無法解析，請再試一次。", empty_completion: "AI 沒有產生內容，請簡化問題。", upstream_error: "連線中斷，請再試一次。" };
   const toImage = (file) => new Promise((res, rej) => {
     if (file.size > 3 * 1024 * 1024) return rej({ code: "image_too_large" });
     const fr = new FileReader();
@@ -311,11 +317,11 @@
       try {
         const messages = typeof o.prompt === "string" ? [{ role: "user", content: o.prompt }] : o.prompt.map((m) => ({ role: m.role, content: String(m.content) }));
         const images = o.images ? await Promise.all([].concat(o.images).map(toImage)) : undefined;
-        const key = o.cache === false || images ? null : JSON.stringify([o.tier, !!o.json, messages]);
+        const key = o.cache === false || images ? null : JSON.stringify([o.tier, !!o.json, AI.model(), messages]);
         let r = key && cache.get(key);
         if (r) { if (o.onText) o.onText({ text: r.text }); }
         else {
-          r = await callAPI({ messages, tier: o.tier || "default", images }, o.json ? null : o.onText, o.signal);
+          r = await callAPI({ messages, tier: o.tier || "default", images, model: AI.model() }, o.json ? null : o.onText, o.signal);
           if (key) cache.set(key, r);
         }
         const res = o.json ? { data: parseJSON(r.text), text: r.text } : { text: r.text, truncated: r.truncated };
@@ -353,10 +359,10 @@
     c.classList.toggle("live", AI.live);
     const t = window.I18N.t;
     c.querySelector("span").textContent = t(AI.live ? "AI 即時連線" : !AI.checked ? "AI 檢查中…" : AI.server && AI.needCode ? "AI 未登入" : "AI 示範模式");
-    c.title = t(AI.live ? "AI 功能透過團隊伺服器即時產生" : AI.server && AI.needCode ? "輸入團隊密碼即可啟用即時 AI" : "未連上 AI 伺服器：AI 功能使用預先產生的示範回覆");
+    c.title = AI.live && AI.models.length ? t("AI 功能透過團隊伺服器即時產生・模型：{m}", { m: AI.modelLabel() }) : t(AI.live ? "AI 功能透過團隊伺服器即時產生" : AI.server && AI.needCode ? "輸入團隊密碼即可啟用即時 AI" : "未連上 AI 伺服器：AI 功能使用預先產生的示範回覆");
   };
   // compact context for prompts
-  R.ctxNews = (list) => (list || R.allNews()).map((n) => `[${n.id}] ${n.d}｜${n.auto ? `${n.src}（規則判讀）` : "公開報導"}｜${n.cat}｜公司:${n.co.map(R.coName).join("、") || "—"}｜戰場:${n.lines.map((l) => D.LINES[l].name).join("、")}｜重要性${n.imp}｜${n.t}｜摘要:${n.sum.join(" ")}｜影響:${n.impact.text}`).join("\n");
+  R.ctxNews = (list) => (list || R.allNews()).map((n) => `[${n.id}] ${n.d}｜${n.ai ? `${n.src}（AI 判讀，建議負責：${n.ai.owner}）` : n.auto ? `${n.src}（規則判讀）` : "公開報導"}｜${n.cat}｜公司:${n.co.map(R.coName).join("、") || "—"}｜戰場:${n.lines.map((l) => D.LINES[l].name).join("、")}｜重要性${n.imp}｜${n.t}｜摘要:${n.sum.join(" ")}｜影響:${n.impact.text}`).join("\n");
   R.ctxProducts = (list) => (list || R.allProducts()).map((p) => p.auto
     ? `[${p.id}] ${R.coName(p.co)}｜${p.name}｜${D.LINES[p.line].name}（${p.sub}）｜${p.cur}｜核准${p.launch}｜${p.status}｜前置費:${p.fees.front}｜解約費:${p.fees.surrender}｜給付:${p.coverage}｜身故型態:${p.deathType}｜撥回等機制:${p.dividend}｜條款特色:${p.pros.join("；")}｜注意:${p.cons.join("；")}｜資料:官網條款規則抽取（公開）`
     : p.shelf ? `[${p.id}] ${R.coName(p.co)}｜${p.name}｜${D.LINES[p.line].name}${p.sub ? `（${p.sub}）` : ""}｜${p.cur}｜上架銀行:${(p.banks || []).join("/")}｜宣告利率:${p.declared != null ? `${p.declared}%（${p.declaredMonth}）` : "—"}｜資料:銀行官網上架清單（公開，只有名稱與險種）`

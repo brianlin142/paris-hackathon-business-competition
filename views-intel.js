@@ -87,6 +87,18 @@
     return out;
   };
   R.normalizeNews = normalize;
+  // 爬蟲每天用 AI 判讀的「對法巴的影響」（scripts/ai_insights.py）；沒有判讀過的情報不顯示這塊
+  const DIR = { neg: ["對法巴不利", "crit"], pos: ["對法巴有利", "good"], neu: ["中性觀察", ""] };
+  R.aiReadHTML = (x, text) => {
+    const a = x && x.ai; if (!a) return "";
+    const [dl, dc] = DIR[(x.impact || {}).dir] || DIR.neu;
+    return `<div class="pop-rel ai-read"><h3>${T("對法巴的影響")} <span class="tag-ai">${T("AI 判讀")}</span></h3>
+      <p class="ai-read-t">${esc(text || (x.impact || {}).text || x.analysis || "")}</p>
+      <div class="rel-chips">${x.impact ? `<span class="chip ${dc}">${T(dl)}</span>` : ""}<span class="chip">${T("優先度")} ${a.priority}/5</span><span class="chip">${T("建議負責")}：${esc(T(a.owner))}</span>${(x.lines || []).map(R.lineChip).join("")}</div>
+      ${a.actions && a.actions.length ? `<ul class="ai-read-act">${a.actions.map((t) => `<li>${esc(t)}</li>`).join("")}</ul>` : ""}
+      <div class="note">${T("由 {m} 於 {d} 依原文判讀，僅供參考", { m: a.model.split(":")[0], d: a.at })}</div></div>`;
+  };
+
   // ---------- news detail：畫面中央的彈出視窗（全站共用） ----------
   R.openNews = (id) => {
     const n = R.news(id); if (!n) return;
@@ -95,7 +107,7 @@
     const more = Math.max(0, (n.prodCount || 0) - prods.length);
     R.openDetail({
       title: n.t, date: n.d, summary: sum, src: n.src, url: n.url, link: R.shareLink("intel", "news", n.id),
-      foot: prods.length ? `<div class="pop-rel"><h3>${T("相關商品")}</h3><div class="rel-chips">${prods.map((p) => `<a class="rel-chip" href="#product?id=${encodeURIComponent(p.id)}">${esc(R.coName(p.co))}｜${esc(R.pname(p))}</a>`).join("")}${more ? `<span class="muted small">${T("共 {n} 張", { n: n.prodCount })}</span>` : ""}</div></div>` : "",
+      foot: R.aiReadHTML(n) + (prods.length ? `<div class="pop-rel"><h3>${T("相關商品")}</h3><div class="rel-chips">${prods.map((p) => `<a class="rel-chip" href="#product?id=${encodeURIComponent(p.id)}">${esc(R.coName(p.co))}｜${esc(R.pname(p))}</a>`).join("")}${more ? `<span class="muted small">${T("共 {n} 張", { n: n.prodCount })}</span>` : ""}</div></div>` : ""),
     });
   };
 
@@ -138,6 +150,6 @@
   // 法規的中央彈出視窗：標題、日期、重點摘要（比卡片上的一句話完整）、開啟原文、複製連結
   R.openReg = (id) => {
     const g = R.reg(id); if (!g) return;
-    R.openDetail({ title: g.t, date: g.d, summary: R.regSummary(g), url: g.url, link: R.shareLink("regs", "reg", g.id) });
+    R.openDetail({ title: g.t, date: g.d, summary: R.regSummary(g), url: g.url, link: R.shareLink("regs", "reg", g.id), foot: R.aiReadHTML(g, g.analysis) });
   };
 })();

@@ -26,6 +26,19 @@ const OLLAMA = {
   quick: () => process.env.OLLAMA_MODEL_QUICK || "glm-5.3-flash",         // 翻譯、摘要、分類
   vision: () => process.env.OLLAMA_MODEL_VISION || "kimi-k3",             // 上傳 DM 圖片的規格抽取
 };
+// 使用者可選的模型（AI 連線狀態視窗）；auto＝依任務自動挑選。可用 OLLAMA_MODELS="id|名稱|說明,…" 覆寫
+const DEFAULT_CHOICES = [
+  ["auto", "自動（依任務挑選）", "報告用 DeepSeek V4 Pro、短任務用 GLM 5.3 Flash、圖片用 Kimi K3"],
+  ["deepseek-v4-pro:0813", "DeepSeek V4 Pro", "推薦：分析品質好、速度快"],
+  ["kimi-k3", "Kimi K3", "回答最詳細、可讀圖片，速度較慢"],
+  ["glm-5.3", "GLM 5.3", "品質與速度平衡"],
+  ["glm-5.3-flash", "GLM 5.3 Flash", "最快，適合翻譯、摘要"],
+  ["deepseek-v4.1-flash", "DeepSeek V4.1 Flash", "快速"],
+];
+const VISION = new Set(["kimi-k3", "gemma4:31b"]);
+const choices = () => (process.env.OLLAMA_MODELS
+  ? [DEFAULT_CHOICES[0]].concat(process.env.OLLAMA_MODELS.split(",").map((x) => x.split("|").map((y) => y.trim())).filter((x) => x[0]))
+  : DEFAULT_CHOICES).map(([id, label, note]) => ({ id, label: label || id, note: note || "" }));
 const provider = () => (process.env.OLLAMA_API_KEY ? "ollama" : process.env.ANTHROPIC_API_KEY ? "anthropic" : null);
 
 const json = (body, status = 200) =>
@@ -77,16 +90,20 @@ const errorCode = (e) => {
 
 // 健康檢查：前端開啟時呼叫，判斷要用即時 AI 還是示範模式
 export function GET(req) {
-  return json({ ok: Boolean(provider()), provider: provider(), needCode: Boolean(process.env.ACCESS_CODE), authorized: authorized(req) });
+  return json({ ok: Boolean(provider()), provider: provider(), needCode: Boolean(process.env.ACCESS_CODE), authorized: authorized(req),
+    models: provider() === "ollama" ? choices() : [] });
 }
 
 const NDJSON = { "content-type": "application/x-ndjson; charset=utf-8", "cache-control": "no-store", "x-accel-buffering": "no" };
 
 // Ollama：訊息格式是 {role, content, images:[base64]}，串流回傳每行 {message:{content}, done, done_reason}
-function ollamaStream(messages, images, tier) {
+function ollamaStream(messages, images, tier, picked) {
   const msgs = messages.map((m) => ({ role: m.role, content: m.content }));
   if (images && images.length) msgs[msgs.length - 1].images = images.map((im) => im.data);
-  const model = images && images.length ? OLLAMA.vision() : tier === "quick" ? OLLAMA.quick() : OLLAMA.model();
+  // 使用者選的模型（必須在清單內）優先；有圖片時要用能讀圖的模型
+  const chosen = picked && picked !== "auto" && choices().some((c) => c.id === picked) ? picked : null;
+  const model = images && images.length ? (chosen && VISION.has(chosen) ? chosen : OLLAMA.vision())
+    : chosen || (tier === "quick" ? OLLAMA.quick() : OLLAMA.model());
   const ac = new AbortController();
   const enc = new TextEncoder(), dec = new TextDecoder();
   const out = new ReadableStream({
@@ -135,7 +152,7 @@ export async function POST(req) {
   if (provider() === "ollama") {
     const plain = buildMessages(body && body.messages, null);   // 先檢查格式（不把圖片塞進 content）
     if (!plain || (body.images != null && !buildMessages(body.messages, body.images))) return json({ error: "bad_request" }, 400);
-    return ollamaStream(plain, body.images, body.tier);
+    return ollamaStream(plain, body.images, body.tier, body.model);
   }
   const messages = buildMessages(body && body.messages, body && body.images);
   if (!messages) return json({ error: "bad_request" }, 400);

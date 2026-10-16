@@ -231,17 +231,15 @@
     document.getElementById("userName").textContent = p.name;
     const pop = document.getElementById("userPop");
     pop.innerHTML = `<div class="pop-h"><div class="row" style="flex-wrap:nowrap;gap:10px;min-width:0">${R.avatar(uid)}<div style="min-width:0"><b>${esc(p.name)}</b><div class="small muted">${esc(t(p.roleName))}・${esc(t(p.dept))}</div></div></div><span class="chip">${esc(t(p.perm))}</span></div>
-      <div class="menu">${R.USER_NAV.map((n) => `<a href="#${n.id}" data-um-link>${t(n.t)}</a>`).join("")}<button type="button" id="umPw">${t("修改密碼")}</button></div>
+      <div class="menu"><button type="button" id="umPw">${t("修改密碼")}</button></div>
       <div class="um-prefs"><div class="um-row"><span class="small ink2">${t("外觀")}</span>${seg("外觀", pref.theme, [["light", t("淺色")], ["dark", t("深色")], ["system", t("跟隨系統")]])}</div>
         <div class="um-row"><span class="small ink2">${t("語言")}</span>${seg("語言", pref.lang || window.I18N.lang, [["zh", "中文"], ["en", "English"]])}</div></div>
       <div class="menu"><button type="button" id="umOut">${t("登出")}</button></div>`;
     const close = () => { pop.hidden = true; document.getElementById("userBtn").setAttribute("aria-expanded", "false"); };
-    pop.querySelectorAll("[data-um-link]").forEach((a) => (a.onclick = close));
     pop.querySelector("#umPw").onclick = () => { close(); R.pwDialog(); };
     pop.querySelector("#umOut").onclick = () => R.logout();
     pop.querySelectorAll("[data-um-theme]").forEach((b) => (b.onclick = (e) => { e.stopPropagation(); R.acct.updatePrefs(uid, { theme: b.dataset.umTheme }); renderUser(); }));
     pop.querySelectorAll("[data-um-lang]").forEach((b) => (b.onclick = (e) => { e.stopPropagation(); R.acct.updatePrefs(uid, { lang: b.dataset.umLang }); }));
-    if (R.renderChatBadge) R.renderChatBadge(); // 團隊協作的未讀數
   };
 
   // ---------- 修改密碼視窗 ----------

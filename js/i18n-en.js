@@ -474,4 +474,10 @@ window.I18N_EN = {
   "用自然語言問市場與競品問題": "Ask market and competitor questions in plain language",
   "綜合趨勢與競品空缺，提出商品機會": "Spot product opportunities from trends and competitor gaps",
   "一鍵產出週報與主題報告": "Generate weekly and topic reports in one click",
+  // ---------- 主選單「我的」 ----------
+  "AI 的資料來源、限制與人工覆核": "AI data sources, limits and human review",
+  "個人資料、密碼與外觀語言偏好": "Profile, password, theme and language",
+  "追蹤公司，有新聞或新任務時通知你": "Follow companies; get notified of news and new tasks",
+  "任務指派與團隊聊天室": "Task assignments and team chat",
+  "資料來源、使用者與權限（限管理員）": "Data sources, users and permissions (admins only)",
 };

@@ -592,8 +592,11 @@ table.kv-t { font-size: 15px; }
 .acc-row p { color: var(--ink-2); }
 /* 團隊協作：任務＋聊天室（js/collab.js） */
 .user-btn { position: relative; }
-#userDot { position: absolute; top: -3px; right: -3px; min-width: 18px; height: 18px; border-radius: 9px; background: var(--crit); color: #fff; font-size: 11px; line-height: 18px; padding: 0 5px; text-align: center; }
-.user-pop .menu a .badge { margin-left: 8px; }
+/* 「我的」旁的聊天未讀小紅點、面板裡的未讀數字 */
+.mg-btn { position: relative; }
+.mg-dot { position: absolute; top: 18px; right: 8px; width: 9px; height: 9px; border-radius: 50%; background: var(--crit); }
+.mega-items a b .badge { margin-left: 8px; vertical-align: 2px; font-size: 12px; }
+@media (max-width: 900px) { .mg-dot { position: static; display: inline-block; order: 1; margin-right: auto; } .mg-btn svg { order: 2; } .mg-btn { justify-content: flex-start; gap: 8px; } }
 input[type=date] { border: 1px solid var(--line-strong); background: var(--surface); border-radius: 6px; padding: 9px 10px; font-size: 16px; }
 .collab-grid { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 24px; align-items: start; }
 .tk-card { padding: 24px 28px; }
@@ -988,7 +991,7 @@ table.kv th[scope=row] { width: 34%; color: var(--ink-2); font-weight: 500; back
         <div class="pop" id="bellPop" hidden></div>
       </div>
       <div style="position:relative">
-        <button class="user-btn" id="userBtn" aria-haspopup="true" aria-expanded="false" aria-label="帳號選單" data-i18n-aria="帳號選單"><span class="avatar" id="userAv"></span><span class="sr" id="userName"></span><span class="dot" id="userDot" hidden>0</span></button>
+        <button class="user-btn" id="userBtn" aria-haspopup="true" aria-expanded="false" aria-label="帳號選單" data-i18n-aria="帳號選單"><span class="avatar" id="userAv"></span><span class="sr" id="userName"></span></button>
         <div class="pop user-pop" id="userPop" hidden></div>
       </div>
       <button class="btn icon-btn menu-btn" id="menuBtn" aria-label="開啟選單" data-i18n-aria="開啟選單" aria-expanded="false"><svg width="20" height="20" viewBox="0 0 18 18" aria-hidden="true"><path d="M2 4h14M2 9h14M2 14h14" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linecap="round"/></svg></button>

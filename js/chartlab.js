@@ -12,6 +12,7 @@
   const T = (s, v) => window.I18N.t(s, v);
   const G_KEY = "radar-charts-v1", UP_KEY = "radar-chartlab-uploads-v1";
   const MERMAID = "https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.min.js";
+  const TL_COLORS = ["#f39a3d", "#f2bf3a", "#ef7b7b", "#ec7fc0", "#a98cf0", "#6f8cf2", "#5ec8d0", "#71c96a", "#aac64a", "#e9b723"];
   const COLORS = ["var(--s1)", "var(--s2)", "var(--s3)", "var(--s4)", "var(--s5)", "var(--s7)", "var(--s8)", "var(--s6)"];
   const yn = (b) => (b == null ? null : b ? "有" : "無");
   const lineName = (l) => (D.LINES[l] || {}).name || l;
@@ -83,7 +84,7 @@
   }).join("\n");
 
   // ================= 計畫：驗證、計算 =================
-  const KINDS = ["chart", "table", "flow", "none"], CHARTS = ["bar", "line", "stacked", "scatter", "timeline"];
+  const KINDS = ["chart", "table", "flow", "mindmap", "none"], CHARTS = ["bar", "line", "stacked", "scatter", "timeline"];
   const AGGS = ["count", "sum", "avg", "median", "min", "max", "share", "none"];
   const CHART_NAME = { bar: "長條圖", line: "折線圖", stacked: "堆疊長條圖", scatter: "散布圖", timeline: "時間軸" };
   const daysAgo = (d) => (new Date(D.TODAY) - new Date(d)) / 864e5;
@@ -117,9 +118,11 @@
   const check = (plan) => {
     if (!plan || typeof plan !== "object" || !KINDS.includes(plan.kind)) return T("AI 回傳的計畫格式不正確");
     if (plan.kind === "none" || plan.kind === "flow") return null;
+    if (plan.kind === "mindmap" && !plan.dataset) return (plan.mindmap || {}).tree ? null : T("AI 沒有給心智圖的內容");
     const ds = dsById(plan.dataset); if (!ds) return T("資料庫裡沒有「{d}」這份資料", { d: plan.dataset });
     const keys = new Set(fieldsOf(ds).map((f) => f.key));
     const used = [plan.x, plan.y, plan.series, plan.label].concat((plan.filters || []).map((f) => f.field))
+      .concat(plan.kind === "mindmap" ? ((plan.mindmap || {}).levels || []).concat([(plan.mindmap || {}).leaf]) : [])
       .concat(plan.kind === "table" ? [plan.table && plan.table.rows !== "none" ? plan.table.rows : null].concat(((plan.table || {}).columns || []).map((c) => c.field)) : []).filter(Boolean);
     const bad = used.filter((k) => !keys.has(k));
     if (bad.length) return T("「{d}」沒有這些欄位：{f}", { d: ds.name, f: [...new Set(bad)].join("、") });
@@ -142,6 +145,22 @@
     const sortIt = (a) => (plan.sort === "asc" ? a.sort((x, y) => (x.value ?? -Infinity) - (y.value ?? -Infinity)) : plan.sort === "none" ? a : a.sort((x, y) => (y.value ?? -Infinity) - (x.value ?? -Infinity)));
     const lim = (a) => a.slice(0, Math.min(+plan.limit || 30, 60));
 
+    if (plan.kind === "mindmap") {   // 依資料分層：每一層是一個欄位，最後一層列出項目（太多就只列前幾個）
+      const mm = plan.mindmap || {}, levels = (mm.levels || []).slice(0, 3), leaf = mm.leaf;
+      const build = (rs, depth) => {
+        if (depth >= levels.length) {
+          if (!leaf) return [];
+          const names = [...new Set(rs.map((r) => r[leaf]).filter((x) => x != null && x !== "").map(String))];
+          const cut = (x) => (x.length > 22 ? x.slice(0, 22) + "…" : x);   // 心智圖的葉子用短標題，完整內容看資料表
+          return names.slice(0, 5).map((l) => ({ label: cut(l) })).concat(names.length > 5 ? [{ label: T("…等 {n} 項", { n: names.length }) }] : []);
+        }
+        const g = new Map(); rs.forEach((r) => { const k = r[levels[depth]] == null || r[levels[depth]] === "" ? "（未載明）" : String(r[levels[depth]]); (g.get(k) || g.set(k, []).get(k)).push(r); });
+        return [...g].sort((a, b) => b[1].length - a[1].length).slice(0, 8).map(([k, sub]) => ({ label: `${k}（${sub.length}）`, children: build(sub, depth + 1) }));
+      };
+      const tree = { label: mm.root || plan.title || ds.name, children: build(rows, 0) };
+      const flat = []; const walk = (nd, path) => { (nd.children || []).forEach((c) => { flat.push(path.concat(c.label)); walk(c, path.concat(c.label)); }); }; walk(tree, []);
+      return { n, missing: 0, view: { tree }, table: [[...levels, leaf].filter(Boolean).map((x, i) => x || `第 ${i + 1} 層`), ...flat.filter((p) => p.length === levels.length + (leaf ? 1 : 0))] };
+    }
     if (plan.kind === "table") {
       const tb = plan.table || {}, cols = (tb.columns || []).slice(0, 10);
       if (!tb.rows || tb.rows === "none") {   // 逐筆列出（例如比較幾張商品）
@@ -211,9 +230,14 @@
     }
     if (plan.chart === "timeline") {
       if (!v.items.length) return false;
-      const cats = [...new Set(v.items.map((i) => i.cat).filter(Boolean))];
-      el.innerHTML = (cats.length ? legend(cats) : "") + `<ol class="cl-tl">${v.items.map((i) => `<li><span class="cl-tld tnum">${esc(i.d)}</span><i style="background:${i.cat ? COLORS[cats.indexOf(i.cat) % COLORS.length] : "var(--accent)"}"></i>
-        <span>${i.id && /^[NG]/.test(i.id) ? `<button type="button" class="linklike" data-open="${esc(i.id)}">${esc(i.label)}</button>` : esc(i.label)}${i.cat ? ` <span class="note">${esc(i.cat)}</span>` : ""}</span></li>`).join("")}</ol>`;
+      // 由舊到新、編號；每一則一個顏色，左右交錯（手機版改成單邊）
+      const items = v.items.slice().reverse();
+      const dt = (d) => { const m = String(d).match(/^(\d{4})-(\d{2})(?:-(\d{2}))?/); return m ? { big: m[3] ? `${+m[2]}/${+m[3]}` : `${+m[2]} 月`, year: m[1] } : { big: String(d), year: "" }; };
+      el.innerHTML = `<ol class="cl-tl2">${items.map((i, k) => { const c = TL_COLORS[k % TL_COLORS.length], d = dt(i.d), side = k % 2 ? "r" : "l";
+        const text = i.id && /^[NG]/.test(i.id) ? `<button type="button" class="linklike tl2-text" data-open="${esc(i.id)}">${esc(i.label)}</button>` : `<span class="tl2-text">${esc(i.label)}</span>`;
+        return `<li class="tl2-${side}" style="--c:${c}"><div class="tl2-body"><span class="tl2-pill">${esc(i.cat || d.year || T("事件"))}</span>
+          <div class="tl2-date tnum">${esc(d.big)}<small>${esc(d.year)}</small></div>${text}</div>
+          <span class="tl2-dash" aria-hidden="true"></span><span class="tl2-num tnum">${k + 1}</span></li>`; }).join("")}</ol>`;
       el.querySelectorAll("[data-open]").forEach((b) => (b.onclick = () => (/^N/.test(b.dataset.open) ? R.openNews(b.dataset.open) : R.openReg(b.dataset.open))));
       return true;
     }
@@ -244,14 +268,41 @@
     return lines.join("\n");
   };
   let mmSeq = 0;
+  // 流程圖、心智圖點了用大視窗看原尺寸（開會投影用）
+  const zoomable = (el, plan) => {
+    const box = el.querySelector(".cl-flow"); if (!box) return;
+    box.style.cursor = "zoom-in";
+    box.onclick = () => R.openSheet({ title: esc(plan.title || ""), wide: true, modal: true, body: `<div class="cl-zoom">${box.innerHTML}</div>` });
+  };
+  // 心智圖：轉成 mermaid mindmap（依縮排表示層級）
+  const mindmapCode = (tree) => {
+    const lab = (s) => String(s || "").replace(/["<>{}[\]()|#;`]/g, " ").replace(/\s+/g, " ").trim().slice(0, 40) || "—";
+    const out = ["mindmap", `  root(("${lab(tree.label)}"))`]; let count = 0;
+    const walk = (nd, depth) => (nd.children || []).forEach((c) => { if (++count > 80) return; out.push(`${"  ".repeat(depth + 2)}["${lab(c.label)}"]`); walk(c, depth + 1); });
+    walk(tree, 0);
+    return out.join("\n");
+  };
+  const mermaidInit = async () => {
+    await R.loadScript(MERMAID);
+    const dark = (() => { const c = getComputedStyle(document.body).backgroundColor.match(/\d+/g) || [255, 255, 255]; return (+c[0] + +c[1] + +c[2]) / 3 < 128; })();
+    window.mermaid.initialize({ startOnLoad: false, theme: dark ? "dark" : "default", securityLevel: "strict", themeVariables: { fontSize: "15px" }, flowchart: { htmlLabels: false, useMaxWidth: false, nodeSpacing: 40, rankSpacing: 50 }, mindmap: { useMaxWidth: true } });
+  };
+  const drawMindmap = async (el, plan, res) => {
+    const tree = res ? res.view.tree : (plan.mindmap || {}).tree;
+    if (!tree || !(tree.children || []).length) return false;
+    await mermaidInit();
+    const { svg } = await window.mermaid.render(`clmm${++mmSeq}`, mindmapCode(tree));
+    el.innerHTML = `<div class="cl-flow cl-mind" title="${T("點圖放大")}">${svg}</div><div class="note" style="text-align:center">${T("點圖可放大")}</div>`;
+    zoomable(el, plan);
+    return true;
+  };
   const drawFlow = async (el, plan) => {
     const f = plan.flow || {};
     if (!(f.nodes || []).length) return false;
-    await R.loadScript(MERMAID);
-    const dark = (() => { const c = getComputedStyle(document.body).backgroundColor.match(/\d+/g) || [255, 255, 255]; return (+c[0] + +c[1] + +c[2]) / 3 < 128; })();
-    window.mermaid.initialize({ startOnLoad: false, theme: dark ? "dark" : "default", securityLevel: "strict", themeVariables: { fontSize: "15px" }, flowchart: { htmlLabels: false, useMaxWidth: false, nodeSpacing: 40, rankSpacing: 50 } });
+    await mermaidInit();
     const { svg } = await window.mermaid.render(`clmm${++mmSeq}`, mermaidCode(f));
-    el.innerHTML = `<div class="cl-flow">${svg}</div>`;
+    el.innerHTML = `<div class="cl-flow" title="${T("點圖放大")}">${svg}</div><div class="note" style="text-align:center">${T("點圖可放大")}</div>`;
+    zoomable(el, plan);
     return true;
   };
 
@@ -269,6 +320,7 @@ JSON 格式：
  "sort":"desc|asc|none","limit":數字,"percent":true/false（堆疊是否改成 100%）,
  "table":{"rows":"分組欄位，或 none 表示逐筆列出","columns":[{"field":"欄位","agg":"count|sum|avg|median|min|max|share|none"}]}（kind=table 時）,
  "flow":{"direction":"LR|TD","nodes":[{"id":"a","label":"步驟","type":"start|step|decision|end"}],"edges":[{"from":"a","to":"b","label":"可省略"}],"basis":"資料庫|一般知識"}（kind=flow 時）,
+ "mindmap":{"root":"中心主題","levels":["第一層分支用的欄位","第二層（可省略）"],"leaf":"最後列出項目用的欄位（可省略）","tree":{"label":"中心","children":[{"label":"分支","children":[…]}]},"basis":"資料庫|一般知識"}（kind=mindmap 時；用資料庫整理時給 dataset、filters、levels、leaf，不要給 tree；腦力激盪或概念整理才給 tree 並 basis=一般知識）,
  "title":"圖表標題（繁體中文）",
  "reason":"kind=none 時：資料庫缺什麼、為什麼回答不了",
  "alternatives":["kind=none 時：2～3 個用現有資料「答得了」的相近問題"]}
@@ -277,6 +329,7 @@ JSON 格式：
 - 只能用下列資料 id 與欄位名稱（要一字不差）。問題需要的資料不在資料庫裡（例如銷售量、市占率金額、分紅實現率、客戶資料、資料期間以外的時間），一定要回 kind=none 並說明，不可以拿別的欄位硬湊。
 - 比較幾家公司或幾張商品的多個項目 → kind=table。「有／無」欄位要算比例用 agg=share。
 - 時間趨勢用 line；各分類比大小用 bar；組成用 stacked；兩個數字的關係用 scatter；事件先後用 timeline。
+- 心智圖、整理、分類、面向、腦力激盪 → kind=mindmap；能用資料庫欄位分層就用資料庫（例如情報依分類、商品依公司與險種細類）。
 - 流程、步驟、機制、架構 → kind=flow；內容來自資料庫（例如法規或條款文字）basis=資料庫，否則 basis=一般知識。
 - 「近 N 天」用 op=within_days。「投資型」商品的險種欄位值是「投資型」。
 
@@ -318,6 +371,11 @@ JSON 格式：
       { id: "a", label: "要保人繳保費", type: "start" }, { id: "b", label: "扣除前置費用", type: "step" }, { id: "c", label: "投入投資標的（保單帳戶價值）", type: "step" }, { id: "d", label: "每月扣保單管理費、保險成本", type: "step" },
       { id: "e", label: "有撥回機制？", type: "decision" }, { id: "f", label: "定期撥回給要保人", type: "step" }, { id: "g", label: "身故、解約或期滿給付", type: "end" }],
       edges: [{ from: "a", to: "b" }, { from: "b", to: "c" }, { from: "c", to: "d" }, { from: "d", to: "e" }, { from: "e", to: "f", label: "有" }, { from: "e", to: "g", label: "無" }, { from: "f", to: "g" }] } } },
+    { q: "把近 90 天的情報依分類整理成心智圖", plan: { kind: "mindmap", dataset: "news", filters: [{ field: "日期", op: "within_days", value: 90 }], title: "近 90 天情報（依分類）", mindmap: { root: "近 90 天情報", levels: ["分類"], leaf: "標題", basis: "資料庫" } } },
+    { q: "法巴開發新的投資型商品要考慮哪些面向（心智圖）", plan: { kind: "mindmap", title: "投資型新商品開發的考量面向", mindmap: { basis: "一般知識", tree: { label: "投資型新商品", children: [
+      { label: "客群", children: [{ label: "銀行高資產客戶" }, { label: "退休族" }] }, { label: "費用", children: [{ label: "前置費用" }, { label: "解約費用" }, { label: "保單管理費" }] },
+      { label: "機制", children: [{ label: "提解／撥回" }, { label: "停利" }, { label: "加值給付" }, { label: "最低身故保證" }] }, { label: "法規", children: [{ label: "投資型保險管理辦法" }, { label: "外幣與高齡銷售規範" }] },
+      { label: "通路", children: [{ label: "合作銀行上架" }, { label: "理專教育訓練" }] }] } } } },
     { q: "友邦去年分紅保單的實現率是多少", plan: { kind: "none", reason: "資料庫沒有分紅實現率：目前只收錄銀行上架清單裡友邦分紅保單的名稱、幣別與上架銀行，沒有各公司揭露的紅利實現率。", alternatives: ["哪些公司在銀行上架分紅保單？", "各銀行上架的保險商品數，依保險公司分"] } },
   ];
 
@@ -365,7 +423,7 @@ JSON 格式：
     R.$("#clDs", v).innerHTML = `<ul class="cl-dsl">${ds.map((d) => `<li><b>${esc(d.name)}</b> <span class="note">${d.rows.length} ${T("列")}</span>${d.upload ? ` <button class="linklike small" type="button" data-rmup="${esc(d.id)}">${T("移除")}</button>` : ""}<div class="note">${esc(d.source || T("使用者上傳"))}</div></li>`).join("")}</ul>`;
     R.$$("[data-rmup]", v).forEach((b) => (b.onclick = () => { store(UP_KEY, uploads().filter((u) => u.id !== b.dataset.rmup)); drawSide(v); R.toast(T("已移除")); }));
     const g = gallery();
-    R.$("#clGal", v).innerHTML = g.length ? `<ul class="cl-gal">${g.slice(0, 15).map((c) => `<li><a href="#chartlab?chart=${esc(c.id)}">${esc(c.title)}</a><div class="note">${esc(c.byName || "")}・${esc(String(c.at).slice(0, 10))}・${esc(c.plan.kind === "chart" ? T(CHART_NAME[c.plan.chart]) : c.plan.kind === "table" ? T("比較表") : T("流程圖"))}${((window.S.comments || {})["chart:" + c.id] || []).length ? `・💬 ${window.S.comments["chart:" + c.id].length}` : ""}</div></li>`).join("")}</ul>` : `<div class="note">${T("還沒有存下的圖表。產生圖表後按「存到團隊圖表庫」。")}</div>`;
+    R.$("#clGal", v).innerHTML = g.length ? `<ul class="cl-gal">${g.slice(0, 15).map((c) => `<li><a href="#chartlab?chart=${esc(c.id)}">${esc(c.title)}</a><div class="note">${esc(c.byName || "")}・${esc(String(c.at).slice(0, 10))}・${esc(tagOf(c.plan))}${((window.S.comments || {})["chart:" + c.id] || []).length ? `・💬 ${window.S.comments["chart:" + c.id].length}` : ""}</div></li>`).join("")}</ul>` : `<div class="note">${T("還沒有存下的圖表。產生圖表後按「存到團隊圖表庫」。")}</div>`;
   };
 
   // 上傳 Excel／CSV → 一份新資料（第一個工作表；最多 3,000 列）
@@ -390,7 +448,7 @@ JSON 格式：
     } catch (e) { R.toast(T("讀不到這個檔案：{m}", { m: e.message || e })); }
   };
 
-  const tagOf = (plan) => (plan.kind === "chart" ? T(CHART_NAME[plan.chart]) : plan.kind === "table" ? T("比較表") : plan.kind === "flow" ? T("流程圖") : "");
+  const tagOf = (plan) => (plan.kind === "chart" ? T(CHART_NAME[plan.chart]) : plan.kind === "table" ? T("比較表") : plan.kind === "flow" ? T("流程圖") : plan.kind === "mindmap" ? T("心智圖") : "");
 
   let seq = 0;   // 每次產生都有編號；舊的請求晚回來時不要蓋掉新的畫面
   async function run(v, q, prev) {
@@ -419,7 +477,7 @@ JSON 格式：
     }
     const ds = plan.dataset ? dsById(plan.dataset) : null;
     let res = null;
-    if (plan.kind !== "flow") res = compute(plan);
+    if (plan.kind !== "flow" && !(plan.kind === "mindmap" && !plan.dataset)) res = compute(plan);
     out.innerHTML = `<div class="card-h"><h2>${esc(plan.title || c.q)}</h2><div class="row"><span class="chip">${esc(tagOf(plan))}</span>${c.live ? `<span class="tag-ai">${T("AI 選圖")}</span>` : `<span class="tag-sim">${T("範例")}</span>`}</div></div>
       <div class="note" style="margin:-4px 0 10px">${T("問題")}：${esc(c.q)}</div>
       <div id="clViz" class="cl-viz"></div>
@@ -436,18 +494,18 @@ JSON 格式：
     const viz = R.$("#clViz", out);
     let ok = false;
     const meta = R.$("#clMeta", out), conc = R.$("#clConc", out);
-    if (plan.kind === "flow") viz.innerHTML = `<span class="thinking">${T("畫流程圖中…")}</span>`;
-    try { ok = plan.kind === "flow" ? await drawFlow(viz, plan) : plan.kind === "table" ? drawTable(viz, res) : drawChart(viz, plan, res); }
+    if (plan.kind === "flow" || plan.kind === "mindmap") viz.innerHTML = `<span class="thinking">${T("繪製中…")}</span>`;
+    try { ok = plan.kind === "flow" ? await drawFlow(viz, plan) : plan.kind === "mindmap" ? await drawMindmap(viz, plan, res) : plan.kind === "table" ? drawTable(viz, res) : drawChart(viz, plan, res); }
     catch (e) { viz.innerHTML = `<div class="callout crit">${esc(T("畫圖失敗：{m}", { m: e.message || e }))}</div>`; }
     if (my !== seq) return;
     if (!ok && !viz.innerHTML) viz.innerHTML = `<div class="cl-none"><h2>${T("資料庫中沒有相關資料")}</h2><p>${esc(T("依這個條件篩選後沒有資料（「{d}」共 {n} 列，篩選後 0 列）。請放寬條件，或換個問法。", { d: ds ? ds.name : "", n: ds ? ds.rows.length : 0 }))}</p>${(plan.filters || []).length ? `<p class="note">${T("篩選條件")}：${esc(plan.filters.map((f) => `${f.field} ${f.op} ${Array.isArray(f.value) ? f.value.join("、") : f.value}`).join("；"))}</p>` : ""}</div>`;
     // 資料說明：來源、篩選、筆數、缺值；流程圖標示依據
-    meta.innerHTML = plan.kind === "flow"
-      ? `${(plan.flow || {}).basis === "資料庫" ? T("依資料庫內容繪製") : `⚠ ${T("依一般知識繪製，不是資料庫資料；用於溝通概念，細節請以條款為準")}`}`
+    meta.innerHTML = plan.kind === "flow" || (plan.kind === "mindmap" && !res)
+      ? `${(plan.flow || plan.mindmap || {}).basis === "資料庫" ? T("依資料庫內容繪製") : `⚠ ${T("依一般知識繪製，不是資料庫資料；用於溝通概念，細節請以條款為準")}`}`
       : `${T("資料")}：${esc(ds.name)}（${esc(ds.source || "")}）・${T("篩選後 {n} 筆", { n: res.n })}${res.missing ? `・${T("{m} 筆沒有數值，未計入", { m: res.missing })}` : ""}${(plan.filters || []).length ? `・${T("篩選")}：${esc(plan.filters.map((f) => `${f.field} ${f.op} ${Array.isArray(f.value) ? f.value.join("、") : f.value}`).join("；"))}` : ""}・${T("資料快照")} ${esc((R.REAL || { meta: {} }).meta.snapshot_at || "")}`;
     cur = Object.assign({}, c, { res });
     // 一句話結論（AI 依計算結果寫；圖表庫存過的直接用）
-    if (ok && plan.kind !== "flow") {
+    if (ok && res && plan.kind !== "mindmap") {
       if (c.conclusion) conc.innerHTML = `<p>${esc(c.conclusion)}</p>`;
       else {
         conc.innerHTML = `<span class="thinking">${T("AI 依計算結果寫結論…")}</span>`;

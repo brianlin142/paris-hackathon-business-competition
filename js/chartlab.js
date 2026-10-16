@@ -237,7 +237,8 @@
     const id = (s) => "n" + String(s).replace(/[^A-Za-z0-9_]/g, "_");
     const lab = (s) => String(s || "").replace(/["<>{}[\]()|#;`]/g, " ").slice(0, 60);
     const shape = (n) => ({ start: `(["${lab(n.label)}"])`, end: `(["${lab(n.label)}"])`, decision: `{"${lab(n.label)}"}` }[n.type] || `["${lab(n.label)}"]`);
-    const lines = [`flowchart ${flow.direction === "LR" ? "LR" : "TD"}`]
+    const lr = flow.direction === "LR" && (flow.nodes || []).length <= 6;   // 步驟多的橫向流程圖會太寬，改成直向
+    const lines = [`flowchart ${lr ? "LR" : "TD"}`]
       .concat((flow.nodes || []).slice(0, 40).map((n) => `  ${id(n.id)}${shape(n)}`))
       .concat((flow.edges || []).slice(0, 60).map((e) => `  ${id(e.from)} -->${e.label ? `|"${lab(e.label)}"|` : ""} ${id(e.to)}`));
     return lines.join("\n");
@@ -372,7 +373,13 @@ JSON 格式：
     if (!file) return;
     try {
       await R.loadScript(R.LIB.xlsx);
-      const wb = window.XLSX.read(await file.arrayBuffer(), { type: "array", cellDates: true });
+      const buf = await file.arrayBuffer();
+      let wb;
+      if (/\.csv$/i.test(file.name)) {   // CSV：先試 UTF-8，不是的話用 Big5（台灣 Excel 另存的 CSV 常是 Big5）
+        let text;
+        try { text = new TextDecoder("utf-8", { fatal: true }).decode(buf); } catch (e) { text = new TextDecoder("big5").decode(buf); }
+        wb = window.XLSX.read(text.replace(/^\uFEFF/, ""), { type: "string", raw: true });
+      } else wb = window.XLSX.read(buf, { type: "array", cellDates: true });
       const sh = wb.Sheets[wb.SheetNames[0]];
       let rows = window.XLSX.utils.sheet_to_json(sh, { defval: null, raw: true });
       rows = rows.slice(0, 3000).map((r) => Object.fromEntries(Object.entries(r).map(([k, x]) => [String(k).trim(), x instanceof Date ? x.toISOString().slice(0, 10) : typeof x === "string" && x.trim() !== "" && !isNaN(+x.replace(/,/g, "")) ? +x.replace(/,/g, "") : x])));

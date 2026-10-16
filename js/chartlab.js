@@ -158,7 +158,8 @@
     const lim = (a) => a.slice(0, Math.min(+plan.limit || 30, 60));
 
     if (plan.kind === "mindmap") {   // 依資料分層：每一層是一個欄位，最後一層列出項目（太多就只列前幾個）
-      const mm = plan.mindmap || {}, levels = (mm.levels || []).slice(0, 3), leaf = mm.leaf;
+      const mm = plan.mindmap || {}, levels = (mm.levels || []).slice(0, 3);
+      let leaf = mm.leaf, maxBranch = 8, simplified = false;
       const build = (rs, depth) => {
         if (depth >= levels.length) {
           if (!leaf) return [];
@@ -167,11 +168,16 @@
           return names.slice(0, 5).map((l) => ({ label: cut(l) })).concat(names.length > 5 ? [{ label: T("…等 {n} 項", { n: names.length }) }] : []);
         }
         const g = new Map(); rs.forEach((r) => { const k = r[levels[depth]] == null || r[levels[depth]] === "" ? "（未載明）" : String(r[levels[depth]]); (g.get(k) || g.set(k, []).get(k)).push(r); });
-        return [...g].sort((a, b) => b[1].length - a[1].length).slice(0, 8).map(([k, sub]) => ({ label: `${k}（${sub.length}）`, children: build(sub, depth + 1) }));
+        return [...g].sort((a, b) => b[1].length - a[1].length).slice(0, maxBranch).map(([k, sub]) => ({ label: `${k}（${sub.length}）`, children: build(sub, depth + 1) }));
       };
-      const tree = { label: mm.root || plan.title || ds.name, children: build(rows, 0) };
+      // 節點太多就看不清楚：先拿掉最後一層的項目名稱，還是太多就減少每層的分支數
+      const size = (nd) => 1 + (nd.children || []).reduce((a, c) => a + size(c), 0);
+      let tree = { label: mm.root || plan.title || ds.name, children: build(rows, 0) };
+      if (size(tree) > 45 && leaf) { leaf = null; simplified = true; tree.children = build(rows, 0); }
+      while (size(tree) > 45 && maxBranch > 3) { maxBranch--; simplified = true; tree.children = build(rows, 0); }
       const flat = []; const walk = (nd, path) => { (nd.children || []).forEach((c) => { flat.push(path.concat(c.label)); walk(c, path.concat(c.label)); }); }; walk(tree, []);
-      return { n, missing: 0, view: { tree }, table: [[...levels, leaf].filter(Boolean).map((x, i) => x || `第 ${i + 1} 層`), ...flat.filter((p) => p.length === levels.length + (leaf ? 1 : 0))] };
+      const cols = levels.concat(mm.leaf ? [mm.leaf] : []);   // 資料表／Excel 一律列完整清單（不受心智圖簡化影響）
+      return { n, missing: 0, simplified, view: { tree }, table: [cols, ...rows.map((r) => cols.map((k) => r[k] ?? null))] };
     }
     if (plan.kind === "table") {
       const tb = plan.table || {}, cols = (tb.columns || []).slice(0, 10);
@@ -514,7 +520,7 @@ JSON 格式：
     // 資料說明：來源、篩選、筆數、缺值；流程圖標示依據
     meta.innerHTML = plan.kind === "flow" || (plan.kind === "mindmap" && !res)
       ? `${(plan.flow || plan.mindmap || {}).basis === "資料庫" ? T("依資料庫內容繪製") : `⚠ ${T("依一般知識繪製，不是資料庫資料；用於溝通概念，細節請以條款為準")}`}`
-      : `${T("資料")}：${esc(ds.name)}（${esc(ds.source || "")}）・${T("篩選後 {n} 筆", { n: res.n })}${res.missing ? `・${T("{m} 筆沒有數值，未計入", { m: res.missing })}` : ""}${(plan.filters || []).length ? `・${T("篩選")}：${esc(plan.filters.map((f) => `${f.field} ${f.op} ${Array.isArray(f.value) ? f.value.join("、") : f.value}`).join("；"))}` : ""}・${T("資料快照")} ${esc((R.REAL || { meta: {} }).meta.snapshot_at || "")}`;
+      : `${res.simplified ? `${T("項目太多，心智圖只顯示分類與數量；完整清單請看資料表或下載 Excel")}・` : ""}${T("資料")}：${esc(ds.name)}（${esc(ds.source || "")}）・${T("篩選後 {n} 筆", { n: res.n })}${res.missing ? `・${T("{m} 筆沒有數值，未計入", { m: res.missing })}` : ""}${(plan.filters || []).length ? `・${T("篩選")}：${esc(plan.filters.map((f) => `${f.field} ${f.op} ${Array.isArray(f.value) ? f.value.join("、") : f.value}`).join("；"))}` : ""}・${T("資料快照")} ${esc((R.REAL || { meta: {} }).meta.snapshot_at || "")}`;
     cur = Object.assign({}, c, { res });
     // 一句話結論（AI 依計算結果寫；圖表庫存過的直接用）
     if (ok && res && plan.kind !== "mindmap") {

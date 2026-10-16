@@ -816,6 +816,37 @@ input[type=date] { border: 1px solid var(--line-strong); background: var(--surfa
 .cmp-t th[scope=row] { white-space: nowrap; color: var(--ink-2); font-weight: 500; background: var(--surface-2); }
 .cmp-t tr.diff-row td, .cmp-t tr.diff-row th[scope=row] { background: var(--warn-soft); }
 .cmp-t th.self-col { box-shadow: inset 0 3px 0 var(--self); }
+/* AI 製圖助手（js/chartlab.js） */
+.cl-grid { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 20px; align-items: start; }
+@media (max-width: 900px) { .cl-grid { grid-template-columns: 1fr; } }
+.cl-ask { display: flex; gap: 10px; align-items: flex-end; }
+.cl-ask textarea { flex: 1; min-width: 0; resize: vertical; }
+.cl-viz { min-height: 120px; overflow-x: auto; }
+.cl-conc p { margin: 12px 0 0; line-height: 1.7; }
+.cl-meta { margin-top: 10px; line-height: 1.6; }
+.cl-none h2 { font-size: 16px; color: var(--warn); margin: 0 0 6px; }
+.cl-legend { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 10px; font-size: 13px; color: var(--ink-2); }
+.cl-legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 5px; vertical-align: -1px; }
+.cl-stack { display: grid; gap: 8px; }
+.cl-srow { display: grid; grid-template-columns: minmax(80px, 140px) minmax(0, 1fr) 56px; gap: 10px; align-items: center; }
+.cl-slab { font-size: 13px; color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cl-slab.self { color: var(--self); font-weight: 700; }
+.cl-sbar { display: flex; height: 18px; border-radius: 3px; overflow: hidden; background: var(--surface-2); }
+.cl-sbar span { height: 100%; }
+.cl-stot { font-size: 13px; text-align: right; }
+.cl-tl { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.cl-tl li { display: grid; grid-template-columns: 92px 10px minmax(0, 1fr); gap: 10px; align-items: baseline; }
+.cl-tl i { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+.cl-tld { font-size: 12px; color: var(--muted); }
+.cl-t td.cl-max { font-weight: 700; color: var(--ink); }
+.cl-t td.cl-min { color: var(--muted); }
+.cl-t td.cl-diff { background: var(--warn-soft); }
+.cl-flow { overflow-x: auto; text-align: center; }
+.cl-flow svg { max-width: none; height: auto; }
+.cl-t th:first-child, .cl-t td:first-child { white-space: nowrap; }
+.cl-plan { background: var(--surface-2); border-radius: 8px; padding: 12px; font-size: 12px; overflow-x: auto; margin-top: 12px; }
+.cl-dsl, .cl-gal { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; font-size: 13px; }
+.linklike { background: none; border: 0; padding: 0; color: var(--accent); cursor: pointer; text-align: left; font: inherit; }
 /* AI 判讀（情報、法規彈出視窗） */
 .ai-read .ai-read-t { margin: 6px 0 10px; line-height: 1.7; }
 .ai-read .ai-read-act { margin: 8px 0 6px; padding-left: 1.2em; line-height: 1.7; }
@@ -966,6 +997,7 @@ table.kv th[scope=row] { width: 34%; color: var(--ink-2); font-weight: 500; back
 <script src="js/pages.js"></script>
 <script src="js/account.js"></script>
 <script src="js/collab.js"></script>
+<script src="js/chartlab.js"></script>
 <script src="auth.js"></script>
 <script src="boot.js"></script>
 </body></html>

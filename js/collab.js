@@ -150,6 +150,8 @@
   // 文字裡的連結：站內新聞／法規連結（複製連結產生的）顯示成標題，點擊打開中央彈出視窗；其他網址照常開新分頁
   const linkify = (text) => esc(text).replace(/https?:\/\/[^\s<]+/g, (url) => {
     const raw = url.replace(/&amp;/g, "&"), m = raw.match(/#(intel\?news|regs\?reg)=([A-Za-z0-9_]+)/);
+    const ch = raw.match(/#chartlab\?chart=([A-Za-z0-9_]+)/);   // AI 製圖助手分享的圖表（js/chartlab.js）
+    if (ch) { let c = null; try { c = (JSON.parse(localStorage.getItem("radar-charts-v1") || "[]") || []).find((x) => x.id === ch[1]); } catch (e) {} return `<a class="news-link" href="#chartlab?chart=${esc(ch[1])}">📊 ${esc(c ? c.title : t("圖表"))}</a>`; }
     if (m) { const id = decodeURIComponent(m[2]), x = m[1].startsWith("intel") ? R.news(id) : R.reg(id); if (x) return `<button type="button" class="news-link" data-open-target="${esc(id)}">📰 ${esc(x.t)}</button>`; }
     return `<a href="${url}" target="_blank" rel="noopener noreferrer">${url}</a>`;
   }).replace(/\n/g, "<br>");

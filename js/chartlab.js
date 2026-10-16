@@ -114,6 +114,18 @@
     }
   };
 
+  // 模型有時把 dataset、filters 放進 mindmap／table 物件裡：先拉到最外層再檢查
+  const normalize = (plan) => {
+    if (!plan || typeof plan !== "object") return plan;
+    for (const k of ["mindmap", "table", "flow"]) {
+      const o = plan[k];
+      if (o && typeof o === "object") {
+        if (!plan.dataset && o.dataset) plan.dataset = o.dataset;
+        if (!(plan.filters || []).length && Array.isArray(o.filters)) plan.filters = o.filters;
+      }
+    }
+    return plan;
+  };
   // 檢查 AI 給的計畫：資料集、欄位都要存在；不合格就當成「找不到」並說明
   const check = (plan) => {
     if (!plan || typeof plan !== "object" || !KINDS.includes(plan.kind)) return T("AI 回傳的計畫格式不正確");
@@ -465,7 +477,7 @@ JSON 格式：
 
   // 依計畫算出結果並畫出來；saved＝從圖表庫打開的
   async function render(v, c, saved, my = ++seq) {
-    const out = R.$("#clOut", v), plan = c.plan || {};
+    const out = R.$("#clOut", v), plan = normalize(c.plan || {});
     const err = check(plan);
     if (err || plan.kind === "none") {
       cur = null;

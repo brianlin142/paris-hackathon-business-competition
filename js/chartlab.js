@@ -168,7 +168,7 @@
           return names.slice(0, 5).map((l) => ({ label: cut(l) })).concat(names.length > 5 ? [{ label: T("…等 {n} 項", { n: names.length }) }] : []);
         }
         const g = new Map(); rs.forEach((r) => { const k = r[levels[depth]] == null || r[levels[depth]] === "" ? "（未載明）" : String(r[levels[depth]]); (g.get(k) || g.set(k, []).get(k)).push(r); });
-        return [...g].sort((a, b) => b[1].length - a[1].length).slice(0, maxBranch).map(([k, sub]) => ({ label: `${k}（${sub.length}）`, children: build(sub, depth + 1) }));
+        return [...g].sort((a, b) => b[1].length - a[1].length).slice(0, maxBranch).map(([k, sub]) => ({ label: `${k.length > 24 ? k.slice(0, 24) + "…" : k}（${sub.length}）`, children: build(sub, depth + 1) }));
       };
       // 節點太多就看不清楚：先拿掉最後一層的項目名稱，還是太多就減少每層的分支數
       const size = (nd) => 1 + (nd.children || []).reduce((a, c) => a + size(c), 0);

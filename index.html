@@ -1,4 +1,4 @@
-<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light}body{margin:0}[hidden]{display:none!important}</style><title>商品情報雷達</title><link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22%3E%3Ctext y=%22.9em%22 font-size=%2290%22%3E%F0%9F%93%A1%3C/text%3E%3C/svg%3E"></head><body>
+<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light}body{margin:0}[hidden]{display:none!important}</style><title>市場數據整合系統</title><link rel="icon" type="image/svg+xml" href="public/brand/logo.svg"></head><body>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&family=IBM+Plex+Mono:wght@400;500&display=swap">
@@ -59,24 +59,21 @@ p { margin: 0; }
 .small { font-size: 12px; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 
-/* ---------- shell：上層細條＋主選單列（mega menu）＋全寬內容 ---------- */
+/* ---------- shell：主選單列（mega menu，貼齊頁面頂端）＋全寬內容 ---------- */
 .app { min-height: 100%; display: flex; flex-direction: column; }
 .wrap { max-width: 1200px; margin: 0 auto; padding: 0 32px; width: 100%; }
-.util-bar { background: var(--surface-2); border-bottom: 1px solid var(--line); font-size: 13px; }
-.util-bar .wrap { display: flex; justify-content: flex-end; align-items: center; gap: 14px; min-height: 36px; flex-wrap: wrap; }
 .role-pick { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--ink-2); }
 .role-pick select { padding: 2px 8px; font-size: 13px; max-width: 220px; background: var(--surface); }
-.ai-chip { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; padding: 2px 10px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); white-space: nowrap; cursor: pointer; }
-.ai-chip i { width: 8px; height: 8px; border-radius: 50%; background: var(--warn); display: inline-block; }
-.ai-chip.live i { background: var(--good); }
-.util-link { border: 0; background: none; padding: 2px 4px; color: var(--ink-2); cursor: pointer; font-size: 13px; }
-.util-link:hover { color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
 
 .mainbar { position: sticky; top: 0; z-index: 30; background: var(--surface); border-bottom: 1px solid var(--line); }
 .mainbar > .wrap { display: flex; align-items: stretch; gap: 24px; height: 72px; }
-.brand { display: flex; align-items: center; gap: 10px; text-decoration: none; color: var(--ink); flex: none; }
-.brand svg { flex: none; }
-.brand b { font-size: 19px; letter-spacing: .02em; }
+/* 品牌：Logo（public/brand/logo.svg，深淺色背景都看得清楚）＋系統名稱 */
+.brand { display: flex; align-items: center; gap: 12px; text-decoration: none; color: var(--ink); flex: none; }
+.brand-logo { display: block; height: 40px; width: auto; max-width: none; flex: none; }
+.brand b { font-size: 17px; letter-spacing: .02em; white-space: nowrap; }
+/* 中等寬度放不下 Logo＋名稱＋5 個主選單：英文名稱較長先折成兩行，再窄就只留 Logo、主選單間距縮小 */
+@media (min-width: 901px) and (max-width: 1200px) { html[lang="en"] .brand b { white-space: normal; max-width: 10em; font-size: 15px; line-height: 1.2; } }
+@media (min-width: 901px) and (max-width: 1100px) { .brand b { display: none; } .mg-btn { padding: 0 14px; } }
 .mnav { display: flex; align-items: stretch; gap: 4px; flex: 1; justify-content: center; }
 .mg { display: flex; }
 .mg-btn { border: 0; background: none; cursor: pointer; padding: 0 20px; font-size: 17px; font-weight: 500; color: var(--ink); display: inline-flex; align-items: center; gap: 6px; border-bottom: 3px solid transparent; border-top: 3px solid transparent; white-space: nowrap; }
@@ -87,14 +84,14 @@ p { margin: 0; }
 .mega { display: none; position: absolute; left: 0; right: 0; top: 100%; background: var(--surface); border-bottom: 1px solid var(--line); box-shadow: 0 16px 32px rgba(19,26,23,.10); }
 .mg.open .mega { display: block; }
 @media (hover: hover) and (min-width: 901px) { .mg:hover .mega { display: block; } .mg:hover .mg-btn { color: var(--accent); } }
-.mega-in { display: grid; grid-template-columns: 240px minmax(0, 1fr); gap: 40px; padding-top: 32px; padding-bottom: 36px; }
-.mega-h { font-size: 26px; font-weight: 700; color: var(--accent); }
-.mega-items { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px 24px; }
+.mega-in { padding-top: 32px; padding-bottom: 36px; }
+/* 子項目從面板左緣開始排；每欄至少 320px，說明文字不會被擠成一兩個字一行 */
+.mega-items { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 8px 24px; }
 .mega-items a { display: flex; flex-direction: column; gap: 4px; padding: 14px 16px; border-radius: 10px; text-decoration: none; color: var(--ink); }
 .mega-items a:hover, .mega-items a:focus-visible { background: var(--accent-soft); }
 .mega-items a b { font-size: 18px; font-weight: 700; }
 .mega-items a[aria-current="page"] b { color: var(--accent); }
-.mega-items a span { font-size: 14px; color: var(--ink-2); line-height: 1.5; }
+.mega-items a span { font-size: 14px; color: var(--ink-2); line-height: 1.5; text-wrap: pretty; }
 .mtools { display: flex; align-items: center; gap: 6px; flex: none; }
 .mtools .icon-btn { width: 42px; height: 42px; border-color: transparent; background: transparent; }
 .mtools .icon-btn:hover { background: var(--surface-2); }
@@ -530,14 +527,16 @@ table.kv-t { font-size: 15px; }
 .bref-ref { position: absolute; top: 0; bottom: -6px; border-left: 2px dashed var(--ink-2); z-index: 1; pointer-events: none; }
 .bref-ref span { position: absolute; top: 0; left: 8px; font-size: 14px; color: var(--ink-2); white-space: nowrap; background: var(--surface); padding: 0 4px; }
 .mech-t td:first-child { font-weight: 500; }
+.mech-t thead th { white-space: normal; vertical-align: bottom; } /* 英文表頭較長，允許換行，避免整張表橫向捲動 */
 /* 市場數據：總覽卡片與單一圖表頁 */
 .mk-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; }
 .mk-grp { margin: 36px 0 4px; }
-.mk-card { position: relative; display: flex; flex-direction: column; gap: 8px; padding: 26px 28px 30px; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; text-decoration: none; color: var(--ink); transition: box-shadow .18s, border-color .18s, transform .18s; min-height: 190px; }
+/* 主數字以說明文字字級為基準：桌機 1.7 倍、手機 1.45 倍 */
+.mk-card { --kpi-sub-size: 15px; --kpi-value-size: calc(var(--kpi-sub-size) * 1.7); position: relative; display: flex; flex-direction: column; gap: 6px; padding: 22px 28px 24px; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; text-decoration: none; color: var(--ink); transition: box-shadow .18s, border-color .18s, transform .18s; min-height: 160px; }
 .mk-card:hover, .mk-card:focus-visible { border-color: var(--accent); box-shadow: 0 10px 28px rgba(19,26,23,.14); transform: translateY(-2px); }
 .mk-t { font-size: 17px; font-weight: 700; color: var(--ink-2); }
-.mk-big { font-size: 38px; font-weight: 700; line-height: 1.15; color: var(--ink); margin-top: 4px; }
-.mk-sub { font-size: 15px; color: var(--ink-2); line-height: 1.6; padding-right: 24px; }
+.mk-big { font-size: var(--kpi-value-size); font-weight: 700; line-height: 1.2; color: var(--ink); margin-top: 2px; white-space: nowrap; }
+.mk-sub { font-size: var(--kpi-sub-size); color: var(--ink-2); line-height: 1.6; padding-right: 24px; }
 .mk-go { position: absolute; right: 24px; bottom: 22px; font-size: 20px; color: var(--muted); transition: color .18s, transform .18s; }
 .mk-card:hover .mk-go { color: var(--accent); transform: translateX(3px); }
 .mk-page { padding: 32px 36px; }
@@ -554,7 +553,7 @@ table.kv-t { font-size: 15px; }
 .chart-xl .stack > div:not(.hb) { grid-template-columns: minmax(90px, 150px) minmax(0, 1fr) !important; }
 .chart-xl .stack > div:not(.hb) > span:last-child { height: 38px !important; }
 @media (max-width: 1000px) { .mk-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-@media (max-width: 600px) { .mk-grid { grid-template-columns: minmax(0, 1fr); } .mk-page { padding: 20px; } .mk-big { font-size: 32px; } }
+@media (max-width: 600px) { .mk-grid { grid-template-columns: minmax(0, 1fr); } .mk-page { padding: 20px; } .mk-card { --kpi-value-size: calc(var(--kpi-sub-size) * 1.45); } }
 /* 疊在側邊欄上方的第二層彈出視窗 */
 #layer2 .scrim { z-index: 64; }
 #layer2 .modal { z-index: 66; }
@@ -593,7 +592,7 @@ table.kv-t { font-size: 15px; }
 .acc-row p { color: var(--ink-2); }
 /* 團隊協作：任務＋聊天室（js/collab.js） */
 .user-btn { position: relative; }
-/* 「我的」旁的聊天未讀小紅點、面板裡的未讀數字 */
+/* 「帳戶」旁的聊天未讀小紅點、面板裡的未讀數字 */
 .mg-btn { position: relative; }
 .mg-dot { position: absolute; top: 18px; right: 8px; width: 9px; height: 9px; border-radius: 50%; background: var(--crit); }
 .mega-items a b .badge { margin-left: 8px; vertical-align: 2px; font-size: 12px; }
@@ -907,6 +906,13 @@ input[type=date] { border: 1px solid var(--line-strong); background: var(--surfa
 .avatar.sm { width: 24px; height: 24px; font-size: 11px; }
 .user-pop .menu a { display: block; text-align: left; padding: 8px 10px; border-radius: 6px; color: var(--ink); text-decoration: none; }
 .user-pop .menu a:hover { background: var(--surface-2); }
+/* 帳戶選單最上方：個人資訊整塊可點，前往個人帳戶 */
+.um-head { padding: 6px; border-bottom: 1px solid var(--line); }
+.um-me { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 6px; color: var(--ink); text-decoration: none; cursor: pointer; min-width: 0; }
+.um-me:hover { background: var(--surface-2); }
+.um-me-t { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.um-me-t b, .um-me-t span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.um-go { flex: none; color: var(--muted); font-size: 20px; line-height: 1; }
 .user-pop .menu + .menu, .um-prefs + .menu { border-top: 1px solid var(--line); }
 .um-prefs { border-top: 1px solid var(--line); padding: 8px 14px; display: flex; flex-direction: column; gap: 8px; }
 .um-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
@@ -939,15 +945,16 @@ table.kv th[scope=row] { width: 34%; color: var(--ink-2); font-weight: 500; back
 @media (max-width: 900px) {
   .wrap { padding: 0 16px; }
   .mainbar > .wrap { height: 60px; gap: 8px; }
-  .brand b { font-size: 17px; }
+  .brand { gap: 10px; }
+  .brand-logo { height: 36px; }
+  .brand b { font-size: 15px; }
   .menu-btn { display: inline-flex !important; }
   .mnav { display: none; position: absolute; left: 0; right: 0; top: 100%; flex-direction: column; background: var(--surface); border-bottom: 1px solid var(--line); box-shadow: 0 16px 32px rgba(19,26,23,.12); max-height: calc(100vh - 60px); overflow-y: auto; padding: 8px 0; }
   .mnav.open { display: flex; }
   .mg { flex-direction: column; }
   .mg-btn { padding: 14px 16px; justify-content: space-between; font-size: 18px; border: 0; }
   .mega { position: static; box-shadow: none; border: 0; }
-  .mega-in { grid-template-columns: minmax(0, 1fr); padding: 0 0 8px; gap: 0; }
-  .mega-h { display: none; }
+  .mega-in { padding: 0 0 8px; }
   .mega-items { grid-template-columns: minmax(0, 1fr); gap: 0; }
   .mega-items a { padding: 10px 16px 10px 28px; }
   .mtools { margin-left: auto; }
@@ -965,6 +972,9 @@ table.kv th[scope=row] { width: 34%; color: var(--ink-2); font-weight: 500; back
   .item { grid-template-columns: minmax(0, 1fr); gap: 4px; }
   .ph h1 { font-size: 26px; }
   .hide-sm { display: none; }
+  .brand b { display: none; } /* 手機空間不足：只留 Logo */
+  /* 手機：鈴鐺不在最右邊，面板改成貼齊 header 下緣、左右留 16px，避免超出螢幕 */
+  .mtools .pop, #bellPop, .pop.user-pop { position: fixed; top: 66px; left: 16px; right: 16px; width: auto; }
   .role-pick select { max-width: 140px; }
   .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .ho-board { grid-template-columns: minmax(0, 1fr); }
@@ -975,14 +985,10 @@ table.kv th[scope=row] { width: 34%; color: var(--ink-2); font-weight: 500; back
 
 <div class="login" id="login" hidden></div>
 <div class="app" id="app" hidden>
-  <div class="util-bar"><div class="wrap">
-    <button class="ai-chip" id="aiChip" title="AI 連線狀態"><i></i><span>示範模式</span></button>
-    <button class="util-link" id="tourBtn" data-i18n="Demo 導覽">Demo 導覽</button>
-  </div></div>
   <header class="mainbar" id="mainbar"><div class="wrap">
-    <a class="brand" href="#home" aria-label="商品情報雷達・回首頁">
-      <svg width="34" height="34" viewBox="0 0 30 30" aria-hidden="true"><circle cx="15" cy="15" r="13" fill="none" stroke="var(--accent)" stroke-width="1.5"/><circle cx="15" cy="15" r="8" fill="none" stroke="var(--accent)" stroke-width="1" opacity=".55"/><path d="M15 15 L15 2 A13 13 0 0 1 26.3 8.5 Z" fill="var(--accent)" opacity=".28"/><circle cx="21" cy="9.5" r="2" fill="var(--crit)"/><circle cx="15" cy="15" r="1.6" fill="var(--accent)"/></svg>
-      <b data-i18n="商品情報雷達">商品情報雷達</b>
+    <a class="brand" href="#home" aria-label="市場數據整合系統・回首頁" data-i18n-aria="市場數據整合系統・回首頁">
+      <img class="brand-logo" src="public/brand/logo.svg" alt="">
+      <b data-i18n="市場數據整合系統">市場數據整合系統</b>
     </a>
     <nav class="mnav" id="nav" aria-label="主選單"></nav>
     <div class="mtools">

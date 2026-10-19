@@ -11,6 +11,9 @@
   R.$ = (sel, root = document) => root.querySelector(sel);
   R.$$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
   R.fmt = (n, d = 0) => (n == null || isNaN(n) ? "—" : Number(n).toLocaleString("zh-TW", { minimumFractionDigits: d, maximumFractionDigits: d }));
+  // 數量＋單位：中文「128 張」「3 家」；英文「128 products」「3 banks」（1 用單數）。只改顯示，資料仍是數字
+  const COUNT_UNIT = { product: ["張", "product", "products"], bank: ["家", "bank", "banks"] };
+  R.count = (n, kind) => { const u = COUNT_UNIT[kind]; return window.I18N.lang === "en" ? `${R.fmt(n)} ${u[n === 1 ? 1 : 2]}` : `${R.fmt(n)} ${u[0]}`; };
   R.sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   R.uid = () => Math.random().toString(36).slice(2, 9);
   R.now = () => { const d = new Date(); const p = (x) => String(x).padStart(2, "0"); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`; };
@@ -418,7 +421,7 @@
       s.addShape(p.ShapeType.rect, { x: 0, y: 0, w: 0.25, h: 7.5, fill: { color: acc } });
       s.addText(deck.title, { x: 0.8, y: 2.4, w: 11.5, h: 1.2, fontFace: F, fontSize: 36, bold: true, color: ink });
       s.addText(deck.sub || "", { x: 0.8, y: 3.6, w: 11.5, h: 0.8, fontFace: F, fontSize: 16, color: mut });
-      s.addText("商品情報雷達｜AI 產生內容僅供參考，決策前請查證來源", { x: 0.8, y: 6.6, w: 11.5, h: 0.4, fontFace: F, fontSize: 11, color: mut });
+      s.addText("市場數據整合系統｜AI 產生內容僅供參考，決策前請查證來源", { x: 0.8, y: 6.6, w: 11.5, h: 0.4, fontFace: F, fontSize: 11, color: mut });
       deck.slides.forEach((d, i) => {
         const sl = p.addSlide(); sl.background = { color: "FCFCFB" };
         sl.addText(d.title, { x: 0.6, y: 0.35, w: 12, h: 0.7, fontFace: F, fontSize: 24, bold: true, color: ink });
@@ -541,11 +544,11 @@
   R.ROUTES = {};
   // 主選單：4 個大項，滑鼠移上去（或點擊）展開 mega menu；個人帳戶等放在右上角頭像選單
   R.NAV = [
-    { h: "情報", items: [{ id: "intel", t: "情報動態", d: "競品、市場與監理新聞，每天自動更新" }, { id: "regs", t: "法規動態", d: "保險法規異動、函釋與草案預告" }] },
-    { h: "商品", items: [{ id: "products", t: "商品資料庫", d: "各公司商品規格、版本紀錄與並排比較" }, { id: "rates", t: "利率與投資型機制", d: "美元利變宣告利率與投資型條款機制" }] },
+    { h: "新聞資訊", items: [{ id: "intel", t: "新聞動態", d: "競品、市場與監理新聞，每天自動更新" }, { id: "regs", t: "法規動態", d: "保險法規異動、函釋與草案預告" }] },
+    { h: "商品", items: [{ id: "products", t: "商品資料庫", d: "各公司商品規格、版本紀錄與並排比較" }, { id: "rates", t: "利率", d: "美元利變宣告利率與投資型條款機制" }] },
     { h: "市場", items: [{ id: "market", t: "市場數據", d: "保費收入、通路結構與同業經營指標" }, { id: "companies", t: "競爭公司", d: "各家公司檔案與正面競爭矩陣" }] },
     { h: "AI 工具", items: [{ id: "assistant", t: "AI 研究助理", d: "用自然語言問市場與競品問題" }, { id: "chartlab", t: "AI 製圖助手", d: "一句話產生圖表、比較表、流程圖，可分享給團隊" }, { id: "ideas", t: "商品機會雷達", d: "綜合趨勢與競品空缺，提出商品機會" }, { id: "reports", t: "報告中心", d: "一鍵產出週報與主題報告" }, { id: "trust", t: "AI 可信度", d: "AI 的資料來源、限制與人工覆核" }] },
-    { h: "我的", items: [{ id: "account", t: "個人帳戶", d: "個人資料、密碼與外觀語言偏好" }, { id: "watch", t: "追蹤與通知", d: "追蹤公司，有新聞或新任務時通知你" }, { id: "collab", t: "團隊協作", d: "任務指派與團隊聊天室" }, { id: "admin", t: "後台管理", d: "資料來源、使用者與權限（限管理員）" }] },
+    { h: "帳戶", items: [{ id: "account", t: "個人帳戶", d: "個人資料、密碼與外觀語言偏好" }, { id: "watch", t: "追蹤與通知", d: "追蹤公司，有新聞或新任務時通知你" }, { id: "collab", t: "團隊協作", d: "任務指派與團隊聊天室" }, { id: "admin", t: "後台管理", d: "資料來源、使用者與權限（限管理員）" }] },
   ];
   const caret = `<svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 4.5 6 8l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
   R.renderNav = () => {
@@ -553,9 +556,9 @@
     const t = window.I18N.t;
     document.getElementById("nav").innerHTML = R.NAV.map((g, i) => `<div class="mg${g.items.some((n) => n.id === cur) ? " cur" : ""}">
       <button type="button" class="mg-btn" aria-expanded="false" aria-controls="mega${i}">${t(g.h)}${caret}</button>
-      <div class="mega" id="mega${i}"><div class="wrap mega-in"><div class="mega-h">${t(g.h)}</div>
+      <div class="mega" id="mega${i}"><div class="wrap mega-in">
         <div class="mega-items">${g.items.map((n) => `<a href="#${n.id}" ${cur === n.id ? 'aria-current="page"' : ""}><b>${t(n.t)}</b><span>${t(n.d)}</span></a>`).join("")}</div></div></div></div>`).join("");
-    if (R.renderChatBadge) R.renderChatBadge(); // 團隊協作的未讀：「我的」旁的小紅點、面板裡「團隊協作」旁的數字
+    if (R.renderChatBadge) R.renderChatBadge(); // 團隊協作的未讀：「帳戶」旁的小紅點、面板裡「團隊協作」旁的數字
   };
   // 關閉所有下拉面板（換頁、點外面、按 Esc 時）
   R.closeMenus = () => {

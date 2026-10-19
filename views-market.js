@@ -146,16 +146,16 @@
   };
 
   // ================= H. COMPANIES =================
-  // 表格：各類商品張數、有上架的銀行家數（資料庫有收錄的才有數字，沒有顯示「—」）；排序依與法巴的重疊度
+  // 表格：各類商品張數（「128 張」）、有上架的銀行家數（「3 家」）；資料庫有收錄的才有數字，沒有顯示「—」；排序依與法巴的重疊度
   const self = () => R.co("cardif");
   const overlap = (c) => { const s = self(); const lines = c.lines.filter((l) => s.lines.includes(l) || l === "usd"); const ch = c.channels.filter((x) => s.channels.includes(x)); return { lines, ch, score: lines.length * 2 + ch.length }; };
   const coStats = (id) => { const ps = R.allProducts().filter((p) => p.co === id); const by = {}; ps.forEach((p) => (by[p.line] = (by[p.line] || 0) + 1)); return { by, banks: new Set(ps.flatMap((p) => p.banks || [])).size, n: ps.length }; };
-  const dash = (n, unit = "") => (n ? `${n}${unit}` : "—");
+  const dash = (n, kind) => (n ? R.count(n, kind) : "—");
   R.ROUTES.companies = (v) => {
     const list = D.COMPANIES.filter((c) => !c.self).map((c) => ({ c, o: overlap(c), n: R.allNews().filter((n) => n.co.includes(c.id) && R.daysAgo(n.d) <= 30).length })).sort((a, b) => b.o.score - a.o.score || b.n - a.n);
-    const row = (c, cls) => { const st = coStats(c.id); return `<tr class="click ${cls}" data-open-co="${c.id}"><td>${esc(c.name)}</td><td>${esc(T(c.type))}</td>${Object.keys(D.LINES).map((l) => `<td class="num">${dash(st.by[l])}</td>`).join("")}<td class="num">${dash(st.banks, " 家")}</td></tr>`; };
+    const row = (c, cls) => { const st = coStats(c.id); return `<tr class="click ${cls}" data-open-co="${c.id}"><td>${esc(c.name)}</td><td>${esc(T(c.type))}</td>${Object.keys(D.LINES).map((l) => `<td class="num">${dash(st.by[l], "product")}</td>`).join("")}<td class="num">${dash(st.banks, "bank")}</td></tr>`; };
     v.innerHTML = `<div class="ph"><div><h1>${T("競爭公司")}</h1></div></div>
-      <section class="card list-card"><div class="tw tw-plain"><table class="t t-lg co-t"><thead><tr><th>${T("公司")}</th><th>${T("類型")}</th>${Object.values(D.LINES).map((l) => `<th class="num">${esc(l.name)}</th>`).join("")}<th class="num">${T("銀行通路")}</th></tr></thead><tbody>
+      <section class="card list-card"><div class="tw tw-plain"><table class="t t-lg co-t"><thead><tr><th>${T("公司")}</th><th>${T("類型")}</th>${Object.values(D.LINES).map((l) => `<th class="num">${esc(T(l.name))}</th>`).join("")}<th class="num">${T("銀行通路")}</th></tr></thead><tbody>
         ${row(self(), "self")}${list.map(({ c }) => row(c, "")).join("")}</tbody></table></div></section>`;
   };
   R.openCompany = (id) => {

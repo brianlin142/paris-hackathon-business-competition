@@ -29,4 +29,4 @@ http.createServer(async (req, res) => {
   if (!path.startsWith(ROOT) || path.includes("node_modules") || /\.env/.test(path)) { res.writeHead(403).end(); return; }
   try { const data = await readFile(path); res.writeHead(200, { "content-type": TYPES[extname(path)] || "application/octet-stream" }).end(data); }
   catch (e) { res.writeHead(404).end("Not found"); }
-}).listen(PORT, () => console.log(`商品情報雷達：http://localhost:${PORT}`));
+}).listen(PORT, () => console.log(`市場數據整合系統：http://localhost:${PORT}`));

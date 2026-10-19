@@ -1,4 +1,4 @@
-/* views-intel.js — B 情報動態、G 法規動態、情報詳細頁（A 今日總覽已移到 js/home.js） */
+/* views-intel.js — B 新聞動態、G 法規動態、情報詳細頁（A 今日總覽已移到 js/home.js） */
 (function () {
   const T = (s, vars) => window.I18N.t(s, vars); // 介面文字翻譯（js/i18n.js）；這個檔案的 t 常被當區域變數，所以用 T
   const R = window.R, D = R.D, esc = R.esc;
@@ -12,7 +12,7 @@
     return { recent, score, lvl, n7: recent.filter((n) => R.daysAgo(n.d) <= 7).length, n30: R.allNews().filter((n) => n.lines.includes(line) && R.daysAgo(n.d) <= 30).length };
   };
   R.heat = heat;
-  // 新版新聞列表的一列：只有日期和標題（情報動態、首頁、商品頁的相關新聞共用）
+  // 新版新聞列表的一列：只有日期和標題（新聞動態、首頁、商品頁的相關新聞共用）
   R.newsRow = (n) => `<button type="button" class="nrow" data-open-news="${esc(n.id)}"><span class="nrow-d tnum">${esc(n.d.slice(5).replace("-", "/"))}</span><span class="nrow-t">${esc(n.t)}</span></button>`;
 
   // ================= B. INTEL =================
@@ -20,7 +20,7 @@
   R.ROUTES.intel = (v) => {
     const f = Object.assign({ q: "", co: "", cat: "", days: 0, page: 1 }, R.intelState || {});
     R.intelState = f;
-    v.innerHTML = `<div class="ph"><div class="ph-row"><h1>${T("情報動態")}</h1><button class="btn primary lg" id="ingestBtn" data-need="edit">${T("立即抓取最新情報")}</button></div></div>
+    v.innerHTML = `<div class="ph"><div class="ph-row"><h1>${T("新聞動態")}</h1><button class="btn primary lg" id="ingestBtn" data-need="edit">${T("立即抓取最新情報")}</button></div></div>
       <div class="filters">
         <div class="field f-q"><label for="fq">${T("關鍵字")}</label><input id="fq" type="search" value="${esc(f.q)}" placeholder="${T("例如：分紅、宣告利率、安聯")}"></div>
         <div class="field"><label for="fco">${T("公司")}</label><select id="fco"><option value="">${T("全部公司")}</option>${D.COMPANIES.map((c) => `<option value="${c.id}" ${f.co === c.id ? "selected" : ""}>${esc(c.name)}</option>`).join("")}</select></div>
@@ -67,7 +67,7 @@
           row.innerHTML = `<div class="row between"><b>${esc(n.t)}</b>${R.impHTML(n.imp)}</div><div class="meta row" style="margin-top:4px"><span class="chip">${esc(T(n.cat))}</span>${n.co.map((c) => `<span class="chip">${esc(R.coName(c))}</span>`).join("")}${n.lines.map(R.lineChip).join("")}${R.dirHTML(n.impact.dir)}<span class="tag-ai">${r.demo ? "示範分析" : "AI 即時分析"}</span></div><div class="small ink2" style="margin-top:4px">${esc(n.why)}</div>`;
         } catch (e) { row.innerHTML += `<div class="callout crit small">${esc(e.message)}</div>`; }
       }
-      log(`<div class="row" style="margin-top:6px"><button class="btn primary" id="ingDone">${T("查看情報動態")}</button></div>`);
+      log(`<div class="row" style="margin-top:6px"><button class="btn primary" id="ingDone">${T("查看新聞動態")}</button></div>`);
       el.querySelector("#ingDone").onclick = () => { R.closeLayer(); after && after(); R.renderBell(); };
     } });
   };

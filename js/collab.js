@@ -306,14 +306,14 @@
     ta.focus();
   }
 
-  // ---------- 未讀：主選單「我的」旁的小紅點、下拉面板中「團隊協作」旁的數字 ----------
+  // ---------- 未讀：主選單「帳戶」旁的小紅點、下拉面板中「團隊協作」旁的數字 ----------
   R.renderChatBadge = () => {
     if (!R.session) return;
     const n = R.collab.unreadTotal(), link = document.querySelector('#nav a[href="#collab"]'), mg = link && link.closest(".mg");
     if (!mg) return;
     const btn = mg.querySelector(".mg-btn");
     let dot = btn.querySelector(".mg-dot"); if (!dot) { dot = document.createElement("i"); dot.className = "mg-dot"; btn.appendChild(dot); }
-    dot.hidden = !n; btn.setAttribute("aria-label", n ? t("我的（{n} 則未讀訊息）", { n }) : t("我的"));
+    dot.hidden = !n; btn.setAttribute("aria-label", n ? t("帳戶（{n} 則未讀訊息）", { n }) : t("帳戶"));
     const b = link.querySelector("b"); let c = b.querySelector(".badge"); if (!c) { c = document.createElement("span"); c.className = "badge hot"; b.appendChild(c); }
     c.hidden = !n; c.textContent = n > 99 ? "99+" : n;
   };

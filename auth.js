@@ -153,14 +153,14 @@
   }, true);
 
   // ---------- login screen ----------
-  const BRAND = `<svg width="34" height="34" viewBox="0 0 30 30" aria-hidden="true"><circle cx="15" cy="15" r="13" fill="none" stroke="var(--accent)" stroke-width="1.5"/><circle cx="15" cy="15" r="8" fill="none" stroke="var(--accent)" stroke-width="1" opacity=".55"/><path d="M15 15 L15 2 A13 13 0 0 1 26.3 8.5 Z" fill="var(--accent)" opacity=".28"/><circle cx="21" cy="9.5" r="2" fill="var(--crit)"/><circle cx="15" cy="15" r="1.6" fill="var(--accent)"/></svg>`;
+  const BRAND = `<img src="public/brand/logo.svg" width="40" height="40" alt="">`; // 同頁首 Logo
   let lockTimer;
   const langSwitch = () => `<div class="seg" role="group" aria-label="${esc(t("語言"))}"><button type="button" data-ui-lang="zh" aria-pressed="${window.I18N.lang === "zh"}">中文</button><button type="button" data-ui-lang="en" aria-pressed="${window.I18N.lang === "en"}">English</button></div>`;
   const renderLogin = () => {
     const box = document.getElementById("login");
     const last = get(localStorage, LAST);
     box.innerHTML = `<div class="login-card">
-      <div class="login-brand">${BRAND}<div><b>${t("商品情報雷達")}</b><span>Product Intel</span></div></div>
+      <div class="login-brand">${BRAND}<div><b>${t("市場數據整合系統")}</b><span>Market Data Integration</span></div></div>
       <div><h1>${t("登入")}</h1><p class="small ink2">${t("法國巴黎人壽・商品開發團隊")}</p></div>
       <form id="lgForm" novalidate>
         <div class="field"><label for="lgUser">${t("使用者")}</label><select id="lgUser" autocomplete="username"><option value="">${t("請選擇使用者")}</option>${D.TEAM.map((m) => { const u = R.user(m.id); return `<option value="${m.id}" ${m.id === last ? "selected" : ""}>${esc(u.name)}・${esc(u.role)}</option>`; }).join("")}</select></div>
@@ -230,12 +230,14 @@
     av.textContent = p.name.slice(0, 1); av.style.background = p.color; av.style.color = "#fff";
     document.getElementById("userName").textContent = p.name;
     const pop = document.getElementById("userPop");
-    pop.innerHTML = `<div class="pop-h"><div class="row" style="flex-wrap:nowrap;gap:10px;min-width:0">${R.avatar(uid)}<div style="min-width:0"><b>${esc(p.name)}</b><div class="small muted">${esc(t(p.roleName))}・${esc(t(p.dept))}</div></div></div><span class="chip">${esc(t(p.perm))}</span></div>
+    // 最上方的個人資訊整塊可點，前往「個人帳戶」（路由同主選單的 #account）；這裡不顯示權限標籤，權限邏輯不變
+    pop.innerHTML = `<div class="um-head"><a class="um-me" href="#account" aria-label="${esc(t("前往個人帳戶"))}">${R.avatar(uid)}<span class="um-me-t"><b>${esc(p.name)}</b><span class="small muted">${esc(t(p.roleName))}・${esc(t(p.dept))}</span></span><span class="um-go" aria-hidden="true">›</span></a></div>
       <div class="menu"><button type="button" id="umPw">${t("修改密碼")}</button></div>
       <div class="um-prefs"><div class="um-row"><span class="small ink2">${t("外觀")}</span>${seg("外觀", pref.theme, [["light", t("淺色")], ["dark", t("深色")], ["system", t("跟隨系統")]])}</div>
         <div class="um-row"><span class="small ink2">${t("語言")}</span>${seg("語言", pref.lang || window.I18N.lang, [["zh", "中文"], ["en", "English"]])}</div></div>
       <div class="menu"><button type="button" id="umOut">${t("登出")}</button></div>`;
     const close = () => { pop.hidden = true; document.getElementById("userBtn").setAttribute("aria-expanded", "false"); };
+    pop.querySelector(".um-me").onclick = close;
     pop.querySelector("#umPw").onclick = () => { close(); R.pwDialog(); };
     pop.querySelector("#umOut").onclick = () => R.logout();
     pop.querySelectorAll("[data-um-theme]").forEach((b) => (b.onclick = (e) => { e.stopPropagation(); R.acct.updatePrefs(uid, { theme: b.dataset.umTheme }); renderUser(); }));

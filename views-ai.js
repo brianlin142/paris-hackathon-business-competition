@@ -238,7 +238,7 @@
         <section class="card"><h2 style="font-size:15px">${T("下次寄送")}</h2><p class="small ink2" style="margin-top:6px">${sch.on ? `下一個${esc(sch.day)} ${esc(sch.time)}，寄給 ${sch.to.length} 位同事（中文）與 ${sch.en.length} 位（英文）。` : "目前未啟用。"}</p>
           <div class="callout small" style="margin-top:10px">${T("原型不會真的寄出 email。正式版會串接公司郵件伺服器或 Microsoft Graph，並由排程服務每週觸發週報產生。")}</div></section></div>`;
       R.$("#scSave", el).onclick = () => { sch.on = R.$("#scOn", el).checked; sch.day = R.$("#scDay", el).value; sch.time = R.$("#scTime", el).value; sch.to = R.$$("[data-to]", el).filter((c) => c.checked).map((c) => c.dataset.to); sch.en = R.$$("[data-en]", el).filter((c) => c.checked).map((c) => c.dataset.en); R.save(); R.audit("更新定時寄送", `${sch.day} ${sch.time}`); R.toast(T("已儲存")); R.route(); };
-      R.$("#scTest", el).onclick = () => R.openSheet({ title: T("測試信預覽"), modal: true, wide: true, body: `<div class="small muted">寄件者：商品情報雷達 &lt;radar-noreply&gt;<br>${T("收件者：")}${sch.to.map((u) => esc(R.user(u).name)).join("、")}<br>${T("主旨：【情報週報】2026/09/27–10/03｜本週")} ${weekNews().filter((n) => n.imp >= 4).length} ${T("則重要情報")}</div><hr class="sep"><div class="md">${R.md(weeklyMD())}</div>` });
+      R.$("#scTest", el).onclick = () => R.openSheet({ title: T("測試信預覽"), modal: true, wide: true, body: `<div class="small muted">寄件者：市場數據整合系統 &lt;radar-noreply&gt;<br>${T("收件者：")}${sch.to.map((u) => esc(R.user(u).name)).join("、")}<br>${T("主旨：【情報週報】2026/09/27–10/03｜本週")} ${weekNews().filter((n) => n.imp >= 4).length} ${T("則重要情報")}</div><hr class="sep"><div class="md">${R.md(weeklyMD())}</div>` });
     }
   };
   const topicDemo = (q, l, ns, ps) => {

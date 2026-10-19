@@ -41,13 +41,13 @@
     const me0 = mech.find((m) => m.self), freeTop = mech.slice().sort((a, b) => b.free / b.n - a.free / a.n)[0];
     const mechText = me0 ? `法巴 ${me0.n} 張投資型商品中 ${me0.free} 張條款載明免收前置費用（${pctOf(me0.free, me0.n)}%），${me0.dist} 張有提解／撥回機制；免收前置費用比例最高的是${R.coName(freeTop.co)}（${pctOf(freeTop.free, freeTop.n)}%）。` : "";
     const pc = (n, d) => `<td class="num">${pctOf(n, d)}%</td>`;
-    v.innerHTML = `<div class="ph"><div><h1>${T("利率與投資型機制")}</h1></div></div>
+    v.innerHTML = `<div class="ph"><div><h1>${T("利率")}</h1></div></div>
       ${X ? `<p class="src-note">宣告利率取自${X.companies.map((c) => esc(c.name)).join("、")}官網公告（真實資料，最新 ${X.latest}），收錄全部有公告的美元利變與年金商品，看各公司的分布，不挑代表商品。趨勢線只用 7 個月都有公告的商品（固定樣本）。法巴官網沒有公告美元利變宣告利率。</p>` : `<div class="callout warn">${T("還沒有宣告利率資料。")}</div>`}
       ${X ? `<section class="card"><h2 class="sec-h">${+X.latest.slice(5)} 月宣告利率（各公司中位數）</h2><div id="rateD"></div>
         <h2 class="sec-h sec-h2">各公司中位數趨勢</h2><div id="rateC"></div>
         <div class="rule-note">${esc(rateSummary())}</div></section>` : ""}
       <section class="card"><h2 class="sec-h">投資型商品條款機制（各公司）</h2>
-        <div class="tw tw-plain"><table class="t t-lg mech-t"><thead><tr><th>公司</th><th class="num">商品數</th><th class="num">免收前置費用</th><th class="num">提解／撥回</th><th class="num">停利機制</th><th class="num">加值給付</th><th class="num">前置費用中位數</th><th class="num">解約費用上限中位數</th></tr></thead><tbody>${mech.map((m) => `<tr class="click ${m.self ? "self" : ""}" data-mco="${m.co}"><td>${esc(R.coName(m.co))}</td><td class="num">${m.n} 張</td>${pc(m.free, m.n)}${pc(m.dist, m.n)}${pc(m.stop, m.n)}${pc(m.bonus, m.n)}<td class="num">${m.front == null ? "—" : R.fmt(m.front, 1) + "%"}</td><td class="num">${m.surr == null ? "—" : R.fmt(m.surr, 1) + "%"}</td></tr>`).join("")}</tbody></table></div>
+        <div class="tw tw-plain"><table class="t t-lg mech-t"><thead><tr><th>${T("公司")}</th><th class="num">${T("商品數")}</th><th class="num">${T("免收前置費用")}</th><th class="num">${T("提解／撥回")}</th><th class="num">${T("停利機制")}</th><th class="num">${T("加值給付")}</th><th class="num">${T("前置費用中位數")}</th><th class="num">${T("解約費用上限中位數")}</th></tr></thead><tbody>${mech.map((m) => `<tr class="click ${m.self ? "self" : ""}" data-mco="${m.co}"><td>${esc(R.coName(m.co))}</td><td class="num">${R.count(m.n, "product")}</td>${pc(m.free, m.n)}${pc(m.dist, m.n)}${pc(m.stop, m.n)}${pc(m.bonus, m.n)}<td class="num">${m.front == null ? "—" : R.fmt(m.front, 1) + "%"}</td><td class="num">${m.surr == null ? "—" : R.fmt(m.surr, 1) + "%"}</td></tr>`).join("")}</tbody></table></div>
         <div class="rule-note">${esc(mechText)}</div></section>`;
     if (X) {
       R.barsRef(R.$("#rateD", v), X.dist.slice().sort((a, b) => b.med - a.med).map((d) => ({ label: R.coName(d.co), value: d.med })), { fmt: (x) => x.toFixed(2) + "%", min: 0, ref: X.market.med, refLabel: `市場中位數 ${X.market.med}%` });

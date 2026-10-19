@@ -1,7 +1,7 @@
 /*
  * js/pages.js － 改用 API 的頁面
  *   #event?id=     事件詳細：完整事件卡＋相關商品＋交辦紀錄
- *   #products      商品清單：依公司、險種、自家／競品篩選，勾選 2–4 張並排比較
+ *   #products      商品清單：依公司、險種、已追蹤公司篩選，勾選 2–4 張並排比較
  *   #product?id=   商品詳細：規格表、版本紀錄與差異、相關事件
  *   #compare?ids=  並排比較：差異欄位整列標底色＋AI 比較摘要
  * 資料只透過 window.API 取得。
@@ -56,17 +56,17 @@
   });
 
   // ================= 商品清單 =================
-  // 篩選：關鍵字（商品名稱）、公司、險種、全部／自家／競品；每頁 30 筆；勾選 2–4 張可並排比較
-  const pf = { q: "", company: "", line: "", self: "", page: 1 };
+  // 篩選：關鍵字（商品名稱）、公司、險種、全部／已追蹤（帳戶 → 追蹤與通知裡追蹤的公司）；每頁 30 筆；勾選 2–4 張可並排比較
+  const pf = { q: "", company: "", line: "", follow: "", page: 1 };
   // 其他頁面帶篩選條件進商品資料庫（例如競爭公司的「看全部」、利率頁的公司列）
-  R.productFilter = (o) => Object.assign(pf, { q: "", company: "", line: "", self: "", page: 1 }, o);
+  R.productFilter = (o) => Object.assign(pf, { q: "", company: "", line: "", follow: "", page: 1 }, o);
   R.ROUTES.products = (v) => {
     v.innerHTML = `<div class="ph"><div class="ph-row"><h1>${t("商品資料庫")}</h1><a class="btn primary lg" id="pGo" href="#compare" role="button">${t("並排比較")}</a></div></div>
       <div class="filters pfilters">
         <div class="field f-q"><label for="pfQ">${t("關鍵字")}</label><input id="pfQ" type="search" value="${esc(pf.q)}" placeholder="${t("輸入商品名稱，例如：美元、變額年金")}"></div>
         <div class="field"><label for="pfCo">${t("公司")}</label><select id="pfCo"><option value="">${t("全部公司")}</option></select></div>
         <div class="field"><label for="pfLine">${t("險種")}</label><select id="pfLine"><option value="">${t("全部險種")}</option>${Object.keys(API.LINES).map((k) => `<option value="${k}" ${pf.line === k ? "selected" : ""}>${esc(U.lineName(k))}</option>`).join("")}</select></div>
-        <div class="field"><span class="flabel">${t("自家／競品")}</span><div class="seg seg-lg" role="group" aria-label="${t("自家或競品")}">${[["", "全部"], ["self", "自家"], ["rival", "競品"]].map(([k, label]) => `<button type="button" data-self="${k}" aria-pressed="${pf.self === k}">${t(label)}</button>`).join("")}</div></div>
+        <div class="field"><span class="flabel" id="pfFollowL">${t("已追蹤公司")}</span><div class="seg seg-lg" role="group" aria-labelledby="pfFollowL">${[["", "全部"], ["followed", "已追蹤"]].map(([k, label]) => `<button type="button" data-follow="${k}" aria-pressed="${pf.follow === k}">${t(label)}</button>`).join("")}</div></div>
       </div>
       <section class="card list-card"><div id="pList"></div><div id="pPager"></div></section>`;
     // 公司選單：從全部商品取出公司
@@ -77,7 +77,7 @@
     v.querySelector("#pfQ").oninput = (e) => { pf.q = e.target.value.trim(); pf.page = 1; loadProducts(v); };
     v.querySelector("#pfCo").onchange = (e) => { pf.company = e.target.value; pf.page = 1; loadProducts(v); };
     v.querySelector("#pfLine").onchange = (e) => { pf.line = e.target.value; pf.page = 1; loadProducts(v); };
-    v.querySelectorAll("[data-self]").forEach((b) => (b.onclick = () => { pf.self = b.dataset.self; pf.page = 1; v.querySelectorAll("[data-self]").forEach((x) => x.setAttribute("aria-pressed", String(x === b))); loadProducts(v); }));
+    v.querySelectorAll("[data-follow]").forEach((b) => (b.onclick = () => { pf.follow = b.dataset.follow; pf.page = 1; v.querySelectorAll("[data-follow]").forEach((x) => x.setAttribute("aria-pressed", String(x === b))); loadProducts(v); }));
     v.querySelector("#pPager").onclick = (e) => { const b = e.target.closest("[data-page]"); if (!b) return; pf.page = +b.dataset.page; loadProducts(v); v.querySelector("#pList").scrollIntoView({ block: "start", behavior: "smooth" }); };
     v.querySelector("#pGo").onclick = (e) => { if (picked.length < 2) e.preventDefault(); };
     loadProducts(v);
@@ -96,10 +96,15 @@
     const q = {};
     if (pf.company) q.company = pf.company;
     if (pf.line) q.line = pf.line;
-    if (pf.self) q.is_self = pf.self === "self";
     U.loadInto(el, async () => {
       let rows = (await API.listProducts(q)).data.slice().sort((a, b) => (isSelf(b) ? 1 : 0) - (isSelf(a) ? 1 : 0) || a.line.localeCompare(b.line));
       if (pf.q) { const k = pf.q.toLowerCase(); rows = rows.filter((p) => p.name.toLowerCase().includes(k)); }
+      // 已追蹤：讀「追蹤與通知」的追蹤清單（R.followMap，跟著登入帳號）
+      if (pf.follow === "followed") {
+        const fm = R.followMap();
+        if (!Object.keys(fm).some((c) => R.co(c))) { pager.innerHTML = ""; return `<div class="empty stack" style="align-items:center"><p>${t("你還沒有追蹤任何公司")}</p><a class="btn primary" href="#watch">${t("前往追蹤公司")}</a></div>`; }
+        rows = rows.filter((p) => fm[p.company_id]);
+      }
       const pg = R.paginate(rows, pf.page, 30); pf.page = pg.page;
       pager.innerHTML = R.pagerHTML(pg);
       if (!rows.length) return `<div class="empty">${t("沒有符合條件的商品")}</div>`;
@@ -180,13 +185,13 @@
         U.loadInto(box, async () => { const r = await API.diffProduct(p.id, from, to); box.dataset.loaded = "1"; return U.renderDiffTable(r.data); });
       }
     }));
-    // 相關新聞：和情報動態是同一份資料（id 相同），點擊直接打開同一個中央彈出視窗；只列近一個月
+    // 相關新聞：和新聞動態是同一份資料（id 相同），點擊直接打開同一個中央彈出視窗；只列近一個月
     const recent = (p.events || []).filter((e) => R.daysAgo(e.published_at.slice(0, 10)) <= 31).sort((a, b) => b.published_at.localeCompare(a.published_at));
     evs.innerHTML = recent.length ? `<div class="nlist">${recent.map((e) => `<button type="button" class="nrow" data-ev-id="${esc(e.id)}"><span class="nrow-d tnum">${esc(e.published_at.slice(5, 10).replace("-", "/"))}</span><span class="nrow-t">${esc(e.title)}</span></button>`).join("")}</div>` : `<div class="empty">${t("近一個月沒有相關新聞")}</div>`;
     evs.querySelectorAll("[data-ev-id]").forEach((b) => (b.onclick = () => {
       const id = b.dataset.evId;
       if (R.news(id) || R.reg(id)) return R.openTarget(id);
-      const e = recent.find((x) => x.id === id), src = (e.sources || [])[0] || {}; // 還沒進情報動態的新聞（例如待抓取的那幾則）就用事件資料開
+      const e = recent.find((x) => x.id === id), src = (e.sources || [])[0] || {}; // 還沒進新聞動態的新聞（例如待抓取的那幾則）就用事件資料開
       R.openDetail({ title: e.title, date: e.published_at.slice(0, 10), summary: R.newsSummary({ id: e.id, gist: e.summary }), src: src.title, url: src.url, link: R.shareLink("intel", "news", e.id) });
     }));
   }

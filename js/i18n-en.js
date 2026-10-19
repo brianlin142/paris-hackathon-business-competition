@@ -26,6 +26,8 @@ window.I18N_EN = {
   "情報": "Intel",
   "今日總覽": "Overview",
   "情報動態": "Intel feed",
+  "新聞資訊": "News",
+  "新聞動態": "News feed",
   "法規動態": "Regulations",
   "商品": "Products",
   "商品資料庫": "Product database",
@@ -39,6 +41,8 @@ window.I18N_EN = {
   "商品機會雷達": "Opportunity radar",
   "報告中心": "Reports",
   "我的": "Me",
+  "帳戶": "Account",
+  "帳戶（{n} 則未讀訊息）": "Account ({n} unread messages)",
   "個人帳戶": "My account",
   "追蹤與通知": "Watchlist & alerts",
   "團隊協作": "Collaboration",
@@ -288,6 +292,9 @@ window.I18N_EN = {
   "依公司、險種篩選；勾選 2–4 張商品可以並排比較。": "Filter by company and line; tick 2–4 products to compare side by side.",
   "全部公司": "All companies",
   "自家或競品": "Ours or competitors",
+  "已追蹤公司": "Followed companies",
+  "你還沒有追蹤任何公司": "You aren't following any companies yet",
+  "前往追蹤公司": "Follow companies",
   "全部": "All",
   "競品": "Competitors",
   "並排比較": "Compare",
@@ -334,7 +341,8 @@ window.I18N_EN = {
   "共 {n} 個欄位，{d} 個有差異": "{n} fields, {d} differ",
 
   // ---------- 登入 ----------
-  "商品情報雷達": "Product Intel Radar",
+  "市場數據整合系統": "Market Data Integration System",
+  "市場數據整合系統・回首頁": "Market Data Integration System · Home",
   "登入": "Sign in",
   "法國巴黎人壽・商品開發團隊": "BNP Paribas Cardif · Product team",
   "使用者": "User",
@@ -465,6 +473,15 @@ window.I18N_EN = {
   // ---------- 改版：頂部主選單 ----------
   "搜尋": "Search",
   "利率與投資型機制": "Rates & investment mechanisms",
+  "利率": "Rates",
+  // 利率頁「投資型商品條款機制」表頭
+  "商品數": "Products",
+  "免收前置費用": "No front-end fee",
+  "提解／撥回": "Withdrawal / payout",
+  "停利機制": "Take-profit",
+  "加值給付": "Bonus payment",
+  "前置費用中位數": "Median front-end fee",
+  "解約費用上限中位數": "Median max surrender charge",
   "競品、市場與監理新聞，每天自動更新": "Competitor, market and regulatory news, updated daily",
   "保險法規異動、函釋與草案預告": "Insurance regulation changes, rulings and draft notices",
   "各公司商品規格、版本紀錄與並排比較": "Product specs, version history and side-by-side comparison",
@@ -474,10 +491,11 @@ window.I18N_EN = {
   "用自然語言問市場與競品問題": "Ask market and competitor questions in plain language",
   "綜合趨勢與競品空缺，提出商品機會": "Spot product opportunities from trends and competitor gaps",
   "一鍵產出週報與主題報告": "Generate weekly and topic reports in one click",
-  // ---------- 主選單「我的」 ----------
+  // ---------- 主選單「帳戶」 ----------
   "AI 的資料來源、限制與人工覆核": "AI data sources, limits and human review",
   "個人資料、密碼與外觀語言偏好": "Profile, password, theme and language",
   "追蹤公司，有新聞或新任務時通知你": "Follow companies; get notified of news and new tasks",
   "任務指派與團隊聊天室": "Task assignments and team chat",
   "資料來源、使用者與權限（限管理員）": "Data sources, users and permissions (admins only)",
+  "前往個人帳戶": "Go to my account",
 };

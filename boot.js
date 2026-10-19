@@ -2,13 +2,31 @@
 (function () {
   const T = (s, vars) => window.I18N.t(s, vars); // 介面文字翻譯（js/i18n.js）；這個檔案的 t 常被當區域變數，所以用 T
   const R = window.R, esc = R.esc;
-  const userPop = document.getElementById("userPop");
-  document.getElementById("userBtn").onclick = (e) => { e.stopPropagation(); userPop.hidden = !userPop.hidden; e.currentTarget.setAttribute("aria-expanded", !userPop.hidden); };
+  // 右上角兩個下拉面板（通知、帳戶選單）互斥：打開其中一個時，關掉另一個、收起 mega menu 與搜尋框
+  const userPop = document.getElementById("userPop"), userBtn = document.getElementById("userBtn");
+  const bellPop = document.getElementById("bellPop"), bellBtn = document.getElementById("bellBtn");
+  const closeUser = () => { userPop.hidden = true; userBtn.setAttribute("aria-expanded", "false"); };
+  const closeBell = () => { bellPop.hidden = true; bellBtn.setAttribute("aria-expanded", "false"); };
+  R.closeUserMenu = closeUser;
+  userBtn.onclick = (e) => {
+    e.stopPropagation();
+    const open = userPop.hidden;
+    closeBell(); R.closeMenus(); closeSearch();
+    userPop.hidden = !open; userBtn.setAttribute("aria-expanded", String(open));
+  };
+  bellBtn.setAttribute("aria-haspopup", "true"); bellBtn.setAttribute("aria-expanded", "false");
+  bellBtn.onclick = (e) => {
+    e.stopPropagation();
+    const open = bellPop.hidden;
+    closeUser(); R.closeMenus(); closeSearch();
+    if (open) R.renderBell();
+    bellPop.hidden = !open; bellBtn.setAttribute("aria-expanded", String(open));
+  };
   // 手機：漢堡按鈕展開主選單
   document.getElementById("menuBtn").onclick = (e) => {
     e.stopPropagation();
     const nav = document.getElementById("nav"), open = !nav.classList.contains("open");
-    R.closeMenus(); closeSearch();
+    R.closeMenus(); closeSearch(); closeBell(); closeUser();
     nav.classList.toggle("open", open); e.currentTarget.setAttribute("aria-expanded", String(open));
   };
   // 主選單大項：點擊展開／收合（觸控裝置沒有滑鼠移上去的效果）
@@ -30,19 +48,23 @@
   function closeSearch() { sPanel.hidden = true; sBtn.setAttribute("aria-expanded", "false"); document.getElementById("gsearchPop").hidden = true; }
   sBtn.onclick = (e) => {
     e.stopPropagation();
-    const open = sPanel.hidden; R.closeMenus(); closeSearch();
+    const open = sPanel.hidden; R.closeMenus(); closeSearch(); closeBell(); closeUser();
     if (open) { sPanel.hidden = false; sBtn.setAttribute("aria-expanded", "true"); document.getElementById("gsearch").focus(); }
   };
-  document.addEventListener("keydown", (e) => { if (e.key === "Escape") { R.closeMenus(); closeSearch(); } });
-  window.addEventListener("hashchange", closeSearch);
+  document.addEventListener("keydown", (e) => {
+    if (e.key !== "Escape") return;
+    // 面板開著時，Esc 關掉面板並把焦點還給觸發按鈕
+    const back = !bellPop.hidden ? bellBtn : !userPop.hidden ? userBtn : null;
+    R.closeMenus(); closeSearch(); closeBell(); closeUser();
+    if (back) back.focus();
+  });
+  window.addEventListener("hashchange", () => { closeSearch(); closeBell(); closeUser(); });
   document.addEventListener("click", (e) => {
     if (!e.target.closest("#nav") && !e.target.closest("#menuBtn")) R.closeMenus();
-    if (!e.target.closest("#bellBtn") && !e.target.closest("#bellPop")) document.getElementById("bellPop").hidden = true;
+    if (!e.target.closest("#bellBtn") && !e.target.closest("#bellPop")) closeBell();
     if (!e.target.closest("#searchPanel") && !e.target.closest("#searchBtn")) closeSearch();
-    if (!e.target.closest("#userPop")) { userPop.hidden = true; document.getElementById("userBtn").setAttribute("aria-expanded", "false"); }
+    if (!e.target.closest("#userBtn") && !e.target.closest("#userPop")) closeUser();
   });
-  // bell
-  document.getElementById("bellBtn").onclick = () => { const p = document.getElementById("bellPop"); R.renderBell(); p.hidden = !p.hidden; };
   // search
   const gi = document.getElementById("gsearch"), gp = document.getElementById("gsearchPop");
   const drawSearch = () => {
@@ -81,7 +103,9 @@
       const out = el.querySelector("#aiOut");
       if (out) out.onclick = async () => { await AI.setCode(""); R.closeLayer(); R.toast(T("已登出，AI 改用示範回覆")); };
     } });
-  document.getElementById("aiChip").onclick = aiSheet;
+  // 頁首的「AI 示範模式」標籤已移除；AI 連線狀態視窗（輸入團隊密碼、切換模型）保留，可由 R.aiSheet() 開啟
+  R.aiSheet = aiSheet;
+  const aiChip = document.getElementById("aiChip"); if (aiChip) aiChip.onclick = aiSheet;
   const t = window.I18N.t;
   // 切換語言：靜態文字由 I18N.apply 處理，這裡重畫選單和目前頁面；舊情報頁的新聞英文標題也跟著切換
   window.addEventListener("langchange", (e) => {
@@ -91,7 +115,8 @@
   });
   window.I18N.apply();
   window.addEventListener("rolechange", () => { if (R.session && R.current() === "home") R.route(); });
-  document.getElementById("tourBtn").onclick = () => R.tour(0);
+  // 頁首的「Demo 導覽」按鈕已移除；導覽本身（views-system.js 的 R.tour）保留
+  const tourBtn = document.getElementById("tourBtn"); if (tourBtn) tourBtn.onclick = () => R.tour(0);
   window.addEventListener("hashchange", R.route);
   R.renderAIChip();
   R.authBoot();

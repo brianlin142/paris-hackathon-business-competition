@@ -174,12 +174,85 @@
     const dem = R.REAL.market.demand; if (dem && dem.conclusions && dem.conclusions[0]) out.push(`- ${dem.conclusions[0]}`);
     return out;
   };
-  const weekNews = () => R.allNews().filter((n) => R.daysAgo(n.d) <= 7 && R.daysAgo(n.d) >= 0).sort((a, b) => b.imp - a.imp);
-  const weeklyMD = () => {
-    const w = weekNews(); const top = w.filter((n) => n.imp >= 4);
-    return `# 商品與市場情報週報｜${R.shiftDate(D.TODAY, -6).replace(/-/g, "/")}–${D.TODAY.slice(5).replace("-", "/")}\n\n## 本週重點\n${top.slice(0, 4).map((n) => `- **${n.t}**：${n.impact.text} [${n.id}]`).join("\n")}\n\n## 競品動態\n| 公司 | 動態 | 戰場 | 影響 |\n|---|---|---|---|\n${w.filter((n) => n.co.length).map((n) => `| ${n.co.map(R.coName).join("、")} | ${n.t} [${n.id}] | ${n.lines.map((l) => D.LINES[l].name).join("、")} | ${{ neg: "不利", pos: "有利", neu: "中性" }[n.impact.dir]} |`).join("\n")}\\n\\n## 數據變化\\n${dataLines().join("\\n")}\\n\\n## 四大戰場燈號\n${Object.keys(D.LINES).map((l) => { const h = R.heat(l); return `- ${D.LINES[l].name}：${{ red: "高度競爭", yellow: "需留意", green: "平穩" }[h.lvl]}（近 7 天 ${h.n7} 則）`; }).join("\n")}\\n\\n## 建議行動\\n${top.slice(0, 3).map((n, i) => `${i + 1}. ${n.lines.length ? D.LINES[n.lines[0]].name : "相關"}商品負責人：檢視「${n.t.slice(0, 30)}」的影響 [${n.id}]`).join("\\n") || "1. 本週沒有重要性 4 以上的情報。"}\\n\\n---\\n本週報依爬蟲資料（${R.REAL.meta.snapshot_at}）自動彙整，全部為公開資料。`;
+  const newsIn = (days) => R.allNews().filter((n) => R.daysAgo(n.d) < days && R.daysAgo(n.d) >= 0).sort((a, b) => b.imp - a.imp);
+  const wkDays = () => (newsIn(7).length >= 3 ? 7 : 14); // 本週情報不到 3 則時，週報改涵蓋近 14 天（標題與摘要會註明）
+  const weekNews = () => newsIn(wkDays());
+  // ---------- 週報固定格式 ----------
+  // AI 只回覆 JSON（重點、對法巴的意義、建議行動等判斷與文字）；標題、章節順序、表格欄位、數據都由程式依同一個範本產生，
+  // 所以每週格式一樣、數字不會被 AI 改寫。AI 沒連上、或回覆缺欄位時，該段改用規則產生的內容。
+  const WK_DEPTS = ["商品開發", "精算", "法遵", "通路", "行銷", "投資管理", "主管"];
+  const WK_DEPT_EN = { 商品開發: "Product Development", 精算: "Actuarial", 法遵: "Compliance", 通路: "Distribution", 行銷: "Marketing", 投資管理: "Investment", 主管: "Management" };
+  const WK_DIR = { zh: { neg: "不利", pos: "有利", neu: "中性" }, en: { neg: "Negative", pos: "Positive", neu: "Neutral" } };
+  const WK_H = {
+    zh: { title: "商品與市場情報週報", sum: "本週一句話", hi: "一、本週重點", comp: "二、競品動態", compCols: ["公司", "動態", "險種", "方向", "對法巴的意義", "編號"], data: "三、數據變化", heat: "四、各戰場燈號", act: "五、建議行動", actCols: ["負責部門", "行動", "期限", "依據"], watch: "六、下週觀察",
+      none: "本週沒有這類情報。", foot: (ai) => `本週報依固定範本產生：數據與表格由爬蟲資料（${R.REAL.meta.snapshot_at}）自動彙整${ai ? "，重點、意義與建議行動由 AI 撰寫，請核對編號連結的原始情報" : "，文字為規則整理"}。全部為公開資料。` },
+    en: { title: "Product & Market Intelligence Weekly", sum: "This week in one line", hi: "1. Key points", comp: "2. Competitor moves", compCols: ["Company", "Move", "Line", "Direction", "What it means for Cardif", "Ref"], data: "3. Data", heat: "4. Battlefield signals", act: "5. Recommended actions", actCols: ["Owner", "Action", "Due", "Ref"], watch: "6. Watch next week",
+      none: "No items this week.", foot: (ai) => `Generated from a fixed template: data and tables come from crawler data (${R.REAL.meta.snapshot_at})${ai ? "; key points, implications and actions are written by AI — check them against the referenced items" : "; text is rule-based (connect AI for a full English report; source titles are in Chinese)"}. Public data only.` },
   };
-  const WEEKLY_EN = () => `# Product & Market Intelligence Weekly | ${R.shiftDate(D.TODAY, -6)} – ${D.TODAY}\n\n## This week\n${weekNews().slice(0, 6).map((n) => `- [${n.id}] ${n.d} ${n.t}`).join("\n") || "- No new items this week."}\n\n## Data\n${D.RATES_REAL ? `- USD declared rates (${D.RATES_REAL.latest}): ${D.RATES_REAL.dist.map((d) => `${d.co} median ${d.med.toFixed(2)}%`).join(", ")}` : ""}\n\n---\nTitles are in Chinese. Connect the AI service to generate a full English report.`;
+  const wkRange = () => `${R.shiftDate(D.TODAY, 1 - wkDays()).replace(/-/g, "/")}–${D.TODAY.slice(5).replace("-", "/")}`;
+  const cell = (x) => String(x == null ? "" : x).replace(/\|/g, "／").replace(/\n/g, " ");
+  const wkData = (lang) => {
+    const mc = R.REAL.market && R.REAL.market.macro;
+    if (lang === "zh") return [...dataLines(), ...(mc && mc.conclusions ? mc.conclusions.map((c) => `- ${c}`) : [])];
+    const out = [], X = D.RATES_REAL, S = (mc && mc.series) || {};
+    if (X) out.push(`- USD interest-sensitive declared rates (${X.latest}): ${X.dist.map((d) => `${R.coName(d.co)} median ${d.med.toFixed(2)}%`).join(", ")}`);
+    if (S.ust10) out.push(`- US 10Y Treasury ${S.ust10.latest[1].toFixed(2)}% (${S.ust10.latest[0]}), ${(S.ust10.latest[1] - S.ust10.m1[1] >= 0 ? "+" : "") + (S.ust10.latest[1] - S.ust10.m1[1]).toFixed(2)} pt over one month`);
+    if (S.fed) out.push(`- Fed funds target upper bound ${S.fed.latest[1].toFixed(2)}%${S.fed.last_change ? ` (changed ${S.fed.last_change.date} from ${S.fed.last_change.from.toFixed(2)}%)` : ""}`);
+    if (mc && mc.spread && mc.spread.length) { const b = mc.spread[mc.spread.length - 1]; out.push(`- Declared-rate median minus US 10Y: ${b.spread > 0 ? "+" : ""}${b.spread.toFixed(2)} pt (${b.m})`); }
+    if (S.usdtwd) out.push(`- USD/TWD ${S.usdtwd.latest[1].toFixed(2)} (${S.usdtwd.latest[0]}), one year ago ${S.usdtwd.y1[1].toFixed(2)}`);
+    return out;
+  };
+  // 規則版內容（AI 沒連上時、或 AI 回覆缺某一段時用）
+  const wkRule = () => {
+    const w = weekNews(), top = w.filter((n) => n.imp >= 4);
+    return { summary: top.length ? `${wkDays() > 7 ? "近 14 天" : "本週"} ${w.length} 則情報，${top.length} 則重要性 4 以上，最需要注意：${top[0].t}。` : `${wkDays() > 7 ? "近 14 天" : "本週"} ${w.length} 則情報，沒有重要性 4 以上的情報。`,
+      highlights: top.slice(0, 4).map((n) => ({ id: n.id, point: n.t, why: n.impact.text })),
+      competitors: w.filter((n) => n.co.length).map((n) => ({ id: n.id, meaning: n.impact.text })),
+      actions: top.slice(0, 3).map((n) => ({ dept: (n.ai && WK_DEPTS.includes(n.ai.owner) && n.ai.owner) || "商品開發", action: `檢視「${n.t.slice(0, 30)}」的影響`, due: "下週", id: n.id })),
+      watch: [] };
+  };
+  // 檢查 AI 回覆：只留本週情報的編號、限定部門與數量；缺的段落用規則版補
+  const wkClean = (j) => {
+    const rule = wkRule(), ids = new Set(weekNews().map((n) => n.id)), str = (x, n) => (typeof x === "string" ? x.trim().slice(0, n) : "");
+    const arr = (x) => (Array.isArray(x) ? x : []);
+    const hi = arr(j.highlights).filter((h) => h && ids.has(h.id) && str(h.point, 80)).slice(0, 4).map((h) => ({ id: h.id, point: str(h.point, 80), why: str(h.why, 120) }));
+    const cm = arr(j.competitors).filter((c) => c && ids.has(c.id) && str(c.meaning, 100)).map((c) => ({ id: c.id, meaning: str(c.meaning, 100) }));
+    const ac = arr(j.actions).filter((a) => a && WK_DEPTS.includes(a.dept) && str(a.action, 100)).slice(0, 4).map((a) => ({ dept: a.dept, action: str(a.action, 100), due: str(a.due, 20) || "下週", id: ids.has(a.id) ? a.id : "" }));
+    const meaning = new Map(rule.competitors.map((c) => [c.id, c.meaning])); cm.forEach((c) => meaning.set(c.id, c.meaning));
+    return { summary: str(j.summary, 100) || rule.summary, highlights: hi.length ? hi : rule.highlights, competitors: [...meaning].map(([id, m]) => ({ id, meaning: m })),
+      actions: ac.length ? ac : rule.actions, watch: arr(j.watch).map((x) => str(x, 80)).filter(Boolean).slice(0, 2) };
+  };
+  const wkRender = (j, lang, ai) => {
+    const H = WK_H[lang], dir = WK_DIR[lang], byId = new Map(weekNews().map((n) => [n.id, n]));
+    const comp = j.competitors.map((c) => [byId.get(c.id), c.meaning]).filter(([n]) => n && n.co.length).slice(0, 8);
+    const line = (n) => n.lines.map((l) => D.LINES[l].name).join("、") || "—";
+    const ext = wkDays() > 7 ? (lang === "en" ? " (Fewer than 3 items this week, so this report covers the last 14 days.)" : "（本週情報不到 3 則，這份週報涵蓋近 14 天。）") : "";
+    return [`# ${H.title}｜${wkRange()}`, `> **${H.sum}**：${j.summary}${ext}`,
+      `## ${H.hi}`, j.highlights.length ? j.highlights.map((h, i) => `${i + 1}. **${h.point}**${h.why ? `：${h.why}` : ""} [${h.id}]`).join("\n") : H.none,
+      `## ${H.comp}`, comp.length ? `| ${H.compCols.join(" | ")} |\n|${H.compCols.map(() => "---").join("|")}|\n` + comp.map(([n, m]) => `| ${cell(n.co.map(R.coName).join("、"))} | ${cell(n.t)} | ${cell(line(n))} | ${dir[(n.impact || {}).dir] || dir.neu} | ${cell(m)} | [${n.id}] |`).join("\n") : H.none,
+      `## ${H.data}`, wkData(lang).join("\n") || H.none,
+      `## ${H.heat}`, Object.keys(D.LINES).map((l) => { const h = R.heat(l); return lang === "en" ? `- ${D.LINES[l].name}: ${{ red: "highly competitive", yellow: "watch", green: "stable" }[h.lvl]} (${h.n7} items in 7 days)` : `- ${D.LINES[l].name}：${{ red: "高度競爭", yellow: "需留意", green: "平穩" }[h.lvl]}（近 7 天 ${h.n7} 則）`; }).join("\n"),
+      `## ${H.act}`, j.actions.length ? `| ${H.actCols.join(" | ")} |\n|---|---|---|---|\n` + j.actions.map((a) => `| ${lang === "en" ? WK_DEPT_EN[a.dept] : a.dept} | ${cell(a.action)} | ${cell(a.due)} | ${a.id ? `[${a.id}]` : "—"} |`).join("\n") : H.none,
+      ...(j.watch.length ? [`## ${H.watch}`, j.watch.map((x) => `- ${x}`).join("\n")] : []),
+      `---\n${H.foot(ai)}`].join("\n\n");
+  };
+  const wkPrompt = (lang) => `${R.SYS}
+
+你要為「商品與市場情報週報」（${wkRange()}）填內容。週報的章節、表格與數據由程式依固定範本產生，你只需要回覆一個 JSON 物件，不要 Markdown、不要其他文字：
+{"summary": "本週一句話總結，50 字內",
+ "highlights": [{"id": "情報編號", "point": "重點，25 字內", "why": "為什麼對法巴重要，60 字內"}],   // 3–4 則，依重要性排序
+ "competitors": [{"id": "情報編號", "meaning": "這則競品動態對法巴的意義，40 字內"}],          // 只針對有公司的情報
+ "actions": [{"dept": "${WK_DEPTS.join("｜")}", "action": "具體行動，40 字內", "due": "下週｜兩週內｜本月", "id": "依據的情報編號"}],  // 3–4 項
+ "watch": ["下週要觀察的事，30 字內"]}                                                         // 0–2 項
+規則：id 只能用下方情報的編號；dept 只能用上面列出的部門；不要寫下方資料沒有的數字或事實。${lang === "en" ? "Write every text field in concise business English for BNP Paribas Cardif headquarters (keep ids and dept values exactly as specified)." : "用繁體中文。"}
+
+${wkDays() > 7 ? "近 14 天" : "本週"}情報：
+${R.ctxNews(weekNews())}
+
+數據（僅供判斷，週報會由程式另外列出）：
+${wkData("zh").join("\n")}`;
+  const weeklyMD = () => wkRender(wkRule(), "zh", false);
+  const WEEKLY_EN = () => wkRender(wkRule(), "en", false);
   R.ROUTES.reports = (v) => {
     const tab = R.repTab || "weekly";
     const tabs = [["weekly", "情報週報", "K1"], ["topic", "主題報告", "K2"], ["tables", "我的比較表", "I3"], ["schedule", "定時寄送", "K5"]];
@@ -188,14 +261,14 @@
     R.$$("[data-rt]", v).forEach((b) => (b.onclick = () => { R.repTab = b.dataset.rt; R.route(); }));
     const el = R.$("#repBody", v);
     if (tab === "weekly") {
-      let lang = R.repLang || "zh", md = lang === "en" ? WEEKLY_EN() : R.weeklyCache || weeklyMD();
+      R.weeklyCache = R.weeklyCache || {}; let lang = R.repLang || "zh", cached = R.weeklyCache[lang], md = cached ? cached.md : lang === "en" ? WEEKLY_EN() : weeklyMD();
       el.innerHTML = `<div class="row between"><div class="row"><div class="seg"><button data-wl="zh" aria-pressed="${lang === "zh"}">${T("中文")}</button><button data-wl="en" aria-pressed="${lang === "en"}">English（K4）</button></div><button class="btn" id="wkAI">${T("AI 重寫週報")}</button></div>
         <div class="row"><span class="small muted">${T("匯出 K3")}</span><button class="btn sm" data-ex="pptx">PPT</button><button class="btn sm" data-ex="xlsx">${T("Excel 附錄")}</button><button class="btn sm" data-ex="md">Markdown</button><button class="btn sm" data-ex="html">${T("HTML（可列印成 PDF）")}</button></div></div>
-        <article class="card" style="margin-top:12px;max-width:900px"><div class="md" id="wkOut">${R.md(md)}</div><div id="wkMeta">${R.aiMeta({ demo: !R.weeklyLive })}</div></article>`;
+        <article class="card" style="margin-top:12px;max-width:900px"><div class="md" id="wkOut">${R.md(md)}</div><div id="wkMeta">${R.aiMeta({ demo: !(cached && cached.live) })}</div></article>`;
       R.$$("[data-wl]", el).forEach((b) => (b.onclick = () => { R.repLang = b.dataset.wl; R.route(); }));
       R.$("#wkAI", el).onclick = async () => { const o = R.$("#wkOut", el); o.innerHTML = `<span class="thinking">${T("AI 撰寫週報中，約 20–60 秒…")}</span>`;
-        try { const r = await R.AI.run({ feature: "K1 週報", cache: false, prompt: `${R.SYS}\n\n${lang === "en" ? "Write in concise business English for BNP Paribas Cardif headquarters. " : ""}請寫本週（${R.shiftDate(D.TODAY, -6).replace(/-/g, "/")}–${D.TODAY.slice(5).replace("-", "/")}）商品與市場情報週報，Markdown 格式：# 標題、## 本週重點（4 點）、## 競品動態（表格：公司｜動態｜戰場｜影響）、## 數據變化、## 建議行動（4 點，含負責部門）。附編號，600 字內。\n\n本週情報：\n${R.ctxNews(weekNews())}\n\n宣告利率：\n${D.RATES.map((x) => `${R.rateName(x)} ${x.v.slice(-2).join("→")}%`).join("\n")}`, demo: lang === "en" ? WEEKLY_EN() : weeklyMD(), onText: ({ text }) => (o.innerHTML = R.md(text)) });
-          md = r.text; if (lang === "zh") { R.weeklyCache = r.text; R.weeklyLive = !r.demo; } o.innerHTML = R.md(md); R.$("#wkMeta", el).innerHTML = R.aiMeta(r); R.audit("AI 產生週報", lang); } catch (e) { o.innerHTML = `<div class="callout crit">${esc(e.message)}</div>`; } };
+        try { const r = await R.AI.run({ feature: "K1 週報", cache: false, json: true, prompt: wkPrompt(lang), demo: wkRule() });
+          md = wkRender(wkClean(r.data || {}), lang, !r.demo); R.weeklyCache[lang] = { md, live: !r.demo }; o.innerHTML = R.md(md); R.$("#wkMeta", el).innerHTML = R.aiMeta(r); R.audit("AI 產生週報", lang); } catch (e) { o.innerHTML = `<div class="callout crit">${esc(e.message || T("AI 回覆格式無法解析，請再試一次。"))}</div>`; } };
       R.$$("[data-ex]", el).forEach((b) => (b.onclick = () => {
         const name = `情報週報_${D.TODAY.replace(/-/g, "")}${lang === "en" ? "_EN" : ""}`;
         if (b.dataset.ex === "md") return R.saveFile(name + ".md", md, md);

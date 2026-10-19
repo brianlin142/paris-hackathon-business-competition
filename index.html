@@ -85,13 +85,13 @@ p { margin: 0; }
 .mg.open .mega { display: block; }
 @media (hover: hover) and (min-width: 901px) { .mg:hover .mega { display: block; } .mg:hover .mg-btn { color: var(--accent); } }
 .mega-in { padding-top: 32px; padding-bottom: 36px; }
-/* 子項目從面板左緣開始排；每欄至少 320px，說明文字不會被擠成一兩個字一行 */
-.mega-items { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 8px 24px; }
-.mega-items a { display: flex; flex-direction: column; gap: 4px; padding: 14px 16px; border-radius: 10px; text-decoration: none; color: var(--ink); }
+/* 子項目整組在面板中置中（項目少時不會全擠在左邊）；每項寬 340px，項目內文字維持原本靠左 */
+.mega-items { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 24px; }
+.mega-items a { flex: 0 1 340px; display: flex; flex-direction: column; gap: 4px; padding: 14px 16px; border-radius: 10px; text-decoration: none; color: var(--ink); }
 .mega-items a:hover, .mega-items a:focus-visible { background: var(--accent-soft); }
 .mega-items a b { font-size: 18px; font-weight: 700; }
 .mega-items a[aria-current="page"] b { color: var(--accent); }
-.mega-items a span { font-size: 14px; color: var(--ink-2); line-height: 1.5; text-wrap: pretty; }
+.mega-items a span { font-size: 14px; color: var(--ink-2); line-height: 1.5; }
 .mtools { display: flex; align-items: center; gap: 6px; flex: none; }
 .mtools .icon-btn { width: 42px; height: 42px; border-color: transparent; background: transparent; }
 .mtools .icon-btn:hover { background: var(--surface-2); }
@@ -955,7 +955,7 @@ table.kv th[scope=row] { width: 34%; color: var(--ink-2); font-weight: 500; back
   .mg-btn { padding: 14px 16px; justify-content: space-between; font-size: 18px; border: 0; }
   .mega { position: static; box-shadow: none; border: 0; }
   .mega-in { padding: 0 0 8px; }
-  .mega-items { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .mega-items { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; }
   .mega-items a { padding: 10px 16px 10px 28px; }
   .mtools { margin-left: auto; }
   .fluid { grid-template-columns: minmax(0, 1fr) !important; }

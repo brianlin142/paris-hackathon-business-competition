@@ -498,4 +498,5 @@ window.I18N_EN = {
   "任務指派與團隊聊天室": "Task assignments and team chat",
   "資料來源、使用者與權限（限管理員）": "Data sources, users and permissions (admins only)",
   "前往個人帳戶": "Go to my account",
+  "AI 設定": "AI settings",
 };

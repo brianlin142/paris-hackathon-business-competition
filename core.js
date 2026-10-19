@@ -343,7 +343,7 @@
     }
     // demo fallback
     let demo = typeof o.demo === "function" ? o.demo() : o.demo;
-    if (demo == null) demo = o.json ? {} : "示範模式下沒有這題的預先回覆。點右上角的 AI 狀態、輸入團隊密碼後，即可即時產生。";
+    if (demo == null) demo = o.json ? {} : "示範模式下沒有這題的預先回覆。點右上角頭像選單的「AI 設定」、輸入團隊密碼後，即可即時產生。";
     if (o.json) { await R.sleep(500 + Math.random() * 400); bump(o.feature, promptText.length, JSON.stringify(demo).length, false); return { data: JSON.parse(JSON.stringify(demo)), text: JSON.stringify(demo), demo: true, ms: performance.now() - t0 }; }
     const full = String(demo);
     if (o.onText) {

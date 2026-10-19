@@ -232,13 +232,14 @@
     const pop = document.getElementById("userPop");
     // 最上方的個人資訊整塊可點，前往「個人帳戶」（路由同主選單的 #account）；這裡不顯示權限標籤，權限邏輯不變
     pop.innerHTML = `<div class="um-head"><a class="um-me" href="#account" aria-label="${esc(t("前往個人帳戶"))}">${R.avatar(uid)}<span class="um-me-t"><b>${esc(p.name)}</b><span class="small muted">${esc(t(p.roleName))}・${esc(t(p.dept))}</span></span><span class="um-go" aria-hidden="true">›</span></a></div>
-      <div class="menu"><button type="button" id="umPw">${t("修改密碼")}</button></div>
+      <div class="menu"><button type="button" id="umPw">${t("修改密碼")}</button><button type="button" id="umAi">${t("AI 設定")}</button></div>
       <div class="um-prefs"><div class="um-row"><span class="small ink2">${t("外觀")}</span>${seg("外觀", pref.theme, [["light", t("淺色")], ["dark", t("深色")], ["system", t("跟隨系統")]])}</div>
         <div class="um-row"><span class="small ink2">${t("語言")}</span>${seg("語言", pref.lang || window.I18N.lang, [["zh", "中文"], ["en", "English"]])}</div></div>
       <div class="menu"><button type="button" id="umOut">${t("登出")}</button></div>`;
     const close = () => { pop.hidden = true; document.getElementById("userBtn").setAttribute("aria-expanded", "false"); };
     pop.querySelector(".um-me").onclick = close;
     pop.querySelector("#umPw").onclick = () => { close(); R.pwDialog(); };
+    pop.querySelector("#umAi").onclick = () => { close(); R.aiSheet(); }; // AI 設定：連線狀態、團隊密碼、切換模型（boot.js）
     pop.querySelector("#umOut").onclick = () => R.logout();
     pop.querySelectorAll("[data-um-theme]").forEach((b) => (b.onclick = (e) => { e.stopPropagation(); R.acct.updatePrefs(uid, { theme: b.dataset.umTheme }); renderUser(); }));
     pop.querySelectorAll("[data-um-lang]").forEach((b) => (b.onclick = (e) => { e.stopPropagation(); R.acct.updatePrefs(uid, { lang: b.dataset.umLang }); }));

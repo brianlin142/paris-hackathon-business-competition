@@ -79,7 +79,7 @@
   gi.onkeydown = (e) => { if (e.key === "Enter") { const first = gp.querySelector("button"); if (first) first.click(); } if (e.key === "Escape") closeSearch(); };
   // AI chip
   const AI = R.AI;
-  const aiSheet = () => R.openSheet({ title: T("AI 連線狀態"), modal: true, body: AI.live
+  const aiSheet = () => R.openSheet({ title: T("AI 設定"), modal: true, body: AI.live
     ? `<p>${T("AI 已即時連線。研究助理、比較分析、週報、文件解析等功能會透過團隊伺服器即時產生內容，費用計入團隊的 AI 帳戶。")}</p>
       ${AI.models.length ? `<div class="field"><label for="aiModel">${T("使用的模型")}</label><select id="aiModel">${AI.models.map((m) => `<option value="${R.esc(m.id)}" ${m.id === AI.model() ? "selected" : ""}>${R.esc(m.label)}</option>`).join("")}</select>
         <p class="note" id="aiModelNote">${R.esc((AI.models.find((m) => m.id === AI.model()) || AI.models[0]).note)}</p><p class="note">${T("選擇只存在這個瀏覽器；上傳圖片時若選的模型不能讀圖，會自動改用能讀圖的模型。")}</p></div>` : ""}
@@ -103,7 +103,7 @@
       const out = el.querySelector("#aiOut");
       if (out) out.onclick = async () => { await AI.setCode(""); R.closeLayer(); R.toast(T("已登出，AI 改用示範回覆")); };
     } });
-  // 頁首的「AI 示範模式」標籤已移除；AI 連線狀態視窗（輸入團隊密碼、切換模型）保留，可由 R.aiSheet() 開啟
+  // AI 設定視窗（連線狀態、輸入團隊密碼、切換模型）：入口在右上角頭像選單的「AI 設定」（auth.js）
   R.aiSheet = aiSheet;
   const aiChip = document.getElementById("aiChip"); if (aiChip) aiChip.onclick = aiSheet;
   const t = window.I18N.t;

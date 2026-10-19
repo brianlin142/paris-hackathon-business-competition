@@ -29,8 +29,10 @@
   const rateSummary = () => {
     const X = D.RATES_REAL, mo = +X.latest.slice(5);
     const d = X.dist.slice().sort((a, b) => b.med - a.med);
-    return `${mo} 月各公司中位數最高為${R.coName(d[0].co)} ${d[0].med.toFixed(2)}%、最低為${R.coName(d[d.length - 1].co)} ${d[d.length - 1].med.toFixed(2)}%；市場中位數 ${X.market.med}%（${X.market.n} 張）。` +
-      (X.last_change ? `最近一次有調整是 ${X.last_change}${X.movers.length ? `，例如${X.movers.filter((m, i, a) => a.findIndex((x) => x.co === m.co && x.name === m.name) === i).slice(0, 2).map((m) => `${R.coName(m.co)}「${m.name}」${m.from}% → ${m.to}%`).join("、")}` : ""}。` : `近 ${D.RATE_MONTHS.length} 個月都沒有調整。`);
+    const en = window.I18N.lang === "en";
+    const ex = X.movers.filter((m, i, a) => a.findIndex((x) => x.co === m.co && x.name === m.name) === i).slice(0, 2).map((m) => T("{co}「{name}」{from}% → {to}%", { co: R.coName(m.co), name: m.name, from: m.from, to: m.to })).join(en ? "; " : "、");
+    return T("{m}各公司中位數最高為{hi} {hv}%、最低為{lo} {lv}%；市場中位數 {med}%（{n} 張）。", { m: `${mo} 月`, hi: R.coName(d[0].co), hv: d[0].med.toFixed(2), lo: R.coName(d[d.length - 1].co), lv: d[d.length - 1].med.toFixed(2), med: X.market.med, n: X.market.n }) + (en ? " " : "") +
+      (X.last_change ? (X.movers.length ? T("最近一次有調整是 {d}，例如{ex}。", { d: X.last_change, ex }) : T("最近一次有調整是 {d}。", { d: X.last_change })) : T("近 {n} 個月都沒有調整。", { n: D.RATE_MONTHS.length }));
   };
 
   // 單一頁面：宣告利率（各公司中位數長條圖＋趨勢）→ 規則摘要；投資型條款機制表 → 規則整理
@@ -39,18 +41,18 @@
     const pctOf = (n, d) => (d ? Math.round((n / d) * 100) : 0);
     const mech = D.COMPANIES.map((c) => { const ps = R.allProducts().filter((p) => p.auto && p.line === "inv" && p.co === c.id); return { co: c.id, self: c.self, n: ps.length, free: ps.filter((p) => p.premCharge === 0).length, dist: ps.filter((p) => p.feat.dist).length, stop: ps.filter((p) => p.feat.stop).length, bonus: ps.filter((p) => p.feat.bonus).length, front: med(ps.map((p) => p.premCharge)), surr: med(ps.map((p) => p.surrMax)) }; }).filter((m) => m.n).sort((a, b) => (b.self ? 1 : 0) - (a.self ? 1 : 0) || b.n - a.n);
     const me0 = mech.find((m) => m.self), freeTop = mech.slice().sort((a, b) => b.free / b.n - a.free / a.n)[0];
-    const mechText = me0 ? `法巴 ${me0.n} 張投資型商品中 ${me0.free} 張條款載明免收前置費用（${pctOf(me0.free, me0.n)}%），${me0.dist} 張有提解／撥回機制；免收前置費用比例最高的是${R.coName(freeTop.co)}（${pctOf(freeTop.free, freeTop.n)}%）。` : "";
+    const mechText = me0 ? T("法巴 {n} 張投資型商品中 {f} 張條款載明免收前置費用（{fp}%），{d} 張有提解／撥回機制；免收前置費用比例最高的是{top}（{tp}%）。", { n: me0.n, f: me0.free, fp: pctOf(me0.free, me0.n), d: me0.dist, top: R.coName(freeTop.co), tp: pctOf(freeTop.free, freeTop.n) }) : "";
     const pc = (n, d) => `<td class="num">${pctOf(n, d)}%</td>`;
     v.innerHTML = `<div class="ph"><div><h1>${T("利率")}</h1></div></div>
-      ${X ? `<p class="src-note">宣告利率取自${X.companies.map((c) => esc(c.name)).join("、")}官網公告（真實資料，最新 ${X.latest}），收錄全部有公告的美元利變與年金商品，看各公司的分布，不挑代表商品。趨勢線只用 7 個月都有公告的商品（固定樣本）。法巴官網沒有公告美元利變宣告利率。</p>` : `<div class="callout warn">${T("還沒有宣告利率資料。")}</div>`}
-      ${X ? `<section class="card"><h2 class="sec-h">${+X.latest.slice(5)} 月宣告利率（各公司中位數）</h2><div id="rateD"></div>
-        <h2 class="sec-h sec-h2">各公司中位數趨勢</h2><div id="rateC"></div>
+      ${X ? `<p class="src-note">${esc(T("宣告利率取自{cos}官網公告（真實資料，最新 {d}），收錄全部有公告的美元利變與年金商品，看各公司的分布，不挑代表商品。趨勢線只用 7 個月都有公告的商品（固定樣本）。法巴官網沒有公告美元利變宣告利率。", { cos: X.companies.map((c) => window.I18N.d(c.name)).join(window.I18N.lang === "en" ? ", " : "、"), d: X.latest }))}</p>` : `<div class="callout warn">${T("還沒有宣告利率資料。")}</div>`}
+      ${X ? `<section class="card"><h2 class="sec-h">${T("{m}宣告利率（各公司中位數）", { m: `${+X.latest.slice(5)} 月` })}</h2><div id="rateD"></div>
+        <h2 class="sec-h sec-h2">${T("各公司中位數趨勢")}</h2><div id="rateC"></div>
         <div class="rule-note">${esc(rateSummary())}</div></section>` : ""}
-      <section class="card"><h2 class="sec-h">投資型商品條款機制（各公司）</h2>
+      <section class="card"><h2 class="sec-h">${T("投資型商品條款機制（各公司）")}</h2>
         <div class="tw tw-plain"><table class="t t-lg mech-t"><thead><tr><th>${T("公司")}</th><th class="num">${T("商品數")}</th><th class="num">${T("免收前置費用")}</th><th class="num">${T("提解／撥回")}</th><th class="num">${T("停利機制")}</th><th class="num">${T("加值給付")}</th><th class="num">${T("前置費用中位數")}</th><th class="num">${T("解約費用上限中位數")}</th></tr></thead><tbody>${mech.map((m) => `<tr class="click ${m.self ? "self" : ""}" data-mco="${m.co}"><td>${esc(R.coName(m.co))}</td><td class="num">${R.count(m.n, "product")}</td>${pc(m.free, m.n)}${pc(m.dist, m.n)}${pc(m.stop, m.n)}${pc(m.bonus, m.n)}<td class="num">${m.front == null ? "—" : R.fmt(m.front, 1) + "%"}</td><td class="num">${m.surr == null ? "—" : R.fmt(m.surr, 1) + "%"}</td></tr>`).join("")}</tbody></table></div>
         <div class="rule-note">${esc(mechText)}</div></section>`;
     if (X) {
-      R.barsRef(R.$("#rateD", v), X.dist.slice().sort((a, b) => b.med - a.med).map((d) => ({ label: R.coName(d.co), value: d.med })), { fmt: (x) => x.toFixed(2) + "%", min: 0, ref: X.market.med, refLabel: `市場中位數 ${X.market.med}%` });
+      R.barsRef(R.$("#rateD", v), X.dist.slice().sort((a, b) => b.med - a.med).map((d) => ({ label: R.coName(d.co), value: d.med })), { fmt: (x) => x.toFixed(2) + "%", min: 0, ref: X.market.med, refLabel: T("市場中位數 {v}%", { v: X.market.med }) });
       const series = D.RATES.map((r, i) => ({ name: r.label, short: R.coName(r.co), values: r.v, color: `var(--s${i + 1})`, strong: false }));
       const allV = D.RATES.flatMap((r) => r.v);   // 縱軸依資料範圍
       const yMin = Math.floor((Math.min(...allV) - 0.1) * 10 + 1e-9) / 10, yMax = Math.ceil((Math.max(...allV) + 0.1) * 10 - 1e-9) / 10;

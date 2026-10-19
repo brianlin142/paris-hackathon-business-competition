@@ -336,7 +336,7 @@
       };
       const curCnt = Object.keys(CUR).map((c) => [c, peers.filter((p) => curKind(p.specs.currencies) === c).length]);
       const curRow = `<tr><th scope="row">${t("計價幣別")}</th><td><select id="dv-cur" data-cur>${Object.entries(CUR).map(([k, l]) => `<option value="${k}" ${d.cur === k ? "selected" : ""}>${t(l)}</option>`).join("")}</select></td>
-        <td colspan="2" class="small">${curCnt.map(([c, n]) => `<span class="${c === d.cur ? "" : "muted"}">${t(CUR[c])} ${n}（${N ? Math.round((n / N) * 100) : 0}%）</span>`).join("・")}</td></tr>`;
+        <td colspan="2" class="small">${curCnt.map(([c, n]) => `<span class="${c === d.cur ? "" : "muted"}">${t("{c} {n}（{p}%）", { c: t(CUR[c]), n, p: N ? Math.round((n / N) * 100) : 0 })}</span>`).join(t("・"))}</td></tr>`;
       // 最接近草案的競品：費用差距（依市場全距標準化）＋機制、幣別不同的數量
       const range = (k) => { const v2 = peers.map((p) => p.specs[k]).filter((x) => typeof x === "number"); return v2.length ? Math.max(...v2) - Math.min(...v2) || 1 : 1; };
       const dist = (p) => NUMS.reduce((a, [k]) => a + (d[k] != null && typeof p.specs[k] === "number" ? Math.abs(p.specs[k] - d[k]) / range(k) : 0.5), 0)
@@ -372,7 +372,7 @@
       const row = (c, total) => `<tr class="${c.id === "cardif" ? "self" : ""} ${total ? "mx-total" : ""}"><th scope="row">${esc(c.name)}</th><td class="num">${c.ps.length}</td>${cols.map(([, , f]) => cell(c.ps, f)).join("")}
         <td class="num">${fmt(medOf(c.ps, "fee_front_pct"))}</td><td class="num">${fmt(medOf(c.ps, "surrender_max_pct"))}</td></tr>`;
       const gaps = cols.filter(([, , f]) => peers.filter(f).length / (peers.length || 1) < 0.15).map(([, l]) => t(l));
-      mx.innerHTML = `<div class="row small" style="margin-bottom:8px">${t("險種細類")}：<b>${esc(dev.type)}</b><span class="note">${t("（跟上方規格定位同步）")}</span></div>
+      mx.innerHTML = `<div class="row small" style="margin-bottom:8px">${t("險種細類")}${t("：")}<b>${esc(dev.type)}</b><span class="note">${t("（跟上方規格定位同步）")}</span></div>
         <div class="tw"><table class="t mx-t"><thead><tr><th scope="col">${t("公司")}</th><th scope="col" class="num">${t("張數")}</th>${cols.map(([, l]) => `<th scope="col" class="num">${t(l)}</th>`).join("")}<th scope="col" class="num">${t("前置費用中位數(%)")}</th><th scope="col" class="num">${t("解約上限中位數(%)")}</th></tr></thead>
           <tbody>${cos.map((c) => row(c)).join("")}${row({ id: "all", name: t("市場合計"), ps: peers }, true)}</tbody></table></div>
         <p class="note" style="margin-top:6px">${t("格子顏色越深，該公司有這個機制的商品比例越高；滑過格子看商品名稱。")}${gaps.length ? t("市場上少於 15% 商品有的機制：{g}，可能是差異化機會，也可能沒有需求。", { g: gaps.join("、") }) : ""}</p>`;

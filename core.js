@@ -43,7 +43,12 @@
   // ---------- 重點摘要（爬蟲的摘要欄位 → 模擬摘要 → 原文主旨） ----------
   const MS = () => window.MOCK_SUMMARY || { news: {}, regs: {} };
   const realSum = (x) => (x.summary || "").trim(); // 爬蟲之後提供的摘要欄位（見後端交接文件）
-  R.firstSentence = (s) => { s = String(s || "").trim(); const i = s.search(/[。！？]/); return i >= 0 ? s.slice(0, i + 1) : s; };
+  R.firstSentence = (s) => {
+    s = String(s || "").trim();
+    const en = window.I18N.lang === "en" && window.I18N.tr(s); // 英文模式：整段有英文就取英文的第一句
+    if (en) { const m = en.match(/^.+?[.!?](?=\s|$)/); return m ? m[0] : en; }
+    const i = s.search(/[。！？]/); return i >= 0 ? s.slice(0, i + 1) : s;
+  };
   R.newsSummary = (n) => realSum(n) || MS().news[n.id] || n.gist || "";
   R.regSummary = (g) => realSum(g) || (MS().regs[g.id] || {}).sum || g.gist || (/規則判讀/.test(g.analysis || "") ? "" : g.analysis) || "";
   R.regLine = (g) => (MS().regs[g.id] || {}).line || R.firstSentence(R.regSummary(g));

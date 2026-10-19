@@ -54,7 +54,7 @@
         <div class="stack" style="gap:16px">
           <section class="card"><div class="card-h"><h3>${T("建議問題")}</h3><span class="code">I4</span></div><div class="stack" style="gap:6px">${SUGG.map((q, i) => `<button class="btn ghost sm" style="justify-content:flex-start;text-align:left;white-space:normal" data-q="${i}">${esc(q)}${i === 5 ? ` <span class="note">${T("（測試查無資料 I6）")}</span>` : ""}</button>`).join("")}</div></section>
           <section class="card"><div class="card-h"><h3>${T("已存的對話")}</h3><span class="code">I5</span></div><div id="saved" class="stack" style="gap:6px"></div></section>
-          <section class="card"><div class="card-h"><h3>${T("資料範圍")}</h3></div><p class="small ink2">${R.allNews().length} 則情報、${R.allProducts().length} 張商品、${D.COMPANIES.length} 家公司、${D.REGS.length} ${T("則法規。AI 不會上網查詢，也看不到資料庫以外的內容。")}</p></section>
+          <section class="card"><div class="card-h"><h3>${T("資料範圍")}</h3></div><p class="small ink2">${T("{a} 則情報、{b} 張商品、{c} 家公司、{d} 則法規。AI 不會上網查詢，也看不到資料庫以外的內容。", { a: R.allNews().length, b: R.allProducts().length, c: D.COMPANIES.length, d: D.REGS.length })}</p></section>
         </div></div>`;
     const box = R.$("#chat", v), ta = R.$("#ask", v);
     const renderSaved = () => { R.$("#saved", v).innerHTML = S.chats.map((c) => `<div class="row between"><button class="btn ghost sm" style="text-align:left;white-space:normal;justify-content:flex-start;flex:1" data-load="${c.id}">${esc(c.title)}<span class="note"> ${esc(c.ts)}</span></button><button class="btn sm ghost" data-share="${c.id}">${T("分享")}</button></div>`).join("") || `<div class="note">${T("還沒有存檔的對話")}</div>`;
@@ -68,7 +68,7 @@
         ${fq.length ? `<div class="row" style="margin-top:8px"><span class="small muted">${T("追問：")}</span>${fq.map((q) => `<button class="chip btnlike" data-fq="${esc(q)}">${esc(q)}</button>`).join("")}</div>` : ""}</div></div>`;
     };
     const renderChat = () => {
-      box.innerHTML = chat.turns.length ? chat.turns.map(msgHTML).join("") : `<div class="empty">${T("從右邊的建議問題開始，或直接輸入問題。")}<br>${T("示範問題：「")}${esc(SUGG[0])}」</div>`;
+      box.innerHTML = chat.turns.length ? chat.turns.map(msgHTML).join("") : `<div class="empty">${T("從右邊的建議問題開始，或直接輸入問題。")}<br>${esc(T("示範問題：「{q}」", { q: SUGG[0] }))}</div>`;
       R.$$("[data-fq]", box).forEach((b) => (b.onclick = () => ask(b.dataset.fq)));
       R.$$("[data-copy]", box).forEach((b) => (b.onclick = () => R.copy(splitFollow(chat.turns[+b.dataset.copy].content).body)));
       R.$$("[data-tbl]", box).forEach((b) => (b.onclick = () => {
@@ -146,7 +146,7 @@
     const basis = g.basis.map((b) => b.replace(/（([NPGJ]\d+)）/g, " [$1]").replace(/\(([NPGJ]\d+)\)/g, " [$1]"));
     return `<article class="card stack" style="gap:10px"><div class="row between"><div class="row">${g.lines.map(R.lineChip).join("")}${g.ai ? `<span class="tag-ai">${T("AI 新構想")}</span>` : ""}</div><div class="row"><span class="small muted">${T("機會分數")}</span><b class="tnum" style="font-size:18px">${g.score}</b></div></div>
       <h2 style="font-size:16px">${esc(g.t)}</h2>
-      <div class="small"><b>${T("目標客群")}</b>：${esc(g.seg)}・<b>${T("通路")}</b>：${esc(g.channel)}</div>
+      <div class="small"><b>${T("目標客群")}</b>${T("：")}${esc(window.I18N.d(g.seg))}${T("・")}<b>${T("通路")}</b>${T("：")}${esc(window.I18N.d(g.channel))}</div>
       <div class="callout small">${esc(g.fit)} <span class="note">J3</span></div>
       <div><div class="small muted">${T("市場依據")}</div><ul class="md small" style="margin:4px 0">${basis.map((b) => `<li>${R.inline(b)}</li>`).join("")}</ul></div>
       <div><div class="small muted">${T("類似競品")}</div><div class="row" style="margin-top:4px">${g.similar.map((p) => `<button class="chip btnlike" data-open-product="${p}">${esc(R.coName(R.prod(p).co))}｜${esc(R.pname(R.prod(p)))}</button>`).join("")}</div></div>
@@ -189,13 +189,14 @@
     en: { title: "Product & Market Intelligence Weekly", sum: "This week in one line", hi: "1. Key points", comp: "2. Competitor moves", compCols: ["Company", "Move", "Line", "Direction", "What it means for Cardif", "Ref"], data: "3. Data", heat: "4. Battlefield signals", act: "5. Recommended actions", actCols: ["Owner", "Action", "Due", "Ref"], watch: "6. Watch next week",
       none: "No items this week.", foot: (ai) => `Generated from a fixed template: data and tables come from crawler data (${R.REAL.meta.snapshot_at})${ai ? "; key points, implications and actions are written by AI — check them against the referenced items" : "; text is rule-based (connect AI for a full English report; source titles are in Chinese)"}. Public data only.` },
   };
+  const wkE = (lang) => (s) => (lang === "en" && s ? window.I18N.tr(String(s)) ?? s : s); // 英文版週報：資料（公司、險種、新聞標題）查英文，查不到維持原文
   const wkRange = () => `${R.shiftDate(D.TODAY, 1 - wkDays()).replace(/-/g, "/")}–${D.TODAY.slice(5).replace("-", "/")}`;
   const cell = (x) => String(x == null ? "" : x).replace(/\|/g, "／").replace(/\n/g, " ");
   const wkData = (lang) => {
     const mc = R.REAL.market && R.REAL.market.macro;
     if (lang === "zh") return [...dataLines(), ...(mc && mc.conclusions ? mc.conclusions.map((c) => `- ${c}`) : [])];
     const out = [], X = D.RATES_REAL, S = (mc && mc.series) || {};
-    if (X) out.push(`- USD interest-sensitive declared rates (${X.latest}): ${X.dist.map((d) => `${R.coName(d.co)} median ${d.med.toFixed(2)}%`).join(", ")}`);
+    if (X) out.push(`- USD interest-sensitive declared rates (${X.latest}): ${X.dist.map((d) => `${wkE(lang)(R.coName(d.co))} median ${d.med.toFixed(2)}%`).join(", ")}`);
     if (S.ust10) out.push(`- US 10Y Treasury ${S.ust10.latest[1].toFixed(2)}% (${S.ust10.latest[0]}), ${(S.ust10.latest[1] - S.ust10.m1[1] >= 0 ? "+" : "") + (S.ust10.latest[1] - S.ust10.m1[1]).toFixed(2)} pt over one month`);
     if (S.fed) out.push(`- Fed funds target upper bound ${S.fed.latest[1].toFixed(2)}%${S.fed.last_change ? ` (changed ${S.fed.last_change.date} from ${S.fed.last_change.from.toFixed(2)}%)` : ""}`);
     if (mc && mc.spread && mc.spread.length) { const b = mc.spread[mc.spread.length - 1]; out.push(`- Declared-rate median minus US 10Y: ${b.spread > 0 ? "+" : ""}${b.spread.toFixed(2)} pt (${b.m})`); }
@@ -203,8 +204,16 @@
     return out;
   };
   // 規則版內容（AI 沒連上時、或 AI 回覆缺某一段時用）
-  const wkRule = () => {
-    const w = weekNews(), top = w.filter((n) => n.imp >= 4);
+  const wkRule = (lang = "zh") => {
+    const w = weekNews(), top = w.filter((n) => n.imp >= 4), E = wkE(lang);
+    if (lang === "en") {
+      const when = wkDays() > 7 ? "Last 14 days" : "This week";
+      return { summary: top.length ? `${when}: ${w.length} items, ${top.length} with importance 4+. Top concern: ${E(top[0].t)}.` : `${when}: ${w.length} items, none with importance 4 or higher.`,
+        highlights: top.slice(0, 4).map((n) => ({ id: n.id, point: E(n.t), why: E(n.impact.text) })),
+        competitors: w.filter((n) => n.co.length).map((n) => ({ id: n.id, meaning: E(n.impact.text) })),
+        actions: top.slice(0, 3).map((n) => ({ dept: (n.ai && WK_DEPTS.includes(n.ai.owner) && n.ai.owner) || "商品開發", action: `Review the impact of "${E(n.t)}"`, due: "Next week", id: n.id })),
+        watch: [] };
+    }
     return { summary: top.length ? `${wkDays() > 7 ? "近 14 天" : "本週"} ${w.length} 則情報，${top.length} 則重要性 4 以上，最需要注意：${top[0].t}。` : `${wkDays() > 7 ? "近 14 天" : "本週"} ${w.length} 則情報，沒有重要性 4 以上的情報。`,
       highlights: top.slice(0, 4).map((n) => ({ id: n.id, point: n.t, why: n.impact.text })),
       competitors: w.filter((n) => n.co.length).map((n) => ({ id: n.id, meaning: n.impact.text })),
@@ -212,26 +221,26 @@
       watch: [] };
   };
   // 檢查 AI 回覆：只留本週情報的編號、限定部門與數量；缺的段落用規則版補
-  const wkClean = (j) => {
-    const rule = wkRule(), ids = new Set(weekNews().map((n) => n.id)), str = (x, n) => (typeof x === "string" ? x.trim().slice(0, n) : "");
+  const wkClean = (j, lang) => {
+    const rule = wkRule(lang), ids = new Set(weekNews().map((n) => n.id)), str = (x, n) => (typeof x === "string" ? x.trim().slice(0, n) : "");
     const arr = (x) => (Array.isArray(x) ? x : []);
     const hi = arr(j.highlights).filter((h) => h && ids.has(h.id) && str(h.point, 80)).slice(0, 4).map((h) => ({ id: h.id, point: str(h.point, 80), why: str(h.why, 120) }));
     const cm = arr(j.competitors).filter((c) => c && ids.has(c.id) && str(c.meaning, 100)).map((c) => ({ id: c.id, meaning: str(c.meaning, 100) }));
-    const ac = arr(j.actions).filter((a) => a && WK_DEPTS.includes(a.dept) && str(a.action, 100)).slice(0, 4).map((a) => ({ dept: a.dept, action: str(a.action, 100), due: str(a.due, 20) || "下週", id: ids.has(a.id) ? a.id : "" }));
+    const ac = arr(j.actions).filter((a) => a && WK_DEPTS.includes(a.dept) && str(a.action, 100)).slice(0, 4).map((a) => ({ dept: a.dept, action: str(a.action, 100), due: str(a.due, 20) || rule.actions[0]?.due || "下週", id: ids.has(a.id) ? a.id : "" }));
     const meaning = new Map(rule.competitors.map((c) => [c.id, c.meaning])); cm.forEach((c) => meaning.set(c.id, c.meaning));
     return { summary: str(j.summary, 100) || rule.summary, highlights: hi.length ? hi : rule.highlights, competitors: [...meaning].map(([id, m]) => ({ id, meaning: m })),
       actions: ac.length ? ac : rule.actions, watch: arr(j.watch).map((x) => str(x, 80)).filter(Boolean).slice(0, 2) };
   };
   const wkRender = (j, lang, ai) => {
-    const H = WK_H[lang], dir = WK_DIR[lang], byId = new Map(weekNews().map((n) => [n.id, n]));
+    const H = WK_H[lang], dir = WK_DIR[lang], byId = new Map(weekNews().map((n) => [n.id, n])), E = wkE(lang), en = lang === "en", colon = en ? ": " : "：", sep = en ? ", " : "、";
     const comp = j.competitors.map((c) => [byId.get(c.id), c.meaning]).filter(([n]) => n && n.co.length).slice(0, 8);
-    const line = (n) => n.lines.map((l) => D.LINES[l].name).join("、") || "—";
+    const line = (n) => n.lines.map((l) => E(D.LINES[l].name)).join(sep) || "—";
     const ext = wkDays() > 7 ? (lang === "en" ? " (Fewer than 3 items this week, so this report covers the last 14 days.)" : "（本週情報不到 3 則，這份週報涵蓋近 14 天。）") : "";
-    return [`# ${H.title}｜${wkRange()}`, `> **${H.sum}**：${j.summary}${ext}`,
-      `## ${H.hi}`, j.highlights.length ? j.highlights.map((h, i) => `${i + 1}. **${h.point}**${h.why ? `：${h.why}` : ""} [${h.id}]`).join("\n") : H.none,
-      `## ${H.comp}`, comp.length ? `| ${H.compCols.join(" | ")} |\n|${H.compCols.map(() => "---").join("|")}|\n` + comp.map(([n, m]) => `| ${cell(n.co.map(R.coName).join("、"))} | ${cell(n.t)} | ${cell(line(n))} | ${dir[(n.impact || {}).dir] || dir.neu} | ${cell(m)} | [${n.id}] |`).join("\n") : H.none,
+    return [`# ${H.title}${en ? " | " : "｜"}${wkRange()}`, `> **${H.sum}**${colon}${j.summary}${ext}`,
+      `## ${H.hi}`, j.highlights.length ? j.highlights.map((h, i) => `${i + 1}. **${h.point}**${h.why ? `${colon}${h.why}` : ""} [${h.id}]`).join("\n") : H.none,
+      `## ${H.comp}`, comp.length ? `| ${H.compCols.join(" | ")} |\n|${H.compCols.map(() => "---").join("|")}|\n` + comp.map(([n, m]) => `| ${cell(n.co.map((c) => E(R.coName(c))).join(sep))} | ${cell(E(n.t))} | ${cell(line(n))} | ${dir[(n.impact || {}).dir] || dir.neu} | ${cell(m)} | [${n.id}] |`).join("\n") : H.none,
       `## ${H.data}`, wkData(lang).join("\n") || H.none,
-      `## ${H.heat}`, Object.keys(D.LINES).map((l) => { const h = R.heat(l); return lang === "en" ? `- ${D.LINES[l].name}: ${{ red: "highly competitive", yellow: "watch", green: "stable" }[h.lvl]} (${h.n7} items in 7 days)` : `- ${D.LINES[l].name}：${{ red: "高度競爭", yellow: "需留意", green: "平穩" }[h.lvl]}（近 7 天 ${h.n7} 則）`; }).join("\n"),
+      `## ${H.heat}`, Object.keys(D.LINES).map((l) => { const h = R.heat(l); return lang === "en" ? `- ${E(D.LINES[l].name)}: ${{ red: "highly competitive", yellow: "watch", green: "stable" }[h.lvl]} (${h.n7} ${h.n7 === 1 ? "item" : "items"} in 7 days)` : `- ${D.LINES[l].name}：${{ red: "高度競爭", yellow: "需留意", green: "平穩" }[h.lvl]}（近 7 天 ${h.n7} 則）`; }).join("\n"),
       `## ${H.act}`, j.actions.length ? `| ${H.actCols.join(" | ")} |\n|---|---|---|---|\n` + j.actions.map((a) => `| ${lang === "en" ? WK_DEPT_EN[a.dept] : a.dept} | ${cell(a.action)} | ${cell(a.due)} | ${a.id ? `[${a.id}]` : "—"} |`).join("\n") : H.none,
       ...(j.watch.length ? [`## ${H.watch}`, j.watch.map((x) => `- ${x}`).join("\n")] : []),
       `---\n${H.foot(ai)}`].join("\n\n");
@@ -252,7 +261,7 @@ ${R.ctxNews(weekNews())}
 數據（僅供判斷，週報會由程式另外列出）：
 ${wkData("zh").join("\n")}`;
   const weeklyMD = () => wkRender(wkRule(), "zh", false);
-  const WEEKLY_EN = () => wkRender(wkRule(), "en", false);
+  const WEEKLY_EN = () => wkRender(wkRule("en"), "en", false);
   R.ROUTES.reports = (v) => {
     const tab = R.repTab || "weekly";
     const tabs = [["weekly", "情報週報", "K1"], ["topic", "主題報告", "K2"], ["tables", "我的比較表", "I3"], ["schedule", "定時寄送", "K5"]];
@@ -261,14 +270,14 @@ ${wkData("zh").join("\n")}`;
     R.$$("[data-rt]", v).forEach((b) => (b.onclick = () => { R.repTab = b.dataset.rt; R.route(); }));
     const el = R.$("#repBody", v);
     if (tab === "weekly") {
-      R.weeklyCache = R.weeklyCache || {}; let lang = R.repLang || "zh", cached = R.weeklyCache[lang], md = cached ? cached.md : lang === "en" ? WEEKLY_EN() : weeklyMD();
+      R.weeklyCache = R.weeklyCache || {}; let lang = R.repLang || window.I18N.lang, cached = R.weeklyCache[lang], md = cached ? cached.md : lang === "en" ? WEEKLY_EN() : weeklyMD();
       el.innerHTML = `<div class="row between"><div class="row"><div class="seg"><button data-wl="zh" aria-pressed="${lang === "zh"}">${T("中文")}</button><button data-wl="en" aria-pressed="${lang === "en"}">English（K4）</button></div><button class="btn" id="wkAI">${T("AI 重寫週報")}</button></div>
         <div class="row"><span class="small muted">${T("匯出 K3")}</span><button class="btn sm" data-ex="pptx">PPT</button><button class="btn sm" data-ex="xlsx">${T("Excel 附錄")}</button><button class="btn sm" data-ex="md">Markdown</button><button class="btn sm" data-ex="html">${T("HTML（可列印成 PDF）")}</button></div></div>
         <article class="card" style="margin-top:12px;max-width:900px"><div class="md" id="wkOut">${R.md(md)}</div><div id="wkMeta">${R.aiMeta({ demo: !(cached && cached.live) })}</div></article>`;
       R.$$("[data-wl]", el).forEach((b) => (b.onclick = () => { R.repLang = b.dataset.wl; R.route(); }));
       R.$("#wkAI", el).onclick = async () => { const o = R.$("#wkOut", el); o.innerHTML = `<span class="thinking">${T("AI 撰寫週報中，約 20–60 秒…")}</span>`;
-        try { const r = await R.AI.run({ feature: "K1 週報", cache: false, json: true, prompt: wkPrompt(lang), demo: wkRule() });
-          md = wkRender(wkClean(r.data || {}), lang, !r.demo); R.weeklyCache[lang] = { md, live: !r.demo }; o.innerHTML = R.md(md); R.$("#wkMeta", el).innerHTML = R.aiMeta(r); R.audit("AI 產生週報", lang); } catch (e) { o.innerHTML = `<div class="callout crit">${esc(e.message || T("AI 回覆格式無法解析，請再試一次。"))}</div>`; } };
+        try { const r = await R.AI.run({ feature: "K1 週報", cache: false, json: true, prompt: wkPrompt(lang), demo: wkRule(lang) });
+          md = wkRender(wkClean(r.data || {}, lang), lang, !r.demo); R.weeklyCache[lang] = { md, live: !r.demo }; o.innerHTML = R.md(md); R.$("#wkMeta", el).innerHTML = R.aiMeta(r); R.audit("AI 產生週報", lang); } catch (e) { o.innerHTML = `<div class="callout crit">${esc(e.message || T("AI 回覆格式無法解析，請再試一次。"))}</div>`; } };
       R.$$("[data-ex]", el).forEach((b) => (b.onclick = () => {
         const name = `情報週報_${D.TODAY.replace(/-/g, "")}${lang === "en" ? "_EN" : ""}`;
         if (b.dataset.ex === "md") return R.saveFile(name + ".md", md, md);

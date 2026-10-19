@@ -38,10 +38,10 @@
       const n = R.allNews().find((x) => x.cat === "宣告利率");
       const mo = +X.latest.slice(5);
       const rows = X.dist.slice().sort((a, b) => b.med - a.med).map((d) => ({ label: R.coName(d.co).replace("人壽", ""), v: d.med }));
-      const last = X.last_change ? t("最近一次調整在 {y} 年 {m} 月。", { y: X.last_change.slice(0, 4), m: +X.last_change.slice(5) }) : "";
-      out.push({ key: "rate", kind: t("金融市場"), title: n ? n.t : t("{m} 月美元利變宣告利率", { m: mo }), date: n ? n.d : `${X.latest}-01`,
-        desc: t("各公司中位數介於 {lo}% 到 {hi}%。", { lo: rows[rows.length - 1].v.toFixed(2), hi: rows[0].v.toFixed(2) }) + last,
-        num: X.market.med.toFixed(2), unit: "%", cap: t("{m} 月宣告利率市場中位數", { m: mo }), chart: hbars(rows, (v) => `${v.toFixed(2)}%`),
+      const last = X.last_change ? t("最近一次調整在 {m}。", { m: `${X.last_change.slice(0, 4)} 年 ${+X.last_change.slice(5)} 月` }) : "";
+      out.push({ key: "rate", kind: t("金融市場"), title: n ? n.t : t("{m}美元利變宣告利率", { m: `${mo} 月` }), date: n ? n.d : `${X.latest}-01`,
+        desc: t("各公司中位數介於 {lo}% 到 {hi}%。", { lo: rows[rows.length - 1].v.toFixed(2), hi: rows[0].v.toFixed(2) }) + (last && window.I18N.lang === "en" ? " " : "") + last,
+        num: X.market.med.toFixed(2), unit: "%", cap: t("{m}宣告利率市場中位數", { m: `${mo} 月` }), chart: hbars(rows, (v) => `${v.toFixed(2)}%`),
         open: () => R.go("rates") });
     }
     // 3. 法規政策：近 30 天最重要的一則（判定規則見 core.js 的 R.topRegs）；圖＝近 6 個月每月法規異動則數
@@ -49,7 +49,7 @@
     if (g) {
       const base = new Date(D.TODAY + "T00:00:00");
       const months = Array.from({ length: 6 }, (_, i) => { const d = new Date(base.getFullYear(), base.getMonth() - 5 + i, 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`; });
-      const rows = months.map((m) => ({ label: t("{m} 月", { m: +m.slice(5) }), v: D.REGS.filter((x) => x.d.slice(0, 7) === m).length }));
+      const rows = months.map((m) => ({ label: window.I18N.d(`${+m.slice(5)} 月`), v: D.REGS.filter((x) => x.d.slice(0, 7) === m).length }));
       out.push({ key: "reg", kind: t("法規政策"), title: g.t, desc: R.regLine(g), date: g.d,
         num: D.REGS.filter((x) => R.daysAgo(x.d) <= 30).length, unit: t("則"), cap: t("近 30 天法規異動"), chart: cols(rows),
         open: () => R.openReg(g.id) });

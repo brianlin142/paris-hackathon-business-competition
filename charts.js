@@ -39,7 +39,7 @@
       g += `<polyline points="${pts.map((p) => p.join(",")).join(" ")}" fill="none" stroke="${s.color}" stroke-width="${s.strong ? 2.5 : 2}" stroke-linejoin="round" stroke-linecap="round" ${s.dash ? 'stroke-dasharray="5 4"' : ""}/>`;
       const lp = pts[pts.length - 1]; g += `<circle cx="${lp[0]}" cy="${lp[1]}" r="4" fill="${s.color}" stroke="var(--surface)" stroke-width="2"/>`;
     });
-    ends.forEach((e) => { const s = o.series[e.si]; g += `<text x="${W - m.r + 10}" y="${e.y + 4}" class="${s.strong ? "lbl-strong" : "lbl"}">${esc(s.short || s.name)} ${esc(fmt(e.v))}</text>`; });
+    ends.forEach((e) => { const s = o.series[e.si]; g += `<text x="${W - m.r + 10}" y="${e.y + 4}" class="${s.strong ? "lbl-strong" : "lbl"}"><tspan>${esc(s.short || s.name)}</tspan> ${esc(fmt(e.v))}</text>`; });
     g += `<line class="xh" x1="0" x2="0" y1="${m.t}" y2="${H - m.b}" stroke="var(--axis)" stroke-width="1" visibility="hidden"/>`;
     g += `<rect class="hit" x="${m.l - 10}" y="0" width="${W - m.l - m.r + 20}" height="${H}" fill="transparent"/>`;
     const legend = o.series.length > 1 && o.legend !== false ? `<div class="legend">${o.series.map((s) => `<span><i style="background:${s.color}"></i>${esc(s.name)}</span>`).join("")}</div>` : "";

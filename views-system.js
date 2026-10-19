@@ -56,7 +56,7 @@
   // ================= N. ADMIN =================
   R.ROUTES.admin = (v) => {
     if (!R.can("admin")) {
-      v.innerHTML = `<div class="ph"><div><div class="eyebrow">${T("N・後台管理")}</div><h1>${T("後台管理")}</h1></div></div><div class="callout warn">${T("後台管理只開放給「管理員」。你目前的權限是「")}${esc(R.perm())}${T("」，如需調整請洽管理員。")}</div>`;
+      v.innerHTML = `<div class="ph"><div><div class="eyebrow">${T("N・後台管理")}</div><h1>${T("後台管理")}</h1></div></div><div class="callout warn">${T("後台管理只開放給「管理員」。你目前的權限是「")}${esc(T(R.perm()))}${T("」，如需調整請洽管理員。")}</div>`;
       return;
     }
     const tab = R.admTab || "sources";
@@ -144,7 +144,7 @@
     ];
     v.innerHTML = `<div class="ph"><div><div class="eyebrow">${T("O・AI 可信度與合規設計")}</div><h1>${T("AI 可信度")}</h1><p>${T("評審與法遵最常問的問題：AI 會不會亂講？資料從哪裡來？誰負責？這一頁整理系統怎麼回答這些問題。")}</p></div></div>
       <div class="grid g3">${O.map(([c, t, d, go]) => `<article class="card stack" style="gap:6px"><div class="row between"><span class="mono small muted">${c}</span><a class="small" href="#${go}">${T("在哪裡看到 →")}</a></div><h2 style="font-size:15px">${T(t)}</h2><p class="small ink2">${T(d)}</p></article>`).join("")}
-        <article class="card stack" style="gap:6px;background:var(--accent-soft);border-color:var(--accent)"><span class="mono small muted">${T("狀態")}</span><h2 style="font-size:15px">${T("AI 連線：")}${T(R.AI.live ? "即時" : "示範模式")}</h2><p class="small ink2">${R.AI.live ? "AI 功能透過團隊伺服器即時產生，費用計入團隊的 API 帳戶。" : "目前未連上 AI 伺服器，AI 功能使用預先產生的示範回覆。點右上角的 AI 狀態輸入團隊密碼後，即可即時產生。"}</p></article></div>
+        <article class="card stack" style="gap:6px;background:var(--accent-soft);border-color:var(--accent)"><span class="mono small muted">${T("狀態")}</span><h2 style="font-size:15px">${T("AI 連線：")}${T(R.AI.live ? "即時" : "示範模式")}</h2><p class="small ink2">${T(R.AI.live ? "AI 功能透過團隊伺服器即時產生，費用計入團隊的 API 帳戶。" : "目前未連上 AI 伺服器，AI 功能使用預先產生的示範回覆。點右上角的 AI 狀態輸入團隊密碼後，即可即時產生。")}</p></article></div>
       <div class="grid g2" style="align-items:start"><section class="card"><div class="card-h"><h2>${T("待人工確認的 AI 抽取結果")}</h2><span class="code">O2・O3</span></div>${low.map((x) => `<div class="row between" style="padding:6px 0;border-bottom:1px solid var(--line)"><button class="chip btnlike" data-open-product="${x.p.id}">${esc(R.coName(x.p.co))}｜${esc(R.pname(x.p))}</button><span class="chip" style="background:var(--warn-soft)">${x.n} ${T("欄待確認")}</span></div>`).join("") || `<div class="note">${T("全部已確認")}</div>`}</section>
         <section class="card"><div class="card-h"><h2>${T("風險評估")}</h2><span class="note">${T("競賽要求：限制與風險")}</span></div><div class="tw"><table class="t"><thead><tr><th>${T("風險")}</th><th>${T("因應")}</th></tr></thead><tbody>
           <tr><td>${T("AI 幻覺（編造不存在的資訊）")}</td><td class="small">${T("只根據資料庫回答、強制附來源編號、查不到直接說沒有；高影響內容需人工覆核")}</td></tr>
@@ -154,8 +154,8 @@
           <tr><td>${T("過度依賴 AI 做決策")}</td><td class="small">${T("AI 產出定位為「草稿與提醒」，決策前需查證，介面全程標示")}</td></tr>
           <tr><td>${T("機密外洩")}</td><td class="small">${T("不處理內部與客戶資料；正式版用企業 API、資料不用於模型訓練")}</td></tr></tbody></table></div></section></div>
       <section class="card"><div class="card-h"><h2>${T("展示範圍、限制與落地架構")}</h2><span class="note">${T("原型 vs 正式版")}</span></div>
-        <div class="grid g2"><div><h3 style="font-size:14px">${T("這個原型做到的")}</h3><ul class="md small"><li>${T("15 個功能模組（A–O）都可操作")}</li><li>${T("AI 功能在輸入團隊密碼後為即時產生；否則使用示範回覆")}</li><li>所有商品、情報、法規、宣告利率與市場數據都是公開的真實資料，由 insurance-intel 爬蟲每天自動更新（${esc(R.REAL.meta.snapshot_at)}），附來源連結</li><li>分紅、房貸壽險、美元利變商品只有銀行上架清單的名稱與險種，沒有費用與保費門檻；銀行銷售量、客群等法巴內部資料沒有公開來源，不顯示</li><li>${T("個人設定、留言與指派存在瀏覽器中")}</li><li>${T("登入密碼以雜湊存在瀏覽器，權限分管理員／編輯／檢視三級（原型示範，正式版改用 SSO）")}</li></ul></div>
-        <div><h3 style="font-size:14px">${T("正式版的架構")}</h3><div class="stack small" style="gap:6px">${[["資料蒐集", "排程爬蟲＋RSS（原型：本機 launchd 每天兩次；正式版改 Cloud Scheduler），遵守 robots"], ["資料庫", "PostgreSQL＋pgvector（情報、商品、版本、向量索引）"], ["AI 層", "Claude API：分類、摘要、規格抽取、RAG 問答，所有輸出附來源"], ["應用層", "Next.js 網頁，SSO 登入，依部門權限"], ["通知", "Email／Microsoft Teams，排程寄送週報"]].map(([a, b], i) => `<div class="row" style="flex-wrap:nowrap;align-items:flex-start"><span class="mono muted" style="flex:none;width:18px">${i + 1}</span><b style="flex:none;width:72px;font-weight:500">${a}</b><span class="ink2">${b}</span></div>`).join("")}</div></div></div></section>`;
+        <div class="grid g2"><div><h3 style="font-size:14px">${T("這個原型做到的")}</h3><ul class="md small"><li>${T("15 個功能模組（A–O）都可操作")}</li><li>${T("AI 功能在輸入團隊密碼後為即時產生；否則使用示範回覆")}</li><li>${T("所有商品、情報、法規、宣告利率與市場數據都是公開的真實資料，由 insurance-intel 爬蟲每天自動更新（{t}），附來源連結", { t: esc(R.REAL.meta.snapshot_at) })}</li><li>分紅、房貸壽險、美元利變商品只有銀行上架清單的名稱與險種，沒有費用與保費門檻；銀行銷售量、客群等法巴內部資料沒有公開來源，不顯示</li><li>${T("個人設定、留言與指派存在瀏覽器中")}</li><li>${T("登入密碼以雜湊存在瀏覽器，權限分管理員／編輯／檢視三級（原型示範，正式版改用 SSO）")}</li></ul></div>
+        <div><h3 style="font-size:14px">${T("正式版的架構")}</h3><div class="stack small" style="gap:6px">${[["資料蒐集", "排程爬蟲＋RSS（原型：本機 launchd 每天兩次；正式版改 Cloud Scheduler），遵守 robots"], ["資料庫", "PostgreSQL＋pgvector（情報、商品、版本、向量索引）"], ["AI 層", "Claude API：分類、摘要、規格抽取、RAG 問答，所有輸出附來源"], ["應用層", "Next.js 網頁，SSO 登入，依部門權限"], ["通知", "Email／Microsoft Teams，排程寄送週報"]].map(([a, b], i) => `<div class="row" style="flex-wrap:nowrap;align-items:flex-start"><span class="mono muted" style="flex:none;width:18px">${i + 1}</span><b style="flex:none;width:72px;font-weight:500">${T(a)}</b><span class="ink2">${T(b)}</span></div>`).join("")}</div></div></div></section>`;
   };
 
   // ================= Demo tour =================

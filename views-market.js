@@ -68,8 +68,54 @@
         draw: (el) => R.columns(el, ann.map((a) => ({ label: String(a.year), value: Math.round(a.total), note: `${a.year} 年・年增 ${a.yoy}%`, color: "var(--accent)" })), { unit: "億元", width: 1000, height: 380, big: true, aria: "人身保險業保費收入" }),
         sheets: () => [{ name: "年度保費收入", rows: [["年度", "保費收入（億）", "年增%", ...LINES5], ...dem.annual.map((a) => [a.year, a.total, a.yoy, ...LINES5.map((l) => a[l])])] }] },
       ...macroItems(),
+      ...audienceItems(),
     ];
     return list.filter(Boolean);
+  };
+
+  // ---------- 目標客群（聯徵中心房貸借款人、國發會人口年齡結構；insurance-intel 抓 data.gov.tw）----------
+  const ageL = (a) => (/以上/.test(a) ? a.replace("以上", " 歲以上") : `${a.replace("-", "–")} 歲`);
+  const audienceItems = () => {
+    const au = X && X.audience; if (!au) return [];
+    const out = [], c = au.conclusions || [], aSrc = (s) => ({ src: srcLink(s.name, s.url), upd: upd(s) });
+    const ma = au.mortgage_age;
+    if (ma) {
+      const g = ma.groups, core = g.filter((x) => x.age === "30-40" || x.age === "40-50").reduce((t, x) => t + x.share, 0), cols = ["var(--s1)", "var(--s2)", "var(--s3)", "var(--s4)", "var(--s5)"];
+      out.push({ id: "aud_age", title: "房貸借款人年齡", big: `30–50 歲 ${R.fmt(core, 1)}%`, sub: `${ma.latest} 新承做房貸 ${R.fmt(ma.total)} 人；房貸壽險的主要客群`, chartTitle: "新承做房貸借款人年齡結構（人數占比，每月）",
+        note: c.filter((x) => /新承做房貸借款人|60 歲以上的新房貸/.test(x)).join(""), ...aSrc(ma.source),
+        draw: (el) => R.stack100(el, ma.monthly.slice(-24).map((m) => { const t = ma.ages.reduce((s, a) => s + (m[a] || 0), 0) || 1; return { label: ym(m.m), note: `新承做 ${R.fmt(t)} 人`, parts: Object.fromEntries(ma.ages.map((a) => [a, Math.round(((m[a] || 0) / t) * 1000) / 10])) }; }), ma.ages.map((a, i) => ({ k: a, name: ageL(a), color: cols[i % cols.length] }))),
+        sheets: () => [{ name: "房貸借款人年齡", rows: [["年齡", `${ma.latest} 人數`, "占比%", "平均每人新增房貸（萬元）", "平均利率%", "近12月占比%", "前12月占比%"], ...g.map((x) => [x.age, x.n, x.share, x.avg_loan, x.rate, x.share12, x.share12_prev ?? ""])] },
+          { name: "每月人數", rows: [["月份", ...ma.ages], ...ma.monthly.map((m) => [m.m, ...ma.ages.map((a) => m[a] ?? "")])] }] });
+      out.push({ id: "aud_loan", title: "各年齡平均房貸金額", big: `${R.fmt(Math.max(...g.map((x) => x.avg_loan || 0)))} 萬`, sub: `${ma.latest}，${ageL(g.reduce((m, x) => ((x.avg_loan || 0) > (m.avg_loan || 0) ? x : m), g[0]).age)}每人新增房貸最高；決定房貸壽險的保額`, chartTitle: `${ma.latest} 各年齡新承做房貸平均金額（萬元／人）`,
+        note: `平均每人新增房貸：${g.map((x) => `${ageL(x.age)} ${R.fmt(x.avg_loan)} 萬元（利率 ${x.rate.toFixed(2)}%）`).join("、")}。房貸壽險保額通常對應貸款金額，可依年齡層設計保額級距。`, ...aSrc(ma.source),
+        draw: (el) => R.hbar(el, g.map((x) => ({ label: ageL(x.age), value: x.avg_loan, color: "var(--accent)", note: `${R.fmt(x.n)} 人・利率 ${x.rate.toFixed(2)}%` })), { unit: " 萬", fmt: (x) => R.fmt(x) }),
+        sheets: () => [{ name: "各年齡平均房貸", rows: [["年齡", "人數", "平均每人新增房貸（萬元）", "平均利率%"], ...g.map((x) => [x.age, x.n, x.avg_loan, x.rate])] }] });
+    }
+    const mt = au.mortgage_terms;
+    if (mt && mt.quarters.length) {
+      const q = mt.quarters, b = q[q.length - 1];
+      out.push({ id: "aud_terms", title: "新承做房貸條件", big: `${R.fmt(b.limit)} 萬`, sub: `${b.q} 平均授信額度；核貸成數 ${b.ltv.toFixed(1)}%、女性借款人 ${b.female}%`, chartTitle: "新承做房貸平均授信額度（萬元，每季）",
+        note: c.find((x) => x.includes("平均授信額度")) || "", ...aSrc(mt.source),
+        draw: (el) => R.columns(el, q.map((x) => ({ label: x.q.slice(2), value: x.limit, note: `核貸成數 ${x.ltv}%・利率 ${x.rate}%・女性 ${x.female}%`, color: "var(--accent)" })), { unit: "萬元", width: 1000, height: 380, big: true, aria: "新承做房貸平均授信額度" }),
+        sheets: () => [{ name: "新承做房貸條件", rows: [["季", "樣本數", "平均授信額度（萬元）", "平均鑑估值（萬元）", "核貸成數%", "利率%", "平均建物面積 m²", "女性借款人%"], ...q.map((x) => [x.q, x.n, x.limit, x.value, x.ltv, x.rate, x.area, x.female])] }] });
+    }
+    const ms = au.mortgage_stock;
+    if (ms) {
+      const o = ms.groups.find((x) => /^65/.test(x.age));
+      out.push({ id: "aud_stock", title: "有房貸的人（存量）", big: `${R.fmt(ms.total / 10000, 0)} 萬人`, sub: `${ms.year} 年底${o ? `，65 歲以上 ${R.fmt(o.n / 10000, 1)} 萬人（${o.share}%）` : ""}`, chartTitle: `${ms.year} 年底房貸借款人年齡分布（人）`,
+        note: c.find((x) => x.includes("有房貸的人")) || "", ...aSrc(ms.source),
+        draw: (el) => R.hbar(el, ms.groups.map((x) => ({ label: ageL(x.age), value: x.n, color: "var(--accent)", note: `占 ${x.share}%・房貸餘額 ${R.fmt(x.bal)} 億元` })), { unit: " 人", fmt: (x) => R.fmt(x) }),
+        sheets: () => [{ name: "房貸借款人存量", rows: [["年齡", "人數", "占比%", "房貸餘額（億元）"], ...ms.groups.map((x) => [x.age, x.n, x.share, x.bal])] }] });
+    }
+    const po = au.population;
+    if (po) {
+      const n = po.national;
+      out.push({ id: "aud_pop", title: "人口高齡化", big: `${R.fmt(n.p65, 1)}%`, sub: `${po.year} 年底 65 歲以上人口占比；年金與退休規劃的客群`, chartTitle: `${po.year} 年底各縣市 65 歲以上人口占比（%）`,
+        note: c.find((x) => x.includes("65 歲以上人口")) || "", ...aSrc(po.source),
+        draw: (el) => R.hbar(el, po.areas.map((x) => ({ label: x.area, value: x.p65, color: "var(--accent)", note: `人口 ${R.fmt(x.pop / 10000, 0)} 萬・0–14 歲 ${x.p0_14}%・扶養比 ${x.dep}%` })), { unit: "%", fmt: (x) => x.toFixed(1) }),
+        sheets: () => [{ name: "人口年齡結構", rows: [["地區", "人口", "戶數", "0-14歲%", "15-64歲%", "65歲以上%", "扶養比%"], ...[n, ...po.areas].map((x) => [x.area, x.pop, x.households, x.p0_14, x.p15_64, x.p65, x.dep])] }] });
+    }
+    return out.map((o) => ({ ...o, group: "audience" }));
   };
 
   // ---------- 總體經濟指標（FRED、中央銀行；insurance-intel 每天抓）----------
@@ -141,6 +187,7 @@
     // 第一層：總覽卡片
     v.innerHTML = `<div class="ph"><div class="ph-row"><h1>${T("市場數據")}</h1><button class="btn lg" id="mkX">${T("匯出數據 Excel")}</button></div></div>
       ${grid(items.filter((x) => !x.group))}
+      ${items.some((x) => x.group === "audience") ? `<h2 class="sec-h mk-grp">${T("目標客群")}</h2><p class="note">${T("房貸借款人的年齡與貸款金額（房貸壽險）、人口高齡化（年金與退休）；全部是聯徵中心與國發會的公開統計。")}</p>${grid(items.filter((x) => x.group === "audience"))}` : ""}
       ${items.some((x) => x.group === "macro") ? `<h2 class="sec-h mk-grp">${T("總體經濟指標")}</h2><p class="note">${T("美債殖利率、聯準會與台灣央行利率、匯率；影響美元利變商品的宣告利率與外幣保單需求。")}</p>${grid(items.filter((x) => x.group === "macro"))}` : ""}`;
     R.$("#mkX", v).onclick = () => R.exportXLSX("市場數據.xlsx", items.flatMap((x) => x.sheets()));
   };

@@ -24,7 +24,7 @@
   // ================= 資料集 =================
   // 每份資料：{ id, name, desc, source, rows:[{欄位:值}] }；欄位名稱就是中文標題，AI 用同樣的名稱指定欄位
   const builtIn = () => {
-    const X = R.REAL || {}, M = X.market || {}, dem = M.demand || {}, sup = M.supply || {}, MC = M.macro || {};
+    const X = R.REAL || {}, M = X.market || {}, dem = M.demand || {}, sup = M.supply || {}, MC = M.macro || {}, AU = M.audience || {};
     const P = D.PRODUCTS.map((p) => ({
       商品: p.short && p.auto ? p.short : p.name, 公司: R.coName(p.co), 法巴自家: p.co === "cardif" ? "是" : "否", 險種: lineName(p.line), 險種細類: p.sub || null,
       幣別: p.cur, 狀態: p.status, "前置費用(%)": p.premCharge ?? null, "解約費用上限(%)": p.surrMax ?? null,
@@ -60,6 +60,14 @@
       MC.series && { id: "macro_monthly", name: "總體經濟指標（月底）", source: "FRED（聖路易聯準銀行）；宣告利率為各公司官網", desc: "美債 10 年期與 2 年期殖利率、聯準會利率目標上限、美元兌新台幣、美元利變宣告利率市場中位數，每月月底值（近 5 年）",
         rows: Object.values(MC.series).flatMap((s) => s.monthly.map(([m, v]) => ({ 月份: m, 指標: s.name, 數值: v, 單位: s.unit })))
           .concat((MC.spread || []).map((x) => ({ 月份: x.m, 指標: "美元利變宣告利率中位數", 數值: x.declared, 單位: "%" }))) },
+      AU.mortgage_age && { id: "aud_mortgage_age", name: "新承做房貸借款人（依年齡，每月）", source: "金融聯合徵信中心（data.gov.tw 21946）", desc: "每月新承做房貸的借款人數，依年齡層；房貸壽險的目標客群",
+        rows: AU.mortgage_age.monthly.flatMap((m) => AU.mortgage_age.ages.filter((a) => m[a] != null).map((a) => ({ 月份: m.m, 年齡: a, 人數: m[a] }))) },
+      AU.mortgage_age && { id: "aud_mortgage_loan", name: "各年齡平均房貸金額", source: "金融聯合徵信中心（data.gov.tw 21946）", desc: `${AU.mortgage_age.latest} 各年齡層新承做房貸人數、平均每人金額與利率`,
+        rows: AU.mortgage_age.groups.map((x) => ({ 年齡: x.age, 人數: x.n, "占比(%)": x.share, "平均每人新增房貸(萬元)": x.avg_loan, "平均利率(%)": x.rate, "近12月占比(%)": x.share12 })) },
+      AU.mortgage_terms && { id: "aud_mortgage_terms", name: "新承做房貸條件（每季）", source: "金融聯合徵信中心（data.gov.tw 113748）", desc: "平均授信額度、鑑估值、核貸成數、利率、建物面積、女性借款人占比",
+        rows: AU.mortgage_terms.quarters.map((x) => ({ 季: x.q, 樣本數: x.n, "平均授信額度(萬元)": x.limit, "平均鑑估值(萬元)": x.value, "核貸成數(%)": x.ltv, "利率(%)": x.rate, "建物面積(m²)": x.area, "女性借款人(%)": x.female })) },
+      AU.population && { id: "aud_population", name: "各縣市人口年齡結構", source: "國家發展委員會（data.gov.tw 6326）", desc: `${AU.population.year} 年底各縣市人口、65 歲以上與 0–14 歲占比、扶養比`,
+        rows: AU.population.areas.map((x) => ({ 縣市: x.area, 人口: x.pop, "65歲以上(%)": x.p65, "0-14歲(%)": x.p0_14, "15-64歲(%)": x.p15_64, "扶養比(%)": x.dep })) },
       MC.cbc && { id: "macro_cbc", name: "台灣央行利率調整", source: "中央銀行（政府資料開放平臺 10783）", desc: "每列一次調整（2015 年起）",
         rows: MC.cbc.steps.map((x) => ({ 調整日: x[0], "重貼現率(%)": x[1], "擔保放款融通利率(%)": x[2], "短期融通利率(%)": x[3] })) },
     ];

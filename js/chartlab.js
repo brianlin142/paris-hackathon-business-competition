@@ -178,9 +178,9 @@
       const build = (rs, depth) => {
         if (depth >= levels.length) {
           if (!leaf) return [];
-          const names = [...new Set(rs.map((r) => r[leaf]).filter((x) => x != null && x !== "").map(String))];
-          const cut = (x) => (x.length > 22 ? x.slice(0, 22) + "…" : x);   // 心智圖的葉子用短標題，完整內容看資料表
-          return names.slice(0, 5).map((l) => ({ label: cut(l) })).concat(names.length > 5 ? [{ label: T("…等 {n} 項", { n: names.length }) }] : []);
+          const ids = new Map(); rs.forEach((r) => { const k = r[leaf]; if (k != null && k !== "" && !ids.has(String(k))) ids.set(String(k), r._id); });
+          const names = [...ids.keys()];   // 完整標題交給繪圖時依寬度截斷（滑過看全文），並帶編號讓項目可以點開
+          return names.slice(0, 5).map((l) => ({ label: l, id: ids.get(l) })).concat(names.length > 5 ? [{ label: T("…等 {n} 項", { n: names.length }), more: true }] : []);
         }
         const g = new Map(); rs.forEach((r) => { const k = r[levels[depth]] == null || r[levels[depth]] === "" ? "（未載明）" : String(r[levels[depth]]); (g.get(k) || g.set(k, []).get(k)).push(r); });
         return [...g].sort((a, b) => b[1].length - a[1].length).slice(0, maxBranch).map(([k, sub]) => ({ label: `${k.length > 24 ? k.slice(0, 24) + "…" : k}（${sub.length}）`, children: build(sub, depth + 1) }));
@@ -305,27 +305,89 @@
   const zoomable = (el, plan) => {
     const box = el.querySelector(".cl-flow"); if (!box) return;
     box.style.cursor = "zoom-in";
-    box.onclick = () => R.openSheet({ title: esc(plan.title || ""), wide: true, modal: true, body: `<div class="cl-zoom">${box.innerHTML}</div>` });
-  };
-  // 心智圖：轉成 mermaid mindmap（依縮排表示層級）
-  const mindmapCode = (tree) => {
-    const lab = (s) => String(s || "").replace(/["<>{}[\]()|#;`]/g, " ").replace(/\s+/g, " ").trim().slice(0, 40) || "—";
-    const out = ["mindmap", `  root(("${lab(tree.label)}"))`]; let count = 0;
-    const walk = (nd, depth) => (nd.children || []).forEach((c) => { if (++count > 80) return; out.push(`${"  ".repeat(depth + 2)}["${lab(c.label)}"]`); walk(c, depth + 1); });
-    walk(tree, 0);
-    return out.join("\n");
+    box.onclick = () => R.openSheet({ title: esc(plan.title || ""), wide: true, modal: true, body: `<div class="cl-zoom">${box.innerHTML}</div>`, mount: (sh) => bindMindLinks(sh) });
   };
   const mermaidInit = async () => {
     await R.loadScript(MERMAID);
     const dark = (() => { const c = getComputedStyle(document.body).backgroundColor.match(/\d+/g) || [255, 255, 255]; return (+c[0] + +c[1] + +c[2]) / 3 < 128; })();
     window.mermaid.initialize({ startOnLoad: false, theme: dark ? "dark" : "default", securityLevel: "strict", themeVariables: { fontSize: "15px" }, flowchart: { htmlLabels: false, useMaxWidth: false, nodeSpacing: 40, rankSpacing: 50 }, mindmap: { useMaxWidth: true } });
   };
+  // 心智圖：自己畫 SVG（左右展開的邏輯圖，類似 XMind），用網站配色、跟著深淺色模式
+  // 中心是實心圓角框；第一層分類是淡色膠囊＋數量；項目是文字＋同色底線，點了打開原始情報；「…等 N 項」是灰色斜體
+  let mmCtx;
+  const textW = (s, font) => { mmCtx = mmCtx || document.createElement("canvas").getContext("2d"); mmCtx.font = font; return mmCtx.measureText(s).width * 1.05; }; // 多留 5%：canvas 與 SVG 的中文備援字型可能不同
+  const fitText = (s, max, font) => { s = String(s); if (textW(s, font) <= max) return s; while (s.length > 1 && textW(s + "…", font) > max) s = s.slice(0, -1); return s + "…"; };
+  const MM_PAL = ["var(--s1)", "var(--s2)", "var(--s3)", "var(--s4)", "var(--s5)", "var(--s7)", "var(--s8)", "var(--s6)"];
+  const mindSVG = (tree, oneSide) => {
+    const FF = getComputedStyle(document.body).fontFamily || "sans-serif";
+    const metric = (nd, d) => {
+      const lab = String(nd.label || ""), m = lab.match(/^(.*?)（(\d+)）$/), name = m ? m[1] : lab, cnt = m ? m[2] : null;
+      if (d === 0) { const f = `600 18px ${FF}`, t = fitText(name, 240, f); return { kind: "root", t, full: name, f, w: textW(t, f) + 44, h: 50 }; }
+      if (nd.more || /^…/.test(name)) { const f = `italic 13px ${FF}`; return { kind: "more", t: name, f, w: textW(name, f) + 6, h: 24 }; }
+      if (d === 1 || (nd.children || []).length) {
+        const f = `600 ${d === 1 ? 15 : 14}px ${FF}`, fc = `600 12px ${FF}`, t = fitText(name, 220, f), cw = cnt ? textW(cnt, fc) + 14 : 0;
+        return { kind: "branch", t, full: name, f, fc, cnt, cw, w: textW(t, f) + 30 + (cnt ? cw + 8 : 0), h: d === 1 ? 38 : 32 };
+      }
+      const f = `14px ${FF}`, t = fitText(name, 240, f);
+      return { kind: "leaf", t, full: name, f, id: nd.id, w: textW(t, f) + 12, h: 28 };
+    };
+    const lay = (nd, d) => {
+      nd._m = metric(nd, d); const ch = d < 4 ? nd.children || [] : [];
+      if (!ch.length) return (nd._h = nd._m.h);
+      nd._gap = ch.some((c) => (c.children || []).length) ? 14 : 2;
+      const sum = ch.reduce((t, c) => t + lay(c, d + 1), 0) + nd._gap * (ch.length - 1);
+      return (nd._h = Math.max(nd._m.h, sum));
+    };
+    lay(tree, 0);
+    // 第一層分支依序分到左右兩邊（放到目前比較短的那一邊），讓兩邊高度接近
+    const kids = tree.children || [], side = { 1: [], [-1]: [] }, hs = { 1: 0, [-1]: 0 }, G1 = 22;
+    kids.forEach((c) => { const k = oneSide || hs[1] <= hs[-1] ? 1 : -1; side[k].push(c); hs[k] += c._h + (side[k].length > 1 ? G1 : 0); });
+    const out = { lines: [], nodes: [] }, H = Math.max(hs[1], hs[-1], 60), cy = H / 2, R0 = tree._m;
+    let minX = -R0.w / 2, maxX = R0.w / 2;
+    const curve = (x1, y1, x2, y2, col, w) => { const mx = (x1 + x2) / 2; out.lines.push(`<path d="M${x1},${y1} C${mx},${y1} ${mx},${y2} ${x2},${y2}" fill="none" stroke="${col}" stroke-width="${w}" stroke-linecap="round" opacity=".85"/>`); };
+    const place = (nd, d, x, y, s, col, px, py) => {
+      const m = nd._m, x0 = s > 0 ? x : x - m.w, x1 = x0 + m.w; minX = Math.min(minX, x0); maxX = Math.max(maxX, x1);
+      const tip = m.full && m.full !== m.t ? `<title>${esc(m.full)}</title>` : "";
+      if (m.kind === "leaf" || m.kind === "more") {
+        const base = y + 9;   // 項目文字坐在底線上，連線接到底線靠近父節點的那一端
+        curve(px, py, s > 0 ? x0 : x1, base, col, 1.4);
+        if (m.kind === "leaf") out.lines.push(`<line x1="${x0}" x2="${x1}" y1="${base}" y2="${base}" stroke="${col}" stroke-width="1.4" stroke-linecap="round"/>`);
+        const link = m.id && /^[NGP]/.test(m.id);
+        out.nodes.push(`<g${link ? ` class="mm-link" data-open="${esc(m.id)}" tabindex="0" role="button"` : ""}>${tip}<text x="${x0 + 6}" y="${y + 2}" dominant-baseline="central" style="font:${m.f}" fill="${m.kind === "more" ? "var(--muted)" : "var(--ink)"}">${esc(m.t)}</text>${link ? `<rect x="${x0}" y="${y - 14}" width="${m.w}" height="28" fill="transparent"/>` : ""}</g>`);
+        return;
+      }
+      curve(px, py, s > 0 ? x0 : x1, y, col, d === 1 ? 2.4 : 1.8);
+      out.nodes.push(`<g>${tip}<rect x="${x0}" y="${y - m.h / 2}" width="${m.w}" height="${m.h}" rx="${m.h / 2}" fill="${col}" fill-opacity=".13" stroke="${col}" stroke-width="1.5"/>
+        <text x="${x0 + 15}" y="${y + 1}" dominant-baseline="central" style="font:${m.f}" fill="var(--ink)">${esc(m.t)}</text>
+        ${m.cnt ? `<rect x="${x1 - m.cw - 8}" y="${y - 10}" width="${m.cw}" height="20" rx="10" fill="${col}"/><text x="${x1 - 8 - m.cw / 2}" y="${y + 1}" text-anchor="middle" dominant-baseline="central" style="font:${m.fc}" fill="#fff">${m.cnt}</text>` : ""}</g>`);
+      const ch = d < 4 ? nd.children || [] : []; if (!ch.length) return;
+      const sum = ch.reduce((t, c) => t + c._h, 0) + nd._gap * (ch.length - 1), nx = s > 0 ? x1 + 40 : x0 - 40, ax = s > 0 ? x1 : x0;
+      let yy = y - sum / 2;
+      ch.forEach((c) => { place(c, d + 1, nx, yy + c._h / 2, s, col, ax, y); yy += c._h + nd._gap; });
+    };
+    [1, -1].forEach((s) => {
+      let yy = cy - hs[s] / 2;
+      side[s].forEach((c) => { const col = MM_PAL[kids.indexOf(c) % MM_PAL.length]; place(c, 1, s * (R0.w / 2 + 64), yy + c._h / 2, s, col, s * R0.w / 2, cy); yy += c._h + G1; });
+    });
+    const root = `<g>${R0.full !== R0.t ? `<title>${esc(R0.full)}</title>` : ""}<rect x="${-R0.w / 2}" y="${cy - R0.h / 2}" width="${R0.w}" height="${R0.h}" rx="14" fill="var(--accent)"/><text x="0" y="${cy + 1}" text-anchor="middle" dominant-baseline="central" style="font:${R0.f}" fill="var(--accent-ink)">${esc(R0.t)}</text></g>`;
+    const pad = 32, W = maxX - minX + pad * 2, HH = H + pad * 2;
+    return `<svg class="mm-svg" viewBox="${minX - pad} ${-pad} ${W} ${HH}" width="${Math.round(W)}" style="max-width:100%;height:auto" role="img" aria-label="${esc(tree.label || "")}">${out.lines.join("")}${root}${out.nodes.join("")}</svg>`;
+  };
+  const bindMindLinks = (el) => el.querySelectorAll(".mm-link").forEach((g) => {
+    const go = (e) => { e.stopPropagation(); const id = g.dataset.open; if (/^N/.test(id)) R.openNews(id); else if (/^G/.test(id)) R.openReg(id); else if (R.openProduct) { R.closeLayer && R.closeLayer(); R.openProduct(id); } };
+    g.onclick = go; g.onkeydown = (e) => { if (e.key === "Enter") go(e); };
+  });
   const drawMindmap = async (el, plan, res) => {
     const tree = res ? res.view.tree : (plan.mindmap || {}).tree;
     if (!tree || !(tree.children || []).length) return false;
-    await mermaidInit();
-    const { svg } = await window.mermaid.render(`clmm${++mmSeq}`, mindmapCode(tree));
-    el.innerHTML = `<div class="cl-flow cl-mind" title="${T("點圖放大")}">${svg}</div><div class="note" style="text-align:center">${T("點圖可放大")}</div>`;
+    // 先畫左右展開；放不下就改成單邊（中心在左、分支往右），寬度約減半
+    el.innerHTML = `<div class="cl-flow cl-mind" title="${T("點空白處放大；點項目打開原始情報")}">${mindSVG(tree)}</div><div class="note" style="text-align:center">${T("點空白處放大；點項目打開原始情報；滑過被截短的文字可看全文")}</div>`;
+    // 節點多時整張圖會被縮到字太小：最多縮到原尺寸的 75%，再寬就左右捲動
+    const cw = el.clientWidth;
+    if (cw && +el.querySelector(".mm-svg").getAttribute("width") > cw) el.querySelector(".cl-mind").innerHTML = mindSVG(tree, true);
+    const svg = el.querySelector(".mm-svg"), w0 = +svg.getAttribute("width");
+    if (cw && w0 > cw / 0.75) { svg.style.maxWidth = "none"; svg.setAttribute("width", Math.round(w0 * 0.75)); }
+    bindMindLinks(el);
     zoomable(el, plan);
     return true;
   };

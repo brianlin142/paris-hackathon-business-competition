@@ -67,10 +67,64 @@
         note: `${lastA.year} 年人身保險業保費收入 ${yi(lastA.total)} 億元，比前一年 ${sgn(lastA.yoy)}%；${ann[0].year} 年以來最高是 ${peakA.year} 年的 ${yi(peakA.total)} 億元。`, ...demSrc,
         draw: (el) => R.columns(el, ann.map((a) => ({ label: String(a.year), value: Math.round(a.total), note: `${a.year} 年・年增 ${a.yoy}%`, color: "var(--accent)" })), { unit: "億元", width: 1000, height: 380, big: true, aria: "人身保險業保費收入" }),
         sheets: () => [{ name: "年度保費收入", rows: [["年度", "保費收入（億）", "年增%", ...LINES5], ...dem.annual.map((a) => [a.year, a.total, a.yoy, ...LINES5.map((l) => a[l])])] }] },
+      ...macroItems(),
     ];
     return list.filter(Boolean);
   };
 
+  // ---------- 總體經濟指標（FRED、中央銀行；insurance-intel 每天抓）----------
+  const pp = (v) => `${v > 0 ? "升" : v < 0 ? "降" : "持平"}${v ? ` ${Math.abs(v).toFixed(2)}` : ""}`; // 百分點變動
+  const ym = (m) => m.slice(2).replace("-", "/");
+  const macroItems = () => {
+    const mc = X && X.macro; if (!mc || !mc.series) return [];
+    const S = mc.series, u10 = S.ust10, u2 = S.ust2, fed = S.fed, fx = S.usdtwd, out = [];
+    const mSrc = (s) => ({ src: srcLink(s.source, s.page), upd: s.latest[0] });
+    // 依某個序列的月份對齊其他序列（缺值沿用前一個月）
+    const align = (months, s) => { const mp = new Map(s.monthly); let last = null; return months.map((m) => (mp.has(m) ? (last = mp.get(m)) : last)); };
+    if (u10) {
+      const months = u10.monthly.slice(-36).map((x) => x[0]), d1 = u10.latest[1] - u10.m1[1], dy = u10.latest[1] - u10.y1[1];
+      const ser = [{ name: u10.name, short: "10 年期", values: align(months, u10), color: "var(--s1)", strong: true },
+        u2 && { name: u2.name, short: "2 年期", values: align(months, u2), color: "var(--s2)" },
+        fed && { name: fed.name, short: "Fed 上限", values: align(months, fed), color: "var(--s3)", dash: true }].filter(Boolean);
+      const lc = fed && fed.last_change;
+      out.push({ id: "ust", title: "美國公債殖利率", big: `${u10.latest[1].toFixed(2)}%`, sub: `10 年期（${u10.latest[0]}），一個月${pp(d1)}、一年${pp(dy)} 個百分點`, chartTitle: "美國公債殖利率與聯準會利率（%，月底）",
+        note: [mc.conclusions.find((c) => c.startsWith("美國 10 年期")), u2 ? `2 年期 ${u2.latest[1].toFixed(2)}%，10 年減 2 年利差 ${(u10.latest[1] - u2.latest[1]).toFixed(2)} 個百分點。` : "",
+          lc ? `聯準會利率目標上限 ${fed.latest[1].toFixed(2)}%，${lc.date} 由 ${lc.from.toFixed(2)}% ${lc.to > lc.from ? "調升" : "調降"}。` : ""].filter(Boolean).join(""), ...mSrc(u10),
+        draw: (el) => R.lineChart(el, { labels: months.map(ym), series: ser, unit: "%", yFmt: (x) => x.toFixed(2), width: 1000, height: 380, big: true, aria: "美國公債殖利率" }),
+        sheets: () => [{ name: "美國利率", rows: [["月份", ...ser.map((s) => `${s.name}%`)], ...months.map((m, i) => [m, ...ser.map((s) => s.values[i] ?? "")])] }] });
+    }
+    if (fed && fed.last_change) {
+      const lc = fed.last_change;
+      out.push({ id: "fed", title: "聯準會利率變動", big: `${fed.latest[1].toFixed(2)}%`, sub: `目標區間上限；${lc.date} 由 ${lc.from.toFixed(2)}% ${lc.to > lc.from ? "調升" : "調降"}`, chartTitle: "聯準會聯邦基金利率目標上限（%，月底）",
+        note: `目前上限 ${fed.latest[1].toFixed(2)}%，一年前 ${fed.y1[1].toFixed(2)}%。最近一次變動在 ${lc.date}，由 ${lc.from.toFixed(2)}% 改為 ${lc.to.toFixed(2)}%。`, ...mSrc(fed),
+        draw: (el) => R.lineChart(el, { labels: fed.monthly.map((x) => ym(x[0])), series: [{ name: fed.name, values: fed.monthly.map((x) => x[1]), color: "var(--s3)", strong: true }], unit: "%", yFmt: (x) => x.toFixed(2), width: 1000, height: 380, big: true, area: true, aria: fed.name }),
+        sheets: () => [{ name: "聯準會利率", rows: [["月份", "目標上限%"], ...fed.monthly] }] });
+    }
+    if (mc.spread && mc.spread.length) {
+      const sp = mc.spread, b = sp[sp.length - 1];
+      out.push({ id: "spread", title: "宣告利率與美債利差", big: `${sgn(b.spread, 2)} 個百分點`, sub: `${b.m} 美元利變宣告利率中位數 ${b.declared.toFixed(2)}%，美債 10 年期 ${b.ust10.toFixed(2)}%`, chartTitle: "美元利變宣告利率（市場中位數）與美債 10 年期殖利率（%）",
+        note: mc.conclusions.find((c) => c.startsWith("美元利變")) || "", src: `${srcLink(u10 ? u10.source : "FRED", u10 && u10.page)}；宣告利率：各公司官網公告`, upd: b.m,
+        draw: (el) => R.lineChart(el, { labels: sp.map((x) => ym(x.m)), series: [{ name: "美債 10 年期", values: sp.map((x) => x.ust10), color: "var(--s1)" }, { name: "宣告利率中位數", values: sp.map((x) => x.declared), color: "var(--s2)", strong: true }, { name: "利差", values: sp.map((x) => x.spread), color: "var(--s4)", dash: true }], unit: "%", yFmt: (x) => x.toFixed(2), width: 1000, height: 380, big: true, aria: "宣告利率與美債" }),
+        sheets: () => [{ name: "宣告利率與美債", rows: [["月份", "宣告利率中位數%", "美債10年%", "利差（百分點）"], ...sp.map((x) => [x.m, x.declared, x.ust10, x.spread])] }] });
+    }
+    if (mc.cbc && mc.cbc.steps && mc.cbc.steps.length) {
+      const c = mc.cbc, st = c.steps, L = c.latest;
+      out.push({ id: "cbc", title: "台灣央行利率", big: `${L[1].toFixed(3)}%`, sub: `重貼現率；${L[0]} 起${c.prev ? `（前次 ${c.prev[1].toFixed(3)}%）` : ""}`, chartTitle: "中央銀行利率（%，每次調整）",
+        note: mc.conclusions.find((x) => x.startsWith("台灣央行")) || "", src: srcLink(c.source, c.page), upd: L[0],
+        draw: (el) => R.lineChart(el, { labels: st.map((x) => x[0].slice(0, 7).replace("-", "/")), series: [{ name: "重貼現率", values: st.map((x) => x[1]), color: "var(--s1)", strong: true }, { name: "擔保放款融通利率", values: st.map((x) => x[2]), color: "var(--s2)" }, { name: "短期融通利率", values: st.map((x) => x[3]), color: "var(--s3)" }], unit: "%", yFmt: (x) => x.toFixed(3), width: 1000, height: 380, big: true, aria: "中央銀行利率" }),
+        sheets: () => [{ name: "央行利率", rows: [["調整日", "重貼現率%", "擔保放款融通利率%", "短期融通利率%"], ...st] }] });
+    }
+    if (fx) {
+      const months = fx.monthly.slice(-36), chg = ((fx.latest[1] - fx.y1[1]) / fx.y1[1]) * 100;
+      out.push({ id: "usdtwd", title: "美元兌新台幣", big: fx.latest[1].toFixed(2), sub: `${fx.latest[0]}，一年前 ${fx.y1[1].toFixed(2)}（新台幣${chg >= 0 ? "貶值" : "升值"} ${Math.abs(chg).toFixed(1)}%）`, chartTitle: "美元兌新台幣（月底）",
+        note: mc.conclusions.find((x) => x.startsWith("美元兌新台幣")) || "", ...mSrc(fx),
+        draw: (el) => R.lineChart(el, { labels: months.map((x) => ym(x[0])), series: [{ name: fx.name, values: months.map((x) => x[1]), color: "var(--s2)", strong: true }], yFmt: (x) => x.toFixed(2), width: 1000, height: 380, big: true, area: true, aria: fx.name }),
+        sheets: () => [{ name: "美元兌新台幣", rows: [["月份", "匯率"], ...fx.monthly] }] });
+    }
+    return out.map((o) => ({ ...o, group: "macro" }));
+  };
+
+  const grid = (list) => `<div class="mk-grid">${list.map((x) => `<a class="mk-card" href="#market?item=${x.id}"><span class="mk-t">${esc(x.title)}</span><span class="mk-big tnum">${esc(x.big)}</span><span class="mk-sub">${esc(x.sub)}</span><span class="mk-go" aria-hidden="true">→</span></a>`).join("")}</div>`;
   R.ROUTES.market = (v) => {
     if (!X) { v.innerHTML = `<div class="callout crit">找不到真實資料檔 real-data.js。</div>`; return; }
     const items = ITEMS(), it = items.find((x) => x.id === R.param("item"));
@@ -86,7 +140,8 @@
     }
     // 第一層：總覽卡片
     v.innerHTML = `<div class="ph"><div class="ph-row"><h1>${T("市場數據")}</h1><button class="btn lg" id="mkX">${T("匯出數據 Excel")}</button></div></div>
-      <div class="mk-grid">${items.map((x) => `<a class="mk-card" href="#market?item=${x.id}"><span class="mk-t">${esc(x.title)}</span><span class="mk-big tnum">${esc(x.big)}</span><span class="mk-sub">${esc(x.sub)}</span><span class="mk-go" aria-hidden="true">→</span></a>`).join("")}</div>`;
+      ${grid(items.filter((x) => !x.group))}
+      ${items.some((x) => x.group === "macro") ? `<h2 class="sec-h mk-grp">${T("總體經濟指標")}</h2><p class="note">${T("美債殖利率、聯準會與台灣央行利率、匯率；影響美元利變商品的宣告利率與外幣保單需求。")}</p>${grid(items.filter((x) => x.group === "macro"))}` : ""}`;
     R.$("#mkX", v).onclick = () => R.exportXLSX("市場數據.xlsx", items.flatMap((x) => x.sheets()));
   };
 

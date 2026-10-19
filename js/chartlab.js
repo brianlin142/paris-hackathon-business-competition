@@ -24,7 +24,7 @@
   // ================= 資料集 =================
   // 每份資料：{ id, name, desc, source, rows:[{欄位:值}] }；欄位名稱就是中文標題，AI 用同樣的名稱指定欄位
   const builtIn = () => {
-    const X = R.REAL || {}, M = X.market || {}, dem = M.demand || {}, sup = M.supply || {};
+    const X = R.REAL || {}, M = X.market || {}, dem = M.demand || {}, sup = M.supply || {}, MC = M.macro || {};
     const P = D.PRODUCTS.map((p) => ({
       商品: p.short && p.auto ? p.short : p.name, 公司: R.coName(p.co), 法巴自家: p.co === "cardif" ? "是" : "否", 險種: lineName(p.line), 險種細類: p.sub || null,
       幣別: p.cur, 狀態: p.status, "前置費用(%)": p.premCharge ?? null, "解約費用上限(%)": p.surrMax ?? null,
@@ -57,6 +57,11 @@
         rows: D.REGS.map((g) => ({ 日期: g.d, 標題: g.t, 主題: g.topic, 狀態: g.status, 優先度: g.imp ?? null, 建議負責: (g.ai || {}).owner || null, _id: g.id })) },
       X.shelf && { id: "shelf", name: "銀行上架商品", source: "兆豐、華南、永豐銀行官網", desc: "每列一張銀行目前上架的保險商品",
         rows: X.shelf.banks.flatMap((b) => b.items.filter((i) => !i.removed).map((i) => ({ 銀行: b.name, 保險公司: i.co ? R.coName(i.co) : i.insurer, 險種: i.line ? lineName(i.line) : i.category || "其他", 商品: i.product, 幣別: i.currency || null }))) },
+      MC.series && { id: "macro_monthly", name: "總體經濟指標（月底）", source: "FRED（聖路易聯準銀行）；宣告利率為各公司官網", desc: "美債 10 年期與 2 年期殖利率、聯準會利率目標上限、美元兌新台幣、美元利變宣告利率市場中位數，每月月底值（近 5 年）",
+        rows: Object.values(MC.series).flatMap((s) => s.monthly.map(([m, v]) => ({ 月份: m, 指標: s.name, 數值: v, 單位: s.unit })))
+          .concat((MC.spread || []).map((x) => ({ 月份: x.m, 指標: "美元利變宣告利率中位數", 數值: x.declared, 單位: "%" }))) },
+      MC.cbc && { id: "macro_cbc", name: "台灣央行利率調整", source: "中央銀行（政府資料開放平臺 10783）", desc: "每列一次調整（2015 年起）",
+        rows: MC.cbc.steps.map((x) => ({ 調整日: x[0], "重貼現率(%)": x[1], "擔保放款融通利率(%)": x[2], "短期融通利率(%)": x[3] })) },
     ];
     return sets.filter(Boolean);
   };
@@ -98,6 +103,8 @@
     return r == null ? null : Math.round(r * 100) / 100;
   };
   const AGG_NAME = { count: "張數／則數", sum: "合計", avg: "平均", median: "中位數", min: "最小", max: "最大", share: "有的比例(%)", none: "" };
+  // 數字比大小；日期、月份（2024-01）等非數字用字串比
+  const cmp = (v, x) => (isNaN(+v) || isNaN(+x) || v === "" || x === "" ? String(v).localeCompare(String(x)) : +v - +x);
   const match = (row, f) => {
     const v = row[f.field], x = f.value;
     switch (f.op) {
@@ -105,10 +112,10 @@
       case "!=": return String(v) !== String(x);
       case "in": return (Array.isArray(x) ? x : [x]).map(String).includes(String(v));
       case "contains": return v != null && String(v).includes(String(x));
-      case ">": return v != null && +v > +x;
-      case ">=": return v != null && +v >= +x;
-      case "<": return v != null && +v < +x;
-      case "<=": return v != null && +v <= +x;
+      case ">": return v != null && cmp(v, x) > 0;
+      case ">=": return v != null && cmp(v, x) >= 0;
+      case "<": return v != null && cmp(v, x) < 0;
+      case "<=": return v != null && cmp(v, x) <= 0;
       case "within_days": return v != null && daysAgo(v) <= +x && daysAgo(v) >= -1;
       default: return true;
     }
@@ -378,6 +385,7 @@ JSON 格式：
 
   // ================= 範例（也是示範模式可用的問題） =================
   const EXAMPLES = [
+    { q: "美債 10 年期殖利率與美元利變宣告利率的走勢比較", plan: { kind: "chart", chart: "line", dataset: "macro_monthly", filters: [{ field: "指標", op: "in", value: ["美國 10 年期公債殖利率", "美元利變宣告利率中位數"] }, { field: "月份", op: ">=", value: "2024-01" }], x: "月份", y: "數值", agg: "avg", series: "指標", title: "美債 10 年期與美元利變宣告利率（%）" } },
     { q: "各公司變額年金保險的前置費用中位數比較", plan: { kind: "chart", chart: "bar", dataset: "products", filters: [{ field: "險種細類", op: "=", value: "變額年金保險" }, { field: "狀態", op: "!=", value: "停售" }], x: "公司", y: "前置費用(%)", agg: "median", sort: "desc", title: "各公司變額年金保險前置費用中位數" } },
     { q: "各公司美元利變宣告利率中位數的走勢", plan: { kind: "chart", chart: "line", dataset: "rates_trend", filters: [], x: "月份", y: "中位數(%)", agg: "avg", series: "公司", title: "美元利變宣告利率中位數走勢" } },
     { q: "各公司銷售中的投資型商品數，依險種細類分", plan: { kind: "chart", chart: "stacked", dataset: "products", filters: [{ field: "險種", op: "=", value: "投資型" }, { field: "狀態", op: "!=", value: "停售" }], x: "公司", series: "險種細類", agg: "count", sort: "desc", title: "各公司銷售中投資型商品（依險種細類）" } },

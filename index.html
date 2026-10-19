@@ -1,4 +1,4 @@
-<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light}body{margin:0}[hidden]{display:none!important}</style><title>市場數據整合系統</title><link rel="icon" type="image/svg+xml" href="public/brand/logo.svg"></head><body>
+<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light}body{margin:0}[hidden]{display:none!important}</style><title>市場數據整合系統</title><link rel="icon" type="image/svg+xml" href="assets/brand/logo.svg"></head><body>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&family=IBM+Plex+Mono:wght@400;500&display=swap">
@@ -67,7 +67,7 @@ p { margin: 0; }
 
 .mainbar { position: sticky; top: 0; z-index: 30; background: var(--surface); border-bottom: 1px solid var(--line); }
 .mainbar > .wrap { display: flex; align-items: stretch; gap: 24px; height: 72px; }
-/* 品牌：Logo（public/brand/logo.svg，深淺色背景都看得清楚）＋系統名稱 */
+/* 品牌：Logo（assets/brand/logo.svg，深淺色背景都看得清楚）＋系統名稱。注意：不要放在 public/，Vercel 會把 public/ 當網站根目錄，整站會 404 */
 .brand { display: flex; align-items: center; gap: 12px; text-decoration: none; color: var(--ink); flex: none; }
 .brand-logo { display: block; height: 40px; width: auto; max-width: none; flex: none; }
 .brand b { font-size: 17px; letter-spacing: .02em; white-space: nowrap; }
@@ -987,7 +987,7 @@ table.kv th[scope=row] { width: 34%; color: var(--ink-2); font-weight: 500; back
 <div class="app" id="app" hidden>
   <header class="mainbar" id="mainbar"><div class="wrap">
     <a class="brand" href="#home" aria-label="市場數據整合系統・回首頁" data-i18n-aria="市場數據整合系統・回首頁">
-      <img class="brand-logo" src="public/brand/logo.svg" alt="">
+      <img class="brand-logo" src="assets/brand/logo.svg" alt="">
       <b data-i18n="市場數據整合系統">市場數據整合系統</b>
     </a>
     <nav class="mnav" id="nav" aria-label="主選單"></nav>

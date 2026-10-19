@@ -153,7 +153,7 @@
   }, true);
 
   // ---------- login screen ----------
-  const BRAND = `<img src="public/brand/logo.svg" width="40" height="40" alt="">`; // 同頁首 Logo
+  const BRAND = `<img src="assets/brand/logo.svg" width="40" height="40" alt="">`; // 同頁首 Logo
   let lockTimer;
   const langSwitch = () => `<div class="seg" role="group" aria-label="${esc(t("語言"))}"><button type="button" data-ui-lang="zh" aria-pressed="${window.I18N.lang === "zh"}">中文</button><button type="button" data-ui-lang="en" aria-pressed="${window.I18N.lang === "en"}">English</button></div>`;
   const renderLogin = () => {

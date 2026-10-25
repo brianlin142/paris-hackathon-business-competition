@@ -18,6 +18,7 @@
   // Line chart. opts: {labels, series:[{name,color,values,strong}], yFmt, height, yMin, yMax, unit, width, legend, big}
   // width：畫布寬度（全寬圖表用 1000 左右，字才不會被放得太大）；legend:false 不畫圖例（只留線尾的名稱）；big：字放大
   R.lineChart = (el, o) => {
+    o = Object.assign({}, o, { series: o.series.filter((s) => s.values.some((v) => v != null)) });   // 長期資料縮放到某段時，沒有資料的序列不畫
     const W = o.width || 600, H = o.height || 260, m = { l: o.big ? 56 : 48, r: o.big ? 170 : 110, t: 12, b: o.big ? 34 : 28 };
     const all = o.series.flatMap((s) => s.values).filter((v) => v != null);
     const sc = nice(o.yMin ?? Math.min(...all), o.yMax ?? Math.max(...all), 4);
@@ -30,7 +31,8 @@
     const last = o.labels.length - 1; // 最後一個標籤一定顯示；太靠近它的前一個標籤略過，避免重疊
     o.labels.forEach((l, i) => { if ((i % every === 0 && (i === last || last - i >= every)) || i === last) g += `<text x="${x(i)}" y="${H - 8}" text-anchor="middle">${esc(l)}</text>`; });
     // end labels with simple collision avoidance
-    const ends = o.series.map((s, si) => { const li = s.values.length - 1; return { si, y: y(s.values[li]), v: s.values[li], name: s.name }; }).sort((a, b) => a.y - b.y);
+    const lastV = (s) => { for (let i = s.values.length - 1; i >= 0; i--) if (s.values[i] != null) return s.values[i]; return null; };   // 尾端標籤用最後一個有值的點
+    const ends = o.series.map((s, si) => ({ si, y: y(lastV(s)), v: lastV(s), name: s.name })).sort((a, b) => a.y - b.y);
     const gap = o.big ? 20 : 13;
     for (let i = 1; i < ends.length; i++) if (ends[i].y - ends[i - 1].y < gap) ends[i].y = ends[i - 1].y + gap;
     o.series.forEach((s) => {
@@ -41,15 +43,26 @@
     });
     ends.forEach((e) => { const s = o.series[e.si]; g += `<text x="${W - m.r + 10}" y="${e.y + 4}" class="${s.strong ? "lbl-strong" : "lbl"}"><tspan>${esc(s.short || s.name)}</tspan> ${esc(fmt(e.v))}</text>`; });
     g += `<line class="xh" x1="0" x2="0" y1="${m.t}" y2="${H - m.b}" stroke="var(--axis)" stroke-width="1" visibility="hidden"/>`;
+    if (o.onZoom) g += `<rect class="zsel" x="0" y="${m.t}" width="0" height="${H - m.t - m.b}" fill="var(--accent)" opacity=".12" visibility="hidden"/>`;
     g += `<rect class="hit" x="${m.l - 10}" y="0" width="${W - m.l - m.r + 20}" height="${H}" fill="transparent"/>`;
     const legend = o.series.length > 1 && o.legend !== false ? `<div class="legend">${o.series.map((s) => `<span><i style="background:${s.color}"></i>${esc(s.name)}</span>`).join("")}</div>` : "";
     el.innerHTML = `${legend}<div class="chart${o.big ? " big" : ""}"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(o.aria || "折線圖")}">${g}</svg></div>`;
     const svg = el.querySelector("svg"), xh = svg.querySelector(".xh");
+    const idxAt = (ev) => { const r = svg.getBoundingClientRect(); const px = ((ev.clientX - r.left) / r.width) * W; const i = Math.round(((px - m.l) / (W - m.l - m.r)) * (o.labels.length - 1)); return Math.max(0, Math.min(o.labels.length - 1, i)); };
+    // 拖曳選一段 → o.onZoom(起, 迄)（呼叫端用這兩個索引重畫較短的期間）
+    if (o.onZoom) {
+      const sel = svg.querySelector(".zsel"), hit = svg.querySelector(".hit"); let z0 = null;
+      hit.style.cursor = "crosshair";
+      const paint = (a, b) => { const lo = Math.min(a, b), hi = Math.max(a, b); sel.setAttribute("x", x(lo)); sel.setAttribute("width", Math.max(0, x(hi) - x(lo))); sel.setAttribute("visibility", "visible"); };
+      hit.addEventListener("mousedown", (ev) => { ev.preventDefault(); z0 = idxAt(ev); paint(z0, z0); });
+      hit.addEventListener("mousemove", (ev) => { if (z0 != null) paint(z0, idxAt(ev)); });
+      const end = (ev) => { if (z0 == null) return; const a = z0, b = idxAt(ev); z0 = null; sel.setAttribute("visibility", "hidden"); if (Math.abs(b - a) >= 2) o.onZoom(Math.min(a, b), Math.max(a, b)); };
+      hit.addEventListener("mouseup", end); hit.addEventListener("mouseleave", () => { z0 = null; sel.setAttribute("visibility", "hidden"); });
+    }
     svg.querySelector(".hit").addEventListener("mousemove", (ev) => {
-      const r = svg.getBoundingClientRect(); const px = ((ev.clientX - r.left) / r.width) * W;
-      let i = Math.round(((px - m.l) / (W - m.l - m.r)) * (o.labels.length - 1)); i = Math.max(0, Math.min(o.labels.length - 1, i));
+      const i = idxAt(ev);
       xh.setAttribute("x1", x(i)); xh.setAttribute("x2", x(i)); xh.setAttribute("visibility", "visible");
-      const rows = o.series.map((s) => ({ s, v: s.values[i] })).sort((a, b) => (b.v ?? -1e9) - (a.v ?? -1e9));
+      const rows = o.series.map((s) => ({ s, v: s.values[i] })).filter((r) => r.v != null).sort((a, b) => b.v - a.v);   // 那個月沒有資料的序列不列
       R.tip.show(`<b>${esc(o.labels[i])}</b>${rows.map((r) => `<div class="r"><span><i style="background:${r.s.color}"></i>${esc(r.s.name)}</span><span class="tnum">${esc(fmt(r.v))}${esc(o.unit || "")}</span></div>`).join("")}`, ev.clientX, ev.clientY);
     });
     svg.querySelector(".hit").addEventListener("mouseleave", () => { xh.setAttribute("visibility", "hidden"); R.tip.hide(); });

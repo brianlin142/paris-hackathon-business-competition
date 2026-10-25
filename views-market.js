@@ -63,7 +63,8 @@
         sheets: () => [{ name: "13個月繼續率", rows: [["公司", "期間", "13個月繼續率%", "排名"], ...ps.map((c) => [c.name, c.k7191.period, c.k7191.keep ?? "", c.k7191.keepRank ?? ""])] }] },
       { id: "monthly", title: "各險種每月保費收入", big: `${yi(mo.total)} 億`, sub: T("{m}，比去年同月 {g}%", { m: moL, g: sgn(mo.yoy) }), chartTitle: "各險種每月保費收入（億元）",
         note: T("{m}人身保險業保費收入 {v}，比去年同月 {g}%；其中個人壽險 {a}、個人年金 {b}。", { m: moL, v: `${yi(mo.total)} 億元`, g: sgn(mo.yoy), a: `${yi(mo["個人壽險"])} 億元`, b: `${yi(mo["個人年金"])} 億元` }), ...demSrc,
-        draw: (el) => R.lineChart(el, { labels: dem.monthly.map((m) => m.month.slice(2).replace("-", "/")), series: LINES5.map((l, i) => ({ name: l, values: dem.monthly.map((m) => m[l]), color: `var(--s${i + 1})` })), unit: " 億", yFmt: (x) => R.fmt(x), width: 1000, height: 380, big: true, legend: false, aria: "各險種每月保費收入" }),
+        months: dem.monthly.map((m) => m.month), span: 36,
+        draw: zoomLine((ms) => { const by = new Map(dem.monthly.map((m) => [m.month, m])); return { labels: ms.map(ymFull), series: LINES5.map((l, i) => ({ name: l, values: ms.map((m) => (by.get(m) || {})[l] ?? null), color: `var(--s${i + 1})` })), unit: " 億", yFmt: (x) => R.fmt(x), legend: false, aria: "各險種每月保費收入" }; }),
         sheets: () => [{ name: "每月保費收入", rows: [["月份", "合計", "年增%", ...LINES5], ...dem.monthly.map((m) => [m.month, m.total, m.yoy, ...LINES5.map((l) => m[l])])] }] },
       { id: "annual", title: "歷年保費收入", big: `${yi(lastA.total)} 億`, sub: T("{y} 全年，比 {p} 年 {g}%", { y: lastA.year, p: lastA.year - 1, g: sgn(lastA.yoy) }), chartTitle: "人身保險業保費收入（億元・含續期）",
         note: T("{y} 年人身保險業保費收入 {v}，比前一年 {g}%；{y0} 年以來最高是 {py} 年的 {pv}。", { y: lastA.year, v: `${yi(lastA.total)} 億元`, g: sgn(lastA.yoy), y0: ann[0].year, py: peakA.year, pv: `${yi(peakA.total)} 億元` }), ...demSrc,
@@ -156,6 +157,10 @@
   // ---------- 總體經濟指標（FRED、中央銀行；insurance-intel 每天抓）----------
   const pp = (v) => (v > 0 ? T("升 {v}", { v: Math.abs(v).toFixed(2) }) : v < 0 ? T("降 {v}", { v: Math.abs(v).toFixed(2) }) : T("持平")); // 百分點變動
   const ym = (m) => m.slice(2).replace("-", "/");
+  const ymFull = (m) => m.replace("-", "/");   // 可縮放的長期圖：標籤寫完整年份
+  const valsAt = (monthly, ms) => { const mp = new Map(monthly); return ms.map((m) => (mp.has(m) ? mp.get(m) : null)); };
+  // 可縮放的圖：months＝全部月份；draw(el, 這次要畫的月份, 拖曳放大的回呼)
+  const zoomLine = (opts) => (el, ms, onZoom) => R.lineChart(el, Object.assign({ width: 1000, height: 380, big: true, onZoom }, opts(ms)));
   const macroItems = () => {
     const mc = X && X.macro; if (!mc || !mc.series) return [];
     const S = mc.series, u10 = S.ust10, u2 = S.ust2, fed = S.fed, fx = S.usdtwd, out = [];
@@ -163,22 +168,23 @@
     // 依某個序列的月份對齊其他序列（缺值沿用前一個月）
     const align = (months, s) => { const mp = new Map(s.monthly); let last = null; return months.map((m) => (mp.has(m) ? (last = mp.get(m)) : last)); };
     if (u10) {
-      const months = u10.monthly.slice(-36).map((x) => x[0]), d1 = u10.latest[1] - u10.m1[1], dy = u10.latest[1] - u10.y1[1];
-      const ser = [{ name: u10.name, short: "10 年期", values: align(months, u10), color: "var(--s1)", strong: true },
-        u2 && { name: u2.name, short: "2 年期", values: align(months, u2), color: "var(--s2)" },
-        fed && { name: fed.name, short: "Fed 上限", values: align(months, fed), color: "var(--s3)", dash: true }].filter(Boolean);
+      const months = u10.monthly.map((x) => x[0]), d1 = u10.latest[1] - u10.m1[1], dy = u10.latest[1] - u10.y1[1];
+      const defs = [[u10, "10 年期", "var(--s1)", { strong: true }], [u2, "2 年期", "var(--s2)", {}], [fed, "Fed 上限", "var(--s3)", { dash: true }]].filter((d) => d[0]);
+      const serAt = (ms) => defs.map(([s, short, color, ex]) => Object.assign({ name: s.name, short, values: valsAt(s.monthly, ms), color }, ex));
+      const ser = serAt(months);
       const lc = fed && fed.last_change;
       out.push({ id: "ust", title: "美國公債殖利率", big: `${u10.latest[1].toFixed(2)}%`, sub: T("10 年期（{d}），一個月{a}、一年{b} 個百分點", { d: u10.latest[0], a: pp(d1), b: pp(dy) }), chartTitle: "美國公債殖利率與聯準會利率（%，月底）",
         note: [window.I18N.d(mc.conclusions.find((c) => c.startsWith("美國 10 年期"))), u2 ? T("2 年期 {a}%，10 年減 2 年利差 {b} 個百分點。", { a: u2.latest[1].toFixed(2), b: (u10.latest[1] - u2.latest[1]).toFixed(2) }) : "",
           lc ? T(lc.to > lc.from ? "聯準會利率目標上限 {a}%，{d} 由 {f}% 調升。" : "聯準會利率目標上限 {a}%，{d} 由 {f}% 調降。", { a: fed.latest[1].toFixed(2), d: lc.date, f: lc.from.toFixed(2) }) : ""].filter(Boolean).join(window.I18N.lang === "en" ? " " : ""), ...mSrc(u10),
-        draw: (el) => R.lineChart(el, { labels: months.map(ym), series: ser, unit: "%", yFmt: (x) => x.toFixed(2), width: 1000, height: 380, big: true, aria: "美國公債殖利率" }),
+        months, draw: zoomLine((ms) => ({ labels: ms.map(ymFull), series: serAt(ms), unit: "%", yFmt: (x) => x.toFixed(2), aria: "美國公債殖利率" })),
         sheets: () => [{ name: "美國利率", rows: [["月份", ...ser.map((s) => `${s.name}%`)], ...months.map((m, i) => [m, ...ser.map((s) => s.values[i] ?? "")])] }] });
     }
     if (fed && fed.last_change) {
       const lc = fed.last_change;
       out.push({ id: "fed", title: "聯準會利率變動", big: `${fed.latest[1].toFixed(2)}%`, sub: T(lc.to > lc.from ? "目標區間上限；{d} 由 {f}% 調升" : "目標區間上限；{d} 由 {f}% 調降", { d: lc.date, f: lc.from.toFixed(2) }), chartTitle: "聯準會聯邦基金利率目標上限（%，月底）",
         note: T("目前上限 {a}%，一年前 {b}%。最近一次變動在 {d}，由 {f}% 改為 {t}%。", { a: fed.latest[1].toFixed(2), b: fed.y1[1].toFixed(2), d: lc.date, f: lc.from.toFixed(2), t: lc.to.toFixed(2) }), ...mSrc(fed),
-        draw: (el) => R.lineChart(el, { labels: fed.monthly.map((x) => ym(x[0])), series: [{ name: fed.name, values: fed.monthly.map((x) => x[1]), color: "var(--s3)", strong: true }], unit: "%", yFmt: (x) => x.toFixed(2), width: 1000, height: 380, big: true, area: true, aria: fed.name }),
+        months: fed.monthly.map((x) => x[0]),
+        draw: zoomLine((ms) => ({ labels: ms.map(ymFull), series: [{ name: fed.name, values: valsAt(fed.monthly, ms), color: "var(--s3)", strong: true }], unit: "%", yFmt: (x) => x.toFixed(2), area: true, aria: fed.name })),
         sheets: () => [{ name: "聯準會利率", rows: [["月份", "目標上限%"], ...fed.monthly] }] });
     }
     if (mc.spread && mc.spread.length) {
@@ -199,7 +205,8 @@
       const months = fx.monthly.slice(-36), chg = ((fx.latest[1] - fx.y1[1]) / fx.y1[1]) * 100;
       out.push({ id: "usdtwd", title: "美元兌新台幣", big: fx.latest[1].toFixed(2), sub: T(chg >= 0 ? "{d}，一年前 {v}（新台幣貶值 {c}%）" : "{d}，一年前 {v}（新台幣升值 {c}%）", { d: fx.latest[0], v: fx.y1[1].toFixed(2), c: Math.abs(chg).toFixed(1) }), chartTitle: "美元兌新台幣（月底）",
         note: mc.conclusions.find((x) => x.startsWith("美元兌新台幣")) || "", ...mSrc(fx),
-        draw: (el) => R.lineChart(el, { labels: months.map((x) => ym(x[0])), series: [{ name: fx.name, values: months.map((x) => x[1]), color: "var(--s2)", strong: true }], yFmt: (x) => x.toFixed(2), width: 1000, height: 380, big: true, area: true, aria: fx.name }),
+        months: fx.monthly.map((x) => x[0]),
+        draw: zoomLine((ms) => ({ labels: ms.map(ymFull), series: [{ name: fx.name, values: valsAt(fx.monthly, ms), color: "var(--s2)", strong: true }], yFmt: (x) => x.toFixed(2), area: true, aria: fx.name })),
         sheets: () => [{ name: "美元兌新台幣", rows: [["月份", "匯率"], ...fx.monthly] }] });
     }
     return out.map((o) => ({ ...o, group: o.id === "usdtwd" ? "fx" : "yields" })).concat(moreMacro(mc));
@@ -209,33 +216,33 @@
   const SHORT_SRC = (s) => ({ src: srcLink(s.source, s.page), upd: s.latest[0] });
   const fmtN = (v, dec) => (v == null ? "—" : R.fmt(v, dec));
   const pct = (v, dec = 2, sign = false) => (v == null ? "—" : `${sign && v > 0 ? "+" : ""}${v.toFixed(dec)}%`);
-  // 多條線共用月份：從第一條的月份取近 36 個月，截到每條都有資料的最後一個月（避免線尾沒有值）
-  const months36 = (list) => {
+  // 多條線共用月份：所有序列的月份聯集，截到每條都有資料的最後一個月（避免線尾沒有值）
+  const monthsAll = (list) => {
     const end = list.map((s) => s.monthly[s.monthly.length - 1][0]).sort()[0];
-    return list[0].monthly.map((x) => x[0]).filter((m) => m <= end).slice(-36);
+    return [...new Set(list.flatMap((s) => s.monthly.map((x) => x[0])))].filter((m) => m <= end).sort();
   };
-  const at = (s, months) => { const mp = new Map(s.monthly); return months.map((m) => (mp.has(m) ? mp.get(m) : null)); };
   const COLORS = ["var(--s1)", "var(--s2)", "var(--s3)", "var(--s4)", "var(--s5)", "var(--s7)"];
   function moreMacro(mc) {
     const S = mc.series, out = [];
     // 單一序列
     const one = (id, group, sid, title, dec, unit = "") => {
       const s = S[sid]; if (!s) return;
-      const m = s.monthly.slice(-36), f = (v) => `${fmtN(v, dec)}${unit}`;
+      const f = (v) => `${fmtN(v, dec)}${unit}`;
       out.push({ id, group, title, big: f(s.latest[1]), chartTitle: `${T(s.name)}（${T("月底")}）`,
         note: T("{n} {v}（{d}），一個月前 {a}，一年前 {b}。", { n: T(s.name), v: f(s.latest[1]), d: s.latest[0], a: s.m1 ? f(s.m1[1]) : "—", b: s.y1 ? f(s.y1[1]) : "—" }), ...SHORT_SRC(s),
-        draw: (el) => R.lineChart(el, { labels: m.map((x) => ym(x[0])), series: [{ name: T(s.name), values: m.map((x) => x[1]), color: "var(--s1)", strong: true }], yFmt: (x) => fmtN(x, dec), width: 1000, height: 380, big: true, area: true, aria: s.name }),
+        months: s.monthly.map((x) => x[0]),
+        draw: zoomLine((ms) => ({ labels: ms.map(ymFull), series: [{ name: T(s.name), values: valsAt(s.monthly, ms), color: "var(--s1)", strong: true }], yFmt: (x) => fmtN(x, dec), area: true, aria: s.name })),
         sheets: () => [{ name: title.slice(0, 28), rows: [[T("月份"), `${s.name}${s.unit ? `（${s.unit}）` : ""}`], ...s.monthly] }] });
     };
     // 多條線（例：台灣與美國的 CPI 年增率）；big 用第一條
     const many = (id, group, title, list, chartTitle, { dec = 2, sign = true } = {}) => {
       const ss = list.map(([sid, short]) => S[sid] && { s: S[sid], short }).filter(Boolean); if (!ss.length) return;
-      const months = months36(ss.map((x) => x.s)), f = (v) => pct(v, dec, sign);
+      const months = monthsAll(ss.map((x) => x.s)), f = (v) => pct(v, dec, sign);
       out.push({ id, group, title, big: `${T(ss[0].short)} ${f(ss[0].s.latest[1])}`, chartTitle,
         note: ss.map((x) => T("{n} {v}（{d}）", { n: T(x.s.name), v: f(x.s.latest[1]), d: x.s.latest[0].slice(0, 7) })).join(SEP()) + (window.I18N.lang === "en" ? "." : "。"),
-        src: [...new Set(ss.map((x) => srcLink(x.s.source, x.s.page)))].join(SEP()), upd: ss.map((x) => x.s.latest[0]).sort().pop(),
-        draw: (el) => R.lineChart(el, { labels: months.map(ym), series: ss.map((x, i) => ({ name: T(x.s.name), short: T(x.short), values: at(x.s, months), color: COLORS[i], strong: i === 0 })), unit: "%", yFmt: (x) => x.toFixed(dec), width: 1000, height: 380, big: true, aria: title }),
-        sheets: () => [{ name: title.slice(0, 28), rows: [[T("月份"), ...ss.map((x) => `${x.s.name}%`)], ...months.map((m, i) => [m, ...ss.map((x) => at(x.s, months)[i] ?? "")])] }] });
+        src: [...new Map(ss.map((x) => [x.s.source, srcLink(x.s.source, x.s.page)])).values()].join(SEP()),   // 同一個來源只列一次 upd: ss.map((x) => x.s.latest[0]).sort().pop(),
+        months, draw: zoomLine((ms) => ({ labels: ms.map(ymFull), series: ss.map((x, i) => ({ name: T(x.s.name), short: T(x.short), values: valsAt(x.s.monthly, ms), color: COLORS[i], strong: i === 0 })), unit: "%", yFmt: (x) => x.toFixed(dec), aria: title })),
+        sheets: () => [{ name: title.slice(0, 28), rows: [[T("月份"), ...ss.map((x) => `${x.s.name}%`)], ...months.map((m) => [m, ...ss.map((x) => valsAt(x.s.monthly, [m])[0] ?? "")])] }] });
     };
     // 公債殖利率
     const cv = mc.curve;
@@ -268,13 +275,15 @@
     // 資產報酬與波動
     const A = mc.assets;
     if (A && A.length) {
-      const sp = A[0], months = A[0].path.map((x) => x[0]);
-      out.push({ id: "assets", group: "assets", title: "主要資產報酬與波動", big: `${T(sp.name.replace("美股 ", ""))} ${pct(sp.ret_1y, 1, true)}`, chartTitle: T("主要資產近一年走勢（一年前＝100）"),
+      const sp = A[0], months = [...new Set(A.flatMap((a) => (a.monthly || a.path).map((x) => x[0])))].sort();
+      out.push({ id: "assets", group: "assets", title: "主要資產報酬與波動", big: `${T(sp.name.replace("美股 ", ""))} ${pct(sp.ret_1y, 1, true)}`, chartTitle: T("主要資產走勢（區間起點＝100）"), months, span: 12,
         note: A.map((a) => T("{n} 一年 {r}、波動 {v}", { n: T(a.name), r: pct(a.ret_1y, 1, true), v: pct(a.vol_1y, 1) })).join(SEP()) + (window.I18N.lang === "en" ? "." : "。"),
         src: srcLink("FRED（聖路易聯準銀行）", "https://fred.stlouisfed.org/"), upd: A.map((a) => a.latest[0]).sort().pop(),
-        draw: (el) => {
+        draw: (el, ms = months.slice(-12), onZoom) => {
           el.innerHTML = `<div id="asC"></div><div class="tw tw-plain" style="margin-top:20px"><table class="t t-lg"><thead><tr><th>${T("資產")}</th><th class="num">${T("近一年報酬")}</th><th class="num">${T("今年以來")}</th><th class="num">${T("年化波動")}</th><th class="num">${T("一年最大跌幅")}</th></tr></thead><tbody>${A.map((a) => `<tr><td>${esc(T(a.name))}</td><td class="num">${pct(a.ret_1y, 1, true)}</td><td class="num">${pct(a.ret_ytd, 1, true)}</td><td class="num">${pct(a.vol_1y, 1)}</td><td class="num">${pct(a.mdd_1y, 1)}</td></tr>`).join("")}</tbody></table></div>`;
-          R.lineChart(el.querySelector("#asC"), { labels: months.map(ym), series: A.map((a, i) => { const mp = new Map(a.path); return { name: T(a.name), values: months.map((m) => mp.get(m) ?? null), color: COLORS[i % COLORS.length], strong: i === 0 }; }), yFmt: (x) => R.fmt(x, 0), width: 1000, height: 380, big: true, aria: "主要資產走勢" });
+          // 每個資產以「區間內第一個有資料的月份」＝100，換區間就重新換算
+          const ser = A.map((a, i) => { const v = valsAt(a.monthly || a.path, ms), base = v.find((x) => x != null); return { name: T(a.name), values: v.map((x) => (x == null || !base ? null : Math.round((x / base) * 1000) / 10)), color: COLORS[i % COLORS.length], strong: i === 0 }; });
+          R.lineChart(el.querySelector("#asC"), { labels: ms.map(ymFull), series: ser, yFmt: (x) => R.fmt(x, 0), width: 1000, height: 380, big: true, aria: "主要資產走勢", onZoom });
         },
         sheets: () => [{ name: "資產報酬與波動", rows: [[T("資產"), T("近一年報酬%"), T("今年以來%"), T("年化波動%"), T("一年最大跌幅%"), T("最新日期")], ...A.map((a) => [a.name, a.ret_1y, a.ret_ytd, a.vol_1y, a.mdd_1y, a.latest[0]])] }] });
     }
@@ -295,11 +304,22 @@
     const items = ITEMS().map((x) => ({ ...x, group: x.group || GROUP_OF[x.id] || "peers" })).sort((a, b) => (a.group === "yields" && b.group === "yields" ? rank(a) - rank(b) : 0)), it = items.find((x) => x.id === R.param("item"));
     // 第二層：單一數據頁
     if (it) {
+      const n = (it.months || []).length;
+      const spans = n > 13 ? [[12, "1 年"], [36, "3 年"], [60, "5 年"], [120, "10 年"], [240, "20 年"]].filter(([k]) => k < n).concat([["all", "全部"]]) : [];
       v.innerHTML = `<div class="ph"><div class="row" style="gap:12px"><a class="btn ghost back" href="#market">${T("← 返回")}</a></div><div class="acts"><button class="btn" id="mkX">${T("匯出數據 Excel")}</button></div></div>
-        <section class="card mk-page"><h1 class="sec-h mk-h">${esc(T(it.chartTitle))}</h1><div id="mkChart" class="chart-xl"></div>
+        <section class="card mk-page"><div class="mk-head"><h1 class="sec-h mk-h">${esc(T(it.chartTitle))}</h1>${spans.length ? `<div class="seg mk-range" role="group" aria-label="${T("期間")}">${spans.map(([n, l]) => `<button type="button" data-span="${n}">${T(l)}</button>`).join("")}</div>` : ""}</div><div id="mkChart" class="chart-xl"${spans.length ? ` title="${T("在圖上拖曳可以放大一段期間")}"` : ""}></div>
           ${it.note ? `<div class="rule-note">${esc(it.note)}</div>` : ""}
           <div class="mk-src"><span>${T("來源：")}${it.src}</span><span>${T("更新：")}${esc(it.upd)}</span></div></section>`;
-      it.draw(R.$("#mkChart", v));
+      const box = R.$("#mkChart", v);
+      if (!spans.length) it.draw(box);
+      else {   // 期間按鈕＋拖曳放大：都是從全部月份切出一段重畫
+        let sel;
+        const draw = () => it.draw(box, sel, (a, b) => { sel = sel.slice(a, b + 1); mark(null); draw(); });
+        const mark = (n) => R.$$("[data-span]", v).forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.span === String(n))));
+        const pick = (n) => { sel = n === "all" ? it.months.slice() : it.months.slice(-n); mark(n); draw(); };
+        R.$$("[data-span]", v).forEach((b) => (b.onclick = () => pick(b.dataset.span === "all" ? "all" : +b.dataset.span)));
+        pick(it.months.length > (it.span || 36) ? it.span || 36 : "all");
+      }
       R.$("#mkX", v).onclick = () => R.exportXLSX(`市場數據_${it.title}.xlsx`, it.sheets());
       return;
     }

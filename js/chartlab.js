@@ -585,7 +585,7 @@ JSON 格式：
         <button class="btn sm" type="button" id="clTask">${T("指派成任務")}</button>
         ${res ? `<button class="btn sm" type="button" id="clXls">${T("下載 Excel")}</button><button class="btn sm ghost" type="button" id="clData">${T("看資料表")}</button>` : ""}
         <button class="btn sm ghost" type="button" id="clPlan">${T("看 AI 的計畫")}</button></div>
-      <div class="row" style="gap:8px;margin-top:12px;flex-wrap:nowrap"><label class="sr" for="clMore">${T("接著問")}</label><input id="clMore" type="text" placeholder="${T("接著調整，例如：改成折線圖、只看外幣商品、加上法巴")}" style="flex:1;min-width:0"><button class="btn sm" type="button" id="clMoreGo">${T("修改")}</button></div>
+      <div class="row" style="gap:8px;margin-top:12px;flex-wrap:nowrap"><label class="sr" for="clMore">${T("接著問")}</label><input id="clMore" type="text" placeholder="${T("接著調整")}" style="flex:1;min-width:0"><button class="btn sm" type="button" id="clMoreGo">${T("修改")}</button></div>
       <div id="clExtra"></div>`;
     const viz = R.$("#clViz", out);
     let ok = false;

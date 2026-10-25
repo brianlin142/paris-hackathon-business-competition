@@ -901,7 +901,7 @@ window.I18N_EN = {
   "看資料表": "View data table",
   "看 AI 的計畫": "View AI plan",
   "接著問": "Follow up",
-  "接著調整，例如：改成折線圖、只看外幣商品、加上法巴": "Refine it, e.g. switch to a line chart, foreign-currency products only, add Cardif",
+  "接著調整": "Refine",
   "修改": "Refine",
   "繪製中…": "Drawing…",
   "畫圖失敗：{m}": "Couldn't draw the chart: {m}",

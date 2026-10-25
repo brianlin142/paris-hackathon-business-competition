@@ -541,6 +541,19 @@ table.kv-t { font-size: 15px; }
 .mk-sub { font-size: var(--kpi-sub-size); color: var(--ink-2); line-height: 1.6; padding-right: 24px; }
 .mk-go { position: absolute; right: 24px; bottom: 22px; font-size: 20px; color: var(--muted); transition: color .18s, transform .18s; }
 .mk-card:hover .mk-go { color: var(--accent); transform: translateX(3px); }
+/* 市場數據總覽：分類收合 */
+.mk-acc { display: flex; flex-direction: column; gap: 12px; }
+.mk-sec { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; }
+.mk-sec-h { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 22px 26px; background: none; border: 0; cursor: pointer; font: inherit; font-size: 19px; font-weight: 600; color: var(--ink); text-align: left; border-radius: 14px; }
+.mk-sec-h:hover { color: var(--accent); }
+.mk-sec-h svg { color: var(--muted); transition: transform .18s; flex: none; }
+.mk-sec.open .mk-sec-h svg { transform: rotate(180deg); }
+.mk-sec-b { padding: 0 26px 26px; }
+.mk-sec .mk-grid { gap: 14px; }
+.mk-sec .mk-card { min-height: 0; padding: 20px 22px 22px; background: var(--bg); border-radius: 10px; }
+.mk-sec .mk-card:hover { transform: none; box-shadow: none; }
+.mk-sec .mk-big { font-size: 26px; }
+.mk-sec .mk-go { right: 20px; bottom: 20px; }
 .mk-page { padding: 32px 36px; }
 .mk-h { font-size: 26px; margin-bottom: 24px; }
 .mk-src { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-top: 14px; font-size: 14px; color: var(--muted); }

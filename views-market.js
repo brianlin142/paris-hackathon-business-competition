@@ -202,30 +202,120 @@
         draw: (el) => R.lineChart(el, { labels: months.map((x) => ym(x[0])), series: [{ name: fx.name, values: months.map((x) => x[1]), color: "var(--s2)", strong: true }], yFmt: (x) => x.toFixed(2), width: 1000, height: 380, big: true, area: true, aria: fx.name }),
         sheets: () => [{ name: "美元兌新台幣", rows: [["月份", "匯率"], ...fx.monthly] }] });
     }
-    return out.map((o) => ({ ...o, group: "macro" }));
+    return out.map((o) => ({ ...o, group: o.id === "usdtwd" ? "fx" : "yields" })).concat(moreMacro(mc));
   };
 
-  const grid = (list) => `<div class="mk-grid">${list.map((x) => `<a class="mk-card" href="#market?item=${x.id}"><span class="mk-t">${esc(x.title)}</span><span class="mk-big tnum">${esc(x.big)}</span><span class="mk-sub">${esc(x.sub)}</span><span class="mk-go" aria-hidden="true">→</span></a>`).join("")}</div>`;
+  // ---------- 更多總體指標：殖利率曲線、主要市場公債、匯率、物價與薪資、信用與風險、資產報酬 ----------
+  const SHORT_SRC = (s) => ({ src: srcLink(s.source, s.page), upd: s.latest[0] });
+  const fmtN = (v, dec) => (v == null ? "—" : R.fmt(v, dec));
+  const pct = (v, dec = 2, sign = false) => (v == null ? "—" : `${sign && v > 0 ? "+" : ""}${v.toFixed(dec)}%`);
+  // 多條線共用月份：從第一條的月份取近 36 個月，截到每條都有資料的最後一個月（避免線尾沒有值）
+  const months36 = (list) => {
+    const end = list.map((s) => s.monthly[s.monthly.length - 1][0]).sort()[0];
+    return list[0].monthly.map((x) => x[0]).filter((m) => m <= end).slice(-36);
+  };
+  const at = (s, months) => { const mp = new Map(s.monthly); return months.map((m) => (mp.has(m) ? mp.get(m) : null)); };
+  const COLORS = ["var(--s1)", "var(--s2)", "var(--s3)", "var(--s4)", "var(--s5)", "var(--s7)"];
+  function moreMacro(mc) {
+    const S = mc.series, out = [];
+    // 單一序列
+    const one = (id, group, sid, title, dec, unit = "") => {
+      const s = S[sid]; if (!s) return;
+      const m = s.monthly.slice(-36), f = (v) => `${fmtN(v, dec)}${unit}`;
+      out.push({ id, group, title, big: f(s.latest[1]), chartTitle: `${T(s.name)}（${T("月底")}）`,
+        note: T("{n} {v}（{d}），一個月前 {a}，一年前 {b}。", { n: T(s.name), v: f(s.latest[1]), d: s.latest[0], a: s.m1 ? f(s.m1[1]) : "—", b: s.y1 ? f(s.y1[1]) : "—" }), ...SHORT_SRC(s),
+        draw: (el) => R.lineChart(el, { labels: m.map((x) => ym(x[0])), series: [{ name: T(s.name), values: m.map((x) => x[1]), color: "var(--s1)", strong: true }], yFmt: (x) => fmtN(x, dec), width: 1000, height: 380, big: true, area: true, aria: s.name }),
+        sheets: () => [{ name: title.slice(0, 28), rows: [[T("月份"), `${s.name}${s.unit ? `（${s.unit}）` : ""}`], ...s.monthly] }] });
+    };
+    // 多條線（例：台灣與美國的 CPI 年增率）；big 用第一條
+    const many = (id, group, title, list, chartTitle, { dec = 2, sign = true } = {}) => {
+      const ss = list.map(([sid, short]) => S[sid] && { s: S[sid], short }).filter(Boolean); if (!ss.length) return;
+      const months = months36(ss.map((x) => x.s)), f = (v) => pct(v, dec, sign);
+      out.push({ id, group, title, big: `${T(ss[0].short)} ${f(ss[0].s.latest[1])}`, chartTitle,
+        note: ss.map((x) => T("{n} {v}（{d}）", { n: T(x.s.name), v: f(x.s.latest[1]), d: x.s.latest[0].slice(0, 7) })).join(SEP()) + (window.I18N.lang === "en" ? "." : "。"),
+        src: [...new Set(ss.map((x) => srcLink(x.s.source, x.s.page)))].join(SEP()), upd: ss.map((x) => x.s.latest[0]).sort().pop(),
+        draw: (el) => R.lineChart(el, { labels: months.map(ym), series: ss.map((x, i) => ({ name: T(x.s.name), short: T(x.short), values: at(x.s, months), color: COLORS[i], strong: i === 0 })), unit: "%", yFmt: (x) => x.toFixed(dec), width: 1000, height: 380, big: true, aria: title }),
+        sheets: () => [{ name: title.slice(0, 28), rows: [[T("月份"), ...ss.map((x) => `${x.s.name}%`)], ...months.map((m, i) => [m, ...ss.map((x) => at(x.s, months)[i] ?? "")])] }] });
+    };
+    // 公債殖利率
+    const cv = mc.curve;
+    if (cv) {
+      const P = cv.points, y10 = P.find((p) => p.y === 10), y2 = P.find((p) => p.y === 2), lab = P.map((p) => T("{y} 年", { y: p.y }));
+      out.push({ id: "curve", group: "yields", title: "美國公債殖利率曲線", big: `10 ${T("年")} ${y10.now.toFixed(2)}%`, chartTitle: T("美國公債殖利率曲線（1–30 年，{d}）", { d: cv.date }),
+        note: T("1 年 {a}%、10 年 {b}%、30 年 {c}%；10 年減 2 年利差 {s} 個百分點（一年前 {p}）。", { a: P[0].now.toFixed(2), b: y10.now.toFixed(2), c: P[P.length - 1].now.toFixed(2), s: (y10.now - y2.now).toFixed(2), p: (y10.y1 - y2.y1).toFixed(2) }),
+        src: srcLink(S.ust10.source, "https://fred.stlouisfed.org/series/DGS10"), upd: cv.date,
+        draw: (el) => R.lineChart(el, { labels: lab, series: [{ name: T("現在"), values: P.map((p) => p.now), color: "var(--s1)", strong: true }, { name: T("一個月前"), values: P.map((p) => p.m1), color: "var(--s3)", dash: true }, { name: T("一年前"), values: P.map((p) => p.y1), color: "var(--s2)" }], unit: "%", yFmt: (x) => x.toFixed(2), width: 1000, height: 380, big: true, aria: "殖利率曲線" }),
+        sheets: () => [{ name: "殖利率曲線", rows: [[T("年期"), T("現在%"), T("一個月前%"), T("一年前%")], ...P.map((p) => [p.y, p.now, p.m1, p.y1])] }] });
+    }
+    many("global10", "yields", "主要市場 10 年期公債殖利率", [["ust10", "美國"], ["de10", "德國"], ["jp10", "日本"], ["gb10", "英國"], ["au10", "澳洲"], ["tw10", "台灣"]], "主要市場 10 年期公債殖利率（%，月）", { sign: false });
+    // 匯率
+    one("twd_jpy", "fx", "twd_jpy", "新台幣兌日圓", 3);
+    one("twd_eur", "fx", "twd_eur", "新台幣兌歐元", 2);
+    one("twd_cny", "fx", "twd_cny", "新台幣兌人民幣", 3);
+    one("twd_aud", "fx", "twd_aud", "新台幣兌澳幣", 2);
+    one("twd_gbp", "fx", "twd_gbp", "新台幣兌英鎊", 2);
+    one("dxy", "fx", "dxy", "美元指數", 1);
+    // 物價與薪資（年增率）
+    many("cpi", "prices", "消費者物價", [["tw_cpi", "台灣"], ["us_cpi", "美國"]], "消費者物價指數年增率（%）");
+    many("medcpi", "prices", "醫療保健物價", [["tw_med", "台灣"], ["us_med", "美國"]], "醫療保健物價年增率（%）");
+    many("medcost", "prices", "醫療服務與藥品", [["tw_medfee", "台灣醫療費用"], ["tw_drug", "台灣藥品"], ["us_medsvc", "美國醫療服務"], ["us_medgoods", "美國藥品"]], "醫療服務與藥品價格年增率（%）");
+    many("wage", "prices", "薪資成長", [["tw_wage", "台灣"], ["tw_wage_fin", "台灣金融保險業"], ["us_wage", "美國時薪"]], "薪資年增率（%）");
+    // 信用與風險
+    many("credit", "credit", "公司債信用利差", [["ig_oas", "投資級"], ["baa10y", "Baa"]], "公司債信用利差（百分點）", { sign: false });
+    many("default", "credit", "違約風險", [["hy_oas", "高收益債"], ["ccc_oas", "CCC 級以下"]], "高收益債與 CCC 級債券利差（百分點）", { sign: false });
+    one("bondvol", "credit", "bond_vol", "債券波動率", 0, " bp");
+    one("vix", "credit", "vix", "股市波動率 VIX", 2);
+    // 資產報酬與波動
+    const A = mc.assets;
+    if (A && A.length) {
+      const sp = A[0], months = A[0].path.map((x) => x[0]);
+      out.push({ id: "assets", group: "assets", title: "主要資產報酬與波動", big: `${T(sp.name.replace("美股 ", ""))} ${pct(sp.ret_1y, 1, true)}`, chartTitle: T("主要資產近一年走勢（一年前＝100）"),
+        note: A.map((a) => T("{n} 一年 {r}、波動 {v}", { n: T(a.name), r: pct(a.ret_1y, 1, true), v: pct(a.vol_1y, 1) })).join(SEP()) + (window.I18N.lang === "en" ? "." : "。"),
+        src: srcLink("FRED（聖路易聯準銀行）", "https://fred.stlouisfed.org/"), upd: A.map((a) => a.latest[0]).sort().pop(),
+        draw: (el) => {
+          el.innerHTML = `<div id="asC"></div><div class="tw tw-plain" style="margin-top:20px"><table class="t t-lg"><thead><tr><th>${T("資產")}</th><th class="num">${T("近一年報酬")}</th><th class="num">${T("今年以來")}</th><th class="num">${T("年化波動")}</th><th class="num">${T("一年最大跌幅")}</th></tr></thead><tbody>${A.map((a) => `<tr><td>${esc(T(a.name))}</td><td class="num">${pct(a.ret_1y, 1, true)}</td><td class="num">${pct(a.ret_ytd, 1, true)}</td><td class="num">${pct(a.vol_1y, 1)}</td><td class="num">${pct(a.mdd_1y, 1)}</td></tr>`).join("")}</tbody></table></div>`;
+          R.lineChart(el.querySelector("#asC"), { labels: months.map(ym), series: A.map((a, i) => { const mp = new Map(a.path); return { name: T(a.name), values: months.map((m) => mp.get(m) ?? null), color: COLORS[i % COLORS.length], strong: i === 0 }; }), yFmt: (x) => R.fmt(x, 0), width: 1000, height: 380, big: true, aria: "主要資產走勢" });
+        },
+        sheets: () => [{ name: "資產報酬與波動", rows: [[T("資產"), T("近一年報酬%"), T("今年以來%"), T("年化波動%"), T("一年最大跌幅%"), T("最新日期")], ...A.map((a) => [a.name, a.ret_1y, a.ret_ytd, a.vol_1y, a.mdd_1y, a.latest[0]])] }] });
+    }
+    return out;
+  }
+
+  // ---------- 總覽：分類收合，點開才看到數字 ----------
+  const GROUPS = [["premium", "保費收入"], ["peers", "通路與同業"], ["rates", "宣告利率與商品條款"], ["audience", "目標客群"], ["yields", "公債殖利率與利率政策"],
+    ["fx", "匯率"], ["prices", "物價與薪資"], ["credit", "信用與風險"], ["assets", "資產報酬與波動"]];
+  const GROUP_OF = { income: "premium", monthly: "premium", annual: "premium", channel: "peers", fx: "peers", supply: "peers", growth: "peers", keep: "peers" };
+  const OPEN_KEY = "radar-market-open";
+  const opened = () => { try { return new Set(JSON.parse(sessionStorage.getItem(OPEN_KEY) || "[]")); } catch (e) { return new Set(); } };
+  const CHEV = `<svg width="18" height="18" viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 4.5 6 8l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+  const grid = (list) => `<div class="mk-grid">${list.map((x) => `<a class="mk-card" href="#market?item=${x.id}"><span class="mk-t">${esc(T(x.title))}</span><span class="mk-big tnum">${esc(x.big)}</span><span class="mk-go" aria-hidden="true">→</span></a>`).join("")}</div>`;
   R.ROUTES.market = (v) => {
     if (!X) { v.innerHTML = `<div class="callout crit">找不到真實資料檔 real-data.js。</div>`; return; }
-    const items = ITEMS(), it = items.find((x) => x.id === R.param("item"));
+    const ORDER = ["curve", "ust", "global10", "fed", "cbc", "spread"], rank = (x) => (ORDER.includes(x.id) ? ORDER.indexOf(x.id) : 99);
+    const items = ITEMS().map((x) => ({ ...x, group: x.group || GROUP_OF[x.id] || "peers" })).sort((a, b) => (a.group === "yields" && b.group === "yields" ? rank(a) - rank(b) : 0)), it = items.find((x) => x.id === R.param("item"));
     // 第二層：單一數據頁
     if (it) {
       v.innerHTML = `<div class="ph"><div class="row" style="gap:12px"><a class="btn ghost back" href="#market">${T("← 返回")}</a></div><div class="acts"><button class="btn" id="mkX">${T("匯出數據 Excel")}</button></div></div>
-        <section class="card mk-page"><h1 class="sec-h mk-h">${esc(it.chartTitle)}</h1><div id="mkChart" class="chart-xl"></div>
+        <section class="card mk-page"><h1 class="sec-h mk-h">${esc(T(it.chartTitle))}</h1><div id="mkChart" class="chart-xl"></div>
           ${it.note ? `<div class="rule-note">${esc(it.note)}</div>` : ""}
           <div class="mk-src"><span>${T("來源：")}${it.src}</span><span>${T("更新：")}${esc(it.upd)}</span></div></section>`;
       it.draw(R.$("#mkChart", v));
       R.$("#mkX", v).onclick = () => R.exportXLSX(`市場數據_${it.title}.xlsx`, it.sheets());
       return;
     }
-    // 第一層：總覽卡片
+    // 第一層：分類清單，點分類展開卡片
+    const op = opened();
     v.innerHTML = `<div class="ph"><div class="ph-row"><h1>${T("市場數據")}</h1><button class="btn lg" id="mkX">${T("匯出數據 Excel")}</button></div></div>
-      ${grid(items.filter((x) => !x.group))}
-      ${items.some((x) => x.group === "rates") ? `<h2 class="sec-h mk-grp">${T("利率與商品條款")}</h2><p class="note">${T("各公司美元利變宣告利率的分布與走勢、投資型商品的條款機制。")}</p>${grid(items.filter((x) => x.group === "rates"))}` : ""}
-      ${items.some((x) => x.group === "audience") ? `<h2 class="sec-h mk-grp">${T("目標客群")}</h2><p class="note">${T("房貸借款人的年齡與貸款金額（房貸壽險）、人口高齡化（年金與退休）；全部是聯徵中心與國發會的公開統計。")}</p>${grid(items.filter((x) => x.group === "audience"))}` : ""}
-      ${items.some((x) => x.group === "macro") ? `<h2 class="sec-h mk-grp">${T("總體經濟指標")}</h2><p class="note">${T("美債殖利率、聯準會與台灣央行利率、匯率；影響美元利變商品的宣告利率與外幣保單需求。")}</p>${grid(items.filter((x) => x.group === "macro"))}` : ""}`;
-    R.$("#mkX", v).onclick = () => R.exportXLSX("市場數據.xlsx", items.flatMap((x) => x.sheets()));
+      <div class="mk-acc">${GROUPS.map(([k, name]) => { const list = items.filter((x) => x.group === k); if (!list.length) return ""; const o = op.has(k);
+        return `<section class="mk-sec${o ? " open" : ""}"><button type="button" class="mk-sec-h" data-sec="${k}" aria-expanded="${o}" aria-controls="mks-${k}"><span>${esc(T(name))}</span>${CHEV}</button>
+          <div class="mk-sec-b" id="mks-${k}"${o ? "" : " hidden"}>${grid(list)}</div></section>`; }).join("")}</div>`;
+    R.$$("[data-sec]", v).forEach((b) => (b.onclick = () => {
+      const sec = b.parentElement, o = !sec.classList.contains("open"), set = opened();
+      sec.classList.toggle("open", o); b.setAttribute("aria-expanded", String(o)); sec.querySelector(".mk-sec-b").hidden = !o;
+      if (o) set.add(b.dataset.sec); else set.delete(b.dataset.sec);
+      try { sessionStorage.setItem(OPEN_KEY, JSON.stringify([...set])); } catch (e) { /* 忽略 */ }
+    }));
+    R.$("#mkX", v).onclick = () => { const seen = new Set(); R.exportXLSX("市場數據.xlsx", items.flatMap((x) => x.sheets()).filter((sh) => (seen.has(sh.name) ? false : seen.add(sh.name)))); };
   };
 
   // ================= H. COMPANIES =================

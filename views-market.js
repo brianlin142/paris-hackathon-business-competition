@@ -70,9 +70,42 @@
         draw: (el) => R.columns(el, ann.map((a) => ({ label: String(a.year), value: Math.round(a.total), note: T("{y} 年・年增 {g}%", { y: a.year, g: a.yoy }), color: "var(--accent)" })), { unit: "億元", width: 1000, height: 380, big: true, aria: "人身保險業保費收入" }),
         sheets: () => [{ name: "年度保費收入", rows: [["年度", "保費收入（億）", "年增%", ...LINES5], ...dem.annual.map((a) => [a.year, a.total, a.yoy, ...LINES5.map((l) => a[l])])] }] },
       ...macroItems(),
+      ...rateItems(),
       ...audienceItems(),
     ];
     return list.filter(Boolean);
+  };
+
+  // ---------- 利率與商品條款（原「利率」頁，併入市場數據）----------
+  const rateItems = () => {
+    const X = D.RATES_REAL, out = [], pctOf = (n, d) => (d ? Math.round((n / d) * 100) : 0);
+    if (X) {
+      const mo = +X.latest.slice(5);
+      out.push({ id: "rates", title: "美元利變宣告利率", big: `${X.market.med}%`, sub: `${mo} 月市場中位數（${X.market.n} 張）；各公司中位數 ${R.fmt(Math.min(...X.dist.map((d) => d.med)), 2)}–${R.fmt(Math.max(...X.dist.map((d) => d.med)), 2)}%`, chartTitle: `${mo} 月宣告利率（各公司中位數）與趨勢`,
+        note: R.rateSummary ? R.rateSummary() : "", src: `${X.companies.map((c) => esc(c.name)).join("、")}官網公告（看各公司的分布，趨勢線只用 7 個月都有公告的商品）`, upd: X.latest,
+        draw: (el) => {
+          el.innerHTML = `<div id="rateD"></div><h2 class="sec-h sec-h2">${T("各公司中位數趨勢")}</h2><div id="rateC"></div>`;
+          R.barsRef(el.querySelector("#rateD"), X.dist.slice().sort((a, b) => b.med - a.med).map((d) => ({ label: R.coName(d.co), value: d.med })), { fmt: (x) => x.toFixed(2) + "%", min: 0, ref: X.market.med, refLabel: T("市場中位數 {v}%", { v: X.market.med }) });
+          const series = D.RATES.map((r, i) => ({ name: r.label, short: R.coName(r.co), values: r.v, color: `var(--s${i + 1})`, strong: false }));
+          const allV = D.RATES.flatMap((r) => r.v), yMin = Math.floor((Math.min(...allV) - 0.1) * 10 + 1e-9) / 10, yMax = Math.ceil((Math.max(...allV) + 0.1) * 10 - 1e-9) / 10;
+          R.lineChart(el.querySelector("#rateC"), { labels: D.RATE_MONTHS.map((m) => +m.slice(5) + " 月"), series, yFmt: (x) => x.toFixed(2), unit: "%", yMin, yMax, width: 1000, height: 340, big: true, legend: false, aria: "各公司宣告利率中位數趨勢" });
+        },
+        sheets: () => [{ name: "宣告利率分布", rows: [["公司", "張數", "最低%", "25%", "中位數%", "75%", "最高%"], ...X.dist.map((d) => [R.coName(d.co), d.n, d.min, d.p25, d.med, d.p75, d.max])] },
+          { name: "中位數趨勢", rows: [["公司", ...D.RATE_MONTHS], ...D.RATES.map((r) => [R.coName(r.co), ...r.v])] }] });
+    }
+    const mech = D.COMPANIES.map((c) => { const ps = R.allProducts().filter((p) => p.auto && p.line === "inv" && p.co === c.id); return { co: c.id, self: c.self, n: ps.length, free: ps.filter((p) => p.premCharge === 0).length, dist: ps.filter((p) => p.feat.dist).length, stop: ps.filter((p) => p.feat.stop).length, bonus: ps.filter((p) => p.feat.bonus).length, front: R.median(ps.map((p) => p.premCharge)), surr: R.median(ps.map((p) => p.surrMax)) }; }).filter((m) => m.n).sort((a, b) => (b.self ? 1 : 0) - (a.self ? 1 : 0) || b.n - a.n);
+    const me0 = mech.find((m) => m.self);
+    if (me0) {
+      const freeTop = mech.slice().sort((a, b) => b.free / b.n - a.free / a.n)[0], pc = (n, d) => `<td class="num">${pctOf(n, d)}%</td>`;
+      out.push({ id: "mech", title: "投資型條款機制", big: `${pctOf(me0.free, me0.n)}% 免前置費用`, sub: `法巴 ${me0.n} 張投資型商品中 ${me0.free} 張免收；各公司提解、停利、加值給付比例`, chartTitle: "投資型商品條款機制（各公司）",
+        note: T("法巴 {n} 張投資型商品中 {f} 張條款載明免收前置費用（{fp}%），{d} 張有提解／撥回機制；免收前置費用比例最高的是{top}（{tp}%）。", { n: me0.n, f: me0.free, fp: pctOf(me0.free, me0.n), d: me0.dist, top: R.coName(freeTop.co), tp: pctOf(freeTop.free, freeTop.n) }), src: "各公司官網投資型商品條款", upd: R.REAL.meta.snapshot_at.slice(0, 10),
+        draw: (el) => {
+          el.innerHTML = `<div class="tw tw-plain"><table class="t t-lg mech-t"><thead><tr><th>${T("公司")}</th><th class="num">${T("商品數")}</th><th class="num">${T("免收前置費用")}</th><th class="num">${T("提解／撥回")}</th><th class="num">${T("停利機制")}</th><th class="num">${T("加值給付")}</th><th class="num">${T("前置費用中位數")}</th><th class="num">${T("解約費用上限中位數")}</th></tr></thead><tbody>${mech.map((m) => `<tr class="click ${m.self ? "self" : ""}" data-mco="${m.co}"><td>${esc(R.coName(m.co))}</td><td class="num">${R.count(m.n, "product")}</td>${pc(m.free, m.n)}${pc(m.dist, m.n)}${pc(m.stop, m.n)}${pc(m.bonus, m.n)}<td class="num">${m.front == null ? "—" : R.fmt(m.front, 1) + "%"}</td><td class="num">${m.surr == null ? "—" : R.fmt(m.surr, 1) + "%"}</td></tr>`).join("")}</tbody></table></div>`;
+          el.querySelectorAll("[data-mco]").forEach((tr) => (tr.onclick = () => { R.productFilter({ company: tr.dataset.mco, line: "investment" }); R.go("products"); })); // 點公司：到商品資料庫看該公司的投資型商品
+        },
+        sheets: () => [{ name: "條款機制", rows: [["公司", "商品數", "免收前置費用%", "提解／撥回%", "停利機制%", "加值給付%", "前置費用中位數%", "解約費用上限中位數%"], ...mech.map((m) => [R.coName(m.co), m.n, pctOf(m.free, m.n), pctOf(m.dist, m.n), pctOf(m.stop, m.n), pctOf(m.bonus, m.n), m.front ?? "", m.surr ?? ""])] }] });
+    }
+    return out.map((o) => ({ ...o, group: "rates" }));
   };
 
   // ---------- 目標客群（聯徵中心房貸借款人、國發會人口年齡結構；insurance-intel 抓 data.gov.tw）----------
@@ -189,6 +222,7 @@
     // 第一層：總覽卡片
     v.innerHTML = `<div class="ph"><div class="ph-row"><h1>${T("市場數據")}</h1><button class="btn lg" id="mkX">${T("匯出數據 Excel")}</button></div></div>
       ${grid(items.filter((x) => !x.group))}
+      ${items.some((x) => x.group === "rates") ? `<h2 class="sec-h mk-grp">${T("利率與商品條款")}</h2><p class="note">${T("各公司美元利變宣告利率的分布與走勢、投資型商品的條款機制。")}</p>${grid(items.filter((x) => x.group === "rates"))}` : ""}
       ${items.some((x) => x.group === "audience") ? `<h2 class="sec-h mk-grp">${T("目標客群")}</h2><p class="note">${T("房貸借款人的年齡與貸款金額（房貸壽險）、人口高齡化（年金與退休）；全部是聯徵中心與國發會的公開統計。")}</p>${grid(items.filter((x) => x.group === "audience"))}` : ""}
       ${items.some((x) => x.group === "macro") ? `<h2 class="sec-h mk-grp">${T("總體經濟指標")}</h2><p class="note">${T("美債殖利率、聯準會與台灣央行利率、匯率；影響美元利變商品的宣告利率與外幣保單需求。")}</p>${grid(items.filter((x) => x.group === "macro"))}` : ""}`;
     R.$("#mkX", v).onclick = () => R.exportXLSX("市場數據.xlsx", items.flatMap((x) => x.sheets()));

@@ -31,7 +31,7 @@
   };
   // 主選單大項：點擊展開／收合（觸控裝置沒有滑鼠移上去的效果）
   document.getElementById("nav").addEventListener("click", (e) => {
-    const b = e.target.closest(".mg-btn"); if (!b) return;
+    const b = e.target.closest(".mg-btn"); if (!b || b.classList.contains("mg-direct")) return;
     const mg = b.parentElement, open = !mg.classList.contains("open");
     R.$$(".mg.open").forEach((m) => { if (m !== mg) { m.classList.remove("open"); m.querySelector(".mg-btn").setAttribute("aria-expanded", "false"); } });
     mg.classList.toggle("open", open); b.setAttribute("aria-expanded", String(open));

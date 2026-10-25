@@ -541,16 +541,17 @@
     if (/^N/.test(id)) return R.openNews(id);
     if (/^P/.test(id)) return R.openProduct(id);
     if (/^G/.test(id)) return R.openReg(id);
-    if (/^rates:/.test(id)) { location.hash = "rates"; return; }
+    if (/^rates:/.test(id)) { location.hash = "market?item=rates"; return; }
   };
 
   // ---------- router ----------
   R.ROUTES = {};
+  R.ROUTES.rates = () => { location.replace("#market?item=rates"); }; // 舊的「利率」頁已併入市場數據
   // 主選單：4 個大項，滑鼠移上去（或點擊）展開 mega menu；個人帳戶等放在右上角頭像選單
   R.NAV = [
     { h: "新聞", items: [{ id: "intel", t: "新聞動態", d: "競品、市場與監理新聞，每天自動更新" }, { id: "regs", t: "法規動態", d: "保險法規異動、函釋與草案預告" }] },
-    { h: "商品", items: [{ id: "products", t: "商品資料庫", d: "各公司商品規格、版本紀錄與並排比較" }, { id: "rates", t: "利率", d: "美元利變宣告利率與投資型條款機制" }] },
-    { h: "市場", items: [{ id: "market", t: "市場數據", d: "保費收入、通路結構與同業經營指標" }, { id: "companies", t: "競爭公司", d: "各家公司檔案與正面競爭矩陣" }] },
+    { h: "商品資料庫", id: "products" },
+    { h: "市場", items: [{ id: "market", t: "市場數據", d: "保費收入、通路結構、利率、總體經濟與目標客群" }, { id: "companies", t: "競爭公司", d: "各家公司檔案與正面競爭矩陣" }] },
     { h: "AI 工具", items: [{ id: "assistant", t: "AI 研究助理", d: "用自然語言問市場與競品問題" }, { id: "chartlab", t: "AI 製圖助手", d: "一句話產生圖表、比較表、流程圖，可分享給團隊" }, { id: "trust", t: "AI 可信度", d: "AI 的資料來源、限制與人工覆核" }] },
     { h: "帳戶", items: [{ id: "account", t: "個人帳戶", d: "個人資料、密碼與外觀語言偏好" }, { id: "watch", t: "追蹤與通知", d: "追蹤公司，有新聞或新任務時通知你" }, { id: "collab", t: "團隊協作", d: "任務指派與團隊聊天室" }, { id: "admin", t: "後台管理", d: "資料來源、使用者與權限（限管理員）" }] },
   ];
@@ -558,7 +559,7 @@
   R.renderNav = () => {
     const cur = { product: "products", compare: "products" }[R.current()] || R.current(); // 詳細頁沒有自己的選單項目
     const t = window.I18N.t;
-    document.getElementById("nav").innerHTML = R.NAV.map((g, i) => `<div class="mg${g.items.some((n) => n.id === cur) ? " cur" : ""}">
+    document.getElementById("nav").innerHTML = R.NAV.map((g, i) => g.id ? `<div class="mg${g.id === cur ? " cur" : ""}"><a class="mg-btn mg-direct" href="#${g.id}" ${g.id === cur ? 'aria-current="page"' : ""}>${t(g.h)}</a></div>` : `<div class="mg${g.items.some((n) => n.id === cur) ? " cur" : ""}">
       <button type="button" class="mg-btn" aria-expanded="false" aria-controls="mega${i}">${t(g.h)}${caret}</button>
       <div class="mega" id="mega${i}"><div class="wrap mega-in">
         <div class="mega-items">${g.items.map((n) => `<a href="#${n.id}" ${cur === n.id ? 'aria-current="page"' : ""}><b>${t(n.t)}</b><span>${t(n.d)}</span></a>`).join("")}</div></div></div></div>`).join("");

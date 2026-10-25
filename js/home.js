@@ -42,7 +42,7 @@
       out.push({ key: "rate", kind: t("金融市場"), title: n ? n.t : t("{m}美元利變宣告利率", { m: `${mo} 月` }), date: n ? n.d : `${X.latest}-01`,
         desc: t("各公司中位數介於 {lo}% 到 {hi}%。", { lo: rows[rows.length - 1].v.toFixed(2), hi: rows[0].v.toFixed(2) }) + (last && window.I18N.lang === "en" ? " " : "") + last,
         num: X.market.med.toFixed(2), unit: "%", cap: t("{m}宣告利率市場中位數", { m: `${mo} 月` }), chart: hbars(rows, (v) => `${v.toFixed(2)}%`),
-        open: () => R.go("rates") });
+        open: () => R.go("market?item=rates") });
     }
     // 3. 法規政策：近 30 天最重要的一則（判定規則見 core.js 的 R.topRegs）；圖＝近 6 個月每月法規異動則數
     const g = R.topRegs(1)[0];

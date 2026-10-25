@@ -471,7 +471,7 @@
       const key = box.dataset.collab;
       box.querySelector('[data-act="comment"]').onclick = () => {
         const ta = box.querySelector("textarea"); const t = ta.value.trim(); if (!t) return;
-        (S.comments[key] = S.comments[key] || []).push({ u: R.me().name, ts: R.now(), t }); R.save(); R.audit("留言", key);
+        (S.comments[key] = S.comments[key] || []).push({ u: R.me().name, ts: R.now(), t }); R.save(); window.dispatchEvent(new Event("syncdirty")); R.audit("留言", key);
         const ment = D.TEAM.filter((m) => t.includes("@" + m.name));
         R.toast(ment.length ? T("已留言並通知 {who}", { who: ment.map((m) => m.name).join("、") }) : T("已留言")); rerender && rerender();
       };

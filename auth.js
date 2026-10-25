@@ -84,6 +84,7 @@
     if (u.logins) a.logins = u.logins;
     if (u.last_login !== undefined) a.lastLogin = u.last_login;
   };
+  R.authToken = () => SRV.token;
   const loadRoster = async () => (await api("GET", "users")).forEach(syncUser);
   const DEMO_ACCTS = [["u1", "pm@radar.demo"], ["u2", "marketing@radar.demo"], ["u3", "actuary@radar.demo"], ["u4", "channel@radar.demo"], ["u6", "investment@radar.demo"], ["u5", "exec@radar.demo"]];
   let adminAt = 0;
@@ -375,11 +376,13 @@
     document.getElementById("login").innerHTML = "";
     document.getElementById("app").hidden = false;
     R.applyPerm(); renderUser(); R.route(); R.renderBell();
+    if (SRV.on && R.sync) R.sync.start(s.uid, SRV.token);   // 伺服器帳號：開始和團隊同步聊天、任務、圖表
   };
   R.renderUser = renderUser;
   R.logout = () => {
     R.audit("登出", "");
     set(localStorage, SESS, null); set(sessionStorage, SESS, null);
+    if (R.sync) R.sync.stop();
     SRV.token = null;
     R.session = null;
     R.closeLayer();

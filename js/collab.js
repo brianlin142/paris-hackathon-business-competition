@@ -2,8 +2,9 @@
  * js/collab.js － 團隊協作（#collab）：左邊任務、右邊聊天室，加上團隊成員管理
  *
  * 資料層 R.collab：所有讀寫都集中在這裡，之後接後端只要把這一層換成呼叫 API（見後端交接文件「給後端的需求」）。
- *   目前存在這台電腦的瀏覽器：文字資料在 localStorage（radar-collab-v1），檔案在 IndexedDB（radar-files）。
- *   同一台電腦換帳號登入可以互相看到；開兩個分頁也會即時同步（storage 事件）。跨電腦要等後端。
+ *   文字資料在 localStorage（radar-collab-v1，當快取），檔案在 IndexedDB（radar-files，只在傳送者的電腦）。
+ *   登入伺服器帳號時，js/sync.js 會把聊天、任務、成員同步給團隊（私訊只有雙方、任務只有指派人與被指派的人看得到）；
+ *   本機模式下同一台電腦換帳號登入可以互相看到，開兩個分頁也會即時同步（storage 事件）。
  * 權限：主管＝登入帳號的部門角色是「主管」（exec）；只有主管能指派任務、新增或移除成員。
  */
 (function () {
@@ -53,6 +54,7 @@
   const sysMsg = (db, conv, from, text, task) => db.msgs.push({ id: "m_" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), conv, from, at: nowIso(), text, files: [], sys: true, task });
 
   R.collab = {
+    _syncTeam: syncTeam,   // js/sync.js 合併別人新增或移除的成員後呼叫
     isManager: (id = uid()) => !!id && R.acct.profile(id).role === "exec",
     members: () => D.TEAM.map((m) => ({ id: m.id, name: nm(m.id), roleName: R.acct.profile(m.id).roleName, email: R.acct.profile(m.id).email, manager: R.collab.isManager(m.id) })),
     addMember({ name, email, role }) {

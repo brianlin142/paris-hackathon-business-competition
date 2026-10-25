@@ -7,6 +7,7 @@
 const URL_ = () => process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL || "";
 const TOKEN = () => process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN || "";
 const mem = new Map();
+const memH = new Map();   // 記憶體模式的 hash
 
 export const configured = () => Boolean((URL_() && TOKEN()) || process.env.ACCT_MEMORY === "1");
 
@@ -34,4 +35,34 @@ export async function setIfAbsent(key, value) {
   if (mem.has(key)) return false;
   mem.set(key, s);
   return true;
+}
+
+// ---------- hash 與計數器（共享資料用）：每個集合一個 hash，欄位是項目編號、值是 JSON ----------
+export async function hmget(key, ids) {
+  if (!ids.length) return [];
+  if (URL_()) return (await cmd(["HMGET", key, ...ids])).map((x) => (x == null ? null : JSON.parse(x)));
+  const h = memH.get(key) || new Map();
+  return ids.map((i) => (h.has(i) ? JSON.parse(h.get(i)) : null));
+}
+export async function hset(key, obj) {
+  const ent = Object.entries(obj);
+  if (!ent.length) return;
+  if (URL_()) { await cmd(["HSET", key, ...ent.flatMap(([f, v]) => [f, JSON.stringify(v)])]); return; }
+  const h = memH.get(key) || memH.set(key, new Map()).get(key);
+  for (const [f, v] of ent) h.set(f, JSON.stringify(v));
+}
+export async function hgetall(key) {
+  const out = {};
+  if (URL_()) { const r = (await cmd(["HGETALL", key])) || []; for (let i = 0; i < r.length; i += 2) out[r[i]] = JSON.parse(r[i + 1]); return out; }
+  for (const [f, v] of memH.get(key) || []) out[f] = JSON.parse(v);
+  return out;
+}
+export async function hlen(key) { return URL_() ? Number(await cmd(["HLEN", key])) : (memH.get(key) || new Map()).size; }
+export async function incr(key) {
+  if (URL_()) return Number(await cmd(["INCR", key]));
+  const n = (Number(mem.get(key)) || 0) + 1; mem.set(key, String(n)); return n;
+}
+export async function counter(key) {
+  const v = URL_() ? await cmd(["GET", key]) : mem.get(key);
+  return Number(v) || 0;
 }

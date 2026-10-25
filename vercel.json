@@ -6,6 +6,10 @@
   },
   "rewrites": [
     {
+      "source": "/api/v1/shared/:path*",
+      "destination": "/api/sync?p=:path*"
+    },
+    {
       "source": "/api/v1/:path*",
       "destination": "/api/acct?p=:path*"
     }

@@ -18,7 +18,7 @@
   const lineName = (l) => (D.LINES[l] || {}).name || l;
   const uid = () => (R.session ? R.session.uid : null);
   const meName = () => (R.me ? R.me().name : "");
-  const store = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { R.toast(T("瀏覽器儲存空間已滿")); return false; } };
+  const store = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); window.dispatchEvent(new Event("syncdirty")); return true; } catch (e) { R.toast(T("瀏覽器儲存空間已滿")); return false; } };   // syncdirty：通知 js/sync.js 把變動同步給團隊
   const read = (k, d) => { try { return JSON.parse(localStorage.getItem(k) || "null") || d; } catch (e) { return d; } };
 
   // ================= 資料集 =================
@@ -668,8 +668,9 @@ JSON 格式：
 
   // 從圖表庫打開：用目前的資料重新計算（資料更新後圖也會更新），附上留言
   const openSaved = async (v, id) => {
-    const c = gallery().find((x) => x.id === id);
-    if (!c) { R.$("#clOut", v).innerHTML = `<div class="empty">${T("找不到這張圖表。圖表庫存在各自的瀏覽器，跨電腦要等後端。")}</div>`; return; }
+    let c = gallery().find((x) => x.id === id);
+    if (!c && R.sync && R.sync.enabled()) { R.$("#clOut", v).innerHTML = `<span class="thinking">${T("向團隊圖表庫取得中…")}</span>`; await R.sync.now(); c = gallery().find((x) => x.id === id); }   // 別人分享的連結：本機還沒有就先同步一次
+    if (!c) { R.$("#clOut", v).innerHTML = `<div class="empty">${T(R.sync && R.sync.enabled() ? "找不到這張圖表，可能還沒同步或已被移除。" : "找不到這張圖表。圖表庫存在各自的瀏覽器，要登入伺服器帳號才會同步給團隊。")}</div>`; return; }
     R.$("#clQ", v).value = c.q;
     await render(v, { q: c.q, plan: c.plan, live: c.live, conclusion: null, savedId: c.id }, true);
     const box = R.$("#clComments", v);
@@ -678,4 +679,6 @@ JSON 格式：
       draw();
     }
   };
+  // 別人存了新圖表（js/sync.js 拉到）時，如果正在看這一頁就更新右邊的團隊圖表庫
+  window.addEventListener("syncchange", (e) => { const v = document.getElementById("view"); if (v && R.current() === "chartlab" && (e.detail || []).includes("charts") && R.$("#clGal", v)) drawSide(v); });
 })();

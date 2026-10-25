@@ -25,10 +25,10 @@ const SEED = [
 ];
 
 // ---------- 小工具 ----------
-class ApiError extends Error { constructor(status, code, message, extra) { super(message); Object.assign(this, { status, code, extra }); } }
-const fail = (status, code, message, extra) => { throw new ApiError(status, code, message, extra); };
-const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
-const ok = (data, status = 200) => json({ data, meta: { updated_at: new Date().toISOString() } }, status);
+export class ApiError extends Error { constructor(status, code, message, extra) { super(message); Object.assign(this, { status, code, extra }); } }
+export const fail = (status, code, message, extra) => { throw new ApiError(status, code, message, extra); };
+export const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
+export const ok = (data, status = 200) => json({ data, meta: { updated_at: new Date().toISOString() } }, status);
 const now = () => new Date().toISOString();
 const b64u = (b) => Buffer.from(b).toString("base64url");
 const secret = () => process.env.AUTH_SECRET || (process.env.ACCT_MEMORY === "1" ? "dev-only-secret" : "");
@@ -79,7 +79,7 @@ async function audit(actor, action, target, before, after) {
 }
 
 // ---------- 驗證 ----------
-async function authed(req) {
+export async function authed(req) {
   const m = /^Bearer (.+)$/.exec(req.headers.get("authorization") || "");
   const t = m && verify(m[1]);
   const u = t && (await kv.get(userKey(t.u)));

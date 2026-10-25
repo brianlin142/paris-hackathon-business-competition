@@ -7,10 +7,29 @@ import * as ai from "./api/ai.js";
 
 const PORT = Number(process.env.PORT) || 3000;
 const ROOT = process.cwd();
+// 沒有自己的金鑰時，AI 請求轉給已部署的網站（可用環境變數 AI_PROXY 改網址，AI_PROXY=off 關閉）
+const HAS_KEY = Boolean(process.env.OLLAMA_API_KEY || process.env.ANTHROPIC_API_KEY);
+const PROXY = HAS_KEY || process.env.AI_PROXY === "off" ? "" : (process.env.AI_PROXY || "https://product-intel-radar-taupe.vercel.app").replace(/\/$/, "");
 const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".json": "application/json", ".png": "image/png", ".svg": "image/svg+xml" };
 
 http.createServer(async (req, res) => {
   const url = new URL(req.url, `http://${req.headers.host}`);
+  if (url.pathname === "/api/ai" && PROXY) {
+    // 這台電腦沒有 AI 金鑰：把請求轉給已部署的網站（金鑰只在那邊）。團隊密碼由瀏覽器帶的 x-access-code 驗證，不需要在本機放任何秘密。
+    try {
+      const ctl = new AbortController();
+      res.on("close", () => ctl.abort());
+      const headers = { "content-type": req.headers["content-type"] || "application/json", "x-access-code": req.headers["x-access-code"] || "" };
+      const chunks = []; if (req.method !== "GET") for await (const ch of req) chunks.push(ch);   // 請求內容先收完整再送（遇到轉址時串流內容無法重送）
+      const up = await fetch(PROXY + "/api/ai", { method: req.method, headers, body: req.method === "GET" ? undefined : Buffer.concat(chunks), signal: ctl.signal });
+      res.writeHead(up.status, Object.fromEntries(up.headers));
+      if (!up.body) { res.end(); return; }
+      const body = Readable.fromWeb(up.body);
+      res.on("close", () => body.destroy());
+      body.pipe(res);
+    } catch (e) { console.error("AI 轉發失敗：", e); if (!res.headersSent) res.writeHead(502, { "content-type": "application/json" }); res.end(JSON.stringify({ error: "upstream_error" })); }
+    return;
+  }
   if (url.pathname === "/api/ai") {
     const handler = ai[req.method];
     if (!handler) { res.writeHead(405).end(); return; }
@@ -29,4 +48,4 @@ http.createServer(async (req, res) => {
   if (!path.startsWith(ROOT) || path.includes("node_modules") || /\.env/.test(path)) { res.writeHead(403).end(); return; }
   try { const data = await readFile(path); res.writeHead(200, { "content-type": TYPES[extname(path)] || "application/octet-stream" }).end(data); }
   catch (e) { res.writeHead(404).end("Not found"); }
-}).listen(PORT, () => console.log(`市場數據整合系統：http://localhost:${PORT}`));
+}).listen(PORT, () => console.log(`市場數據整合系統：http://localhost:${PORT}${PROXY ? `\nAI：沒有本機金鑰，轉用 ${PROXY}（要輸入團隊密碼）` : ""}`));

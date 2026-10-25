@@ -1,9 +1,9 @@
 node_modules/
 .env
 .env.*
-!.env.example
 .vercel/
 .vercel
 .env*
 __pycache__/
 tools/screenshots/
+!.env.example

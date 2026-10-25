@@ -1,4 +1,6 @@
-/* auth.js — 登入、密碼、權限、個人帳戶資料（原型：存在瀏覽器，密碼以 SHA-256 雜湊保存；正式版改用 Supabase 登入） */
+/* auth.js — 登入、密碼、權限、個人帳戶資料。
+ * 兩種模式：伺服器有設定帳號資料庫時（api/acct.js），帳號、密碼、權限存在伺服器，跨裝置一致；
+ * 沒有設定時退回本機模式（存在這個瀏覽器，密碼以 SHA-256 雜湊保存），網站照常可用。 */
 (function () {
   const R = window.R, D = R.D, esc = R.esc;
   const KEY = "radar-state-v1", SESS = KEY + ":session", LAST = KEY + ":last", LOCK = KEY + ":lock";
@@ -56,6 +58,36 @@
   R.resetPw = (uid) => { const a = R.account(uid); delete a.pw; delete a.pwChangedAt; R.save(); };
   R.applyPerm = () => { document.documentElement.dataset.perm = R.perm(); };
 
+  // ---------- 伺服器帳號（api/acct.js）----------
+  // SRV.on：啟動時問 api/v1/auth/status 決定。登入後 token 放在 session（記住我＝localStorage，否則 sessionStorage）。
+  // 伺服器回來的資料一律寫進 S.users（當成快取），所以下面所有同步讀取（profile、prefs、R.can…）都不用改。
+  const SRV = { on: false, token: null };
+  const PERM_ZH = { admin: "管理員", editor: "編輯", viewer: "檢視" }, PERM_EN = { 管理員: "admin", 編輯: "editor", 檢視: "viewer" };
+  const apiErr = (message, code, status, retry) => Object.assign(new Error(message), { code, status, retry });
+  const api = async (method, path, body) => {
+    let res;
+    try {
+      res = await fetch("api/v1/" + path, { method, cache: "no-store", headers: Object.assign({ "content-type": "application/json" }, SRV.token ? { authorization: "Bearer " + SRV.token } : {}), body: body ? JSON.stringify(body) : undefined });
+    } catch (e) { throw apiErr("連線失敗，請檢查網路後再試。", "network", 0); }
+    const j = await res.json().catch(() => null);
+    if (res.ok && j && "data" in j) return j.data;
+    const e = (j && j.error) || {};
+    if (res.status === 401 && SRV.token && path !== "auth/login") { SRV.token = null; if (R.session) { R.logout(); R.toast(t("登入已過期，請重新登入。")); } }
+    throw apiErr(e.message || "伺服器暫時無法處理，請稍後再試。", e.code || "error", res.status, e.retry_after);
+  };
+  const syncUser = (u) => {
+    const a = R.account(u.user_id);
+    a.role = u.role; a.perm = PERM_ZH[u.perm] || "檢視";
+    a.profile = { name: u.name, email: u.contact_email || "", ext: u.ext || "", title: u.title || "", color: u.avatar_color || AVATAR_COLORS[0] };
+    a.prefs = { theme: u.theme || "system", lang: u.lang || "" };
+    if ("pw_changed_at" in u) { a.pwChangedAt = u.pw_changed_at; if (u.pw_changed_at) a.pw = "server"; else delete a.pw; }   // 伺服器不給雜湊；有改過密碼就標記「已自訂」
+    if (u.logins) a.logins = u.logins;
+    if (u.last_login !== undefined) a.lastLogin = u.last_login;
+  };
+  const loadRoster = async () => (await api("GET", "users")).forEach(syncUser);
+  const DEMO_ACCTS = [["u1", "pm@radar.demo"], ["u2", "marketing@radar.demo"], ["u3", "actuary@radar.demo"], ["u4", "channel@radar.demo"], ["u6", "investment@radar.demo"], ["u5", "exec@radar.demo"]];
+  let adminAt = 0;
+
   // ---------- 帳號資料層 ----------
   // 原型：資料存在這個瀏覽器的 localStorage（S.users）。接上 Supabase 登入後，只要換掉 R.acct 裡面的實作，
   // 個人帳戶頁、使用者選單、後台管理都不用改（對照見後端交接第 2 批的帳號系統文件）。
@@ -81,7 +113,8 @@
         color: p.color || AVATAR_COLORS[0], role, roleName: cfg.name || role, dept: cfg.dept || "", perm: a.perm,
         customPw: !!a.pw, pwChangedAt: a.pwChangedAt || null };
     },
-    // 回傳錯誤訊息（字串）或 null
+    mode: () => (SRV.on ? "server" : "local"),
+    // 會改資料的函式回傳錯誤訊息（字串）或 null；伺服器模式回傳 Promise，呼叫端一律用 await
     updateProfile(uid, patch) {
       const name = String(patch.name || "").trim(), email = String(patch.email || "").trim(), ext = String(patch.ext || "").trim(), title = String(patch.title || "").trim();
       if (!name) return "請輸入姓名。";
@@ -90,16 +123,18 @@
       if (ext && !/^\d{1,6}$/.test(ext)) return "分機只能是 1–6 位數字。";
       if (title.length > 30) return "職稱最多 30 個字。";
       const color = AVATAR_COLORS.includes(patch.color) ? patch.color : (R.account(uid).profile || {}).color;
+      if (SRV.on) return api("PATCH", "me", { name, contact_email: email, ext, title, avatar_color: color }).then((u) => { syncUser(u); R.save(); return null; }, (e) => e.message);
       R.account(uid).profile = { name, email, ext, title, color };
       R.save();
       return null;
     },
     changePassword(uid, oldPw, newPw, confirm) {
-      if (!checkPw(uid, oldPw)) return "目前密碼不正確。";
+      if (!SRV.on && !checkPw(uid, oldPw)) return "目前密碼不正確。";   // 伺服器模式由伺服器驗證目前密碼
       const bad = PW_RULES.find((r) => !r.ok(newPw));
       if (bad) return t("新密碼需要{rule}。", { rule: t(bad.label) });
       if (newPw === oldPw) return "新密碼不能和目前密碼相同。";
       if (newPw !== confirm) return "兩次輸入的新密碼不一樣。";
+      if (SRV.on) return api("POST", "me/password", { current_password: oldPw, new_password: newPw }).then((r) => { const a = R.account(uid); a.pwChangedAt = r.pw_changed_at; a.pw = "server"; R.save(); return null; }, (e) => e.message);
       const a = R.account(uid);
       a.pw = hash(uid, newPw); a.pwChangedAt = new Date().toISOString();
       R.save();
@@ -117,13 +152,34 @@
       return s <= 2 ? 1 : s === 3 ? 2 : 3;
     },
     prefs(uid) { return Object.assign({}, PREF_DEFAULT, R.account(uid).prefs || {}); },
-    updatePrefs(uid, patch) { const a = R.account(uid); a.prefs = Object.assign({}, PREF_DEFAULT, a.prefs || {}, patch); R.save(); applyPrefs(a.prefs, patch); },
-    logins(uid) { return R.account(uid).logins || []; },
+    updatePrefs(uid, patch) {
+      const a = R.account(uid); a.prefs = Object.assign({}, PREF_DEFAULT, a.prefs || {}, patch); R.save(); applyPrefs(a.prefs, patch);
+      if (SRV.on && SRV.token && (!R.session || uid === R.session.uid)) api("PATCH", "me", { theme: a.prefs.theme, lang: a.prefs.lang }).catch(() => {});   // 先套用畫面，再在背景存到伺服器
+    },
+    logins(uid) { const a = R.account(uid); return a.logins || (a.lastLogin ? [{ ts: a.lastLogin }] : []); },
+    refreshLogins() { return SRV.on ? api("GET", "me/logins").then((l) => { R.account(R.session.uid).logins = l; }, () => {}) : Promise.resolve(); },
+    // 後台：伺服器模式先向伺服器要最新的名單（含上次登入、是否還在用預設密碼）
+    adminStale: () => SRV.on && Date.now() - adminAt > 20000,
+    refreshAdminUsers() { return SRV.on ? api("GET", "admin/users").then((l) => { l.forEach(syncUser); adminAt = Date.now(); }, () => { adminAt = Date.now(); }) : Promise.resolve(); },
     rememberedHere() { return !!get(localStorage, SESS); },
     // 這台裝置不再自動登入：把登入狀態從 localStorage 移到 sessionStorage（關掉分頁就登出）
     forgetDevice() { const s = get(localStorage, SESS); if (s) { set(sessionStorage, SESS, s); set(localStorage, SESS, null); } },
     // 管理員用
-    setRole(uid, role) { if (!window.ROLE_CONFIG[role]) return; R.account(uid).role = role; R.save(); },
+    setRole(uid, role) {
+      if (!window.ROLE_CONFIG[role]) return null;
+      if (SRV.on) return api("PATCH", "admin/users/" + uid, { role }).then((u) => { syncUser(u); R.save(); return null; }, (e) => e.message);
+      R.account(uid).role = role; R.save(); return null;
+    },
+    setPerm(uid, perm) {
+      if (SRV.on) return api("PATCH", "admin/users/" + uid, { perm: PERM_EN[perm] }).then((u) => { syncUser(u); R.save(); return null; }, (e) => (e.code === "last_admin" ? "至少要保留一位管理員" : e.message));
+      const u = R.account(uid);
+      if (u.perm === "管理員" && perm !== "管理員" && S.users.filter((x) => x.perm === "管理員").length <= 1) return "至少要保留一位管理員";
+      u.perm = perm; R.save(); return null;
+    },
+    resetPassword(uid) {
+      if (SRV.on) return api("POST", "admin/users/" + uid + "/reset-password").then(() => { const a = R.account(uid); delete a.pw; a.pwChangedAt = null; R.save(); return null; }, (e) => e.message);
+      R.resetPw(uid); return null;
+    },
   };
   // 這些舊函式改用新的帳號資料，其他頁面（指派、協作、操作紀錄）會跟著顯示修改後的姓名與部門
   R.user = (id) => { const p = R.acct.profile(id); return p.known ? { id, name: p.name, role: t(p.roleName) } : { id, name: id, role: "" }; };
@@ -156,6 +212,17 @@
   const BRAND = `<img src="assets/brand/logo.svg" width="40" height="40" alt="">`; // 同頁首 Logo
   let lockTimer;
   const langSwitch = () => `<div class="seg" role="group" aria-label="${esc(t("語言"))}"><button type="button" data-ui-lang="zh" aria-pressed="${window.I18N.lang === "zh"}">中文</button><button type="button" data-ui-lang="en" aria-pressed="${window.I18N.lang === "en"}">English</button></div>`;
+  // 登入成功後（兩種模式共用）：記住登入狀態、套用個人偏好、進首頁
+  const finishLogin = (s, remember) => {
+    set(remember ? localStorage : sessionStorage, SESS, s);
+    // 登入時套用個人偏好；首頁角色用偏好設定，沒設就用帳號的部門。重新整理（自動登入）時保留示範角色選單的選擇
+    if (!R.acct.prefs(s.uid).lang) { if (SRV.on) R.acct.updatePrefs(s.uid, { lang: window.I18N.lang }); else { const a = R.account(s.uid); a.prefs = Object.assign({}, a.prefs, { lang: window.I18N.lang }); R.save(); } }
+    applyPrefs(R.acct.prefs(s.uid));
+    history.replaceState(null, "", location.pathname + location.search + "#home"); // 登入後一律先到首頁
+    start(s);
+    R.audit("登入", R.me().role);
+    R.toast(t("歡迎，{name}", { name: R.me().name }));
+  };
   const renderLogin = () => {
     const box = document.getElementById("login");
     const last = get(localStorage, LAST);
@@ -163,7 +230,10 @@
       <div class="login-brand">${BRAND}<div><b>${t("市場數據整合系統")}</b><span>Market Data Integration</span></div></div>
       <div><h1>${t("登入")}</h1><p class="small ink2">${t("法國巴黎人壽・商品開發團隊")}</p></div>
       <form id="lgForm" novalidate>
-        <div class="field"><label for="lgUser">${t("使用者")}</label><select id="lgUser" autocomplete="username"><option value="">${t("請選擇使用者")}</option>${D.TEAM.map((m) => { const u = R.user(m.id); return `<option value="${m.id}" ${m.id === last ? "selected" : ""}>${esc(u.name)}・${esc(u.role)}</option>`; }).join("")}</select></div>
+        ${SRV.on
+          ? `<div class="field"><label for="lgUser">Email</label><input type="email" id="lgUser" autocomplete="username" inputmode="email" value="${esc(last || "")}" placeholder="name@radar.demo"></div>
+        <div class="row small" style="gap:6px"><span class="muted">${t("示範帳號")}</span>${DEMO_ACCTS.map(([id, em]) => `<button type="button" class="chip btnlike" data-demo="${em}">${esc(R.user(id).name)}</button>`).join("")}</div>`
+          : `<div class="field"><label for="lgUser">${t("使用者")}</label><select id="lgUser" autocomplete="username"><option value="">${t("請選擇使用者")}</option>${D.TEAM.map((m) => { const u = R.user(m.id); return `<option value="${m.id}" ${m.id === last ? "selected" : ""}>${esc(u.name)}・${esc(u.role)}</option>`; }).join("")}</select></div>`}
         <div class="field"><label for="lgPw">${t("密碼")}</label><div class="pw-wrap"><input type="password" id="lgPw" autocomplete="current-password"><button type="button" class="pw-eye" id="lgEye" aria-label="${t("顯示密碼")}" aria-pressed="false">${t("顯示")}</button></div></div>
         <label class="row small"><input type="checkbox" id="lgRem" checked> ${t("記住我，下次開啟自動登入")}</label>
         <p class="login-err" id="lgErr" role="alert"></p>
@@ -176,7 +246,8 @@
     const f = box.querySelector("#lgForm"), user = f.querySelector("#lgUser"), pw = f.querySelector("#lgPw"), err = f.querySelector("#lgErr"), btn = f.querySelector("#lgBtn");
     const eye = f.querySelector("#lgEye");
     eye.onclick = () => { const show = pw.type === "password"; pw.type = show ? "text" : "password"; eye.textContent = t(show ? "隱藏" : "顯示"); eye.setAttribute("aria-pressed", show); eye.setAttribute("aria-label", t(show ? "隱藏密碼" : "顯示密碼")); pw.focus(); };
-    user.onchange = () => { err.textContent = ""; pw.focus(); };
+    user.onchange = () => { err.textContent = ""; if (!SRV.on) pw.focus(); };
+    box.querySelectorAll("[data-demo]").forEach((b) => (b.onclick = () => { user.value = b.dataset.demo; err.textContent = ""; pw.focus(); }));
     pw.oninput = () => { if (!lockTimer) err.textContent = ""; };
     const lockTick = () => {
       clearInterval(lockTimer); lockTimer = null;
@@ -189,11 +260,24 @@
       tick(); if (btn.disabled) lockTimer = setInterval(tick, 1000);
     };
     lockTick();
-    f.onsubmit = (e) => {
+    f.onsubmit = async (e) => {
       e.preventDefault();
       if (btn.disabled) return;
-      if (!user.value) { err.textContent = t("請先選擇使用者。"); user.focus(); return; }
+      if (!user.value.trim()) { err.textContent = t(SRV.on ? "請輸入 Email。" : "請先選擇使用者。"); user.focus(); return; }
       if (!pw.value) { err.textContent = t("請輸入密碼。"); pw.focus(); return; }
+      if (SRV.on) {   // 伺服器模式：Email＋密碼交給伺服器驗證（錯 5 次鎖 30 秒也由伺服器計算）
+        btn.disabled = true;
+        try {
+          const r = await api("POST", "auth/login", { email: user.value.trim(), password: pw.value, device: device() });
+          SRV.token = r.token; syncUser(r.user); set(localStorage, LOCK, null); set(localStorage, LAST, user.value.trim());
+          await loadRoster().catch(() => {});
+          finishLogin({ uid: r.user.user_id, token: r.token }, f.querySelector("#lgRem").checked);
+        } catch (e2) {
+          btn.disabled = false; pw.select();
+          if (e2.code === "locked") { set(localStorage, LOCK, { n: 0, until: Date.now() + (e2.retry || 30) * 1000 }); lockTick(); } else err.textContent = t(e2.message);
+        }
+        return;
+      }
       if (!checkPw(user.value, pw.value)) {
         const lk = get(localStorage, LOCK) || { n: 0 }; lk.n = (lk.n || 0) + 1;
         if (lk.n >= MAX_TRY) { lk.n = 0; lk.until = Date.now() + LOCK_MS; }
@@ -205,19 +289,11 @@
       set(localStorage, LOCK, null);
       set(localStorage, LAST, user.value);
       const s = { uid: user.value };
-      set(f.querySelector("#lgRem").checked ? localStorage : sessionStorage, SESS, s);
       // 登入紀錄（保留最近 10 次）
       const a = R.account(s.uid);
       a.logins = [{ ts: new Date().toISOString(), device: device() }].concat(a.logins || []).slice(0, 10);
       R.save();
-      // 登入時套用個人偏好；首頁角色用偏好設定，沒設就用帳號的部門。重新整理（自動登入）時保留示範角色選單的選擇
-      if (!R.acct.prefs(s.uid).lang) a.prefs = Object.assign({}, a.prefs, { lang: window.I18N.lang });
-      const p = R.acct.prefs(s.uid);
-      applyPrefs(p);
-      history.replaceState(null, "", location.pathname + location.search + "#home"); // 登入後一律先到首頁
-      start(s);
-      R.audit("登入", R.me().role);
-      R.toast(t("歡迎，{name}", { name: R.me().name }));
+      finishLogin(s, f.querySelector("#lgRem").checked);
     };
     (user.value ? pw : user).focus();
   };
@@ -279,10 +355,12 @@
       };
       f.addEventListener("input", live);
       $("#pwOld").focus();
-      f.onsubmit = (e) => {
+      f.onsubmit = async (e) => {
         e.preventDefault();
-        const uid = R.session.uid;
-        const err = R.acct.changePassword(uid, $("#pwOld").value, $("#pwNew").value, $("#pwNew2").value);
+        const uid = R.session.uid, sub = f.querySelector("[type=submit]");
+        sub.disabled = true;
+        const err = await R.acct.changePassword(uid, $("#pwOld").value, $("#pwNew").value, $("#pwNew2").value);
+        sub.disabled = false;
         if (err) { msg.textContent = t(err); return; }
         R.audit("修改密碼", "");
         R.closeLayer(); R.toast(t("密碼已更新"));
@@ -302,6 +380,7 @@
   R.logout = () => {
     R.audit("登出", "");
     set(localStorage, SESS, null); set(sessionStorage, SESS, null);
+    SRV.token = null;
     R.session = null;
     R.closeLayer();
     const tour = document.querySelector(".tour"); if (tour) tour.remove();
@@ -312,10 +391,21 @@
     document.getElementById("login").hidden = false;
     renderLogin();
   };
-  R.authBoot = () => {
+  const showLogin = () => { document.getElementById("login").hidden = false; renderLogin(); };
+  R.authBoot = async () => {
     const s = get(sessionStorage, SESS) || get(localStorage, SESS);
-    if (s && D.TEAM.some((m) => m.id === s.uid)) { applyPrefs(R.acct.prefs(s.uid)); start(s); }
-    else { document.getElementById("login").hidden = false; renderLogin(); }
+    // 伺服器有開帳號系統就用伺服器；連不上（例如直接開 index.html）或沒設定資料庫就用本機模式
+    const st = await fetch("api/v1/auth/status", { cache: "no-store" }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+    SRV.on = !!(st && st.data && st.data.enabled);
+    if (SRV.on) {
+      if (s && s.token) {
+        SRV.token = s.token;
+        try { const me = await api("GET", "me"); syncUser(me); await loadRoster().catch(() => {}); applyPrefs(R.acct.prefs(me.user_id)); start({ uid: me.user_id, token: s.token }); return; }
+        catch (e) { SRV.token = null; set(localStorage, SESS, null); set(sessionStorage, SESS, null); }   // token 過期或被撤銷：回到登入畫面
+      }
+      showLogin();
+    } else if (s && !s.token && D.TEAM.some((m) => m.id === s.uid)) { applyPrefs(R.acct.prefs(s.uid)); start(s); }
+    else showLogin();
   };
   // 語言切換：重畫登入畫面或使用者選單（頁面本身由 boot.js 重畫）
   window.addEventListener("langchange", () => { if (R.session) renderUser(); else if (!document.getElementById("login").hidden) renderLogin(); });

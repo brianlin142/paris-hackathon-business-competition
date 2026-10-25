@@ -47,10 +47,10 @@
     };
     f.querySelector("#pfName").addEventListener("input", preview);
     f.addEventListener("reset", () => setTimeout(() => { preview(); f.querySelector("#pfErr").textContent = ""; }));
-    f.onsubmit = (e) => {
+    f.onsubmit = async (e) => {
       e.preventDefault();
       const val = (id) => f.querySelector(id).value;
-      const err = R.acct.updateProfile(uid, { name: val("#pfName"), title: val("#pfTitle"), email: val("#pfEmail"), ext: val("#pfExt"), color: (f.querySelector("input[name=pfColor]:checked") || {}).value });
+      const err = await R.acct.updateProfile(uid, { name: val("#pfName"), title: val("#pfTitle"), email: val("#pfEmail"), ext: val("#pfExt"), color: (f.querySelector("input[name=pfColor]:checked") || {}).value });
       if (err) { f.querySelector("#pfErr").textContent = t(err); return; }
       R.audit("更新個人資料", "");
       R.renderUser();

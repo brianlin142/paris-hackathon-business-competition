@@ -4,6 +4,7 @@ import { readFile } from "node:fs/promises";
 import { extname, join, normalize } from "node:path";
 import { Readable } from "node:stream";
 import * as ai from "./api/ai.js";
+import * as acct from "./api/acct.js";
 
 const PORT = Number(process.env.PORT) || 3000;
 const ROOT = process.cwd();
@@ -14,6 +15,15 @@ const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; ch
 
 http.createServer(async (req, res) => {
   const url = new URL(req.url, `http://${req.headers.host}`);
+  if (url.pathname.startsWith("/api/v1/")) {   // 帳號 API：對應 vercel.json 的 rewrite；沒設資料庫時回報 enabled:false，網站改用本機模式
+    const handler = acct[req.method];
+    if (!handler) { res.writeHead(405).end(); return; }
+    const chunks = []; if (req.method !== "GET") for await (const ch of req) chunks.push(ch);
+    const target = new URL("/api/acct", url); target.searchParams.set("p", url.pathname.slice("/api/v1/".length));
+    const response = await handler(new Request(target, { method: req.method, headers: req.headers, body: req.method === "GET" ? undefined : Buffer.concat(chunks) }));
+    res.writeHead(response.status, Object.fromEntries(response.headers)).end(Buffer.from(await response.arrayBuffer()));
+    return;
+  }
   if (url.pathname === "/api/ai" && PROXY) {
     // 這台電腦沒有 AI 金鑰：把請求轉給已部署的網站（金鑰只在那邊）。團隊密碼由瀏覽器帶的 x-access-code 驗證，不需要在本機放任何秘密。
     try {

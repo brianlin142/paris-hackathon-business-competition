@@ -85,6 +85,11 @@
       R.$$("[data-trk]", el).forEach((c) => (c.onchange = () => { off[c.dataset.trk] = !c.checked; R.save(); R.audit(c.checked ? "追蹤公司" : "取消追蹤公司", c.dataset.trk); }));
       R.$("#kwSave", el).onclick = () => { S.lineKw = {}; Object.keys(D.LINES).forEach((l) => (S.lineKw[l] = R.$("#kw-" + l, el).value)); R.save(); R.audit("更新戰場關鍵字", ""); R.toast(T("已儲存")); };
     } else if (tab === "users") {
+      if (R.acct.adminStale()) {   // 伺服器模式：先向伺服器要最新的名單（上次登入、是否還在用預設密碼），拿到再畫
+        el.innerHTML = `<p class="note">${T("載入中…")}</p>`;
+        R.acct.refreshAdminUsers().finally(() => { if (R.current() === "admin" && R.admTab === "users") R.route(); });
+        return;
+      }
       const tr = window.I18N.t, PERM_NOTE = { 管理員: "可管理來源、權限與 AI 預算", 編輯: "可修正 AI 抽取結果、新增情報與商品", 檢視: "可閱讀、留言、使用 AI 研究助理" };
       el.innerHTML = `<div class="tw"><table class="t"><thead><tr><th>${tr("姓名")}</th><th>${tr("部門角色")}</th><th>${tr("權限")}</th><th>${tr("上次登入")}</th><th>${tr("密碼")}</th></tr></thead><tbody>${D.TEAM.map((m) => { const p = R.acct.profile(m.id), last = R.acct.logins(m.id)[0];
         return `<tr><td><div class="row" style="flex-wrap:nowrap">${R.avatar(m.id, "sm")}<div style="min-width:0">${esc(p.name)}${m.id === R.me().id ? ` <span class="note">${tr("（你）")}</span>` : ""}${p.title ? `<div class="small muted">${esc(p.title)}</div>` : ""}${p.email ? `<div class="small muted">${esc(p.email)}</div>` : ""}</div></div></td>
@@ -93,20 +98,21 @@
           <td class="small tnum">${last ? window.UI.fmtDateTime(last.ts) : `<span class="muted">${tr("尚未登入")}</span>`}</td>
           <td style="white-space:nowrap"><span class="small ${p.customPw ? "ink2" : "muted"}">${tr(p.customPw ? "已自訂" : "預設密碼")}</span> ${p.customPw ? `<button class="btn sm ghost" data-pwreset="${m.id}">${tr("重設")}</button>` : ""}</td></tr>`; }).join("")}</tbody></table></div>
         <p class="note" style="margin-top:8px">${tr("部門角色決定登入後預設看哪個首頁，以及交辦收件匣收哪個部門的交辦。忘記密碼時可在這裡重設為預設密碼，本人登入後可從右上角自行修改。正式版會串接 Supabase 登入，帳號資料改存在伺服器。")}</p>`;
-      R.$$("[data-role]", el).forEach((s) => (s.onchange = () => {
+      R.$$("[data-role]", el).forEach((s) => (s.onchange = async () => {
         const id = s.dataset.role, before = R.acct.profile(id).roleName;
-        R.acct.setRole(id, s.value);
+        const err = await R.acct.setRole(id, s.value);
+        if (err) { R.toast(tr(err)); R.route(); return; }
         R.audit("變更部門角色", `${R.user(id).name}：${before} → ${window.ROLE_CONFIG[s.value].name}`);
         R.toast(tr("已將 {name} 的部門角色改為「{role}」", { name: R.user(id).name, role: tr(window.ROLE_CONFIG[s.value].name) }));
         if (id === R.session.uid) R.renderUser();
         R.route();
       }));
-      R.$$("[data-perm]", el).forEach((s) => (s.onchange = () => {
-        const u = R.account(s.dataset.perm);
-        if (u.perm === "管理員" && s.value !== "管理員" && S.users.filter((x) => x.perm === "管理員").length <= 1) { s.value = "管理員"; return R.toast(tr("至少要保留一位管理員")); }
-        u.perm = s.value; R.save(); R.applyPerm(); R.renderUser(); R.audit("變更權限", `${R.user(u.id).name} → ${s.value}`); R.route();
+      R.$$("[data-perm]", el).forEach((s) => (s.onchange = async () => {
+        const id = s.dataset.perm, err = await R.acct.setPerm(id, s.value);
+        if (err) { R.toast(tr(err)); R.route(); return; }
+        R.applyPerm(); R.renderUser(); R.audit("變更權限", `${R.user(id).name} → ${s.value}`); R.route();
       }));
-      R.$$("[data-pwreset]", el).forEach((b) => (b.onclick = () => { const id = b.dataset.pwreset; R.resetPw(id); R.audit("重設密碼", R.user(id).name); R.toast(tr("已將 {name} 的密碼重設為預設密碼", { name: R.user(id).name })); R.route(); }));
+      R.$$("[data-pwreset]", el).forEach((b) => (b.onclick = async () => { const id = b.dataset.pwreset; const err = await R.acct.resetPassword(id); if (err) { R.toast(tr(err)); return; } R.audit("重設密碼", R.user(id).name); R.toast(tr("已將 {name} 的密碼重設為預設密碼", { name: R.user(id).name })); R.route(); }));
     } else if (tab === "usage") {
       const a = S.ai; const tok = Math.round((a.inChars + a.outChars) / 1.5); const pct = Math.min(100, (a.calls / S.budget) * 100);
       el.innerHTML = `<div class="grid g4"><div class="card kpi"><span class="lab">${T("AI 呼叫次數（本瀏覽器）")}</span><span class="val">${a.calls}</span></div><div class="card kpi"><span class="lab">${T("即時 AI／示範回覆")}</span><span class="val">${a.live}<small>／${a.demo}</small></span></div><div class="card kpi"><span class="lab">${T("估計 tokens")}</span><span class="val">${R.fmt(tok)}</span><span class="delta muted">${T("輸入")} ${R.fmt(a.inChars)} 字、輸出 ${R.fmt(a.outChars)} ${T("字")}</span></div>

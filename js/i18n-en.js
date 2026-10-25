@@ -469,6 +469,13 @@ window.I18N_EN = {
   "部門角色決定登入後預設看哪個首頁，以及交辦收件匣收哪個部門的交辦。忘記密碼時可在這裡重設為預設密碼，本人登入後可從右上角自行修改。正式版會串接 Supabase 登入，帳號資料改存在伺服器。": "The department role sets each user's default home and which hand-offs reach their inbox. Reset a forgotten password to the default here; users can change it themselves from the top-right menu. The production version will use Supabase sign-in and store accounts on the server.",
   "已將 {name} 的部門角色改為「{role}」": "Changed {name}'s department role to \"{role}\"",
   "至少要保留一位管理員": "At least one admin is required",
+  // ---------- 伺服器帳號 ----------
+  "示範帳號": "Demo accounts",
+  "請輸入 Email。": "Enter your email.",
+  "登入已過期，請重新登入。": "Your session expired. Please sign in again.",
+  "連線失敗，請檢查網路後再試。": "Connection failed. Check your network and try again.",
+  "伺服器暫時無法處理，請稍後再試。": "The server can't handle this right now. Try again later.",
+  "部門角色與權限只有管理員能修改。": "Only admins can change department role and permission.",
   "已將 {name} 的密碼重設為預設密碼": "Reset {name}'s password to the default",
   // ---------- 改版：頂部主選單 ----------
   "搜尋": "Search",

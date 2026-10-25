@@ -1,5 +1,13 @@
 {
   "functions": {
-    "api/ai.js": { "maxDuration": 300 }
-  }
+    "api/ai.js": {
+      "maxDuration": 300
+    }
+  },
+  "rewrites": [
+    {
+      "source": "/api/v1/:path*",
+      "destination": "/api/acct?p=:path*"
+    }
+  ]
 }

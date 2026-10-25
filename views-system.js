@@ -137,7 +137,7 @@
       ["O1", "每個 AI 產出都有來源", "摘要、比較、問答都以 [N500]、[P400] 這類編號標註出處，點擊即可看到原文或商品規格。", "intel"],
       ["O2", "信心度標示", "AI 從條款抽取的每個欄位都有信心度，低於 70% 標黃並列入待確認清單。", "products"],
       ["O3", "人工覆核", "編輯權限的同事可以確認或修正 AI 抽取的值，修正後標記「已確認」並寫入操作紀錄。", "products"],
-      ["O4", "免責標示", "所有 AI 產生的內容都標示「AI 產生，僅供參考」，匯出的報告也會附上。", "reports"],
+      ["O4", "免責標示", "所有 AI 產生的內容都標示「AI 產生，僅供參考」，匯出的報告也會附上。", "assistant"],
       ["O5", "只用公開資料", "系統只處理新聞、主管機關公告與公司公開商品資訊，不接觸客戶個資；上傳區也有提醒。", "products"],
       ["O6", "符合金管會 AI 指引", "可解釋（附來源與理由）、可追溯（操作紀錄）、人為監督（覆核與回饋）、資料保護（不上傳個資）。", "regs"],
       ["O7", "尊重來源網站與著作權", "抓取前檢查 robots.txt，被拒絕的來源自動停用；只保存摘要與連結，不轉載全文。", "admin"],
@@ -165,7 +165,6 @@
     { t: "3. 並排比較：法巴與競品的投資型商品", d: "條款欄位並排，差異欄位整列標底色。可在「商品資料庫」勾選 2–4 張商品比較。", go: () => { const inv = R.allProducts().filter((p) => p.auto); const self = inv.find((p) => p.co === "cardif"); const ids = [self].concat(inv.filter((p) => p.co !== "cardif" && p.sub === (self || {}).sub).slice(0, 2)).filter(Boolean).map((p) => p.id); return `compare?ids=${ids.join(",")}`; } },
     { t: "4. 團隊協作：主管指派任務", d: "主管可以指派個人或小組任務；成員提交文字或檔案後，主管按完成或退回，聊天室會同步收到訊息。", go: "collab" },
     { t: "5. 問 AI：我們該怎麼回應？", d: "答案附來源編號，點擊可看原文；查不到會直說。", go: "assistant", pre: () => { R.pendingQ = "各家美元利變商品的宣告利率水準如何？"; } },
-    { t: "6. 一鍵產出週報（中英版）", d: "可匯出 PPT、Excel、Markdown，並定時寄給團隊與總部。", go: "reports", pre: () => { R.repTab = "weekly"; R.repLang = "en"; } },
   ];
   R.tour = (i = 0) => {
     let box = document.querySelector(".tour"); if (!box) { box = document.createElement("div"); box.className = "tour"; box.setAttribute("role", "dialog"); box.setAttribute("aria-label", "Demo 導覽"); document.body.appendChild(box); }

@@ -542,7 +542,6 @@
     if (/^P/.test(id)) return R.openProduct(id);
     if (/^G/.test(id)) return R.openReg(id);
     if (/^rates:/.test(id)) { location.hash = "rates"; return; }
-    if (/^J/.test(id)) { location.hash = "ideas"; return; }
   };
 
   // ---------- router ----------
@@ -552,7 +551,7 @@
     { h: "新聞", items: [{ id: "intel", t: "新聞動態", d: "競品、市場與監理新聞，每天自動更新" }, { id: "regs", t: "法規動態", d: "保險法規異動、函釋與草案預告" }] },
     { h: "商品", items: [{ id: "products", t: "商品資料庫", d: "各公司商品規格、版本紀錄與並排比較" }, { id: "rates", t: "利率", d: "美元利變宣告利率與投資型條款機制" }] },
     { h: "市場", items: [{ id: "market", t: "市場數據", d: "保費收入、通路結構與同業經營指標" }, { id: "companies", t: "競爭公司", d: "各家公司檔案與正面競爭矩陣" }] },
-    { h: "AI 工具", items: [{ id: "assistant", t: "AI 研究助理", d: "用自然語言問市場與競品問題" }, { id: "chartlab", t: "AI 製圖助手", d: "一句話產生圖表、比較表、流程圖，可分享給團隊" }, { id: "ideas", t: "商品機會雷達", d: "綜合趨勢與競品空缺，提出商品機會" }, { id: "reports", t: "報告中心", d: "一鍵產出週報與主題報告" }, { id: "trust", t: "AI 可信度", d: "AI 的資料來源、限制與人工覆核" }] },
+    { h: "AI 工具", items: [{ id: "assistant", t: "AI 研究助理", d: "用自然語言問市場與競品問題" }, { id: "chartlab", t: "AI 製圖助手", d: "一句話產生圖表、比較表、流程圖，可分享給團隊" }, { id: "trust", t: "AI 可信度", d: "AI 的資料來源、限制與人工覆核" }] },
     { h: "帳戶", items: [{ id: "account", t: "個人帳戶", d: "個人資料、密碼與外觀語言偏好" }, { id: "watch", t: "追蹤與通知", d: "追蹤公司，有新聞或新任務時通知你" }, { id: "collab", t: "團隊協作", d: "任務指派與團隊聊天室" }, { id: "admin", t: "後台管理", d: "資料來源、使用者與權限（限管理員）" }] },
   ];
   const caret = `<svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 4.5 6 8l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
@@ -597,7 +596,6 @@
     R.allProducts().forEach((p) => { if (hit(p.name) || hit(R.coName(p.co)) || hit(D.LINES[p.line].name)) res.push({ k: "商品", id: p.id, t: `${R.coName(p.co)}｜${p.name}`, s: D.LINES[p.line].name }); });
     D.COMPANIES.forEach((c) => { if (hit(c.name) || hit(c.group)) res.push({ k: "公司", id: "co:" + c.id, t: c.name, s: c.type }); });
     D.REGS.forEach((g) => { if (hit(g.t) || hit(g.topic)) res.push({ k: "法規", id: g.id, t: g.t, s: g.status }); });
-    D.IDEAS.forEach((g) => { if (hit(g.t)) res.push({ k: "機會", id: g.id, t: g.t, s: "" }); });
     return res.slice(0, 14);
   };
 

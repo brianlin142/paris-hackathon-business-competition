@@ -510,7 +510,7 @@ JSON 格式：
         ${sid ? `<section class="card" id="clComments"></section>` : ""}
       </div>
       <aside class="stack" style="gap:16px;min-width:0">
-        <section class="card"><div class="card-h"><h2>${T("團隊圖表庫")}</h2><span class="note">${T("這台電腦的團隊成員共用")}</span></div><div id="clGal"></div></section>
+        <section class="card"><div class="card-h"><h2>${T("團隊圖表庫")}</h2></div><div id="clGal"></div></section>
         <section class="card"><div class="card-h"><h2>${T("資料來源")}</h2></div><div id="clDs"></div>
           <div class="row" style="margin-top:10px"><label class="btn sm" for="clUp">${T("上傳 Excel／CSV")}</label><input id="clUp" type="file" accept=".xlsx,.xls,.csv" hidden></div>
           <p class="note" style="margin-top:6px">${T("上傳的資料只存在這個瀏覽器，AI 製圖時會一起參考。")}</p></section>

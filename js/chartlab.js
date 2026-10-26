@@ -322,13 +322,19 @@
     const FF = getComputedStyle(document.body).fontFamily || "sans-serif";
     const metric = (nd, d) => {
       const lab = String(nd.label || ""), m = lab.match(/^(.*?)（(\d+)）$/), name = m ? m[1] : lab, cnt = m ? m[2] : null;
-      if (d === 0) { const f = `600 18px ${FF}`, t = fitText(name, 240, f); return { kind: "root", t, full: name, f, w: textW(t, f) + 44, h: 50 }; }
+      if (d === 0) {   // 中心：太長就分兩行（每行最多約 260px）
+        const f = `600 18px ${FF}`;
+        if (textW(name, f) <= 260) return { kind: "root", lines: [name], full: name, f, w: textW(name, f) + 44, h: 50 };
+        let cut = Math.ceil(name.length / 2); const brk = name.slice(0, cut + 3).search(/[：:、，,（(的與和]\S*$/); if (brk > name.length / 3) cut = brk + 1;
+        const lines = [fitText(name.slice(0, cut), 260, f), fitText(name.slice(cut), 260, f)];
+        return { kind: "root", lines, full: name, f, w: Math.max(...lines.map((l) => textW(l, f))) + 44, h: 72 };
+      }
       if (nd.more || /^…/.test(name)) { const f = `italic 13px ${FF}`; return { kind: "more", t: name, f, w: textW(name, f) + 6, h: 24 }; }
       if (d === 1 || (nd.children || []).length) {
         const f = `600 ${d === 1 ? 15 : 14}px ${FF}`, fc = `600 12px ${FF}`, t = fitText(name, 220, f), cw = cnt ? textW(cnt, fc) + 14 : 0;
         return { kind: "branch", t, full: name, f, fc, cnt, cw, w: textW(t, f) + 30 + (cnt ? cw + 8 : 0), h: d === 1 ? 38 : 32 };
       }
-      const f = `14px ${FF}`, t = fitText(name, 240, f);
+      const f = `14px ${FF}`, t = fitText(cnt ? `${name}（${cnt}）` : name, 240, f);   // 最後一層的分類也保留數量
       return { kind: "leaf", t, full: name, f, id: nd.id, w: textW(t, f) + 12, h: 28 };
     };
     const lay = (nd, d) => {
@@ -369,7 +375,7 @@
       let yy = cy - hs[s] / 2;
       side[s].forEach((c) => { const col = MM_PAL[kids.indexOf(c) % MM_PAL.length]; place(c, 1, s * (R0.w / 2 + 64), yy + c._h / 2, s, col, s * R0.w / 2, cy); yy += c._h + G1; });
     });
-    const root = `<g>${R0.full !== R0.t ? `<title>${esc(R0.full)}</title>` : ""}<rect x="${-R0.w / 2}" y="${cy - R0.h / 2}" width="${R0.w}" height="${R0.h}" rx="14" fill="var(--accent)"/><text x="0" y="${cy + 1}" text-anchor="middle" dominant-baseline="central" style="font:${R0.f}" fill="var(--accent-ink)">${esc(R0.t)}</text></g>`;
+    const rl = R0.lines, root = `<g>${R0.full !== rl.join("") ? `<title>${esc(R0.full)}</title>` : ""}<rect x="${-R0.w / 2}" y="${cy - R0.h / 2}" width="${R0.w}" height="${R0.h}" rx="14" fill="var(--accent)"/>${rl.map((l, i) => `<text x="0" y="${cy + 1 + (i - (rl.length - 1) / 2) * 24}" text-anchor="middle" dominant-baseline="central" style="font:${R0.f}" fill="var(--accent-ink)">${esc(l)}</text>`).join("")}</g>`;
     const pad = 32, W = maxX - minX + pad * 2, HH = H + pad * 2;
     return `<svg class="mm-svg" viewBox="${minX - pad} ${-pad} ${W} ${HH}" width="${Math.round(W)}" style="max-width:100%;height:auto" role="img" aria-label="${esc(tree.label || "")}">${out.lines.join("")}${root}${out.nodes.join("")}</svg>`;
   };
@@ -421,19 +427,24 @@ JSON 格式：
  "alternatives":["kind=none 時：2～3 個用現有資料「答得了」的相近問題"]}
 
 規則：
-- 只能用下列資料 id 與欄位名稱（要一字不差）。問題需要的資料不在資料庫裡（例如銷售量、市占率金額、分紅實現率、客戶資料、資料期間以外的時間），一定要回 kind=none 並說明，不可以拿別的欄位硬湊。
+- 只能用下列資料 id 與欄位名稱（要一字不差）。問題需要的資料不在資料庫裡（例如銷售量、市占率金額、分紅實現率、客戶資料、資料期間以外的時間），一定要回 kind=none 並說明，不可以拿別的欄位硬湊（心智圖、流程圖例外，見下）。
 - 比較幾家公司或幾張商品的多個項目 → kind=table。「有／無」欄位要算比例用 agg=share。
 - 時間趨勢用 line；各分類比大小用 bar；組成用 stacked；兩個數字的關係用 scatter；事件先後用 timeline。
 - 心智圖、整理、分類、面向、腦力激盪 → kind=mindmap；能用資料庫欄位分層就用資料庫（例如情報依分類、商品依公司與險種細類）。
+- 心智圖是概念整理（設計重點、考量面向、影響因素、策略、優缺點），或資料庫沒有對應欄位時，不要回 kind=none：改用一般知識給 mindmap.tree（2～3 層、每個分支 2～5 項、每個標籤 12 字內），basis=一般知識；畫面會標示「依一般知識」。
 - 流程、步驟、機制、架構 → kind=flow；內容來自資料庫（例如法規或條款文字）basis=資料庫，否則 basis=一般知識。
 - 「近 N 天」用 op=within_days。「投資型」商品的險種欄位值是「投資型」。
 
 資料庫：
 `;
-  const askPlan = async (q, prev) => {
-    const prompt = `${PLAN_RULES}${catalog()}\n\n${prev ? `上一個計畫（使用者要在這個基礎上修改）：\n${JSON.stringify(prev.plan)}\n上一個問題：${prev.q}\n\n` : ""}今天：${D.TODAY}\n使用者的問題：${q}`;
+  const MINDMAP_Q = /心智圖|mind\s*map|腦力激盪/i;
+  const askPlan = async (q, prev, force) => {
+    const prompt = `${PLAN_RULES}${catalog()}\n\n${prev ? `上一個計畫（使用者要在這個基礎上修改）：\n${JSON.stringify(prev.plan)}\n上一個問題：${prev.q}\n\n` : ""}今天：${D.TODAY}\n使用者的問題：${q}`
+      + (force ? "\n\n資料庫沒有這題需要的欄位。這一題請用一般知識畫概念心智圖：kind=mindmap，給 mindmap.tree（2～3 層、每個分支 2～5 項、每個標籤 12 字內），basis=一般知識，不要回 kind=none。" : "");
     const demo = (EXAMPLES.find((e) => e.q === q) || {}).plan || { kind: "none", reason: T("示範模式只能回答右邊的範例問題。登入 AI 團隊密碼後，就能用任何問題產生圖表。"), alternatives: EXAMPLES.slice(0, 3).map((e) => e.q) };
     const r = await R.AI.run({ feature: "製圖計畫", json: true, prompt, cache: false, demo });
+    // 使用者明確要心智圖、AI 卻因為資料庫沒有欄位回 none：再要一次概念心智圖（會標示「依一般知識」）
+    if (!force && !r.demo && r.data && r.data.kind === "none" && MINDMAP_Q.test(q)) return askPlan(q, prev, true);
     return { plan: r.data, live: !r.demo };
   };
   const askConclusion = async (q, plan, res) => {

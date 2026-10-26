@@ -287,6 +287,10 @@ table.t { width: 100%; border-collapse: collapse; font-size: 13px; }
 .legend i { width: 14px; height: 3px; border-radius: 2px; display: inline-block; }
 .legend i.box { width: 10px; height: 10px; border-radius: 2px; }
 .legend i.dot { width: 10px; height: 10px; border-radius: 50%; }
+.legend-pick label { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; user-select: none; }
+.legend-pick input { width: 15px; height: 15px; margin: 0; accent-color: var(--accent); cursor: pointer; }
+.legend-pick label.off { color: var(--muted); }
+.legend-pick label.off i { opacity: .35; }
 .tip { position: fixed; pointer-events: none; z-index: 90; background: var(--surface); color: var(--ink); border: 1px solid var(--line); box-shadow: var(--shadow); border-radius: 6px; padding: 8px 10px; font-size: 12px; max-width: 260px; }
 .tip b { font-weight: 500; }
 .tip .r { display: flex; gap: 8px; justify-content: space-between; align-items: center; }

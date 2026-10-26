@@ -902,6 +902,8 @@ window.I18N_EN = {
   "看 AI 的計畫": "View AI plan",
   "接著問": "Follow up",
   "接著調整": "Refine",
+  "顯示的線": "Lines shown",
+  "這段期間沒有資料": "No data for this period",
   "修改": "Refine",
   "繪製中…": "Drawing…",
   "畫圖失敗：{m}": "Couldn't draw the chart: {m}",

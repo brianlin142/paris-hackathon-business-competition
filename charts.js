@@ -18,7 +18,11 @@
   // Line chart. opts: {labels, series:[{name,color,values,strong}], yFmt, height, yMin, yMax, unit, width, legend, big}
   // width：畫布寬度（全寬圖表用 1000 左右，字才不會被放得太大）；legend:false 不畫圖例（只留線尾的名稱）；big：字放大
   R.lineChart = (el, o) => {
-    o = Object.assign({}, o, { series: o.series.filter((s) => s.values.some((v) => v != null)) });   // 長期資料縮放到某段時，沒有資料的序列不畫
+    // 三條線以上：圖例可以勾選要看哪幾條（隱藏的記在 el 上，切換期間、放大重畫時保留）
+    const orig = o, pick = o.series.length >= 3, hidden = pick ? (el._lcHidden = el._lcHidden || new Set()) : new Set();
+    if (pick && o.series.every((s) => hidden.has(s.name))) hidden.clear();
+    o = Object.assign({}, o, { series: o.series.filter((s) => !hidden.has(s.name) && s.values.some((v) => v != null)) });   // 隱藏的、這段期間沒有資料的序列都不畫
+    if (!o.series.length) { el.innerHTML = `<div class="empty">${esc(window.I18N ? window.I18N.t("這段期間沒有資料") : "這段期間沒有資料")}</div>`; return; }
     const W = o.width || 600, H = o.height || 260, m = { l: o.big ? 56 : 48, r: o.big ? 170 : 110, t: 12, b: o.big ? 34 : 28 };
     const all = o.series.flatMap((s) => s.values).filter((v) => v != null);
     const sc = nice(o.yMin ?? Math.min(...all), o.yMax ?? Math.max(...all), 4);
@@ -45,9 +49,17 @@
     g += `<line class="xh" x1="0" x2="0" y1="${m.t}" y2="${H - m.b}" stroke="var(--axis)" stroke-width="1" visibility="hidden"/>`;
     if (o.onZoom) g += `<rect class="zsel" x="0" y="${m.t}" width="0" height="${H - m.t - m.b}" fill="var(--accent)" opacity=".12" visibility="hidden"/>`;
     g += `<rect class="hit" x="${m.l - 10}" y="0" width="${W - m.l - m.r + 20}" height="${H}" fill="transparent"/>`;
-    const legend = o.series.length > 1 && o.legend !== false ? `<div class="legend">${o.series.map((s) => `<span><i style="background:${s.color}"></i>${esc(s.name)}</span>`).join("")}</div>` : "";
+    const legend = pick
+      ? `<div class="legend legend-pick" role="group" aria-label="${esc(window.I18N ? window.I18N.t("顯示的線") : "顯示的線")}">${orig.series.map((s, i) => `<label class="${hidden.has(s.name) ? "off" : ""}"><input type="checkbox" data-ln="${i}" ${hidden.has(s.name) ? "" : "checked"}><i style="background:${s.color}"></i>${esc(s.name)}</label>`).join("")}</div>`
+      : o.series.length > 1 && o.legend !== false ? `<div class="legend">${o.series.map((s) => `<span><i style="background:${s.color}"></i>${esc(s.name)}</span>`).join("")}</div>` : "";
     el.innerHTML = `${legend}<div class="chart${o.big ? " big" : ""}"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(o.aria || "折線圖")}">${g}</svg></div>`;
     const svg = el.querySelector("svg"), xh = svg.querySelector(".xh");
+    if (pick) el.querySelectorAll("[data-ln]").forEach((c) => (c.onchange = () => {
+      const name = orig.series[+c.dataset.ln].name;
+      if (c.checked) hidden.delete(name); else hidden.add(name);
+      if (orig.series.every((x) => hidden.has(x.name))) { hidden.delete(name); c.checked = true; return; }   // 至少留一條
+      R.lineChart(el, orig);
+    }));
     const idxAt = (ev) => { const r = svg.getBoundingClientRect(); const px = ((ev.clientX - r.left) / r.width) * W; const i = Math.round(((px - m.l) / (W - m.l - m.r)) * (o.labels.length - 1)); return Math.max(0, Math.min(o.labels.length - 1, i)); };
     // 拖曳選一段 → o.onZoom(起, 迄)（呼叫端用這兩個索引重畫較短的期間）
     if (o.onZoom) {

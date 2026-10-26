@@ -240,7 +240,7 @@
       const months = monthsAll(ss.map((x) => x.s)), f = (v) => pct(v, dec, sign);
       out.push({ id, group, title, big: `${T(ss[0].short)} ${f(ss[0].s.latest[1])}`, chartTitle,
         note: ss.map((x) => T("{n} {v}（{d}）", { n: T(x.s.name), v: f(x.s.latest[1]), d: x.s.latest[0].slice(0, 7) })).join(SEP()) + (window.I18N.lang === "en" ? "." : "。"),
-        src: [...new Map(ss.map((x) => [x.s.source, srcLink(x.s.source, x.s.page)])).values()].join(SEP()),   // 同一個來源只列一次 upd: ss.map((x) => x.s.latest[0]).sort().pop(),
+        src: [...new Map(ss.map((x) => [x.s.source, srcLink(x.s.source, x.s.page)])).values()].join(SEP()),   upd: ss.map((x) => x.s.latest[0]).sort().pop(),   // src：同一個來源只列一次
         months, draw: zoomLine((ms) => ({ labels: ms.map(ymFull), series: ss.map((x, i) => ({ name: T(x.s.name), short: T(x.short), values: valsAt(x.s.monthly, ms), color: COLORS[i], strong: i === 0 })), unit: "%", yFmt: (x) => x.toFixed(dec), aria: title })),
         sheets: () => [{ name: title.slice(0, 28), rows: [[T("月份"), ...ss.map((x) => `${x.s.name}%`)], ...months.map((m) => [m, ...ss.map((x) => valsAt(x.s.monthly, [m])[0] ?? "")])] }] });
     };
@@ -283,7 +283,8 @@
           el.innerHTML = `<div id="asC"></div><div class="tw tw-plain" style="margin-top:20px"><table class="t t-lg"><thead><tr><th>${T("資產")}</th><th class="num">${T("近一年報酬")}</th><th class="num">${T("今年以來")}</th><th class="num">${T("年化波動")}</th><th class="num">${T("一年最大跌幅")}</th></tr></thead><tbody>${A.map((a) => `<tr><td>${esc(T(a.name))}</td><td class="num">${pct(a.ret_1y, 1, true)}</td><td class="num">${pct(a.ret_ytd, 1, true)}</td><td class="num">${pct(a.vol_1y, 1)}</td><td class="num">${pct(a.mdd_1y, 1)}</td></tr>`).join("")}</tbody></table></div>`;
           // 每個資產以「區間內第一個有資料的月份」＝100，換區間就重新換算
           const ser = A.map((a, i) => { const v = valsAt(a.monthly || a.path, ms), base = v.find((x) => x != null); return { name: T(a.name), values: v.map((x) => (x == null || !base ? null : Math.round((x / base) * 1000) / 10)), color: COLORS[i % COLORS.length], strong: i === 0 }; });
-          R.lineChart(el.querySelector("#asC"), { labels: ms.map(ymFull), series: ser, yFmt: (x) => R.fmt(x, 0), width: 1000, height: 380, big: true, aria: "主要資產走勢", onZoom });
+          const asC = el.querySelector("#asC"); asC._lcHidden = el._asHidden = el._asHidden || new Set();   // 勾選要看的資產：換期間重畫時保留
+          R.lineChart(asC, { labels: ms.map(ymFull), series: ser, yFmt: (x) => R.fmt(x, 0), width: 1000, height: 380, big: true, aria: "主要資產走勢", onZoom });
         },
         sheets: () => [{ name: "資產報酬與波動", rows: [[T("資產"), T("近一年報酬%"), T("今年以來%"), T("年化波動%"), T("一年最大跌幅%"), T("最新日期")], ...A.map((a) => [a.name, a.ret_1y, a.ret_ytd, a.vol_1y, a.mdd_1y, a.latest[0]])] }] });
     }

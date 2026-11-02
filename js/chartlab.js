@@ -464,9 +464,9 @@ JSON 格式：
     return T("{h}最高的是{a}（{av}），最低的是{b}（{bv}）。", { h: t[0][1], a: s[0][0], av: fmt(s[0][1]), b: s[s.length - 1][0], bv: fmt(s[s.length - 1][1]) });
   };
 
-  // ================= 範例（也是示範模式可用的問題） =================
+  // ================= 範例（也是示範模式可用的問題；show: true 的才會顯示成按鈕） =================
   const EXAMPLES = [
-    { q: "美債 10 年期殖利率與美元利變宣告利率的走勢比較", plan: { kind: "chart", chart: "line", dataset: "macro_monthly", filters: [{ field: "指標", op: "in", value: ["美國 10 年期公債殖利率", "美元利變宣告利率中位數"] }, { field: "月份", op: ">=", value: "2024-01" }], x: "月份", y: "數值", agg: "avg", series: "指標", title: "美債 10 年期與美元利變宣告利率（%）" } },
+    { q: "美債 10 年期殖利率與美元利變宣告利率的走勢比較", show: true, plan: { kind: "chart", chart: "line", dataset: "macro_monthly", filters: [{ field: "指標", op: "in", value: ["美國 10 年期公債殖利率", "美元利變宣告利率中位數"] }, { field: "月份", op: ">=", value: "2024-01" }], x: "月份", y: "數值", agg: "avg", series: "指標", title: "美債 10 年期與美元利變宣告利率（%）" } },
     { q: "各公司變額年金保險的前置費用中位數比較", plan: { kind: "chart", chart: "bar", dataset: "products", filters: [{ field: "險種細類", op: "=", value: "變額年金保險" }, { field: "狀態", op: "!=", value: "停售" }], x: "公司", y: "前置費用(%)", agg: "median", sort: "desc", title: "各公司變額年金保險前置費用中位數" } },
     { q: "各公司美元利變宣告利率中位數的走勢", plan: { kind: "chart", chart: "line", dataset: "rates_trend", filters: [], x: "月份", y: "中位數(%)", agg: "avg", series: "公司", title: "美元利變宣告利率中位數走勢" } },
     { q: "各公司銷售中的投資型商品數，依險種細類分", plan: { kind: "chart", chart: "stacked", dataset: "products", filters: [{ field: "險種", op: "=", value: "投資型" }, { field: "狀態", op: "!=", value: "停售" }], x: "公司", series: "險種細類", agg: "count", sort: "desc", title: "各公司銷售中投資型商品（依險種細類）" } },
@@ -479,7 +479,7 @@ JSON 格式：
       { id: "e", label: "有撥回機制？", type: "decision" }, { id: "f", label: "定期撥回給要保人", type: "step" }, { id: "g", label: "身故、解約或期滿給付", type: "end" }],
       edges: [{ from: "a", to: "b" }, { from: "b", to: "c" }, { from: "c", to: "d" }, { from: "d", to: "e" }, { from: "e", to: "f", label: "有" }, { from: "e", to: "g", label: "無" }, { from: "f", to: "g" }] } } },
     { q: "把近 90 天的情報依分類整理成心智圖", plan: { kind: "mindmap", dataset: "news", filters: [{ field: "日期", op: "within_days", value: 90 }], title: "近 90 天情報（依分類）", mindmap: { root: "近 90 天情報", levels: ["分類"], leaf: "標題", basis: "資料庫" } } },
-    { q: "法巴開發新的投資型商品要考慮哪些面向（心智圖）", plan: { kind: "mindmap", title: "投資型新商品開發的考量面向", mindmap: { basis: "一般知識", tree: { label: "投資型新商品", children: [
+    { q: "法巴開發新的投資型商品要考慮哪些面向（心智圖）", show: true, plan: { kind: "mindmap", title: "投資型新商品開發的考量面向", mindmap: { basis: "一般知識", tree: { label: "投資型新商品", children: [
       { label: "客群", children: [{ label: "銀行高資產客戶" }, { label: "退休族" }] }, { label: "費用", children: [{ label: "前置費用" }, { label: "解約費用" }, { label: "保單管理費" }] },
       { label: "機制", children: [{ label: "提解／撥回" }, { label: "停利" }, { label: "加值給付" }, { label: "最低身故保證" }] }, { label: "法規", children: [{ label: "投資型保險管理辦法" }, { label: "外幣與高齡銷售規範" }] },
       { label: "通路", children: [{ label: "合作銀行上架" }, { label: "理專教育訓練" }] }] } } } },
@@ -505,7 +505,7 @@ JSON 格式：
       <div class="cl-grid"><div class="stack" style="gap:16px;min-width:0">
         <section class="card"><label class="sr" for="clQ">${T("問題")}</label>
           <div class="cl-ask"><textarea id="clQ" rows="2" placeholder="${T("例如：各公司變額年金保險的前置費用中位數比較（Enter 送出）")}"></textarea><button class="btn primary" type="button" id="clGo">${T("產生")}</button></div>
-          <div class="row" style="flex-wrap:wrap;gap:6px;margin-top:10px">${EXAMPLES.map((e, i) => `<button class="chip btnlike" type="button" data-ex="${i}">${esc(e.q)}</button>`).join("")}</div></section>
+          <div class="row" style="flex-wrap:wrap;gap:6px;margin-top:10px">${EXAMPLES.map((e, i) => (e.show ? `<button class="chip btnlike" type="button" data-ex="${i}">${esc(e.q)}</button>` : "")).join("")}</div></section>
         <section class="card" id="clOut"><div class="empty">${T("從上面的範例開始，或直接輸入問題。")}</div></section>
         ${sid ? `<section class="card" id="clComments"></section>` : ""}
       </div>

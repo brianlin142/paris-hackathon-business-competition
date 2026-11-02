@@ -7,6 +7,8 @@
   const T = (s, v) => window.I18N.t(s, v);
   const FILES = window.LIBRARY_FILES || [];
   const ICON = { xlsx: "📊", docx: "📄", csv: "🧾" };
+  const FOLDERS = [["sales", "銷售與通路"], ["customers", "客戶與行銷"], ["product", "商品開發"], ["actuarial", "精算與投資"], ["admin", "經營管理與法遵"]];
+  const folderName = (id) => (FOLDERS.find((x) => x[0] === id) || [])[1] || "";
   const get = (id) => FILES.find((f) => f.id === id);
   const size = (n) => (n >= 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
 
@@ -21,7 +23,7 @@
 
   function drawFile(v, f) {
     const sheets = f.sheets || [];
-    v.innerHTML = `<a class="btn ghost back lib-back" href="#library">← ${T("資料庫")}</a>
+    v.innerHTML = `<a class="btn ghost back lib-back" href="#library?folder=${f.folder}">← ${T(folderName(f.folder))}</a>
       <div class="ph"><div><h1 class="lib-title">${R.library.icon(f)} ${esc(T(f.name))}</h1></div>
         <div class="acts"><a class="btn primary" href="assets/library/${encodeURIComponent(f.name)}" download="${esc(f.name)}">${T("下載")}</a></div></div>
       <p class="lib-meta">${R.simTag(false)}<span>${esc(T(f.dept))}</span><span>${T("更新於 {d}", { d: f.updated })}</span><span>${size(f.size)}</span></p>
@@ -35,25 +37,39 @@
     }));
   }
 
-  function drawList(v) {
-    const depts = [...new Set(FILES.map((f) => f.dept))];
+  const rowsHTML = (rows, showFolder) => rows.map((f) => `<a class="lib-row" href="${R.library.link(f.id)}"><span class="lib-ic" aria-hidden="true">${R.library.icon(f)}</span><span class="lib-main"><b>${esc(T(f.name))}</b><span>${esc(T(f.desc))}</span></span><span class="lib-side"><span>${esc(T(showFolder ? folderName(f.folder) : f.dept))}</span><span>${esc(f.updated)}</span></span></a>`).join("");
+
+  // 資料夾裡的檔案
+  function drawFolder(v, id) {
+    v.innerHTML = `<a class="btn ghost back lib-back" href="#library">← ${T("資料庫")}</a>
+      <div class="ph"><div><h1>📁 ${esc(T(folderName(id)))}</h1></div></div>
+      <section class="card lib-list">${rowsHTML(FILES.filter((f) => f.folder === id), false)}</section>`;
+  }
+
+  // 首頁：資料夾；有輸入搜尋時改列出符合的檔案（跨資料夾）
+  function drawHome(v) {
     v.innerHTML = `<div class="ph"><div><h1>${T("資料庫")}</h1></div></div>
       <p class="lib-note">${R.simTag(false)} ${T("公司內部檔案。目前全部是模擬資料，僅供展示。")}</p>
-      <div class="lib-filter"><label class="sr" for="libQ">${T("搜尋檔案")}</label><input type="search" id="libQ" placeholder="${T("搜尋檔案")}">
-        <label class="sr" for="libDept">${T("部門")}</label><select id="libDept"><option value="">${T("全部部門")}</option>${depts.map((d) => `<option value="${esc(d)}">${esc(T(d))}</option>`).join("")}</select></div>
-      <section class="card lib-list" id="libList"></section>`;
-    const q = R.$("#libQ", v), dept = R.$("#libDept", v), list = R.$("#libList", v);
+      <div class="lib-filter"><label class="sr" for="libQ">${T("搜尋檔案")}</label><input type="search" id="libQ" placeholder="${T("搜尋檔案")}"></div>
+      <div id="libBody"></div>`;
+    const q = R.$("#libQ", v), body = R.$("#libBody", v);
     const draw = () => {
       const s = q.value.trim().toLowerCase();
-      const rows = FILES.filter((f) => (!dept.value || f.dept === dept.value) && (!s || [f.name, T(f.name), f.desc, T(f.desc), ...f.keywords].some((x) => x.toLowerCase().includes(s))));
-      list.innerHTML = rows.map((f) => `<a class="lib-row" href="${R.library.link(f.id)}"><span class="lib-ic" aria-hidden="true">${R.library.icon(f)}</span><span class="lib-main"><b>${esc(T(f.name))}</b><span>${esc(T(f.desc))}</span></span><span class="lib-side"><span>${esc(T(f.dept))}</span><span>${esc(f.updated)}</span></span></a>`).join("") || `<div class="empty">${T("找不到符合的檔案。")}</div>`;
+      if (!s) {
+        body.innerHTML = `<div class="lib-folders">${FOLDERS.map(([id, name]) => `<a class="lib-folder" href="#library?folder=${id}"><span class="lib-ic" aria-hidden="true">📁</span><span class="lib-main"><b>${esc(T(name))}</b><span>${T("{n} 個檔案", { n: FILES.filter((f) => f.folder === id).length })}</span></span></a>`).join("")}</div>`;
+        return;
+      }
+      const rows = FILES.filter((f) => [f.name, T(f.name), f.desc, T(f.desc), ...f.keywords].some((x) => x.toLowerCase().includes(s)));
+      body.innerHTML = `<section class="card lib-list">${rowsHTML(rows, true) || `<div class="empty">${T("找不到符合的檔案。")}</div>`}</section>`;
     };
-    q.oninput = draw; dept.onchange = draw;
+    q.oninput = draw;
     draw();
   }
 
   R.ROUTES.library = (v) => {
     const f = get(R.param("file"));
-    if (f) { R.audit("開啟內部檔案", f.name); drawFile(v, f); } else drawList(v);
+    if (f) { R.audit("開啟內部檔案", f.name); drawFile(v, f); }
+    else if (folderName(R.param("folder"))) drawFolder(v, R.param("folder"));
+    else drawHome(v);
   };
 })();

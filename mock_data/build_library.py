@@ -22,6 +22,10 @@ NOTE = "模擬資料，僅供系統展示，不代表公司或任何銀行的實
 STAMP = (2026, 10, 20, 9, 0, 0)  # 固定 zip 內的時間，重跑時檔案不變
 LINES = {"investment": "投資型", "participating": "分紅", "mortgage_term": "房貸壽險", "usd_interest": "美元利變", "annuity": "年金", "health": "健康險"}
 
+# 資料庫頁的資料夾（名稱在 js/library.js）
+FOLDER_OF = {"bank_sales": "sales", "commission": "sales", "customers": "customers", "campaigns": "customers", "complaints": "customers",
+             "products": "product", "proposal": "product", "pricing": "actuarial", "funds": "actuarial", "targets": "admin", "minutes": "admin", "compliance": "admin"}
+
 random.seed(20261102)
 
 
@@ -340,7 +344,7 @@ def main():
     def add(meta, filename, data, **preview):
         (OUT / filename).write_bytes(data)
         kw = {k: meta[k] for k in ("id", "dept", "updated", "desc", "keywords", "roles")}
-        manifest.append(dict(kw, name=filename, type=filename.rsplit(".", 1)[1], size=len(data), **preview))
+        manifest.append(dict(kw, folder=FOLDER_OF[meta["id"]], name=filename, type=filename.rsplit(".", 1)[1], size=len(data), **preview))
 
     for f in spreadsheet_files():
         for s in f["sheets"]:

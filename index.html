@@ -875,7 +875,10 @@ input[type=date] { border: 1px solid var(--line-strong); background: var(--surfa
 .lib-note { display: flex; align-items: center; gap: 8px; margin: 8px 0 16px; color: var(--ink-2); font-size: 14px; }
 .lib-filter { display: flex; gap: 10px; margin-bottom: 16px; flex-wrap: wrap; }
 .lib-filter input { flex: 1; min-width: 200px; }
-.lib-filter select { width: auto; }
+.lib-folders { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 16px; }
+.lib-folder { display: flex; align-items: center; gap: 14px; padding: 18px 20px; color: inherit; text-decoration: none; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; }
+.lib-folder:hover { background: var(--surface-2); }
+.lib-folder .lib-ic { font-size: 28px; }
 .lib-list { padding: 0; overflow: hidden; }
 .lib-row { display: flex; align-items: center; gap: 14px; padding: 14px 20px; color: inherit; text-decoration: none; border-bottom: 1px solid var(--line); }
 .lib-row:last-child { border-bottom: 0; }

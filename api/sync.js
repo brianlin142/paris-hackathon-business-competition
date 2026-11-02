@@ -9,8 +9,8 @@
 import * as kv from "./_acct/store.js";
 import { ApiError, authed, enabled, fail, json, ok } from "./acct.js";
 
-const COLLS = ["collab_msgs", "collab_tasks", "collab_members", "collab_reads", "charts", "chart_uploads", "comments"];
-const MAX_BYTES = { chart_uploads: 700000, default: 60000 };
+const COLLS = ["collab_msgs", "collab_tasks", "collab_members", "collab_reads", "charts", "chart_uploads", "comments", "library_uploads"];
+const MAX_BYTES = { chart_uploads: 700000, library_uploads: 2097152, default: 60000 };
 const MAX_BATCH = 200, MAX_ITEMS_PER_COLL = 20000;
 const key = (c) => "shared:" + c;
 

@@ -880,8 +880,10 @@ input[type=date] { border: 1px solid var(--line-strong); background: var(--surfa
 .lib-folder:hover { background: var(--surface-2); }
 .lib-folder .lib-ic { font-size: 28px; }
 .lib-list { padding: 0; overflow: hidden; }
-.lib-row { display: flex; align-items: center; gap: 14px; padding: 14px 20px; color: inherit; text-decoration: none; border-bottom: 1px solid var(--line); }
-.lib-row:last-child { border-bottom: 0; }
+.lib-row-wrap { display: flex; align-items: center; border-bottom: 1px solid var(--line); }
+.lib-row-wrap:last-child { border-bottom: 0; }
+.lib-row-wrap > [data-del] { flex: none; margin-right: 12px; }
+.lib-row { flex: 1; min-width: 0; display: flex; align-items: center; gap: 14px; padding: 14px 20px; color: inherit; text-decoration: none; }
 .lib-row:hover { background: var(--surface-2); }
 .lib-ic { font-size: 20px; }
 .lib-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }

@@ -1072,7 +1072,7 @@ window.I18N_EN = {
   "已建立 {n} 個任務，並傳訊息給成員": "Created {n} tasks and messaged the assignees",
   "主選單": "Main menu",
   "已追蹤 ✓": "Following ✓",
-  "資料庫": "Database",
+  "檔案": "Files",
   "自家／競品": "Own / competitor",
   "銷售狀態": "Sales status",
 };

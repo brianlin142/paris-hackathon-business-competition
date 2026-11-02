@@ -103,7 +103,7 @@
   // 資料夾裡的檔案
   function drawFolder(v, id) {
     const draw = () => { const el = R.$("#libList", v); el.innerHTML = rowsHTML(allFiles().filter((f) => f.folder === id), false); wireDel(el, draw); };
-    v.innerHTML = `<a class="btn ghost back lib-back" href="#library">← ${T("資料庫")}</a>
+    v.innerHTML = `<a class="btn ghost back lib-back" href="#library">← ${T("檔案")}</a>
       <div class="ph"><div><h1>📁 ${esc(T(folderName(id)))}</h1></div>
         <div class="acts"><label class="btn primary" for="libUp">${T("上傳檔案")}</label><input id="libUp" type="file" multiple hidden accept=".xlsx,.xls,.csv,.docx,.doc,.pdf,.pptx,.ppt"></div></div>
       <section class="card lib-list" id="libList"></section>`;
@@ -124,7 +124,7 @@
 
   // 首頁：資料夾；有輸入搜尋時改列出符合的檔案（跨資料夾）
   function drawHome(v) {
-    v.innerHTML = `<div class="ph"><div><h1>${T("資料庫")}</h1></div></div>
+    v.innerHTML = `<div class="ph"><div><h1>${T("檔案")}</h1></div></div>
       <p class="lib-note">${R.simTag(false)} ${T("公司內部檔案。目前全部是模擬資料，僅供展示。")}</p>
       <div class="lib-filter"><label class="sr" for="libQ">${T("搜尋檔案")}</label><input type="search" id="libQ" placeholder="${T("搜尋檔案")}"></div>
       <div id="libBody"></div>`;

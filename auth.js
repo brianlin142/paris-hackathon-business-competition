@@ -383,6 +383,7 @@
     R.audit("登出", "");
     set(localStorage, SESS, null); set(sessionStorage, SESS, null);
     if (R.sync) R.sync.stop();
+    if (R.collab) R.collab.clearBack();
     SRV.token = null;
     R.session = null;
     R.closeLayer();

@@ -354,7 +354,7 @@ def main():
     csv.writer(buf, lineterminator="\n").writerows(rows)
     add(dict(id="complaints", dept="法遵", updated="2026-10-03", roles=["channel", "marketing", "pm"],
              desc="第三季解約與客訴案件明細：銀行、商品、原因與處理狀態。",
-             keywords=["客訴", "解約", "申訴", "糾紛", "脫退", "撥回", "原因", "明細", "服務"]),
+             keywords=["客訴", "解約", "申訴", "糾紛", "脫退", "撥回", "明細", "服務"]),
         "客訴與解約明細_2026Q3.csv", ("﻿" + buf.getvalue()).encode("utf-8"), sheets=[dict(name="案件明細", rows=rows)])
 
     manifest.sort(key=lambda f: f["updated"], reverse=True)

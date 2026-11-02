@@ -299,6 +299,7 @@
   const opened = () => { try { return new Set(JSON.parse(sessionStorage.getItem(OPEN_KEY) || "[]")); } catch (e) { return new Set(); } };
   const CHEV = `<svg width="18" height="18" viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 4.5 6 8l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
   const grid = (list) => `<div class="mk-grid">${list.map((x) => `<a class="mk-card" href="#market?item=${x.id}"><span class="mk-t">${esc(T(x.title))}</span><span class="mk-big tnum">${esc(x.big)}</span><span class="mk-go" aria-hidden="true">→</span></a>`).join("")}</div>`;
+  R.marketItems = () => (X ? ITEMS().map(({ id, title }) => ({ id, title })) : []);   // 任務的資料建議用（js/task-refs.js）
   R.ROUTES.market = (v) => {
     if (!X) { v.innerHTML = `<div class="callout crit">找不到真實資料檔 real-data.js。</div>`; return; }
     const ORDER = ["curve", "ust", "global10", "fed", "cbc", "spread"], rank = (x) => (ORDER.includes(x.id) ? ORDER.indexOf(x.id) : 99);
@@ -351,6 +352,7 @@
     v.innerHTML = `<div class="ph"><div><h1>${T("競爭公司")}</h1></div></div>
       <section class="card list-card"><div class="tw tw-plain"><table class="t t-lg co-t"><thead><tr><th>${T("公司")}</th><th>${T("類型")}</th>${Object.values(D.LINES).map((l) => `<th class="num">${esc(T(l.name))}</th>`).join("")}<th class="num">${T("銀行通路")}</th></tr></thead><tbody>
         ${row(self(), "self")}${list.map(({ c }) => row(c, "")).join("")}</tbody></table></div></section>`;
+    const cid = R.param("co"); if (cid && D.COMPANIES.some((c) => c.id === cid)) R.openCompany(cid); // 從任務的資料建議連過來
   };
   R.openCompany = (id) => {
     const c = R.co(id); if (!c) return;

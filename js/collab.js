@@ -55,13 +55,13 @@
   const msgId = () => "m_" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
   const sysMsg = (db, conv, from, text, task) => db.msgs.push({ id: "m_" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), conv, from, at: nowIso(), text, files: [], sys: true, task });
 
-  // 任務需要的資料（js/library.js）：AI 的建議存在這台電腦，不寫進任務，免得蓋掉同時間別人對任務的修改
-  const REFS_KEY = "radar-task-refs-v1";
+  // 任務需要的資料（js/task-refs.js）：AI 的建議存在這台電腦，不寫進任務，免得蓋掉同時間別人對任務的修改
+  const REFS_KEY = "radar-task-refs-v2";
   const readRefs = () => { try { return JSON.parse(localStorage.getItem(REFS_KEY) || "{}") || {}; } catch (e) { return {}; } };
   async function taskRefs(tk) {
     const cached = readRefs()[tk.id];
     if (cached) return { files: cached, live: true };
-    const p = R.acct.profile(uid()), r = await R.library.suggest({ title: tk.title, desc: tk.desc, role: p.role, roleName: p.roleName });
+    const p = R.acct.profile(uid()), r = await R.taskRefs.suggest({ title: tk.title, desc: tk.desc, role: p.role, roleName: p.roleName });
     if (r.live) try { localStorage.setItem(REFS_KEY, JSON.stringify(Object.assign(readRefs(), { [tk.id]: r.files }))); } catch (e) {}
     return r;
   }
@@ -197,7 +197,8 @@ ${transcript(conv)}` });
 
   // ================= 畫面 =================
   const STATUS = [["in_progress", "進行中"], ["submitted", "已提交"], ["done", "已完成"]];
-  const today = () => { const d = new Date(), p = (x) => String(x).padStart(2, "0"); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`; };
+  const ymd = (d) => { const p = (x) => String(x).padStart(2, "0"); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`; };
+  const today = () => ymd(new Date());
   const overdue = (tk) => tk.status === "in_progress" && tk.due < today();
   const when = (iso) => { const d = new Date(iso), p = (x) => String(x).padStart(2, "0"); return `${d.toDateString() === new Date().toDateString() ? "" : `${d.getMonth() + 1}/${d.getDate()} `}${p(d.getHours())}:${p(d.getMinutes())}`; };
   const fileSize = (n) => (n >= 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
@@ -218,10 +219,13 @@ ${transcript(conv)}` });
     const mgr = R.collab.isManager();
     v.innerHTML = `<div class="contents" id="collabPage"><div class="ph"><div class="ph-row"><h1>${t("團隊協作")}</h1><button class="btn lg" id="teamBtn">${t("團隊成員")}</button></div></div>
       <div class="collab-grid">
-        <section class="card tk-card"><div class="card-h"><h2 class="sec-h" style="margin:0">${t("任務")}</h2>${mgr ? `<button class="btn primary" id="asgBtn">${t("＋ 指派任務")}</button>` : ""}</div><div id="tkList"></div></section>
+        <div class="collab-left">
+          <section class="card tk-card"><div class="card-h"><h2 class="sec-h" style="margin:0">${t("任務")}</h2>${mgr ? `<button class="btn primary" id="asgBtn">${t("＋ 指派任務")}</button>` : ""}</div><div id="tkList"></div></section>
+          <section class="card" id="tkCal"></section>
+        </div>
         <section class="card chat-card" id="chatBox"></section>
       </div></div>`;
-    drawTasks(v); drawChat(v);
+    drawTasks(v); drawCal(v); drawChat(v);
     R.$("#teamBtn", v).onclick = teamDialog;
     const ab = R.$("#asgBtn", v); if (ab) ab.onclick = assignDialog;
     R.$("#collabPage", v).addEventListener("click", (e) => {
@@ -241,6 +245,56 @@ ${transcript(conv)}` });
         <span class="tk-t">${esc(tk.title)}</span>
         <span class="tk-m"><span class="${overdue(tk) ? "late" : ""}">${t("期限")} ${esc(tk.due.slice(5).replace("-", "/"))}</span>${mgr ? `<span>${tk.type === "group" ? t("小組：") : ""}${tk.assignees.map((a) => esc(nm(a))).join("、")}</span>` : tk.type === "group" ? `<span>${t("小組任務")}</span>` : ""}</span></button>`).join("")}</div>` : ""; }).join("");
   }
+
+  // ---------- 任務行事曆：把看得到的任務（R.collab.tasks）放在期限那一天 ----------
+  let calMonth = null;   // 正在看的月份（該月 1 號）；null＝這個月
+  function drawCal(v) {
+    const box = R.$("#tkCal", v); if (!box) return;
+    const mgr = R.collab.isManager(), now = new Date(), first = calMonth || new Date(now.getFullYear(), now.getMonth(), 1);
+    const y = first.getFullYear(), m = first.getMonth(), lang = window.I18N.lang === "en" ? "en" : "zh-TW";
+    const days = Math.ceil((first.getDay() + new Date(y, m + 1, 0).getDate()) / 7) * 7;   // 補滿整週，前後月的日子也顯示
+    const byDue = {};
+    R.collab.tasks().forEach((tk) => (byDue[tk.due] = byDue[tk.due] || []).push(tk));
+    const chip = (tk) => {
+      const who = tk.assignees.length > 1 ? t("{n} 等 {c} 人", { n: nm(tk.assignees[0]), c: tk.assignees.length }) : nm(tk.assignees[0]);
+      return `<button type="button" class="cal-chip ${overdue(tk) ? "late" : tk.status}" data-task="${esc(tk.id)}" title="${esc(`${tk.title}（${tk.assignees.map(nm).join("、")}）`)}">${mgr ? `<b>${esc(who)}</b>` : ""}<span>${esc(tk.title)}</span></button>`;
+    };
+    const cells = Array.from({ length: days }, (_, i) => {
+      const d = new Date(y, m, 1 - first.getDay() + i), key = ymd(d);
+      return `<div class="cal-day${d.getMonth() === m ? "" : " out"}${key === today() ? " today" : ""}" data-date="${key}"><span class="cal-d">${d.getDate()}</span>${(byDue[key] || []).map(chip).join("")}</div>`;
+    }).join("");
+    const heads = Array.from({ length: 7 }, (_, i) => `<div class="cal-w">${new Date(2026, 10, 1 + i).toLocaleDateString(lang, { weekday: "narrow" })}</div>`).join("");   // 2026-11-01 是星期日
+    box.innerHTML = `<div class="card-h cal-h"><h2 class="sec-h" style="margin:0">${t("任務行事曆")}</h2>
+        <div class="cal-nav"><button class="btn sm" type="button" data-cal="-1" aria-label="${t("上個月")}">‹</button><b id="calTitle">${first.toLocaleDateString(lang, { year: "numeric", month: "long" })}</b><button class="btn sm" type="button" data-cal="1" aria-label="${t("下個月")}">›</button><button class="btn sm" type="button" data-cal="0">${t("今天")}</button></div></div>
+      <div class="cal-grid">${heads}${cells}</div>
+      <div class="cal-legend">${[["in_progress", "進行中"], ["submitted", "已提交"], ["done", "已完成"], ["late", "已逾期"]].map(([k, l]) => `<span><i class="cal-chip ${k}"></i>${t(l)}</span>`).join("")}</div>`;
+    box.querySelectorAll("[data-cal]").forEach((b) => (b.onclick = () => { const n = +b.dataset.cal; calMonth = n ? new Date(y, m + n, 1) : null; drawCal(v); }));
+  }
+
+  // ---------- 從任務連到別頁：畫面下方固定一條「回到任務」，寫到一半的提交說明也留著 ----------
+  let backTask = null;   // { id, title }
+  const drafts = {};
+  function leaveTask(tk, el) {
+    const ta = el.querySelector("#tkText"); if (ta && ta.value) drafts[tk.id] = ta.value;
+    backTask = { id: tk.id, title: tk.title };
+  }
+  function drawBack() {
+    let bar = document.getElementById("tkBack");
+    if (!bar) {
+      bar = document.createElement("div"); bar.id = "tkBack"; bar.className = "tk-back"; bar.setAttribute("data-i18n-skip", "");
+      bar.addEventListener("click", (e) => {
+        const b = backTask; if (!b) return;
+        if (e.target.closest("[data-back-close]")) { backTask = null; drawBack(); return; }
+        if (e.target.closest("[data-back-go]")) location.hash = "collab?task=" + encodeURIComponent(b.id);
+      });
+      document.body.appendChild(bar);
+    }
+    if (R.current() === "collab") backTask = null;
+    bar.hidden = !backTask;
+    if (!bar.hidden) bar.innerHTML = `<button type="button" data-back-go>← ${esc(t("回到任務：{n}", { n: backTask.title }))}</button><button type="button" data-back-close aria-label="${t("關閉")}">✕</button>`;
+  }
+  window.addEventListener("hashchange", drawBack);
+  R.collab.clearBack = () => { backTask = null; drawBack(); };   // 登出時
 
   // ---------- 任務詳細 ----------
   function openTask(id) {
@@ -262,16 +316,18 @@ ${transcript(conv)}` });
         const refs = el.querySelector("#tkRefs");
         if (refs) taskRefs(tk).then((r) => {   // 沒有建議就不顯示這一區
           if (!r.files.length) { refs.remove(); return; }
-          refs.innerHTML = `<h3>${t("可能需要的資料")}${r.live ? ` <span class="tag-ai">AI</span>` : ""}</h3><ul>${r.files.map((x) => { const f = R.library.get(x.id); return f ? `<li><a href="${R.library.link(f.id)}">${R.library.icon(f)} ${esc(t(f.name))}</a>${x.why ? `<span>${esc(x.why)}</span>` : ""}</li>` : ""; }).join("")}</ul>`;
+          refs.innerHTML = `<h3>${t("可能需要的資料")}${r.live ? ` <span class="tag-ai">AI</span>` : ""}</h3><ul>${r.files.map((x) => { const f = R.taskRefs.item(x.id); return f ? `<li><a href="${esc(f.href)}">${f.icon} ${esc(f.label)}</a>${x.why ? `<span>${esc(x.why)}</span>` : ""}</li>` : ""; }).join("")}</ul>`;
+          refs.querySelectorAll("a").forEach((a) => (a.onclick = () => leaveTask(tk, el)));
         });
         el.addEventListener("click", (e) => { const f = e.target.closest("[data-file]"); if (f) download(f.dataset.file, f.dataset.fname); const n = e.target.closest("[data-open-target]"); if (n) R.openTarget(n.dataset.openTarget); });
         const form = el.querySelector("#tkSubmit");
         if (form) {
+          if (drafts[id]) form.querySelector("#tkText").value = drafts[id];
           const inp = form.querySelector("#tkFiles");
           inp.onchange = () => { form.querySelector("#tkPicked").innerHTML = [...inp.files].map((f) => `<span class="file-chip">📎 ${esc(f.name)} <span>${fileSize(f.size)}</span></span>`).join(""); };
           form.onsubmit = async (e) => {
             e.preventDefault(); const btn = form.querySelector("[type=submit]"); btn.disabled = true;
-            try { const err = await R.collab.submit(id, form.querySelector("#tkText").value, [...inp.files]); if (err) { form.querySelector("#tkErr").textContent = err; btn.disabled = false; return; } R.closeLayer(); R.toast(t("已提交給主管")); }
+            try { const err = await R.collab.submit(id, form.querySelector("#tkText").value, [...inp.files]); if (err) { form.querySelector("#tkErr").textContent = err; btn.disabled = false; return; } delete drafts[id]; R.closeLayer(); R.toast(t("已提交給主管")); }
             catch (x) { form.querySelector("#tkErr").textContent = x.message || t("上傳失敗，請再試一次"); btn.disabled = false; }
           };
         }
@@ -419,10 +475,10 @@ ${transcript(conv)}` });
   // 資料變動（自己或其他分頁）時更新畫面
   const refresh = () => {
     syncTeam(); R.renderChatBadge();
-    if (R.session && R.current() === "collab") { const v = document.getElementById("view"); drawTasks(v); drawChat(v); }
+    if (R.session && R.current() === "collab") { const v = document.getElementById("view"); drawTasks(v); drawCal(v); drawChat(v); }
     if (R.renderBell) R.renderBell();
   };
   window.addEventListener("collabchange", refresh);
   window.addEventListener("storage", (e) => { if (e.key === KEY) refresh(); });
-  window.addEventListener("hashchange", () => { if (R.current() !== "collab") chatConv = null; });
+  window.addEventListener("hashchange", () => { if (R.current() !== "collab") { chatConv = null; calMonth = null; } });
 })();

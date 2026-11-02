@@ -272,26 +272,26 @@ ${transcript(conv)}` });
   }
 
   // ---------- 從任務連到別頁：畫面下方固定一條「回到任務」，寫到一半的提交說明也留著 ----------
-  let backTask = null;   // { id, title }
+  let backTask = null;   // 要回去的任務編號
   const drafts = {};
   function leaveTask(tk, el) {
     const ta = el.querySelector("#tkText"); if (ta && ta.value) drafts[tk.id] = ta.value;
-    backTask = { id: tk.id, title: tk.title };
+    backTask = tk.id;
   }
   function drawBack() {
     let bar = document.getElementById("tkBack");
     if (!bar) {
-      bar = document.createElement("div"); bar.id = "tkBack"; bar.className = "tk-back"; bar.setAttribute("data-i18n-skip", "");
+      bar = document.createElement("div"); bar.id = "tkBack"; bar.className = "tk-back";
       bar.addEventListener("click", (e) => {
-        const b = backTask; if (!b) return;
+        if (!backTask) return;
         if (e.target.closest("[data-back-close]")) { backTask = null; drawBack(); return; }
-        if (e.target.closest("[data-back-go]")) location.hash = "collab?task=" + encodeURIComponent(b.id);
+        if (e.target.closest("[data-back-go]")) location.hash = "collab?task=" + encodeURIComponent(backTask);
       });
       document.body.appendChild(bar);
     }
     if (R.current() === "collab") backTask = null;
     bar.hidden = !backTask;
-    if (!bar.hidden) bar.innerHTML = `<button type="button" data-back-go>← ${esc(t("回到任務：{n}", { n: backTask.title }))}</button><button type="button" data-back-close aria-label="${t("關閉")}">✕</button>`;
+    if (!bar.hidden) bar.innerHTML = `<button type="button" data-back-go>← ${t("回到任務")}</button><button type="button" data-back-close aria-label="${t("關閉")}">✕</button>`;
   }
   window.addEventListener("hashchange", drawBack);
   R.collab.clearBack = () => { backTask = null; drawBack(); };   // 登出時

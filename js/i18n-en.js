@@ -1043,7 +1043,7 @@ window.I18N_EN = {
   "已提交": "Submitted",
   "進行中": "In progress",
   "已逾期": "Overdue",
-  "回到任務：{n}": "Back to task: {n}",
+  "回到任務": "Back to task",
   "回覆 {n}": "replying to {n}",
   "AI 發生錯誤，請再試一次。": "AI error. Please try again.",
   "AI 回覆中…": "AI is replying…",

@@ -6,6 +6,7 @@
  *   登入伺服器帳號時，js/sync.js 會把聊天、任務、成員同步給團隊（私訊只有雙方、任務只有指派人與被指派的人看得到）；
  *   本機模式下同一台電腦換帳號登入可以互相看到，開兩個分頁也會即時同步（storage 事件）。
  * 權限：主管＝登入帳號的部門角色是「主管」（exec）；只有主管能指派任務、新增或移除成員。
+ * AI：訊息裡打 @AI 會由 AI 回覆；主管可以把討論整理成任務草稿，確認後才建立。AI 只在有人觸發時讀目前這個對話最近的文字，讀不到附件。
  */
 (function () {
   const R = window.R, D = R.D, esc = R.esc;
@@ -51,7 +52,15 @@
 
   // ---------- 對話：全體群組 all、私人對話 dm:a|b ----------
   const dmId = (a, b) => "dm:" + [a, b].sort().join("|");
+  const msgId = () => "m_" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
   const sysMsg = (db, conv, from, text, task) => db.msgs.push({ id: "m_" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), conv, from, at: nowIso(), text, files: [], sys: true, task });
+
+  // ---------- AI：@AI、討論轉任務 ----------
+  const AI_TAG = /(^|\s)@ai(?![a-z0-9])/i;
+  const NEED_AI = "這個功能要先連上 AI：點右上角頭像 › AI 設定，輸入團隊密碼。";
+  const aiBusy = new Set();   // 正在等 AI 的項目：對話編號（@AI）、draft:對話編號（討論轉任務）
+  const notify = () => window.dispatchEvent(new CustomEvent("collabchange"));
+  const transcript = (conv) => load().msgs.filter((m) => m.conv === conv && !m.sys).slice(-40).map((m) => `[${m.at.slice(0, 16).replace("T", " ")}] ${m.ai ? "AI" : nm(m.from)}：${m.text || "（附件）"}`).join("\n");
 
   R.collab = {
     _syncTeam: syncTeam,   // js/sync.js 合併別人新增或移除的成員後呼叫
@@ -83,7 +92,7 @@
       if (type === "group" && assignees.length < 2) return t("小組任務請至少選兩位成員。");
       const me = uid(), batch = "b_" + Date.now().toString(36);
       change((db) => {
-        const mk = (who, i) => ({ id: `t_${Date.now().toString(36)}${i}`, batch, title, desc: String(desc || ""), due, type, assignees: who, by: me, createdAt: nowIso(), status: "in_progress", submissions: [], history: [{ at: nowIso(), by: me, action: "assign" }] });
+        const mk = (who, i) => ({ id: `t_${Date.now().toString(36)}${i}${Math.random().toString(36).slice(2, 6)}`, batch, title, desc: String(desc || ""), due, type, assignees: who, by: me, createdAt: nowIso(), status: "in_progress", submissions: [], history: [{ at: nowIso(), by: me, action: "assign" }] });
         const made = type === "group" ? [mk(assignees, 0)] : assignees.map((a, i) => mk([a], i));
         db.tasks.push(...made);
         // 系統訊息：一律傳到主管和成員的私人對話
@@ -134,8 +143,41 @@
       if (!text && !files.length) return null;
       const metas = [];
       for (const f of files) metas.push(await putFile(f));
-      change((db) => db.msgs.push({ id: "m_" + Date.now().toString(36), conv, from: uid(), at: nowIso(), text, files: metas }));
+      change((db) => db.msgs.push({ id: msgId(), conv, from: uid(), at: nowIso(), text, files: metas }));
       return null;
+    },
+    // @AI：同步規則要求訊息的 from 是本人，所以回覆由提問者的帳號送出，用 ai 標記顯示成 AI 的回覆
+    async askAI(conv, text) {
+      if (!R.AI.live) return R.toast(t(NEED_AI));
+      const me = uid(), q = text.replace(AI_TAG, "$1").trim();
+      aiBusy.add(conv); notify();
+      try {
+        const r = await R.AI.run({ feature: "聊天室 @AI", cache: false, prompt: [
+          { role: "user", content: R.assistantRules() }, { role: "assistant", content: "好，我會只根據資料庫回答並附編號。" },
+          { role: "user", content: `團隊聊天室最近的對話：\n${transcript(conv)}\n\n${nm(me)} 問你：${q || "請回應最新的討論"}\n\n這是聊天室，請精簡回答（200 字內，必要時用小表格），不要寫【追問】。` }] });
+        if (!r.demo && uid() === me) change((db) => db.msgs.push({ id: msgId(), conv, from: me, at: nowIso(), text: r.text.replace(/【追問】[^\n]*\s*$/, "").trim(), files: [], ai: true }));
+      } catch (e) { R.toast(e.message || t("AI 發生錯誤，請再試一次。")); }
+      aiBusy.delete(conv); notify();
+    },
+    // 討論轉任務：回傳草稿，由主管確認後才用 assign() 建立。AI 給的負責人和期限都要檢查，不合格就留給主管選
+    async draftTasks(conv) {
+      const ppl = R.collab.members().filter((m) => m.id !== uid()), fallback = R.shiftDate(today(), 3);
+      const r = await R.AI.run({ feature: "討論轉任務", json: true, cache: false, prompt: `把團隊聊天內容整理成待辦任務的草稿。只輸出 JSON：{"tasks":[{"title":"任務標題，30 字內","desc":"要做什麼、交付什麼，1～3 句","assignee":"成員編號","due":"YYYY-MM-DD"}]}
+規則：
+- 只列對話中明確提到或大家同意要做的事，不要自己發明；已經做完的不要列；最多 5 項；沒有待辦就回 {"tasks":[]}。
+- assignee：對話有指定就用指定的人；沒有就依角色判斷；判斷不出來留空字串。只能用下面的成員編號。
+- due：對話有提到期限才填，相對日期（明天、週五）依訊息時間換算；沒提到留空字串。
+- 用對話使用的語言。
+
+今天：${today()}
+成員（編號｜姓名｜角色）：
+${ppl.map((m) => `${m.id}｜${m.name}｜${m.roleName}`).join("\n")}
+
+對話：
+${transcript(conv)}` });
+      const list = !r.demo && r.data && Array.isArray(r.data.tasks) ? r.data.tasks : [];
+      return list.slice(0, 5).map((x) => ({ title: String(x.title || "").slice(0, 60), desc: String(x.desc || ""), assignee: ppl.some((m) => m.id === x.assignee) ? x.assignee : "",
+        due: /^\d{4}-\d{2}-\d{2}$/.test(x.due) && x.due >= today() ? x.due : fallback }));
     },
     markRead(conv) { const me = uid(); if (!me) return; const db = load(); if (!db.msgs.some((m) => m.conv === conv && m.from !== me && (!(db.reads[me] || {})[conv] || m.at > db.reads[me][conv]))) return; change((d) => { (d.reads[me] = d.reads[me] || {})[conv] = nowIso(); }); },
     unreadTotal: () => R.collab.convs().reduce((a, c) => a + c.unread, 0),
@@ -274,35 +316,73 @@
   }
 
   // ---------- 聊天室：對話列表 ↔ 單一對話 ----------
+  // ---------- 討論轉任務：AI 出草稿，主管改過、勾選後才建立 ----------
+  async function discussionToTasks(conv) {
+    if (!R.AI.live) return R.toast(t(NEED_AI));
+    aiBusy.add("draft:" + conv); notify();
+    let list = null;
+    try { list = await R.collab.draftTasks(conv); } catch (e) { R.toast(e.message || t("AI 發生錯誤，請再試一次。")); }
+    aiBusy.delete("draft:" + conv); notify();
+    if (!list || chatConv !== conv) return;
+    if (!list.length) return R.toast(t("這段討論沒有明確的待辦。"));
+    const ppl = R.collab.members().filter((m) => m.id !== uid());
+    R.openSheet({ title: t("討論轉任務"), modal: true, cls: "detail", body: `<form class="stack" id="dfForm" novalidate>
+        <p class="tk-hint">${t("AI 草稿，確認後才會建立並通知成員。不需要的請取消勾選。")}</p>
+        ${list.map((x) => `<div class="df-item"><div class="df-top"><input type="checkbox" checked aria-label="${t("建立這個任務")}"><input type="text" class="df-t" maxlength="60" value="${esc(x.title)}" aria-label="${t("任務標題")}"></div>
+          <textarea class="df-d" rows="2" aria-label="${t("說明")}">${esc(x.desc)}</textarea>
+          <div class="grid g2"><select class="df-a" aria-label="${t("指派對象")}"><option value="">${t("請選擇指派對象")}</option>${ppl.map((m) => `<option value="${esc(m.id)}" ${m.id === x.assignee ? "selected" : ""}>${esc(m.name)}・${esc(t(m.roleName))}</option>`).join("")}</select>
+            <input type="date" class="df-due" value="${esc(x.due)}" aria-label="${t("期限")}"></div></div>`).join("")}
+        <p class="login-err" id="dfErr" role="alert"></p>
+        <div class="row" style="justify-content:flex-end"><button class="btn lg" type="button" data-close>${t("取消")}</button><button class="btn primary lg" type="submit">${t("建立任務")}</button></div></form>`,
+      mount: (el) => {
+        const f = el.querySelector("#dfForm");
+        f.querySelector("[data-close]").onclick = R.closeLayer;
+        f.onsubmit = (e) => {
+          e.preventDefault();
+          const rows = [...f.querySelectorAll(".df-item")].filter((d) => d.querySelector("input[type=checkbox]").checked).map((d) => ({ title: d.querySelector(".df-t").value.trim(), desc: d.querySelector(".df-d").value, due: d.querySelector(".df-due").value, type: "personal", assignees: [d.querySelector(".df-a").value].filter(Boolean) }));
+          const bad = !rows.length ? t("請至少勾選一個任務。") : rows.some((r) => !r.title || !r.due || !r.assignees.length) ? t("請填好每個勾選任務的標題、期限和指派對象。") : "";   // 先全部檢查，避免只建立一半
+          if (bad) { f.querySelector("#dfErr").textContent = bad; return; }
+          rows.forEach((r) => R.collab.assign(r));
+          R.closeLayer(); R.toast(t("已建立 {n} 個任務，並傳訊息給成員", { n: rows.length }));
+        };
+      } });
+  }
+
   function drawChat(v) {
     const box = R.$("#chatBox", v); if (!box) return;
     const me = uid();
     if (!chatConv) {
       box.innerHTML = `<h2 class="sec-h">${t("聊天室")}</h2><div class="conv-list">${R.collab.convs().map((c) => `<button type="button" class="conv" data-conv="${esc(c.id)}">${c.id === "all" ? `<span class="avatar conv-all" aria-hidden="true">全</span>` : R.avatar(c.id.slice(3).split("|").find((x) => x !== me))}
-        <span class="conv-main"><b>${esc(c.name)}</b><span>${c.last ? esc((c.last.from === me ? t("你：") : c.id === "all" && !c.last.sys ? nm(c.last.from) + "：" : "") + (c.last.text || (c.last.files.length ? "📎 " + c.last.files[0].name : "")).split("\n")[0]) : t("還沒有訊息")}</span></span>
+        <span class="conv-main"><b>${esc(c.name)}</b><span>${c.last ? esc((c.last.ai ? "AI：" : c.last.from === me ? t("你：") : c.id === "all" && !c.last.sys ? nm(c.last.from) + "：" : "") + (c.last.text || (c.last.files.length ? "📎 " + c.last.files[0].name : "")).split("\n")[0]) : t("還沒有訊息")}</span></span>
         <span class="conv-side">${c.last ? `<span>${when(c.last.at)}</span>` : ""}${c.unread ? `<span class="badge hot">${c.unread}</span>` : ""}</span></button>`).join("")}</div>`;
       box.querySelectorAll("[data-conv]").forEach((b) => (b.onclick = () => { chatConv = b.dataset.conv; drawChat(v); }));
       return;
     }
     const c = R.collab.convs().find((x) => x.id === chatConv); if (!c) { chatConv = null; return drawChat(v); }
     const ms = R.collab.msgs(chatConv), draft = (box.querySelector("#chatText") || {}).value || ""; // 重畫時保留還沒送出的文字
-    box.innerHTML = `<div class="chat-h"><button class="btn ghost back" type="button" id="chatBack">← ${t("返回")}</button><b>${esc(c.name)}</b></div>
+    const drafting = aiBusy.has("draft:" + chatConv);
+    box.innerHTML = `<div class="chat-h"><button class="btn ghost back" type="button" id="chatBack">← ${t("返回")}</button><b>${esc(c.name)}</b>${R.collab.isManager() && ms.some((m) => !m.sys) ? `<button class="btn sm chat-tasks" type="button" id="chatTasks" ${drafting ? "disabled" : ""}>${t(drafting ? "AI 整理中…" : "討論轉任務")}</button>` : ""}</div>
       <div class="chat-body" id="chatBody">${ms.map((m) => m.sys
         ? `<div class="msg-sys"><div>${linkify(m.text)}</div>${m.task ? `<button type="button" class="linklike" data-task="${esc(m.task)}">${t("查看任務")}</button>` : ""}<span>${when(m.at)}</span></div>`
-        : `<div class="bubble ${m.from === me ? "me" : ""}">${m.from !== me && chatConv === "all" ? `<span class="b-from">${esc(nm(m.from))}</span>` : ""}${m.text ? `<div>${linkify(m.text)}</div>` : ""}${m.files.length ? `<div class="file-list">${fileChips(m.files)}</div>` : ""}<span class="b-at">${when(m.at)}</span></div>`).join("") || `<div class="empty">${t("還沒有訊息，打聲招呼吧")}</div>`}</div>
+        : m.ai ? `<div class="bubble ai"><span class="b-from"><span class="tag-ai">AI</span> ${t("回覆 {n}", { n: esc(nm(m.from)) })}</span><div class="md">${R.md(m.text)}</div><span class="b-at">${when(m.at)}</span></div>`
+        : `<div class="bubble ${m.from === me ? "me" : ""}">${m.from !== me && chatConv === "all" ? `<span class="b-from">${esc(nm(m.from))}</span>` : ""}${m.text ? `<div>${linkify(m.text)}</div>` : ""}${m.files.length ? `<div class="file-list">${fileChips(m.files)}</div>` : ""}<span class="b-at">${when(m.at)}</span></div>`).join("") || `<div class="empty">${t("還沒有訊息，打聲招呼吧")}</div>`}${aiBusy.has(chatConv) ? `<div class="bubble ai"><span class="thinking">${t("AI 回覆中…")}</span></div>` : ""}</div>
       <form class="chat-in" id="chatForm"><label class="btn icon-btn ghost file-btn" title="${t("附加檔案")}">📎<input type="file" id="chatFiles" multiple accept="${ACCEPT}" hidden></label>
-        <textarea id="chatText" rows="1" placeholder="${t("輸入訊息，可貼上新聞連結")}"></textarea><button class="btn primary" type="submit">${t("傳送")}</button></form>
+        <textarea id="chatText" rows="1" placeholder="${t("輸入訊息，可貼上新聞連結；打 @AI 可以問 AI")}"></textarea><button class="btn primary" type="submit">${t("傳送")}</button></form>
       <div class="file-list chat-picked" id="chatPicked"></div>`;
     const body = box.querySelector("#chatBody"); body.scrollTop = body.scrollHeight;
     R.collab.markRead(chatConv);
     box.querySelector("#chatBack").onclick = () => { chatConv = null; drawChat(v); };
+    const tb = box.querySelector("#chatTasks"); if (tb) tb.onclick = () => discussionToTasks(chatConv);
     const f = box.querySelector("#chatForm"), ta = f.querySelector("#chatText"), inp = f.querySelector("#chatFiles");
     inp.onchange = () => { box.querySelector("#chatPicked").innerHTML = [...inp.files].map((x) => `<span class="file-chip">📎 ${esc(x.name)}</span>`).join(""); };
     ta.onkeydown = (e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); f.requestSubmit(); } };
     f.onsubmit = async (e) => {
       e.preventDefault();
-      const text = ta.value; ta.value = "";
-      try { await R.collab.send(chatConv, text, [...inp.files]); } catch (x) { ta.value = text; R.toast(x.message || t("上傳失敗，請再試一次")); }
+      const text = ta.value, conv = chatConv; ta.value = "";
+      try {
+        await R.collab.send(conv, text, [...inp.files]);
+        if (AI_TAG.test(text)) R.collab.askAI(conv, text);
+      } catch (x) { ta.value = text; R.toast(x.message || t("上傳失敗，請再試一次")); }
     };
     if (draft && !ta.value) ta.value = draft;
     ta.focus();

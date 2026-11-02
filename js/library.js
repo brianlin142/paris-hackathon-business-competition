@@ -17,6 +17,8 @@
   const loadUploads = () => { try { return JSON.parse(localStorage.getItem(UP_KEY) || "[]"); } catch (e) { return []; } };
   const saveUploads = (arr) => { try { localStorage.setItem(UP_KEY, JSON.stringify(arr)); return true; } catch (e) { R.toast(T("瀏覽器儲存空間不足，無法儲存這個檔案")); return false; } };
   const myId = () => (R.me ? R.me().id : null);
+  const isManager = () => !!(R.collab && R.collab.isManager());
+  const canDeleteFile = (f) => !!(f.b64 && f.by && (f.by === myId() || isManager()));
   // 刪除過的項目不會整個移除（同步機制沒有刪除，只有「後寫的贏」），改成寫入一筆只剩 id 的墓碑標記，同步給團隊後大家都會濾掉
   const activeUploads = () => loadUploads().filter((u) => !u.deleted);
   const allFiles = () => FILES.concat(activeUploads());
@@ -61,15 +63,16 @@
 
   function drawFile(v, f) {
     const sheets = f.sheets || [];
-    const canDelete = f.b64 && f.by && f.by === myId();
+    const canDelete = canDeleteFile(f);
     v.innerHTML = `<a class="btn ghost back lib-back" href="#library?folder=${f.folder}">← ${T(folderName(f.folder))}</a>
       <div class="ph"><div><h1 class="lib-title">${R.library.icon(f)} ${esc(T(f.name))}</h1></div>
-        <div class="acts"><a class="btn primary" href="${f.b64 || ("assets/library/" + encodeURIComponent(f.name))}" download="${esc(f.name)}">${T("下載")}</a>${canDelete ? `<button class="btn ghost" id="libDel">${T("刪除")}</button>` : ""}</div></div>
+        <div class="acts"><a class="btn primary" href="${downloadHref(f)}" download="${esc(f.name)}">${T("下載")}</a>${canDelete ? `<button class="btn ghost" id="libDel">${T("刪除")}</button>` : ""}</div></div>
       <p class="lib-meta">${R.simTag(!!f.b64)}<span>${esc(T(f.dept))}</span><span>${T("更新於 {d}", { d: f.updated })}</span><span>${size(f.size)}</span></p>
       <section class="card">${sheets.length > 1 ? `<div class="lib-tabs" role="group">${sheets.map((s, i) => `<button type="button" class="chip btnlike" data-sheet="${i}" aria-pressed="${i === 0}">${esc(T(s.name))}</button>`).join("")}</div>` : ""}<div class="md lib-preview" id="libPreview"></div></section>`;
     if (canDelete) R.$("#libDel", v).onclick = () => { if (!confirm(T("確定要刪除「{n}」？團隊其他人也會看不到這個檔案。", { n: f.name }))) return; deleteUpload(f.id); location.hash = "library?folder=" + f.folder; };
     const out = R.$("#libPreview", v);
     if (f.doc) { out.innerHTML = R.md(f.doc); return; }
+    if (f.type === "pdf") { out.innerHTML = `<iframe class="lib-pdf" src="${downloadHref(f)}" title="${esc(T(f.name))}"></iframe>`; return; }
     if (!sheets.length) { out.innerHTML = `<div class="empty">${T("這個檔案類型不支援預覽，請下載查看。")}</div>`; return; }
     out.innerHTML = table(sheets[0].rows);
     R.$$("[data-sheet]", v).forEach((b) => (b.onclick = () => {
@@ -78,11 +81,16 @@
     }));
   }
 
+  const downloadHref = (f) => f.b64 || ("assets/library/" + encodeURIComponent(f.name));
+  // 下載按鈕固定在同一欄：刪除鍵不管顯不顯示都佔同樣的位置（看不到的用 visibility:hidden，不是整個拿掉），下載鍵才不會跳位置
   const rowsHTML = (rows, showFolder) => rows.map((f) => {
-    const canDel = f.b64 && f.by && f.by === myId();
+    const canDel = canDeleteFile(f);
     return `<div class="lib-row-wrap">
-      <a class="lib-row" href="${R.library.link(f.id)}"><span class="lib-ic" aria-hidden="true">${R.library.icon(f)}</span><span class="lib-main"><b>${esc(T(f.name))}</b><span>${esc(T(f.desc))}</span></span><span class="lib-side"><span>${esc(T(showFolder ? folderName(f.folder) : f.dept))}</span><span>${esc(f.updated)}</span></span></a>
-      ${canDel ? `<button type="button" class="btn ghost sm" data-del="${f.id}" aria-label="${T("刪除")}" title="${T("刪除")}">✕</button>` : ""}
+      <a class="lib-row" href="${R.library.link(f.id)}"><span class="lib-ic" aria-hidden="true">${R.library.icon(f)}</span><span class="lib-main"><b>${esc(T(f.name))}</b><span>${esc(T(f.desc))}</span></span><span class="lib-side"><span>${esc(T(showFolder ? folderName(f.folder) : f.dept))}</span><span>${esc(f.updated)}</span><span>${size(f.size)}</span></span></a>
+      <div class="lib-acts">
+        <button type="button" class="btn ghost sm"${canDel ? ` data-del="${f.id}"` : ' tabindex="-1" aria-hidden="true" style="visibility:hidden"'} aria-label="${T("刪除")}" title="${T("刪除")}">✕</button>
+        <a class="btn ghost sm" href="${downloadHref(f)}" download="${esc(f.name)}" aria-label="${T("下載")}" title="${T("下載")}" onclick="event.stopPropagation()">⬇</a>
+      </div>
     </div>`;
   }).join("");
   // 刪除按鈕要在每次重畫清單內容後重新綁定；onDone 是刪除成功後要怎麼重畫

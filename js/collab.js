@@ -55,6 +55,17 @@
   const msgId = () => "m_" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
   const sysMsg = (db, conv, from, text, task) => db.msgs.push({ id: "m_" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), conv, from, at: nowIso(), text, files: [], sys: true, task });
 
+  // 任務需要的資料（js/library.js）：AI 的建議存在這台電腦，不寫進任務，免得蓋掉同時間別人對任務的修改
+  const REFS_KEY = "radar-task-refs-v1";
+  const readRefs = () => { try { return JSON.parse(localStorage.getItem(REFS_KEY) || "{}") || {}; } catch (e) { return {}; } };
+  async function taskRefs(tk) {
+    const cached = readRefs()[tk.id];
+    if (cached) return { files: cached, live: true };
+    const p = R.acct.profile(uid()), r = await R.library.suggest({ title: tk.title, desc: tk.desc, role: p.role, roleName: p.roleName });
+    if (r.live) try { localStorage.setItem(REFS_KEY, JSON.stringify(Object.assign(readRefs(), { [tk.id]: r.files }))); } catch (e) {}
+    return r;
+  }
+
   // ---------- AI：@AI、討論轉任務 ----------
   const AI_TAG = /(^|\s)@ai(?![a-z0-9])/i;
   const NEED_AI = "這個功能要先連上 AI：點右上角頭像 › AI 設定，輸入團隊密碼。";
@@ -240,6 +251,7 @@ ${transcript(conv)}` });
     R.openSheet({ title: esc(tk.title), modal: true, cls: "detail tk-modal", sub: `<span class="tk-st ${tk.status}">${t(statusLabel)}</span><span class="${overdue(tk) ? "late" : ""}">${t("期限")} ${esc(tk.due)}</span><span>${t("指派人：")}${esc(nm(tk.by))}</span>`, body: `
       ${tk.type === "group" ? `<div class="tk-groupbox">${t("這是小組任務，任何一人提交就算完成提交。")}<br>${t("一起負責：")}<b>${tk.assignees.map((a) => esc(nm(a))).join("、")}</b></div>` : `<div class="tk-who">${t("負責人：")}${esc(nm(tk.assignees[0]))}</div>`}
       ${tk.desc ? `<section class="d-sum"><h3>${t("說明")}</h3><p>${linkify(tk.desc)}</p></section>` : ""}
+      ${mine ? `<section class="d-sum tk-refs" id="tkRefs"><h3>${t("可能需要的資料")}</h3><span class="thinking">${t("查詢中…")}</span></section>` : ""}
       ${tk.submissions.length ? `<section class="tk-subs"><h3>${t("提交內容")}</h3>${tk.submissions.slice().reverse().map((s) => `<div class="tk-sub"><div class="tk-sub-h"><b>${esc(nm(s.by))}</b><span>${when(s.at)}</span></div>${s.text ? `<p>${linkify(s.text)}</p>` : ""}${s.files.length ? `<div class="file-list">${fileChips(s.files)}</div>` : ""}</div>`).join("")}</section>` : ""}
       ${returns.length ? `<section class="tk-subs"><h3>${t("主管評論")}</h3>${returns.slice().reverse().map((h) => `<div class="tk-sub ret"><div class="tk-sub-h"><b>${t("退回")}</b><span>${when(h.at)}</span></div><p>${linkify(h.comment)}</p></div>`).join("")}</section>` : ""}
       ${mine && tk.status === "in_progress" ? `<form class="tk-form" id="tkSubmit"><h3>${t("提交任務")}</h3><textarea id="tkText" rows="4" placeholder="${t("寫下說明，或附上檔案（PDF、Word、Excel 等）")}"></textarea>
@@ -247,6 +259,11 @@ ${transcript(conv)}` });
       ${mgr && tk.status === "submitted" ? `<div class="tk-form"><h3>${t("審核")}</h3><textarea id="tkComment" rows="3" placeholder="${t("退回時請寫下評論，會自動傳到聊天室")}"></textarea>
         <div class="row" style="justify-content:flex-end"><button class="btn lg" type="button" id="tkReturn">${t("退回")}</button><button class="btn primary lg" type="button" id="tkDone">${t("完成")}</button></div><p class="login-err" id="tkErr" role="alert"></p></div>` : ""}`,
       mount: (el) => {
+        const refs = el.querySelector("#tkRefs");
+        if (refs) taskRefs(tk).then((r) => {   // 沒有建議就不顯示這一區
+          if (!r.files.length) { refs.remove(); return; }
+          refs.innerHTML = `<h3>${t("可能需要的資料")}${r.live ? ` <span class="tag-ai">AI</span>` : ""}</h3><ul>${r.files.map((x) => { const f = R.library.get(x.id); return f ? `<li><a href="${R.library.link(f.id)}">${R.library.icon(f)} ${esc(t(f.name))}</a>${x.why ? `<span>${esc(x.why)}</span>` : ""}</li>` : ""; }).join("")}</ul>`;
+        });
         el.addEventListener("click", (e) => { const f = e.target.closest("[data-file]"); if (f) download(f.dataset.file, f.dataset.fname); const n = e.target.closest("[data-open-target]"); if (n) R.openTarget(n.dataset.openTarget); });
         const form = el.querySelector("#tkSubmit");
         if (form) {

@@ -7,6 +7,8 @@
 1. `python3 mock_data/generate_mock.py` → 產生 4 個 CSV
 2. `python3 mock_data/build_mock_db.py` → 把 CSV ＋示範事件、商品、利率等組成 `mock/mock-db.js`（前端載入用）
 
+3. `python3 mock_data/build_library.py` → 產生「資料庫」頁的模擬內部檔案（`assets/library/`）和清單 `js/library-data.js`，只用標準函式庫
+
 ## 檔案
 
 | 檔案 | 列數 | 欄位 |

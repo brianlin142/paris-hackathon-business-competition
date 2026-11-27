@@ -45,12 +45,53 @@
   const RULES = () => `${R.SYS}\n\n回答規則：\n- 先直接回答，再補充。可以用表格。\n- 每個事實後面附資料編號。\n- 問題如果資料庫查不到，第一句就說「資料庫中沒有相關資料」，再說有什麼相關資料。\n- 最後一行固定寫：【追問】問題一｜問題二｜問題三（三個使用者可能想接著問的問題）${window.I18N.lang === "en" ? "\n- 使用者的介面語言是英文：請全程用英文回答（資料庫是中文，公司與商品名稱可保留中文並附英文說明）；最後一行的「【追問】」標記保持不變，三個問題用英文寫。" : ""}\n\n以下是資料庫：\n${ctxAll()}`;
   R.assistantRules = RULES;   // 聊天室 @AI 共用同一套回答規則（js/collab.js）
   let chat = { id: null, turns: [] }, ctl = null;
+
+  // ---------- Agent 模式（F51）：一般模式（舊版，保留）／Agent 模式（api/agent.js）切換 ----------
+  const MODE_KEY = "radar-assistant-mode-v1"; // localStorage：chat｜agent
+  const getMode = () => { try { return localStorage.getItem(MODE_KEY) === "agent" ? "agent" : "chat"; } catch (e) { return "chat"; } };
+  const setMode = (m) => { try { localStorage.setItem(MODE_KEY, m); } catch (e) {} };
+  const SKILL_LABEL = { research: "研究問答" };
+  const TOOL_LABEL = { find_products: "查商品", get_product: "看商品規格", compare_products: "比較商品", get_rates: "查宣告利率", get_market_series: "查市場數據",
+    list_regs: "查法規", list_news: "查新聞與情報", kb_search: "搜尋知識庫", kb_get: "讀知識庫原文", use_skill: "載入做法（skill）" };
+  const AGENT_ERR = { unauthorized: "團隊密碼錯誤或已變更。", no_key: "伺服器沒有設定 AI 金鑰。", bad_request: "問題太長或格式有誤。", bad_skill: "沒有這個 skill。", rate_limited: "AI 請求太頻繁或已達免費額度上限，請稍後再試。", no_credit: "AI 供應商的額度用完了。" };
+  let agentInfo = null;
+  const argsShort = (a) => Object.entries(a || {}).map(([k, x]) => `${k}=${Array.isArray(x) ? x.join(",") : x}`).join("　").slice(0, 80);
+  // 答案：查證不過的句子標黃；[N…][P…][G…] 由 R.md 變成可點的編號；[M-…] 到市場數據；[K…] 開原文
+  const mdAgent = (answer, flagged, refInfo) => {
+    let src = String(answer || "");
+    for (const f of flagged || []) {
+      const sent = f.sentence.replace(/^\s*(?:[-*•]|\d+[.)、])\s+/, "");
+      if (sent && src.includes(sent)) src = src.replace(sent, "\uE000" + sent + "\uE001");
+    }
+    return R.md(src).replace(/\uE000/g, '<mark class="vf">').replace(/\uE001/g, "</mark>")
+      .replace(/\[(M-[A-Za-z0-9_]+)\]/g, (m, id) => `<button class="cite" data-go="${id === "M-rates" ? "market?item=rates" : "market"}" title="${esc(T("市場數據"))}">${esc(id)}</button>`)
+      .replace(/\[(K\d+)\]/g, (m, id) => { const i = (refInfo || {})[id]; return i && i.url ? `<a class="cite" href="${esc(i.url)}" target="_blank" rel="noopener" title="${esc(i.path || "")}">${esc(id)}</a>` : `<span class="cite" title="${esc(i ? i.path : T("知識庫段落"))}">${esc(id)}</span>`; });
+  };
+  const agentHTML = (a, i) => {
+    const steps = a.steps || [], fin = a.final, vf = a.verify;
+    const skill = (fin && fin.skill) || a.skill;
+    const stepsHTML = steps.length || a.running ? `<details class="ag-steps"${a.running ? " open" : ""}><summary>${skill ? T("做法：{s}", { s: T(SKILL_LABEL[skill] || skill) }) + "・" : ""}${T("查了 {n} 步", { n: steps.length })}</summary>
+      <ol>${steps.map((st) => `<li${st.error ? ' class="err"' : ""}><b>${esc(T(TOOL_LABEL[st.tool] || st.tool))}</b> <span class="mono small muted">${esc(argsShort(st.args))}</span> → ${esc(st.error ? st.error : st.summary)} <span class="small muted">${(st.ms / 1000).toFixed(1)}s</span></li>`).join("")}</ol></details>` : "";
+    if (a.running) return `<div class="ai-out">${stepsHTML}<span class="thinking">${esc(steps.length ? T("Agent 查資料中…（已查 {n} 步）", { n: steps.length }) : T("Agent 正在判斷要查什麼…"))}</span></div>`;
+    const res = (fin && fin.result) || {};
+    const fq = (res.followups || []).slice(0, 3);
+    const verifyHTML = vf ? (vf.ok
+      ? `<div class="ag-verify ok">${esc(T("查證：數字 {a}／{b}、出處 {c}／{d} 都對得上這次查到的資料。", { a: vf.numbers_ok, b: vf.numbers, c: vf.refs_ok, d: vf.refs }))}</div>`
+      : `<div class="ag-verify warn"><b>${esc(T("查證：{n} 句沒通過（答案裡標黃）", { n: vf.flagged.length }))}</b>・${esc(T("數字 {a}／{b}、出處 {c}／{d}", { a: vf.numbers_ok, b: vf.numbers, c: vf.refs_ok, d: vf.refs }))}<ul>${vf.flagged.map((x) => `<li>${esc(x.sentence.slice(0, 80))}<br><span class="small">${esc(x.problems.join("；"))}</span></li>`).join("")}</ul></div>`) : "";
+    return `<div class="ai-out">${stepsHTML}<div class="md">${mdAgent(res.answer || a.text, vf && vf.flagged, fin && fin.ref_info)}</div>
+      ${res.incomplete ? `<p class="note">⚠ ${esc(T("沒有做完：{r}", { r: res.incomplete }))}</p>` : ""}${verifyHTML}
+      ${fin ? `<p class="note">${esc([T("Agent 模式"), skill && T(SKILL_LABEL[skill] || skill), fin.provider && `${fin.provider} · ${fin.model}`, T("工具 {n} 次", { n: fin.tool_calls }), `${Math.round(fin.ms / 1000)} ${T("秒")}`].filter(Boolean).join("・"))}</p>` : ""}
+      <div class="row" style="margin-top:8px"><button class="btn sm ghost" data-copy="${i}">${T("複製")}</button></div>
+      ${fq.length ? `<div class="row" style="margin-top:8px"><span class="small muted">${T("追問：")}</span>${fq.map((q) => `<button class="chip btnlike" data-fq="${esc(q)}">${esc(q)}</button>`).join("")}</div>` : ""}</div>`;
+  };
   R.askAssistant = (q) => { R.pendingQ = q; R.go("assistant"); };
   R.ROUTES.assistant = (v) => {
     v.innerHTML = `<div class="ph"><div><div class="eyebrow">${T("I・AI 研究助理")}</div><h1>${T("AI 研究助理")}</h1><p>${T("用自然語言問市場與競品問題。答案只根據資料庫內容，一律附來源編號，點擊編號可以看原文；查不到就直接說沒有。")}</p></div>
-      <div class="acts"><button class="btn" id="newChat">${T("新對話")}</button><button class="btn" id="saveChat">${T("存檔對話")}</button></div></div>
+      <div class="acts"><div class="seg" role="group" aria-label="${T("模式")}" id="modeSeg"><button type="button" data-mode="chat">${T("一般模式")}</button><button type="button" data-mode="agent">${T("Agent 模式")}</button></div>
+        <label class="sr" for="skillSel">${T("做法（skill）")}</label><select id="skillSel" hidden><option value="">${T("自動（agent 自己挑做法）")}</option></select>
+        <button class="btn" id="newChat">${T("新對話")}</button><button class="btn" id="saveChat">${T("存檔對話")}</button></div></div>
       <div class="grid g-main" style="align-items:start">
-        <div class="stack" style="gap:0"><div class="card" style="min-height:360px"><div class="chat" id="chat"></div></div>
+        <div class="stack" style="gap:0"><p class="note" id="modeNote" style="margin:0 0 8px"></p><div class="card" style="min-height:360px"><div class="chat" id="chat"></div></div>
           <div class="composer"><label class="sr" for="ask">${T("問題")}</label><textarea id="ask" rows="2" placeholder="${T("例如：最近哪幾家公司在搶銀行通路？（Enter 送出，Shift+Enter 換行）")}"></textarea><button class="btn primary" id="send">${T("送出")}</button><button class="btn" id="stop" hidden>${T("停止")}</button></div></div>
         <div class="stack" style="gap:16px">
           <section class="card"><div class="card-h"><h3>${T("建議問題")}</h3><span class="code">I4</span></div><div class="stack" style="gap:6px">${SUGG.map((q, i) => `<button class="btn ghost sm" style="justify-content:flex-start;text-align:left;white-space:normal" data-q="${i}">${esc(q)}${i === 5 ? ` <span class="note">${T("（測試查無資料 I6）")}</span>` : ""}</button>`).join("")}</div></section>
@@ -63,6 +104,7 @@
       R.$$("[data-share]", v).forEach((b) => (b.onclick = () => shareDialog(S.chats.find((x) => x.id === b.dataset.share)))); };
     const msgHTML = (t, i) => {
       if (t.role === "user") return `<div class="msg u">${esc(t.content)}</div>`;
+      if (t.agent) return `<div class="msg a">${agentHTML(t.agent, i)}</div>`;
       const { body, fq } = splitFollow(t.content);
       return `<div class="msg a"><div class="ai-out"><div class="md">${R.md(body)}</div>${t.meta ? R.aiMeta(t.meta) : ""}
         <div class="row" style="margin-top:8px">${/\|\s*-{2,}/.test(body) ? `<button class="btn sm" data-tbl="${i}">${T("匯出 Excel")}</button>` : ""}<button class="btn sm ghost" data-copy="${i}">${T("複製")}</button></div>
@@ -71,14 +113,54 @@
     const renderChat = () => {
       box.innerHTML = chat.turns.length ? chat.turns.map(msgHTML).join("") : `<div class="empty">${T("從右邊的建議問題開始，或直接輸入問題。")}<br>${esc(T("示範問題：「{q}」", { q: SUGG[0] }))}</div>`;
       R.$$("[data-fq]", box).forEach((b) => (b.onclick = () => ask(b.dataset.fq)));
-      R.$$("[data-copy]", box).forEach((b) => (b.onclick = () => R.copy(splitFollow(chat.turns[+b.dataset.copy].content).body)));
+      R.$$("[data-copy]", box).forEach((b) => (b.onclick = () => { const t = chat.turns[+b.dataset.copy]; R.copy(t.agent ? t.content : splitFollow(t.content).body); }));
       R.$$("[data-tbl]", box).forEach((b) => (b.onclick = () => {
         const body = splitFollow(chat.turns[+b.dataset.tbl].content).body; const lines = body.split("\n").filter((l) => /^\s*\|/.test(l) && !/^\s*\|?\s*:?-{2,}/.test(l));
         const rows = lines.map((l) => l.trim().replace(/^\||\|$/g, "").split("|").map((c) => c.trim().replace(/\*\*/g, "")));
         const q = chat.turns[+b.dataset.tbl - 1]; R.audit("AI 回答匯出比較表", ""); R.exportXLSX(`${String(q ? q.content : "AI 回答表格").slice(0, 20)}.xlsx`, [{ name: "比較表", rows }]);
       }));
     };
-    const ask = async (q) => {
+    const seg = R.$("#modeSeg", v), skSel = R.$("#skillSel", v), modeNote = R.$("#modeNote", v);
+    const loadAgentInfo = async () => {
+      if (agentInfo && agentInfo.ok) return agentInfo;
+      agentInfo = await window.API.agentInfo({ accessCode: R.AI.code() });
+      skSel.innerHTML = `<option value="">${T("自動（agent 自己挑做法）")}</option>` + ((agentInfo && agentInfo.skills) || []).map((sk) => `<option value="${esc(sk.name)}" title="${esc(sk.description)}">${esc(T(SKILL_LABEL[sk.name] || sk.name))}</option>`).join("");
+      return agentInfo;
+    };
+    const drawMode = () => {
+      const m = getMode();
+      seg.querySelectorAll("[data-mode]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.mode === m)));
+      skSel.hidden = m !== "agent";
+      modeNote.textContent = m === "agent" ? T("Agent 模式：AI 會自己挑工具、一步一步查資料，畫面列出每一步、出處與程式查證的結果；一題約 30–60 秒。") : "";
+    };
+    seg.onclick = (e) => { const b = e.target.closest("[data-mode]"); if (!b) return; setMode(b.dataset.mode); drawMode(); if (b.dataset.mode === "agent") loadAgentInfo(); R.audit("切換研究助理模式", b.dataset.mode); };
+    const askAgent = async (q) => {
+      if (!R.AI.live) { R.toast(T("Agent 模式要先連上即時 AI（點右上角的 AI 狀態輸入團隊密碼）；這次改用一般模式。")); return askChat(q); }
+      const info = await loadAgentInfo();
+      if (!info || !info.ok) { R.toast(T("伺服器還沒有 Agent 功能（要部署新版，或在本機 npm run dev）；這次改用一般模式。")); return askChat(q); }
+      chat.turns.push({ role: "user", content: q }); renderChat();
+      const live = { steps: [], skill: null, running: true };
+      const holder = document.createElement("div"); holder.className = "msg a"; box.appendChild(holder);
+      const draw = () => { holder.innerHTML = agentHTML(live, -1); holder.scrollIntoView({ block: "nearest" }); };
+      draw();
+      ctl = new AbortController(); R.$("#stop", v).hidden = false; R.$("#send", v).disabled = true;
+      try {
+        await window.API.agent({ request: q, skill: skSel.value || undefined, model: R.AI.model() }, { accessCode: R.AI.code(), signal: ctl.signal, onEvent: (ev) => {
+          if (ev.type === "step") live.steps.push(ev); else if (ev.type === "skill") live.skill = ev.name; else if (ev.type === "final") live.final = ev; else if (ev.type === "verify") live.verify = ev; else if (ev.type === "error") live.error = ev;
+          draw();
+        } });
+        if (!live.final) throw { code: (live.error && live.error.error) || "upstream_error" };
+        chat.turns.push({ role: "assistant", content: live.final.result.answer || "", agent: { steps: live.steps, skill: live.final.skill, final: live.final, verify: live.verify } });
+        R.audit("AI agent：" + (live.final.skill || ""), live.verify && live.verify.ok ? "查證通過" : "查證有標黃");
+      } catch (e) {
+        const msg = e && e.code === "cancelled" ? T("（已停止）") : "⚠ " + T(AGENT_ERR[e && e.code] || "Agent 發生錯誤，請再試一次，或切回一般模式。");
+        chat.turns.push({ role: "assistant", content: msg, agent: { steps: live.steps, skill: live.skill, text: msg } });
+      }
+      holder.remove(); renderChat(); box.lastElementChild && box.lastElementChild.scrollIntoView({ block: "nearest" });
+      R.$("#stop", v).hidden = true; R.$("#send", v).disabled = false;
+    };
+    const ask = (q) => { q = (q || "").trim(); if (!q) return; return getMode() === "agent" ? askAgent(q) : askChat(q); };
+    const askChat = async (q) => {
       q = (q || "").trim(); if (!q) return;
       chat.turns.push({ role: "user", content: q }); renderChat();
       const holder = document.createElement("div"); holder.className = "msg a"; holder.innerHTML = `<div class="ai-out"><span class="thinking">${T("AI 查詢資料庫並撰寫中…")}</span></div>`; box.appendChild(holder); holder.scrollIntoView({ block: "nearest" });
@@ -101,6 +183,7 @@
     R.$$("[data-q]", v).forEach((b) => (b.onclick = () => ask(SUGG[+b.dataset.q])));
     R.$("#newChat", v).onclick = () => { chat = { id: null, turns: [] }; renderChat(); };
     R.$("#saveChat", v).onclick = () => { if (!chat.turns.length) return R.toast(T("目前沒有對話內容")); const t = chat.turns[0].content.slice(0, 24); if (chat.id) { const c = S.chats.find((x) => x.id === chat.id); if (c) c.turns = chat.turns; } else { chat.id = R.uid(); S.chats.unshift({ id: chat.id, title: t, ts: R.now(), turns: chat.turns }); } R.save(); R.audit("存檔對話", t); renderSaved(); R.toast(T("對話已存檔")); };
+    drawMode(); if (getMode() === "agent") loadAgentInfo();
     renderChat(); renderSaved();
     if (R.pendingQ) { const q = R.pendingQ; R.pendingQ = null; ask(q); }
   };

@@ -291,5 +291,12 @@ fm = async () => { throw Object.assign(new Error("x"), { code: "rate_limited" })
 e = await runAgent({ request: "x", complete: fm }).catch((x) => x);
 check("還沒查到任何資料就失敗 → 照常回錯誤代碼", e.code === "rate_limited");
 
+// ---------- 實測發現：全形括號的出處、標題裡的日期 ----------
+const { normalizeRefs } = await import("../api/_agent/loop.js");
+check("出處寫成【M-rates】、［P101］、[ N500 ] → 統一成 [M-rates] [P101] [N500]", normalizeRefs("甲【M-rates】乙［P101］丙[ N500 ]") === "甲[M-rates]乙[P101]丙[N500]");
+fm = fakeModel((n) => n === 1 ? { toolCalls: [call("get_rates", {})] } : finalJSON({ answer: "### 宣告利率（2026-10）\n- 國泰中位數 4%【M-rates】。" }));
+res = await runAgent({ request: "x", complete: fm });
+check("最終答案的全形出處被統一、Markdown 標題不查證 → 查證通過", res.result.answer.includes("[M-rates]") && res.verify.ok, JSON.stringify(res.verify.flagged));
+
 console.log(`\n${pass} 通過，${bad} 失敗`);
 process.exitCode = bad ? 1 : 0;

@@ -8,7 +8,7 @@ const FW = (s) => String(s).replace(/[０-９．％，]/g, (c) => "0123456789.%,
 const norm = (s) => FW(s).replace(/(\d),(?=\d{3})/g, "$1");
 
 export function sentences(answer) {
-  return String(answer || "").split(/(?<=[。！？!?])|\n+/).map((s) => s.trim()).filter((s) => s && /[\p{L}\d]/u.test(s));
+  return String(answer || "").split(/(?<=[。！？!?])|\n+/).map((s) => s.trim()).filter((s) => s && /[\p{L}\d]/u.test(s) && !/^#{1,6}\s/.test(s)); // Markdown 標題不查
 }
 
 export function numbersIn(s) {

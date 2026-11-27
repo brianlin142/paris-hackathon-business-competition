@@ -262,6 +262,16 @@ table.t { width: 100%; border-collapse: collapse; font-size: 13px; }
 .cite:hover { text-decoration: underline; }
 .thinking { display: inline-flex; gap: 8px; align-items: center; color: var(--muted); font-size: 13px; }
 .thinking::before { content: ""; width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--line-strong); border-top-color: var(--accent); animation: spin 0.8s linear infinite; }
+/* AI 研究助理的 Agent 模式（F51） */
+.ag-steps { margin: 0 0 10px; font-size: 13px; }
+.ag-steps summary { cursor: pointer; color: var(--muted); }
+.ag-steps ol { margin: 6px 0 0 20px; padding: 0; display: grid; gap: 3px; }
+.ag-steps li.err { color: var(--crit-ink); }
+mark.vf { background: var(--warn-soft); color: inherit; border-bottom: 2px solid var(--warn); padding: 0 1px; }
+.ag-verify { margin-top: 10px; padding: 8px 10px; border-radius: 6px; font-size: 13px; }
+.ag-verify.ok { background: var(--accent-soft); }
+.ag-verify.warn { background: var(--warn-soft); color: var(--warn-ink); }
+.ag-verify ul { margin: 6px 0 0 18px; padding: 0; }
 @keyframes spin { to { transform: rotate(360deg); } }
 .conf { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; }
 .conf i { width: 28px; height: 4px; border-radius: 2px; background: var(--surface-2); position: relative; overflow: hidden; display: inline-block; }

@@ -26,6 +26,12 @@
 
 ## 紀錄（新的在上）
 
+### 2026-11-27 Agent 模式介面（F51）；本機 .env 連到正式資料庫的保護
+- AI 研究助理頁加「一般模式／Agent 模式」切換（記在 localStorage `radar-assistant-mode-v1`）與 skill 選單；Agent 模式即時顯示每一步（可收合）、答案（查證不過的句子標黃）、查證區、可點的出處（`P…`、`N…`、`G…` 開原文，`M-…` 到市場數據，`K…` 開知識庫段落的原文網址）、追問。`js/api.js` 加 `API.agent`、`API.agentInfo`；`dev-server.js` 加 `/api/agent`（之前本機沒轉，介面會退回一般模式）。英文字串補進 `js/i18n-en.js`。
+- **無頭 Chrome 實測**（本機 `npm run dev`，shell 把 Redis 與團隊密碼設成空的，不碰正式資料庫）：問「各家美元利變商品的宣告利率水準如何？」→ 載入研究問答 → 查宣告利率 → 答案 14 個出處都可點，查證數字 38／38、出處 14／14，約 20 秒（這次 Gemini 失敗、由 Groq 回答）。
+- 實測發現：Groq 的模型會把出處寫成全形【M-rates】，查證認不得 → 最終答案先把【】［］統一成 [ ]；Markdown 標題裡的日期不查證。
+- Brian 把 Redis、`AUTH_SECRET` 填進本機 `.env`：本機 `npm run dev` 現在連到正式的團隊資料庫。發現 `ACCT_MEMORY=1` 原本擋不住（有 Redis 網址就用 Redis）→ 改成 `ACCT_MEMORY=1` 一律用記憶體（`api/_acct/store.js`）。`.env` 多出的 `KV_URL`、`REDIS_URL`（Vercel 自動產生、程式沒用）補進 `.env.example`。**正式網站要接資料庫，還是要把這些值加到 Brian 的 Vercel 專案**（本機 `.env` 不會上傳）。
+
 ### 2026-11-27 AI agent（F43–F46）
 - 新增 `api/agent.js`（`GET` 列 skill 與工具、`POST` NDJSON 串流每一步、最終結果、查證）、`api/_agent/`（`loop.js` 執行迴圈、`skills.js` skill 機制、`schema.js` 參數驗證、`outputs.js` 輸出格式、`verify.js` 查證、`data.js` 讀 `real-data.js`）、`agent/tools/`（10 個唯讀工具與註冊表）、`agent/skills/research/SKILL.md`（研究問答，預設）。`vercel.json` 加 `api/agent.js` 的時限與 `includeFiles`。
 - 測試 `tools/test_agent.mjs` 擴充到 85 項（每個工具、AG01–AG03、AG05、SK01、SK02、中途換供應商、`api/agent.js`），全過。

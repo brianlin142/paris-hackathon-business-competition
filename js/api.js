@@ -484,6 +484,44 @@
     getHome: route("getHome", mockGetHome, (role) => http("GET", "/home?role=" + role)),
   };
 
+  // ---------------- AI agent（F43、F51：api/agent.js） ----------------
+  // agentInfo()：{ ok, authorized, skills:[{name, description, output}], tools, budget }；連不上回 null
+  // agent(input, opts)：input { request, skill?, model? }；opts { accessCode, onEvent(ev), signal }；回傳收到的全部事件
+  //   事件：{type:"skill"|"step"|"final"|"verify"|"error"}（見 api/agent.js）；HTTP 錯誤 throw { code }
+  const AGENT_ENDPOINT = "api/agent";
+  window.API.agentInfo = async function (opts = {}) {
+    try {
+      const r = await fetch(AGENT_ENDPOINT, { headers: { "x-access-code": opts.accessCode || "" }, cache: "no-store" });
+      return r.ok ? await r.json() : null;
+    } catch (e) { return null; }
+  };
+  window.API.agent = async function (input, opts = {}) {
+    let res;
+    try {
+      res = await fetch(AGENT_ENDPOINT, { method: "POST", headers: { "content-type": "application/json", "x-access-code": opts.accessCode || "" }, body: JSON.stringify(input), signal: opts.signal });
+    } catch (e) { throw { code: opts.signal && opts.signal.aborted ? "cancelled" : "upstream_error" }; }
+    if (!res.ok) { const j = await res.json().catch(() => ({})); throw { code: j.error || (res.status === 401 ? "unauthorized" : "upstream_error") }; }
+    const reader = res.body.getReader(), dec = new TextDecoder(), events = [];
+    let buf = "";
+    try {
+      for (;;) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buf += dec.decode(value, { stream: true });
+        let i;
+        while ((i = buf.indexOf("\n")) >= 0) {
+          const line = buf.slice(0, i); buf = buf.slice(i + 1);
+          if (!line.trim()) continue;
+          const ev = JSON.parse(line); events.push(ev);
+          if (opts.onEvent) opts.onEvent(ev);
+        }
+      }
+    } catch (e) {
+      throw { code: opts.signal && opts.signal.aborted ? "cancelled" : "upstream_error", events };
+    }
+    return events;
+  };
+
   // ---------------- AI 研究助理（沿用現有的 Vercel api/ai.js，不分 mock／真實） ----------------
   // input：{ messages:[{role, content}], tier, images }；opts：{ accessCode, onText({ text }), signal }
   // 回傳 { data: { text, truncated, provider, model, usage, fallback }, meta }；失敗 throw { code, message, text（已收到的部分文字） }

@@ -1,10 +1,11 @@
 /* api/_acct/store.js — 帳號資料庫（Upstash Redis，用 REST 呼叫，不需要額外套件）
  * 環境變數（Vercel 市集安裝 Upstash Redis 後會自動加入，兩組名稱擇一）：
  *   KV_REST_API_URL / KV_REST_API_TOKEN，或 UPSTASH_REDIS_REST_URL / UPSTASH_REDIS_REST_TOKEN
- * 本機測試：ACCT_MEMORY=1 改用記憶體（重開機資料就沒了，只供測試）。
+ * 本機測試：ACCT_MEMORY=1 改用記憶體（重開機資料就沒了，只供測試；有設 Redis 網址也一樣用記憶體）。
  * 資料全部是 JSON 字串，鍵名：acct:user:{id}、acct:email:{email}、acct:ids、acct:audit、acct:lock:{email}、acct:seeded
  */
-const URL_ = () => process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL || "";
+// ACCT_MEMORY=1 一律用記憶體，即使 .env 有 Redis 網址（2026-11-27：本機 .env 填了正式資料庫時，測試不會寫進正式資料）
+const URL_ = () => (process.env.ACCT_MEMORY === "1" ? "" : process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL || "");
 const TOKEN = () => process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN || "";
 const mem = new Map();
 const memH = new Map();   // 記憶體模式的 hash

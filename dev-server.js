@@ -1,4 +1,4 @@
-/* dev-server.js — 本機測試用：提供網頁檔案，並把 /api/ai 轉給 api/ai.js（部署到 Vercel 時不會用到這支） */
+/* dev-server.js — 本機測試用：提供網頁檔案，並把 /api/ai、/api/agent、/api/kb、/api/v1 轉給 api/ 底下對應的程式（部署到 Vercel 時不會用到這支） */
 import http from "node:http";
 import { readFile } from "node:fs/promises";
 import { extname, join, normalize } from "node:path";
@@ -8,6 +8,7 @@ import * as acct from "./api/acct.js";
 import * as sync from "./api/sync.js";
 import * as files from "./api/files.js";
 import * as kb from "./api/kb.js";
+import * as agent from "./api/agent.js";
 import { order as aiOrder } from "./api/_ai/providers.js";
 
 const PORT = Number(process.env.PORT) || 3000;
@@ -54,8 +55,8 @@ http.createServer(async (req, res) => {
     } catch (e) { console.error("AI 轉發失敗：", e); if (!res.headersSent) res.writeHead(502, { "content-type": "application/json" }); res.end(JSON.stringify({ error: "upstream_error" })); }
     return;
   }
-  if (url.pathname === "/api/ai") {
-    const handler = ai[req.method];
+  if (url.pathname === "/api/ai" || url.pathname === "/api/agent") {   // AI 代理與 AI agent（F43）：都用串流回應
+    const handler = (url.pathname === "/api/ai" ? ai : agent)[req.method];
     if (!handler) { res.writeHead(405).end(); return; }
     const ctl = new AbortController();
     res.on("close", () => ctl.abort());

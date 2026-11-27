@@ -48,6 +48,8 @@ const summarize = (name, r) => {
   return "完成";
 };
 
+export const normalizeRefs = (s) => String(s).replace(/[【［\[]\s*([A-Z]{1,2}-?[A-Za-z0-9_]+)\s*[】］\]]/g, "[$1]");
+
 const parseFinal = (t) => {
   const s = String(t || "").trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "");
   try { return JSON.parse(s); } catch (e) {}
@@ -66,7 +68,7 @@ export async function runAgent({ request, skill, complete = defaultComplete, reg
   const allowed = () => (active ? active.tools.filter((n) => registry.has(n)) : [...registry.keys()].filter((n) => n !== "use_skill")).concat(active ? [] : ["use_skill"]);
   const defs = () => allowed().map((n) => registry.get(n)).filter(Boolean).map((t) => ({ name: t.name, description: t.description, schema: t.schema }));
   const messages = [{ role: "system", content: systemPrompt(sk, preset) }, { role: "user", content: request }];
-  const refs = new Set(), evidence = [], steps = [], drafts = [];
+  const refs = new Set(), evidence = [], steps = [], drafts = [], refInfo = {};
   let calls = 0, tokens = 0, stop = null, last = null, rounds = 0, prefer = null, roundErrors = [];
   if (preset) emit({ type: "skill", name: preset.name, by: "user" });
 
@@ -106,6 +108,7 @@ export async function runAgent({ request, skill, complete = defaultComplete, reg
         }
       }
       for (const x of (result && result.refs) || []) refs.add(x);
+      for (const x of (result && Array.isArray(result.results) && result.results) || []) if (x.ref && /^K/.test(x.ref)) refInfo[x.ref] = { path: x.path, url: x.url || null, date: x.date || null }; // 知識庫段落：前端點了開原文
       if (call.name !== "use_skill") evidence.push(JSON.stringify(result));
       const step = { type: "step", step: calls, tool: call.name, args: call.args, summary: summarize(call.name, result), ms: Date.now() - t1, ...(result && result.error ? { error: result.error } : {}) };
       steps.push(step); emit(step);
@@ -123,10 +126,11 @@ export async function runAgent({ request, skill, complete = defaultComplete, reg
   let result = parseFinal(last && last.text), formatErrors = [];
   if (!result) { formatErrors = ["模型沒有回 JSON"]; result = { not_found: false, answer: (last && last.text) || "（沒有產生結果）", sources: [], followups: [] }; }
   else formatErrors = validate(OUTPUTS[outName], result);
+  if (typeof result.answer === "string") result.answer = normalizeRefs(result.answer); // 有的模型寫【M-rates】、［P101］：統一成 [ ]
   if (incomplete) result.incomplete = incomplete;
   const check = verify(result.answer || "", refs, evidence.join("\n"));
   const final = { type: "final", skill: active ? active.name : DEFAULT_SKILL, output: outName, result, ...(formatErrors.length ? { format_errors: formatErrors } : {}),
-    ...(drafts.length ? { drafts } : {}), tool_calls: calls, rounds, tokens, ms: Date.now() - t0, provider: last && last.provider, model: last && last.model, refs: [...refs] };
+    ...(drafts.length ? { drafts } : {}), ...(Object.keys(refInfo).length ? { ref_info: refInfo } : {}), tool_calls: calls, rounds, tokens, ms: Date.now() - t0, provider: last && last.provider, model: last && last.model, refs: [...refs] };
   emit(final);
   emit({ type: "verify", ...check });
   return { ...final, verify: check, steps, messages };

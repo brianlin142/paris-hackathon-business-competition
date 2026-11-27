@@ -13,5 +13,7 @@
 
 ```bash
 python3 scripts/check_architecture.py
-node tools/test_api.js && node tools/test_acct.mjs && node tools/test_sync.mjs && node tools/test_files.mjs && node tools/test_deploy.mjs
+node tools/test_api.js && node tools/test_acct.mjs && node tools/test_sync.mjs && node tools/test_files.mjs && node tools/test_deploy.mjs && node tools/test_env.mjs
 ```
+
+7. **不讀、不印、不 commit `.env`**（README R15）：真正的值在根目錄的 `.env`，只有 Brian 填。要知道設定好了沒，只能執行 `node tools/check_env.mjs`（只列名稱與已填／未填）；不能用 Read、`cat`、`grep`、`source` 或任何會顯示內容的方式打開它，也不要請 Brian 把值貼在對話裡。`.claude/settings.json` 的 `permissions.deny` 擋 `Read(./.env)`。要新增名稱時，在 `.env.example` 加，再請 Brian 照著加進 `.env`（或用 `>>` 只追加名稱，不讀原內容）。`kb/data/` 是本機知識庫資料，也不進 git（R16）。

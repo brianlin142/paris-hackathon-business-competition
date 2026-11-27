@@ -6,6 +6,7 @@
      資料夾寫成 `路徑/`。用途欄標 [整批] 的資料夾，裡面的檔案可以不列。
    - 第一欄寫到的路徑都要存在。
    - [整批] 資料夾裡不能有程式碼檔。
+   - `.env`（`.env.example` 以外）和 `kb/data/` 底下的檔案不能被 git 追蹤（EN01、R16）。
 2. 資料表與資料鍵：下面這些名稱都要出現在 ARCHITECTURE.md 的反引號裡。
    - api/sync.js 的 COLLS（Redis 的團隊共享集合）
    - api/acct.js、api/sync.js 用到的 Redis 鍵前綴（"acct:..."、"shared:..."）
@@ -103,6 +104,13 @@ def main():
             need.add(f)
         elif os.path.splitext(f)[1].lower() in CODE_EXT:
             problems.append("[整批] 資料夾裡有程式碼檔，要單獨列出並移出 [整批]：%s" % f)
+    # EN01／R16：秘密設定檔與知識庫資料不能進 git
+    for f in files:
+        name = f.rsplit("/", 1)[-1]
+        if (name == ".env" or name.startswith(".env.")) and f != ".env.example":
+            problems.append("秘密設定檔被 git 追蹤，要 git rm --cached：%s" % f)
+        if f.startswith("kb/data/"):
+            problems.append("知識庫資料被 git 追蹤（R16），要 git rm --cached：%s" % f)
     for p in sorted(need - set(rows)):
         problems.append("沒寫進 ARCHITECTURE.md 第 2 節：`%s`" % p)
     for p in sorted(rows):

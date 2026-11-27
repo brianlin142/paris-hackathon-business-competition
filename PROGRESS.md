@@ -4,11 +4,11 @@
 
 ## 現在
 
-- **現在在做什麼**：2026-11-27 完成兩份 README 變更的程式部分，本機測試全過：
-  - 第一份「聊天紀錄與檔案改成存伺服器」（F28–F32）。
-  - 第二份「正式網站改回 Brian 的 Vercel」（F33–F35）。
-  - 等 Brian 在 Vercel 控制台切換，切換後再做線上驗證。
+- **現在在做什麼**：
+  - 2026-11-27 完成兩份 README 變更的程式部分，本機測試全過：第一份「聊天紀錄與檔案改成存伺服器」（F28–F32）、第二份「正式網站改回 Brian 的 Vercel」（F33–F35）。等 Brian 在 Vercel 控制台切換，切換後再做線上驗證。
+  - 2026-11-27 開始做第三份「知識庫、AI agent 與 skills」（F36–F51）：**第一步 F36 秘密設定檔已完成，等 Brian 在 `.env` 填金鑰**；接著做 F42 模型出口（計畫在 `docs/plan-知識庫與Agent.md`）。
 - **下一步**：
+  0. **Brian 在 `.env` 填金鑰**（用編輯器直接打開 `.env` 貼上，不貼在對話裡）：至少 `GEMINI_API_KEY`、`GROQ_API_KEY`；填完執行 `node tools/check_env.mjs` 確認「已填」。之後 Claude Code 做 F42，用 `tools/probe_ai.mjs` 驗證 Gemini 的相容介面。另外要準備：爬蟲的 `intel.db`（這台電腦找不到）、安裝本機 Ollama 與 `bge-m3`（還沒裝）。
   1. **Brian 照 `部署說明.md`「切換到 Brian 的 Vercel 專案」切換**：
      - 跟 Aaron 私訊要環境變數，加到 Brian 的專案（Production）。
      - 確認專案連 GitHub `main`，然後 push。
@@ -22,6 +22,18 @@
   8. 2026-12-05 複賽工作坊（至少半數組員出席）；2026-12-07 – 12-24 複賽收件。
 
 ## 紀錄（新的在上）
+
+### 2026-11-27 開始做知識庫、AI agent 與 skills
+- 依 `README變更_20261127_第三份_知識庫與Agent.md` 整合進 README：F36–F51 加進第 3 節（F25 改成「規格見 F37–F49」、F26 註明 F42 還沒做）、技術選擇加 AI agent 與知識庫兩列、規則 R13–R16、明確不做、待決定；第 2、3 節的設計與驗收測試、demo 腳本、開發順序放進新的第 10 節「AI agent 設計」。計畫在 `docs/plan-知識庫與Agent.md`。
+- **先確認的前提**：
+  - Node 24.14.1 內建 `node:sqlite`（SQLite 3.51.2）與 Python 3.10.7 的 `sqlite3`（SQLite 3.37.2）都能用 FTS5 trigram，實測中文查詢可用 → F41 決定用 `node:sqlite`。
+  - 本機 Ollama 沒安裝；爬蟲的 `intel.db` 在這台電腦找不到 → 都列進 README 待決定，請 Brian 準備。
+  - 原本沒有 `.env`；既有程式讀環境變數都把空字串當沒設，值全空的 `.env` 不會改變行為（實測 `npm run dev` 照舊，`/.env` 回 403）。
+- **F36 秘密設定檔（完成）**：
+  - 新增 `.env`（不進 git、權限 600，25 個名稱、值全空；建立後 Claude Code 不再讀它）。
+  - `.env.example` 改成 6 組 25 個名稱，每個一行用途與申請位置。
+  - 新增 `.claude/settings.json`（`permissions.deny: Read(./.env)`）、`tools/check_env.mjs`（只列已填／未填）、`tools/test_env.mjs`（EN01、EN02 等 18 項全過）。
+  - `scripts/check_architecture.py` 多檢查 `.env`、`kb/data/` 沒被追蹤；`.gitignore` 加 `kb/data/`；CLAUDE.md 加第 7 條、第 6 條加 `test_env.mjs`。
 
 ### 2026-11-27 發現有兩個 Vercel 網站；正式網站改回 Brian 的專案
 - 依 `README變更_20261127_第二份_正式網站改回Brian的Vercel.md` 整合進 README（現況快照、技術選擇的部署列、F33–F35、明確不做、待決定），計畫在 `docs/plan-部署改回Brian.md`。
@@ -125,6 +137,11 @@
 | 2026-11-27 | 初始化指令寫「至少有 `backend-spec.md`、`auth-spec.md`」 | 兩份在 `docs/` | 照實際位置連結 |
 | 2026-11-27 | `Claude協作流程.md` 寫初始化指令在 `claude/` 資料夾 | 在 repo 根目錄，而且有一份內容相同的 `(1)` 副本 | 不移動；Brian 同意後刪掉 `(1)` 副本，其餘一起 commit |
 | 2026-11-27 | `js/roles.js` 檔頭寫「首頁依 `ROLE_CONFIG[role].widgets` 排版」、`js/api.js` 檔頭寫「所有頁面只能呼叫 `window.API`」 | 首頁 `js/home.js` 直接讀 `R.allNews`、`R.collab`，沒有呼叫 `API.getHome`，也沒用 `widgets`；只有 `js/pages.js`、`js/components.js` 經過 `window.API` | 以程式為準：README R8 改成只約束 `js/pages.js`、`js/components.js`；ARCHITECTURE 照實寫；註解沒改，列入待辦 |
+| 2026-11-27 | 第三份第 6 節：不需要網路的測試「加進 CLAUDE.md 第 6 條」；F36：「寫進 CLAUDE.md 規則」 | CLAUDE.md 第 6 條是 commit 前要跑的指令 | `test_env.mjs` 加進第 6 條；不讀 `.env` 的規則新增為第 7 條，既有編號不動 |
+| 2026-11-27 | 第二份 F35 的紀錄寫「`.env.example` 列出全部 14 個環境變數」 | 實際列了 12 個（14 是把 Vercel 自動提供的 `VERCEL`、`VERCEL_GIT_COMMIT_SHA` 也算進去） | 第三份 F36 合併後是 25 個：F35 的 12 個＋第三份 10 個＋程式已在用但沒列的 `OLLAMA_MODEL_TRANSLATE`、`ACCT_MEMORY`、`PORT`；ARCHITECTURE 的數字一起改 |
+| 2026-11-27 | 第三份 F36 的名稱表只列 AI 與知識庫 | `.env` 也是本機開發讀的檔，帳號、Blob 的名稱（`KV_REST_API_URL`、`AUTH_SECRET`、`BLOB_READ_WRITE_TOKEN`）也會被讀 | `.env` 與 `.env.example` 名稱一致，都列；說明寫「本機通常留空（填了本機就會連到正式資料庫）」 |
+| 2026-11-27 | 第三份 F36：「`kb/` 的 Python 程式讀同一個 `.env`」 | `kb/` 還不存在 | F37 建 `kb/config.py` 時做（自己解析 `.env`，不印值），計畫第 4 節 |
+| 2026-11-27 | 第三份 F41：讀 SQLite 用 `node:sqlite` 或 Python 小服務，由 Claude Code 決定（推論，先確認 FTS5 trigram 可用） | 實測 Node 24.14.1 的 `node:sqlite` 可以建 trigram 表並查中文 | 用 `node:sqlite`，`dev-server.js` 一個程序就好；它在 Node 24 仍是實驗性、會印警告，記在計畫的限制 |
 | 2026-11-27 | 第二份 F33：沒有 `VERCEL_GIT_COMMIT_SHA` 時回 `"dev"` | 用 `npx vercel deploy` 從本機部署（Aaron 的專案）也沒有這個變數，回 `"dev"` 會被誤認成本機開發 | 加一種情況：在 Vercel 上（`VERCEL=1`）但沒有 commit 資訊時回 `"cli"`；本機仍回 `"dev"`，DP01、DP02 照文件的條件測 |
 | 2026-11-27 | 第二份 F35：「README、`部署說明.md`、ARCHITECTURE 的正式網址改成 Brian 的」 | `README變更_20261127_聊天與檔案同步.md` 也寫了 Aaron 的網址 | 變更文件是當時的紀錄，不改；`git grep taupe` 剩下的是備份網址的說明、`.env.example` 的切換提示、`tools/check_deploy.mjs` 的備份網址，以及這份紀錄 |
 | 2026-11-27 | README 變更第 2 節：先在線上網站重現（兩個瀏覽器、看 Vercel Function log） | 線上登入示範帳號被 Claude Code 的權限擋下，Vercel log 也沒有權限 | 改在本機用真的 `api/sync.js`＋記憶體資料庫重現，原因 1、2 都成立；線上 log 留到部署後驗證（下一步 2） |
@@ -142,7 +159,7 @@
 - [ ] `data-live.js`、`live.js` 沒有被 `index.html` 載入（舊版爬蟲 Market-Insight-Platform 的匯出），是停用的程式。依規則不刪不改名，要不要標停用或移除請決定。
 - [ ] `R.exportPPTX`（`core.js`）與 `real-db.js` 的週報在報告中心移除後沒有入口；`views-intel.js` 的 `heat` 註解還寫「報告中心的週報會用到」。
 - [ ] `部署說明.md` 部分過時：仍以 Claude 為主要模型、`ANTHROPIC_API_KEY` 為必要步驟、費用估算用 Claude 價格；現在 Ollama Cloud 優先。
-- [ ] `.env.example` 只列 `OLLAMA_API_KEY`、`ACCESS_CODE`；`ANTHROPIC_API_KEY`、`AUTH_SECRET`、`KV_REST_API_URL`、`KV_REST_API_TOKEN`、`OLLAMA_MODEL*`、`AI_PROXY` 等名稱沒列（清單見 ARCHITECTURE 第 5 節）。
+- [x] `.env.example` 只列 `OLLAMA_API_KEY`、`ACCESS_CODE`：2026-11-27 補齊（F35、F36），現在 25 個名稱。
 - [ ] 每日自動更新（爬蟲 repo 的 `update_radar.py`）還沒串 `node tools/translate-data.mjs`，新資料不會自動有英文。
 - [x] 聊天室附件只存在傳送者的電腦（IndexedDB），別人打不開：2026-11-27 改存雲端（F29），線上要等 Vercel Blob 開好。
 - [ ] Vercel Blob 還沒開（加在 Brian 的專案）；開好後要在線上驗證 Blob 模式的上傳（CDN 的 client `put`）、PDF 預覽（跨網域 iframe）、下載。
@@ -159,4 +176,6 @@
 - [ ] `views-system.js` 檔頭還寫「M 團隊協作」，實際在 `js/collab.js`。
 - [ ] `scripts/check_architecture.py` 只看 git 追蹤的檔案，新檔案要先 `git add` 才會被檢查到。
 - [ ] `.gitignore` 有重複的 `.env` 規則（不影響功能）。
+- [ ] `package.json` 的 `engines` 寫 Node ≥20，但 `npm run dev` 的 `--env-file-if-exists` 要 Node ≥22.9，F41 的 `node:sqlite` 要 ≥22.13（推論，依 Node 版本紀錄）；做 F41 時一起改。
+- [ ] **F36 之後要 Brian 準備**：`.env` 的金鑰（Gemini、Groq）、爬蟲的 `intel.db`（填 `CRAWLER_DB_PATH`）、本機 Ollama＋`bge-m3`。
 - [x] 根目錄的 `初始化指令_市場數據整合系統 (1).md` 是重複副本：2026-11-27 已刪除。

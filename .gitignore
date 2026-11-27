@@ -7,3 +7,6 @@ node_modules/
 __pycache__/
 tools/screenshots/
 !.env.example
+
+# 知識庫資料只在本機（R16）
+kb/data/

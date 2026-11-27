@@ -3,7 +3,7 @@
 原生 JS 單頁網站＋3 支 Vercel Function（AI 代理、帳號、團隊共享），資料來自另一個 repo 的爬蟲匯出的靜態檔 `real-data.js`。
 
 - 最後更新：2026-11-27
-- 對應 commit：`4e08a86`（聊天紀錄與檔案改成存伺服器，F28–F32）之後的「正式網站改回 Brian 的 Vercel」（F33–F35）這個 commit
+- 對應 commit：`8e10bdf`（正式網站改回 Brian 的 Vercel，F33–F35）之後的「秘密設定檔」（F36，第三份 README 變更的第一步）這個 commit
 - 更新規則見文末。產品規格看 [README.md](README.md)，進度看 [PROGRESS.md](PROGRESS.md)。
 - 目標：只讀 README、PROGRESS、ARCHITECTURE 就能知道程式的最新狀況。
 
@@ -36,15 +36,17 @@
 | 本機開發伺服器 | Node.js `http` | `dev-server.js` | 提供靜態檔、模擬 Vercel 路由、沒有金鑰時把 AI 轉給正式站 |
 | 模擬資料產生器 | Python 3 標準函式庫（固定 seed） | `mock_data/` | 銀行銷量與客群 CSV、`mock/mock-db.js`、「檔案」頁的模擬檔案 |
 | 資料翻譯工具 | Node.js 腳本 | `tools/translate-data.mjs` | 把 `real-data.js` 新進的中文送 AI 翻成英文 |
-| 文件檢查 | Python 3 標準函式庫 | `scripts/check_architecture.py` | 檢查本文件跟 repo 一致 |
+| 文件檢查 | Python 3 標準函式庫 | `scripts/check_architecture.py` | 檢查本文件跟 repo 一致；`.env`、`kb/data/` 沒被 git 追蹤 |
+| 秘密設定 | 根目錄 `.env`（不進 git；`npm run dev` 用 `--env-file-if-exists` 讀）＋ `.env.example`（名稱範本）＋ `.claude/settings.json`（Claude Code 不能讀 `.env`） | `tools/check_env.mjs` | 只回報每個名稱已填／未填，不印值 |
 | 爬蟲與 AI 判讀 | Python（另一個 repo） | 不在本 repo | 爬取、解析、AI 判讀、匯出 `real-data.js`、排程 |
 
 ## 2. 目錄地圖
 
-列出 git 追蹤的每一個資料夾和檔案，第一欄是完整路徑（`scripts/check_architecture.py` 靠這欄比對）。不在 git 的：`node_modules/`、`.env`、`.vercel/`、`__pycache__/`、`tools/screenshots/`、`.claude/`。
+列出 git 追蹤的每一個資料夾和檔案，第一欄是完整路徑（`scripts/check_architecture.py` 靠這欄比對）。不在 git 的：`node_modules/`、`.env`（秘密設定檔，F36）、`.vercel/`、`__pycache__/`、`tools/screenshots/`、`kb/data/`（本機知識庫資料，R16；資料夾還沒建）、`.claude/settings.local.json`（個人設定，目前沒有）。
 
 ```
 .
+├── .claude/          Claude Code 專案設定（禁止讀 .env）
 ├── .vscode/          VS Code 設定
 ├── api/              Vercel Function
 │   └── _acct/        Redis 存取層
@@ -84,18 +86,26 @@
 | `package.json` | Node 套件設定 | 名稱 `product-intel-radar`、`type: module`、`scripts.dev`、Node ≥20、相依 `@anthropic-ai/sdk`、`@vercel/blob`（2.9.0）；沒有 `test` 指令 |
 | `package-lock.json` | 套件鎖定檔 | npm 產生 |
 | `vercel.json` | Vercel 設定 | `api/ai.js` 最長 300 秒；rewrites（順序有關係）：`/api/v1/shared/:path*` → `/api/sync?p=`、`/api/v1/files/:path*` → `/api/files?p=`、`/api/v1/:path*` → `/api/acct?p=` |
-| `.env.example` | 環境變數範本 | 列出全部 14 個環境變數名稱，每個一行說明用途，不寫值（同第 5 節） |
-| `.gitignore` | git 排除 | `node_modules/`、`.env*`（保留 `.env.example`）、`.vercel`、`__pycache__/`、`tools/screenshots/` |
+| `.env.example` | 環境變數範本 | 25 個名稱分 6 組（AI 供應商、帳號與團隊共享、檔案儲存、知識庫、本機開發），每個名稱上面一行寫用途與申請位置，不寫值（同第 5 節）；`.env` 名稱跟它一樣；`tools/check_env.mjs` 從這裡讀名稱、分組與說明 |
+| `.gitignore` | git 排除 | `node_modules/`、`.env*`（保留 `.env.example`）、`.vercel`、`__pycache__/`、`tools/screenshots/`、`kb/data/`（R16） |
 | `.vercelignore` | 部署排除 | `.env*`、`dev-server.js`、`部署說明.md`、`.DS_Store`、`商品情報雷達_後端交接/` |
 | `README.md` | 產品規格 | 見文件分工 |
 | `PROGRESS.md` | 進度、整合時的判斷、待辦 | 見文件分工 |
 | `ARCHITECTURE.md` | 本文件 | 由 `scripts/check_architecture.py` 檢查 |
-| `CLAUDE.md` | 給 Claude Code 的規則 | 短 |
+| `CLAUDE.md` | 給 Claude Code 的規則 | 第 6 條 commit 前要跑的檢查；第 7 條不讀、不印、不 commit `.env` |
 | `Claude協作流程.md` | 跟 Claude／Claude Code 的合作流程、README 變更文件的寫法、四份文件的規格 | 從 ballast 專案搬來 |
 | `初始化指令_市場數據整合系統.md` | 建立四份文件的初始化指令與產品背景 | 2026-11-27 用過一次 |
 | `README變更_20261127_聊天與檔案同步.md` | README 變更文件：聊天紀錄與檔案改成存伺服器（F28–F32、R11、R12、CS01–CS09） | 已整合進 README；計畫在 `docs/plan-聊天與檔案同步.md` |
 | `README變更_20261127_第二份_正式網站改回Brian的Vercel.md` | README 變更文件（第二份）：發現兩個 Vercel 網站、正式網站改回 Brian 的專案（F33–F35、DP01–DP03） | 已整合進 README；計畫在 `docs/plan-部署改回Brian.md` |
+| `README變更_20261127_第三份_知識庫與Agent.md` | README 變更文件（第三份）：AI Ready 知識庫、AI agent 與 skills（F36–F51、R13–R16、EN／KB／AG／SK／EV 測試） | 已整合進 README（第 10 節）；計畫在 `docs/plan-知識庫與Agent.md`；目前只做了 F36 |
 | `部署說明.md` | 部署、登入、帳號系統、同步、檔案儲存（Vercel Blob）、自動更新、檔案頁的操作說明 | 部分過時（見 PROGRESS 待辦）；不部署 |
+
+### 2.1a `.claude/`
+
+| 路徑 | 用途 | 重點 |
+|---|---|---|
+| `.claude/` | Claude Code 的專案設定（進 git，所有人共用） | 個人設定放 `.claude/settings.local.json`（不進 git） |
+| `.claude/settings.json` | 禁止 Claude Code 讀秘密設定檔（R15、F36） | `permissions.deny: ["Read(./.env)"]` |
 
 ### 2.2 `.vscode/`
 
@@ -137,6 +147,7 @@
 | `docs/auth-spec.md` | 第 2 批：帳號系統的資料表與 API | 未照這份用 Supabase 實作；實際用 `api/acct.js`＋Redis |
 | `docs/plan-聊天與檔案同步.md` | F28–F32 的計畫：重現結果、做法、工程預設、限制 | 2026-11-27 |
 | `docs/plan-部署改回Brian.md` | F33–F35 的計畫：程式、文件、要 Brian 在控制台做的事、限制 | 2026-11-27 |
+| `docs/plan-知識庫與Agent.md` | F36–F51 的計畫：進度、已驗證的前提、各階段要新增的檔案、測試、工程預設、要 Brian 做的事 | 2026-11-27；F36 已完成 |
 
 ### 2.6 `js/`
 
@@ -188,7 +199,7 @@
 | 路徑 | 用途 | 重點 |
 |---|---|---|
 | `scripts/` | 文件檢查 | |
-| `scripts/check_architecture.py` | 檢查本文件跟 repo 一致 | 用 `git ls-files -z` 比對第 2 節第一欄；檢查 `[整批]` 資料夾沒有程式碼；檢查第 3 節寫到所有資料表與資料鍵 |
+| `scripts/check_architecture.py` | 檢查本文件跟 repo 一致 | 用 `git ls-files -z` 比對第 2 節第一欄；檢查 `[整批]` 資料夾沒有程式碼；檢查第 3 節寫到所有資料表與資料鍵；檢查 `.env`（`.env.example` 以外）與 `kb/data/` 沒被追蹤（EN01、R16） |
 
 ### 2.10 `tools/`
 
@@ -202,6 +213,8 @@
 | `tools/test_files.mjs` | 聊天與檔案同步的驗收測試 CS01–CS09 | 見第 7 節 |
 | `tools/test_deploy.mjs` | 版本欄位與部署檢查的測試 DP01–DP03 | 見第 7 節 |
 | `tools/check_deploy.mjs` | 部署檢查（F34）：`node tools/check_deploy.mjs [網址…]` | 只打 `/api/v1/auth/status`、`/api/ai` 兩個公開 GET，不登入、不寫入；預設檢查 `SITES`（正式＝Brian、備份＝Aaron）；匯出 `inspect(url, fetch, { expected })`、`render(results)`；比對本機 `git rev-parse` 的最新 commit；有問題時代碼 1 |
+| `tools/check_env.mjs` | 秘密設定檔檢查（F36）：`node tools/check_env.mjs [--file .env] [--example .env.example]` | 名稱、分組、說明從 `.env.example` 讀；`.env` 只判斷有沒有值（處理 `export`、引號、行尾註解），輸出「已填／未填／缺少」與多出的名稱，**不保留、不印值**；匯出 `parseExample`、`filledNames`、`report`；`.env` 不存在時代碼 1 |
+| `tools/test_env.mjs` | 秘密設定檔的測試 EN01–EN02 | 見第 7 節 |
 | `tools/translate-data.mjs` | 爬蟲資料翻譯 | 先查 `js/i18n-en.js`、`js/i18n-data-en.js`、既有 `real-data-en.js`，查不到才送 AI；`--check` 只列缺幾筆；需要 `ANTHROPIC_API_KEY` 或 `OLLAMA_API_KEY` |
 
 ## 3. 資料與儲存
@@ -461,6 +474,8 @@ CSV（全部有 `is_mock` bool 欄）：
 | `.vercelignore` | 不部署的檔案 |
 | `.gitignore` | 不進 git 的檔案 |
 | `.env.example` | 環境變數範本（只放名稱） |
+| `.env` | 秘密設定檔（不進 git；名稱同 `.env.example`；`npm run dev` 讀；之後 `kb/` 的 Python 也讀；Claude Code 不讀） |
+| `.claude/settings.json` | Claude Code 不能讀 `.env` |
 | `.vscode/settings.json` | Claude Code 不套用 `.gitignore` |
 | `js/api.js` 的 `CONFIG` | `USE_MOCK`、`FASTAPI_BASE`、`SUPABASE_URL`、`SUPABASE_ANON_KEY`（都還沒用） |
 | `api/ai.js` 開頭常數 | `MODEL`、`EFFORT`、`MAX_TOKENS`、`LIMITS`、`OLLAMA`、`DEFAULT_CHOICES` |
@@ -468,7 +483,7 @@ CSV（全部有 `is_mock` bool 欄）：
 | `js/files.js` 的 `BLOB_CLIENT` | `@vercel/blob@2.9.0/client` 的 jsdelivr 網址 |
 | `api/files.js` 的 `MAX_FILE`、`api/sync.js` 的 `PAGE_ITEMS`、`PAGE_BYTES`、`MAX_BYTES` | 單檔 10MB、每批 500 筆或 1MB、各集合單筆上限（工程預設） |
 
-**環境變數**（只寫名稱）
+**環境變數**（只寫名稱；本機的值在 `.env`，正式網站的值在 Vercel 專案設定。`node tools/check_env.mjs` 列出本機哪些已填）
 
 | 名稱 | 用途 | 用在 |
 |---|---|---|
@@ -477,6 +492,9 @@ CSV（全部有 `is_mock` bool 欄）：
 | `ACCESS_CODE` | 團隊密碼（AI 功能要輸入；沒設就不檢查） | `api/ai.js` |
 | `OLLAMA_MODEL`、`OLLAMA_MODEL_QUICK`、`OLLAMA_MODEL_VISION` | 覆寫報告／短任務／讀圖模型 | `api/ai.js` |
 | `OLLAMA_MODELS` | 覆寫使用者可選的模型清單（`id\|名稱\|說明,…`） | `api/ai.js` |
+| `OLLAMA_MODEL_TRANSLATE` | 覆寫資料翻譯用的模型 | `tools/translate-data.mjs` |
+| `AI_PROVIDERS`、`GEMINI_API_KEY`、`GEMINI_MODEL`、`GEMINI_MODEL_QUICK`、`GROQ_API_KEY`、`GROQ_MODEL` | 預留（F42 模型出口）：供應商順序、Gemini 與 Groq 的金鑰和模型 | 程式還沒用（F42 會用在 `api/ai.js`） |
+| `OLLAMA_HOST`、`EMBED_MODEL`、`CRAWLER_DB_PATH`、`KB_DB_PATH` | 預留（F37–F41 知識庫，只在本機）：本機 Ollama 位址、embedding 模型、爬蟲 `intel.db` 路徑、知識庫路徑 | 程式還沒用（之後 `kb/`、`api/kb.js`） |
 | `KV_REST_API_URL`、`KV_REST_API_TOKEN` | Upstash Redis（Vercel 市集自動加入） | `api/_acct/store.js` |
 | `UPSTASH_REDIS_REST_URL`、`UPSTASH_REDIS_REST_TOKEN` | 同上的另一組名稱 | `api/_acct/store.js` |
 | `AUTH_SECRET` | token 簽章密鑰（換掉會讓所有人登出） | `api/acct.js` |
@@ -507,7 +525,7 @@ CSV（全部有 `is_mock` bool 欄）：
 
 | 規則 | 強制它的程式 | 測試 |
 |---|---|---|
-| R1 金鑰不進前端、不進 repo | `api/ai.js` 從環境變數讀金鑰；`.gitignore` 排除 `.env*`；`dev-server.js` 擋 `.env` 路徑 | 無 |
+| R1 金鑰不進前端、不進 repo | `api/ai.js` 從環境變數讀金鑰；`.gitignore` 排除 `.env*`；`dev-server.js` 擋 `.env` 路徑；`scripts/check_architecture.py` 擋被追蹤的 `.env` | `tools/test_env.mjs`（EN01、`.env.example` 的值都空） |
 | R2 只顯示真實資料；模擬檔案要標示、不進 AI | `real-merge.js`、`real-db.js` 清掉模擬資料；`js/library.js` 標「模擬資料」；`R.ctx*` 不含 `LIBRARY_FILES` | 無 |
 | R3 AI 只根據資料庫回答 | `views-ai.js` 的 `R.assistantRules`（`js/collab.js` 的 @AI 也用）；`js/chartlab.js` 檢查 AI 計畫，不合格當「找不到」 | 無 |
 | R4 只透過自己的 AI 伺服器 | `js/api.js` 的 `API.chat` → `api/ai` | 無 |
@@ -519,6 +537,10 @@ CSV（全部有 `is_mock` bool 欄）：
 | R11 伺服器為正本 | `js/collab.js` `send()`（`_pending` → `R.sync.pushNow` 成功才算送出）、`retry()`、`flushOrWarn()`；`js/sync.js` 快取標記、`status()` | `tools/test_files.mjs` CS01、CS02、CS08 |
 | R12 檔案內容不放 localStorage、Redis | `js/files.js`（上傳到雲端）；`js/sync.js` `clean()` 不推 `b64`；`api/sync.js` `writeItems()` 拒絕 data URL、`slim()` 回應不帶 `b64`、`library_uploads` 單筆 200KB | `tools/test_files.mjs` CS04、CS09 |
 | R10 介面文字用 `I18N.t` | `js/i18n.js`（慣例，沒有強制） | `node tools/translate-data.mjs --check`（只檢查資料文字） |
+| R13 數字與出處由程式查證 | 還沒有程式（F50 `api/_agent/verify.js`，見 `docs/plan-知識庫與Agent.md`） | 之後 AG05 |
+| R14 agent 的工具預設唯讀 | 還沒有程式（F43–F44） | 之後 AG01、AG03 |
+| R15 Claude Code 不讀 `.env` | `.claude/settings.json` 的 `permissions.deny`；CLAUDE.md 第 7 條；`tools/check_env.mjs` 只印已填／未填 | `tools/test_env.mjs`（EN01 deny 規則在、EN02 輸出不含值） |
+| R16 知識庫資料不進 git | `.gitignore` 的 `kb/data/`；`scripts/check_architecture.py` | `tools/test_env.mjs`（EN01） |
 | 部署：正式網站接上資料庫與 AI、跑最新版 | `api/_acct/version.js`、`api/ai.js` `GET`、`api/acct.js` `auth/status` 回報狀態與版本 | `tools/test_deploy.mjs`（DP01–DP03）；線上用 `node tools/check_deploy.mjs` |
 | 文件規則：每個檔案與資料表都寫進本文件 | — | `scripts/check_architecture.py` |
 
@@ -534,6 +556,8 @@ CSV（全部有 `is_mock` bool 欄）：
 | `node tools/test_files.mjs` | 聊天與檔案同步（README變更_20261127 第 5 節）：用 `vm` 載入真的 `js/files.js`、`js/collab.js`、`js/sync.js`，`fetch` 接到真的 `api/acct.js`、`api/sync.js`、`api/files.js`（記憶體資料庫與 Blob），localStorage 是有容量上限的假實作。CS01 訊息寫入伺服器與「未送出」、CS02 清空本機後歷史仍在、CS03 另一個帳號拉得到與私訊範圍、CS04 回應不含檔案內容、CS05 1,200 則分批、CS06 10MB 上限、CS07 檔案權限、CS08 503／離線後重試不重複與狀態顯示、CS09 舊資料搬移，加上 localStorage 塞滿的回歸測試，共 45 項 |
 | `node tools/test_deploy.mjs` | 版本與部署檢查（README變更第二份第 5 節）：DP01 `GET /api/ai` 帶 `version`（有 `VERCEL_GIT_COMMIT_SHA` 時前 7 碼、沒有時 `dev`、原有欄位不變）、DP02 `auth/status` 同上（另測 CLI 部署回 `cli`）、DP03 用假的 fetch 檢查 `check_deploy.mjs` 的判讀（全部接上、全部沒接、連不上、版本不是最新、沒設團隊密碼），共 14 項，不需要網路 |
 | `node tools/check_deploy.mjs` | 線上兩個網址的實際狀態（要網路；只讀） |
+| `node tools/test_env.mjs` | 秘密設定檔（README變更第三份第 6 節）：EN01 git 沒追蹤 `.env` 與 `kb/data/`、`.gitignore` 有排除、沒排除 `.env.example`、`.claude/settings.json` 有 `Read(./.env)` deny；`.env.example` 名稱不重複、都有說明、值都空、F35 與 F36 的名稱都在；EN02 用暫存的假 `.env`（6 種寫法的值）跑 `check_env.mjs`，輸出不含任何值、已填／未填／缺少判斷正確、檔案不存在時代碼 1。共 18 項，不讀真正的 `.env` |
+| `node tools/check_env.mjs` | 本機 `.env` 哪些名稱已填（只印名稱與已填／未填） |
 | `python3 scripts/check_architecture.py` | 本文件第 2 節列出每個 git 追蹤的檔案與資料夾、列出的路徑都存在、`[整批]` 資料夾沒有程式碼、第 3 節寫到所有資料表與資料鍵 |
 | `node tools/translate-data.mjs --check` | 爬蟲資料還缺幾筆英文（不呼叫 AI） |
 

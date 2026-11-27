@@ -15,6 +15,10 @@
 ### 2026-11-27
 - 初始化文件：新增 `README.md`、`PROGRESS.md`、`ARCHITECTURE.md`、`CLAUDE.md`、`scripts/check_architecture.py`（檢查目錄與資料表都寫進 ARCHITECTURE.md）。
 - 現有測試全部通過：`tools/test_api.js`、`tools/test_acct.mjs`（62 項）、`tools/test_sync.mjs`（27 項）。
+- 依新版文件規格（ARCHITECTURE 不限長度、要完整）補齊：ARCHITECTURE 第 2 節改成每個資料夾一張表、列出 git 追蹤的全部 83 個檔案；第 3 節寫出每張表與資料檔的欄位、型別、寫入與讀取的程式；第 4 節改成涵蓋全部頁面與背景工作（A1–A10、B1–B18、C1–C6）；第 5 節列出每個設定檔；第 7 節寫出每個測試檔測什麼。
+- `scripts/check_architecture.py` 改用 `git ls-files -z` 逐檔比對目錄地圖第一欄，並檢查 `[整批]` 資料夾裡沒有程式碼。
+- CLAUDE.md 的更新規則、README 第 9 節、`Claude協作流程.md` 第 1、3 節同步成新版規格。
+- 修正：首頁 `js/home.js` 沒有經過 `window.API`（見整合時的判斷），README 規則 R8 改寫成實際範圍。
 
 ### 2026-11-20
 - 初賽公告：通過，進入複賽。（不在 git）
@@ -84,6 +88,8 @@
 | 2026-11-27 | 每日爬蟲，launchd 排程 | 最後一次自動更新 commit 是 2026-10-26 | README F20 標「已完成」，排程是否還在跑列為【待確認】 |
 | 2026-11-27 | 初始化指令寫「至少有 `backend-spec.md`、`auth-spec.md`」 | 兩份在 `docs/` | 照實際位置連結 |
 | 2026-11-27 | `Claude協作流程.md` 寫初始化指令在 `claude/` 資料夾 | 在 repo 根目錄，而且有一份內容相同的 `(1)` 副本 | 不移動；Brian 同意後刪掉 `(1)` 副本，其餘一起 commit |
+| 2026-11-27 | `js/roles.js` 檔頭寫「首頁依 `ROLE_CONFIG[role].widgets` 排版」、`js/api.js` 檔頭寫「所有頁面只能呼叫 `window.API`」 | 首頁 `js/home.js` 直接讀 `R.allNews`、`R.collab`，沒有呼叫 `API.getHome`，也沒用 `widgets`；只有 `js/pages.js`、`js/components.js` 經過 `window.API` | 以程式為準：README R8 改成只約束 `js/pages.js`、`js/components.js`；ARCHITECTURE 照實寫；註解沒改，列入待辦 |
+| 2026-11-27 | 初始化指令的 ARCHITECTURE 規格（樹狀到第二層、只列重要檔案） | Brian 後來給的新版規格要列出每個檔案、每個欄位 | 以新版為準重寫 ARCHITECTURE，並同步 `Claude協作流程.md` |
 
 ## 待辦
 
@@ -100,5 +106,8 @@
 - [ ] 模型抽象層：`api/ai.js` 的 Ollama 網址寫死為 `https://ollama.com/api/chat`，要換成地端模型還不行。
 - [ ] `package.json` 沒有 `test` 指令，也沒有 CI；目前靠 CLAUDE.md 規則在 commit 前手動執行。
 - [ ] 「資料庫」已改名「檔案」，但 `js/library.js`、`js/library-data.js`、`mock_data/README.md`、`部署說明.md` 的說明文字還寫「資料庫頁」。
+- [ ] 首頁改版後沒在用的程式：`API.getHome`（`js/api.js`、`real-db.js` 覆寫）、`ROLE_CONFIG[role].widgets`（`js/roles.js`），以及 `js/components.js` 裡 `renderKpis`、`renderBattlefields`、`renderHandoffBoard`、`renderAiReport`、`renderStack100`、`renderHBar`、`renderRangeChart`、`renderLineChart`、`renderMockBanner` 等沒有頁面呼叫；`js/roles.js`、`js/api.js` 的檔頭說明跟現況不符。要不要標停用請決定。
+- [ ] `views-system.js` 檔頭還寫「M 團隊協作」，實際在 `js/collab.js`。
+- [ ] `scripts/check_architecture.py` 只看 git 追蹤的檔案，新檔案要先 `git add` 才會被檢查到。
 - [ ] `.gitignore` 有重複的 `.env` 規則（不影響功能）。
 - [x] 根目錄的 `初始化指令_市場數據整合系統 (1).md` 是重複副本：2026-11-27 已刪除。

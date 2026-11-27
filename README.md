@@ -111,7 +111,7 @@
 - **R5 沒有後端也要能用。** 沒設帳號資料庫時退回本機模式；沒有 AI 金鑰或團隊密碼時改用示範回覆。
 - **R6 伺服器端要再檢查一次。** 密碼規則、權限、同步資料的可見範圍（私訊只給雙方、任務只給指派人和被指派的人）都在伺服器檢查，不只靠前端。
 - **R7 自動產生的檔案不手改：** `real-data.js`、`mock/mock-db.js`、`js/library-data.js`、`mock_data/*.csv`。`real-data-en.js` 的譯文可以手改，下次產生會保留。
-- **R8 新版頁面只透過 `window.API` 讀資料**（`js/api.js`），不直接讀 `MOCK_DB`、Supabase 或 fetch。舊頁面（`views-*.js`）仍直接讀 `R.D`。
+- **R8 `js/pages.js`、`js/components.js` 只透過 `window.API` 讀資料**（`js/api.js`），不直接讀 `MOCK_DB`、Supabase 或 fetch。首頁 `js/home.js` 和舊頁面（`views-*.js`）直接讀 `R.D`、`R.allNews` 等。
 - **R9 模擬資料一律標 `is_mock: true`**，畫面上顯示「模擬資料」。
 - **R10 介面文字用 `I18N.t("中文")` 包起來**，英文寫進 `js/i18n-en.js`；沒補的會顯示中文。
 
@@ -169,7 +169,7 @@
 |---|---|---|
 | `README.md` | 產品**應該**長怎樣：規格、功能清單、決策、規則、現況快照 | 整合 README 變更時 |
 | `PROGRESS.md` | **發生了**什麼：依日期的進度、整合時的判斷、待辦 | 每次工作 |
-| `ARCHITECTURE.md` | 程式**現在**長怎樣：目錄地圖、資料與儲存、元件怎麼接、主要流程經過哪些檔案 | 每次改到結構 |
-| `CLAUDE.md` | 給 Claude Code 的規則，要短 | 規則改變時 |
+| `ARCHITECTURE.md` | 程式**現在**長怎樣：每個資料夾和檔案在做什麼、資料與儲存、元件怎麼接、主要流程經過哪些檔案 | 每次改到程式 |
+| `CLAUDE.md` | 給 Claude Code 的工作規則 | 規則改變時 |
 
 同一件事只寫在一個地方，其他地方放連結。既有文件：部署與操作步驟見 [部署說明.md](部署說明.md)；正式版後端交接規格見 [docs/backend-spec.md](docs/backend-spec.md)、[docs/auth-spec.md](docs/auth-spec.md)；模擬資料見 [mock_data/README.md](mock_data/README.md)；README 變更文件的寫法見 [Claude協作流程.md](Claude協作流程.md)。

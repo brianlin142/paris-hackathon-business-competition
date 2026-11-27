@@ -3,8 +3,9 @@
 原生 JS 單頁網站＋3 支 Vercel Function（AI 代理、帳號、團隊共享），資料來自另一個 repo 的爬蟲匯出的靜態檔 `real-data.js`。
 
 - 最後更新：2026-11-27
-- 對應 commit：`c0eae5e`（本文件依這個 commit 的程式寫成）
+- 對應 commit：`9c7b753`（本文件依這個 commit 的程式寫成）
 - 更新規則見文末。產品規格看 [README.md](README.md)，進度看 [PROGRESS.md](PROGRESS.md)。
+- 目標：只讀 README、PROGRESS、ARCHITECTURE 就能知道程式的最新狀況。
 
 ## 1. 鳥瞰
 
@@ -12,242 +13,441 @@
  瀏覽器（index.html＋*.js，hash 路由）
    │  localStorage／sessionStorage／IndexedDB（快取與個人資料）
    │
-   ├─ GET/POST /api/ai ───────────────→ api/ai.js ──→ Ollama Cloud（優先）／Anthropic Claude（備用）
-   ├─ /api/v1/...（vercel.json 轉成 /api/acct?p=）→ api/acct.js ─┐
-   └─ /api/v1/shared/...（轉成 /api/sync?p=）──→ api/sync.js ───┴→ api/_acct/store.js ──→ Upstash Redis（REST）
+   ├─ GET/POST /api/ai ──────────────────────────→ api/ai.js ──→ Ollama Cloud（優先）／Anthropic Claude（備用）
+   ├─ /api/v1/...（vercel.json 轉成 /api/acct?p=）────→ api/acct.js ─┐
+   └─ /api/v1/shared/...（轉成 /api/sync?p=）─────────→ api/sync.js ─┴→ api/_acct/store.js ──→ Upstash Redis（REST）
 
  爬蟲 repo（insurance-intel／Market-Insight-Platform，不在本 repo）
-   └─ scripts/update_radar.py（本機 launchd，每天 08:00、18:00）──→ 產生 real-data.js ──→ git push ＋ npx vercel deploy --prod
+   └─ scripts/update_radar.py（本機 launchd，每天 08:00、18:00）──→ 寫出 real-data.js ──→ git push ＋ npx vercel deploy --prod
 ```
 
-| 元件 | 技術與版本 | 位置 |
-|---|---|---|
-| 網頁 | 原生 HTML／CSS／JavaScript（無打包工具），手寫 SVG 圖表 | 根目錄 `index.html`、`*.js`，`js/` |
-| 按需載入的函式庫 | SheetJS 0.18.5、PptxGenJS 3.12.0、Mermaid 11.4.1、pdf.js 3.11.174（CDN） | `core.js` 的 `R.LIB`、`js/library.js` |
-| AI 代理 | Vercel Function，Node.js ≥20，`@anthropic-ai/sdk` ^0.131.0，NDJSON 串流 | `api/ai.js` |
-| 帳號 API | Vercel Function，scrypt 密碼雜湊、HMAC 簽章 token | `api/acct.js` |
-| 團隊共享 API | Vercel Function，版本號增量同步 | `api/sync.js` |
-| 資料庫存取 | Upstash Redis REST（沒設定時可用記憶體 `ACCT_MEMORY=1`） | `api/_acct/store.js` |
-| 本機開發伺服器 | Node.js `http`，模擬 Vercel 的路由，沒有金鑰時把 AI 轉給正式站 | `dev-server.js` |
-| 模擬資料產生器 | Python 3 標準函式庫 | `mock_data/` |
-| 資料翻譯工具 | Node.js 腳本，呼叫 AI | `tools/translate-data.mjs` |
-| 爬蟲與 AI 判讀 | Python（另一個 repo） | 不在本 repo |
+| 元件 | 技術與版本 | 位置 | 負責什麼 |
+|---|---|---|---|
+| 網頁 | 原生 HTML／CSS／JavaScript（無打包工具、無框架），手寫 SVG 圖表 | 根目錄 `index.html`、`*.js`，`js/` | 所有畫面、路由、本機狀態、示範回覆 |
+| 按需載入的函式庫 | SheetJS 0.18.5、PptxGenJS 3.12.0、Mermaid 11.4.1、pdf.js 3.11.174（CDN） | `core.js` 的 `R.LIB`、`R.loadScript`；`js/library.js` | Excel 匯出與讀取、PPT 匯出、流程圖、PDF 預覽 |
+| AI 代理 | Vercel Function，Node.js ≥20，`@anthropic-ai/sdk` ^0.131.0，NDJSON 串流 | `api/ai.js` | 藏金鑰、驗證團隊密碼、挑模型、串流回傳 |
+| 帳號 API | Vercel Function，scrypt 密碼雜湊、HMAC 簽章 token | `api/acct.js` | 登入、個人資料、改密碼、管理員改權限與重設密碼、稽核 |
+| 團隊共享 API | Vercel Function，版本號增量同步 | `api/sync.js` | 聊天、任務、成員、圖表、上傳檔案、留言的跨電腦同步與可見範圍 |
+| 資料庫存取 | Upstash Redis REST（沒設定時可用記憶體 `ACCT_MEMORY=1`） | `api/_acct/store.js` | GET／SET／HASH／INCR 的薄包裝 |
+| 本機開發伺服器 | Node.js `http` | `dev-server.js` | 提供靜態檔、模擬 Vercel 路由、沒有金鑰時把 AI 轉給正式站 |
+| 模擬資料產生器 | Python 3 標準函式庫（固定 seed） | `mock_data/` | 銀行銷量與客群 CSV、`mock/mock-db.js`、「檔案」頁的模擬檔案 |
+| 資料翻譯工具 | Node.js 腳本 | `tools/translate-data.mjs` | 把 `real-data.js` 新進的中文送 AI 翻成英文 |
+| 文件檢查 | Python 3 標準函式庫 | `scripts/check_architecture.py` | 檢查本文件跟 repo 一致 |
+| 爬蟲與 AI 判讀 | Python（另一個 repo） | 不在本 repo | 爬取、解析、AI 判讀、匯出 `real-data.js`、排程 |
 
 ## 2. 目錄地圖
 
-排除 `.git/`、`node_modules/`、`.vercel/`、`__pycache__/`、`tools/screenshots/`（都在 `.gitignore`）。下面的樹由 `scripts/check_architecture.py` 檢查。
+列出 git 追蹤的每一個資料夾和檔案，第一欄是完整路徑（`scripts/check_architecture.py` 靠這欄比對）。不在 git 的：`node_modules/`、`.env`、`.vercel/`、`__pycache__/`、`tools/screenshots/`、`.claude/`。
 
 ```
 .
-├── .vscode/              VS Code 設定（讓 Claude Code 不套用 .gitignore）
-├── api/                  Vercel Function：ai.js（AI 代理）、acct.js（帳號）、sync.js（團隊共享）
-│   └── _acct/            Redis 存取層 store.js（底線開頭，Vercel 不當成 API 路徑）
-├── assets/               靜態檔
-│   ├── brand/            logo.svg
-│   └── library/          「檔案」頁的 12 個模擬內部檔案（xlsx、docx、csv），任何人知道網址都能下載
-├── docs/                 正式版後端（Supabase＋FastAPI）交接規格：backend-spec.md、auth-spec.md
-├── js/                   新版頁面、共用元件、資料層、i18n、同步
-├── mock/                 mock-db.js（window.MOCK_DB，前端資料層的表；由 real-db.js 換成真實資料）
-├── mock_data/            模擬資料 CSV 與產生腳本（Python），README.md 說明 demo 異常 A1–A4
-├── scripts/              文件檢查：check_architecture.py
-└── tools/                測試（test_*.js／.mjs）與資料翻譯工具 translate-data.mjs
+├── .vscode/          VS Code 設定
+├── api/              Vercel Function
+│   └── _acct/        Redis 存取層
+├── assets/           靜態檔
+│   ├── brand/        Logo
+│   └── library/      「檔案」頁的模擬內部檔案
+├── docs/             正式版後端交接規格
+├── js/               新版頁面、共用元件、資料層、i18n、同步
+├── mock/             前端資料層的表（MOCK_DB）
+├── mock_data/        模擬資料 CSV 與產生腳本
+├── scripts/          文件檢查
+└── tools/            測試與資料翻譯工具
 ```
 
-**重要檔案**
+### 2.1 根目錄
 
-| 檔案 | 用途 |
-|---|---|
-| `index.html` | 唯一的頁面：CSS、頁首、登入畫面，以及所有 `<script>` 的載入順序（順序有依賴，見第 4 節流程 A） |
-| `core.js` | 全站核心 `window.R`：狀態（localStorage `radar-state-v1`）、工具、AI（`R.AI.run`）、匯出（`R.exportXLSX`、`R.exportPPTX`）、路由 `R.ROUTES`、主選單 `R.NAV`、全站搜尋 |
-| `auth.js` | 登入、密碼、權限、個人帳戶資料 `R.acct`；伺服器模式或本機模式 |
-| `boot.js` | 啟動、頂部工具列（通知、帳戶選單、AI 設定） |
-| `charts.js` | 手寫 SVG 圖表與 tooltip |
-| `data.js` | `window.RADAR_DATA` 骨架：公司名單、險種、分類、團隊成員 |
-| `real-data.js` | 爬蟲 repo 自動產生的真實資料 `window.REAL_DATA`（約 1MB），**不可手改** |
-| `real-data-en.js` | `tools/translate-data.mjs` 產生的資料英文 `window.I18N_DATA_EN`，譯文可手改 |
-| `real-merge.js` | 把 `REAL_DATA` 併進 `RADAR_DATA`，拿掉所有模擬商品、新聞、數字 |
-| `real-db.js` | 把 `MOCK_DB` 的每張表換成真實資料（新版頁面讀這個） |
-| `views-intel.js` | 新聞動態 `#intel`、法規動態 `#regs`、情報詳細 |
-| `views-product.js` | 商品資料庫舊版元件、商品詳細、競品比較（`#rates` 已轉到市場數據） |
-| `views-market.js` | 市場數據 `#market`、競爭公司 `#companies` |
-| `views-ai.js` | AI 研究助理 `#assistant` |
-| `views-system.js` | 追蹤與通知 `#watch`、後台管理 `#admin`、AI 可信度 `#trust`、Demo 導覽 `R.tour` |
-| `js/api.js` | 新版頁面唯一的資料入口 `window.API`；`USE_MOCK: true`（讀 `MOCK_DB`），預留 Supabase／FastAPI |
-| `js/roles.js` | 6 個角色的設定 `window.ROLE_CONFIG` |
-| `js/components.js` | 共用元件 `window.UI`（事件卡、KPI、戰場燈號、交辦、AI 報告） |
-| `js/home.js` | 首頁 `#home` |
-| `js/pages.js` | `#event`、`#products`、`#product`、`#compare` |
-| `js/account.js` | 個人帳戶 `#account` |
-| `js/collab.js` | 團隊協作 `#collab`，資料層 `R.collab` |
-| `js/task-refs.js` | 任務的「相關資料」（AI 挑站內連結，退回關鍵字比對） |
-| `js/chartlab.js` | AI 製圖助手 `#chartlab` |
-| `js/library.js`、`js/library-data.js` | 「檔案」頁 `#library`；清單由 `mock_data/build_library.py` 產生 |
-| `js/sync.js` | 團隊共享資料的背景同步 `R.sync` |
-| `js/i18n.js`、`js/i18n-en.js`、`js/i18n-en-legacy.js`、`js/i18n-data-en.js` | 介面語言與英文字典 |
-| `js/mock-summaries.js` | 新聞與法規重點摘要的備援文字（爬蟲有摘要時優先用爬蟲的） |
-| `dev-server.js` | 本機開發伺服器（`npm run dev`，不部署，`.vercelignore`） |
-| `vercel.json` | `/api/v1/shared/*` → `api/sync`、`/api/v1/*` → `api/acct`；`api/ai.js` 最長 300 秒 |
-| `data-live.js`、`live.js` | **停用**：舊版爬蟲（Market-Insight-Platform `web/export_radar.py`）的匯出與合併，`index.html` 沒有載入 |
-| `部署說明.md` | 部署、登入、帳號系統、同步、自動更新的操作說明（不部署） |
+| 路徑 | 用途 | 重點 |
+|---|---|---|
+| `index.html` | 唯一的頁面 | 內含全站 CSS、頁首（`#nav`、搜尋、通知 `#bellBtn`、帳戶 `#userBtn`）、登入畫面、`#view`；最後依序載入所有 `<script>`（順序有依賴，見第 4 節 A1） |
+| `core.js` | 全站核心 `window.R` | 狀態 `window.S`（localStorage `radar-state-v1`，`R.save`、`R.reset`）；資料存取 `R.allNews`、`R.allProducts`、`R.news`、`R.prod`、`R.reg`、`R.co`、`R.coName`；AI `R.AI`（`init`、`run`、`setCode`、`setModel`）；匯出 `R.exportXLSX`、`R.exportPPTX`（目前沒有入口）、`R.saveFile`；彈窗 `R.openSheet`、`R.openTop`、`R.textModal`、`R.toast`；追蹤 `R.follow`、`R.unfollow`；通知 `R.notifications`、`R.renderBell`；留言 `R.collabBlock`；路由 `R.ROUTES`、`R.NAV`、`R.renderNav`、`R.route`、`R.go`、`R.param`；全站搜尋 `R.search`；`R.ROUTES.rates` 轉到 `#market?item=rates` |
+| `auth.js` | 登入、密碼、權限、個人帳戶資料 | `R.authBoot`（先打 `auth/status` 決定伺服器或本機模式）、`R.acct`（帳號讀寫的唯一入口）、`R.session`、`R.account`、`R.can`、`R.perm`、`R.logout`、`R.pwDialog`、`R.resetPw`、`R.applyTheme`、`R.applyPrefs`、`R.authToken`；本機模式密碼用 SHA-256；錯 5 次鎖 30 秒 |
+| `boot.js` | 啟動與頂部工具列 | 通知與帳戶下拉面板、AI 設定視窗 `R.aiSheet`、語言切換 |
+| `charts.js` | 手寫 SVG 圖表 | `R.lineChart`、`R.columns`、`R.hbar`、`R.scatter`、`R.rangePlot`、`R.spark`、`R.barsRef`、`R.tip`（tooltip） |
+| `data.js` | 網站資料集骨架 `window.RADAR_DATA` | `LINES`（`inv`／`par`／`mort`／`usd`）、`CATS`、`COMPANIES`、`TEAM`、`SOURCES`；原本的模擬 `PRODUCTS`、`NEWS`、`MARKET`、`RATES`、`FUNDS`、`IDEAS` 會被 `real-merge.js` 換掉 |
+| `real-data.js` | 爬蟲匯出的真實資料 `window.REAL_DATA` | 自動產生，**不可手改**；快照 2026-10-26 12:49；欄位見 3.2 |
+| `real-data-en.js` | 爬蟲資料的英文 `window.I18N_DATA_EN` | `tools/translate-data.mjs` 產生，對應快照 2026-10-19 15:52；譯文可手改，下次執行會保留 |
+| `real-merge.js` | 把 `REAL_DATA` 併進 `RADAR_DATA` | 加入上架清單出現的公司、換掉商品／新聞／法規／市場／利率、清空投資標的；設定 `D.REAL`、`D.TODAY` |
+| `real-db.js` | 用真實資料換掉 `MOCK_DB` 的每張表 | 清空 `bank_sales`、`customer_segments`、`premium_samples`、`fund_lineups`；以規則產生週報 `ai_reports`；覆寫 `API.getHome`、`ROLE_CONFIG[role].widgets`、`UI.renderMockBanner` |
+| `views-intel.js` | 新聞動態 `#intel`、法規動態 `#regs`、情報詳細 | `R.ROUTES.intel`、`R.ROUTES.regs`、`R.openNews`、`R.openReg`、`R.newsRow`、`R.aiReadHTML`（AI 判讀區塊）、`R.normalizeNews`、`R.heat`（戰場熱度） |
+| `views-product.js` | 商品規格工具與商品彈窗 | `R.SPEC`（規格欄位表）、`R.specVal`、`R.specShow`、`R.openProduct`、`R.rateSummary`、`R.median`、`R.mdToSlides`；頁面本身在 `js/pages.js` |
+| `views-market.js` | 市場數據 `#market`、競爭公司 `#companies` | `R.ROUTES.market`（分類 `premium`、`peers`、`rates`、`audience`、`yields`… 可收合、期間縮放、匯出 Excel）、`R.ROUTES.companies`、`R.marketItems`、`R.openCompany` |
+| `views-ai.js` | AI 研究助理 `#assistant` | `R.ROUTES.assistant`、`R.askAssistant`、`R.assistantRules`（回答規則：附資料編號、查不到直說；@AI 共用）、`R.pendingQ`；回答可匯出 Excel |
+| `views-system.js` | 追蹤與通知 `#watch`、後台 `#admin`、AI 可信度 `#trust`、Demo 導覽 | `R.ROUTES.watch`、`R.ROUTES.admin`（分頁 N1 資料來源、N2 公司與戰場、N3 使用者與權限、N4 AI 用量、N5 操作紀錄、N6 分類與標籤；限管理員）、`R.ROUTES.trust`、`R.tour`（5 步）；檔頭寫的「M 團隊協作」已搬到 `js/collab.js` |
+| `data-live.js` | **停用**：舊版爬蟲匯出 `window.RADAR_LIVE` | 由 Market-Insight-Platform `web/export_radar.py` 產生（2026-10-05）；`index.html` 沒有載入 |
+| `live.js` | **停用**：把 `RADAR_LIVE` 併進資料 | `index.html` 沒有載入 |
+| `dev-server.js` | 本機開發伺服器 | `npm run dev`；`/api/v1/shared/*` → `api/sync.js`、`/api/v1/*` → `api/acct.js`、`/api/ai` → `api/ai.js` 或轉發到 `AI_PROXY`；擋 `.env` 與 `node_modules`；不部署（`.vercelignore`） |
+| `package.json` | Node 套件設定 | 名稱 `product-intel-radar`、`type: module`、`scripts.dev`、Node ≥20、相依 `@anthropic-ai/sdk`；沒有 `test` 指令 |
+| `package-lock.json` | 套件鎖定檔 | npm 產生 |
+| `vercel.json` | Vercel 設定 | `api/ai.js` 最長 300 秒；rewrites：`/api/v1/shared/:path*` → `/api/sync?p=`、`/api/v1/:path*` → `/api/acct?p=` |
+| `.env.example` | 環境變數範本 | 只列 `OLLAMA_API_KEY`、`ACCESS_CODE`（完整清單見第 5 節） |
+| `.gitignore` | git 排除 | `node_modules/`、`.env*`（保留 `.env.example`）、`.vercel`、`__pycache__/`、`tools/screenshots/` |
+| `.vercelignore` | 部署排除 | `.env*`、`dev-server.js`、`部署說明.md`、`.DS_Store`、`商品情報雷達_後端交接/` |
+| `README.md` | 產品規格 | 見文件分工 |
+| `PROGRESS.md` | 進度、整合時的判斷、待辦 | 見文件分工 |
+| `ARCHITECTURE.md` | 本文件 | 由 `scripts/check_architecture.py` 檢查 |
+| `CLAUDE.md` | 給 Claude Code 的規則 | 短 |
+| `Claude協作流程.md` | 跟 Claude／Claude Code 的合作流程、README 變更文件的寫法、四份文件的規格 | 從 ballast 專案搬來 |
+| `初始化指令_市場數據整合系統.md` | 建立四份文件的初始化指令與產品背景 | 2026-11-27 用過一次 |
+| `部署說明.md` | 部署、登入、帳號系統、同步、自動更新、檔案頁的操作說明 | 部分過時（見 PROGRESS 待辦）；不部署 |
+
+### 2.2 `.vscode/`
+
+| 路徑 | 用途 | 重點 |
+|---|---|---|
+| `.vscode/` | VS Code 專案設定 | |
+| `.vscode/settings.json` | 讓 Claude Code 不套用 `.gitignore` | `claudeCode.respectGitIgnore: false` |
+
+### 2.3 `api/`
+
+| 路徑 | 用途 | 重點 |
+|---|---|---|
+| `api/` | Vercel Function，每個檔案對應一個 `/api/<名稱>` 路徑 | |
+| `api/ai.js` | AI 代理 | `GET`：健康檢查 `{ ok, provider, needCode, authorized, models }`；`POST`：`{ messages, images?, tier, model? }` → NDJSON `{"t":…}`… `{"done":true}` 或 `{"error":代碼}`；`provider()` 有 `OLLAMA_API_KEY` 用 Ollama、否則 Anthropic；`authorized()` 比對 `x-access-code`；`buildMessages()` 限 40 則、40 萬字、4 張圖；`ollamaStream()`；Claude 用 `claude-opus-5-5`＋伺服器端備援模型 |
+| `api/acct.js` | 帳號 API（對外 `/api/v1/...`） | 路徑：`auth/status`、`auth/login`、`me`（GET／PATCH）、`me/password`、`me/logins`、`users`、`admin/users`、`admin/users/{id}`（PATCH）、`admin/users/{id}/reset-password`；`ensureSeed()` 建 6 個示範帳號（預設密碼 `cardif2026`）；token 14 天；匯出 `ApiError`、`fail`、`json`、`ok`、`enabled`、`authed` 給 `api/sync.js` 用 |
+| `api/sync.js` | 團隊共享 API（對外 `/api/v1/shared/...`） | `GET sync?since=<ver>` → `pull()`；`POST push` `{ items:[{c,id,u,d}] }` → `push()`；`allowed()` 寫入檢查、`visible()` 讀取範圍；一次最多 200 筆、每集合最多 2 萬筆；沒有刪除功能 |
+| `api/_acct/` | 共用模組（底線開頭，Vercel 不當成 API 路徑） | |
+| `api/_acct/store.js` | Redis 存取層 | `configured`、`get`、`set`、`setIfAbsent`、`hmget`、`hset`、`hgetall`、`hlen`、`incr`、`counter`；有 `KV_REST_API_URL` 時打 Upstash REST，否則用記憶體 Map |
+
+### 2.4 `assets/`
+
+| 路徑 | 用途 | 重點 |
+|---|---|---|
+| `assets/` | 靜態檔 | |
+| `assets/brand/` | 品牌圖檔 | |
+| `assets/brand/logo.svg` | 網站 Logo 與 favicon | 10/19 從 `public/` 搬來，修正整站 404 |
+| `assets/library/` | [整批] 「檔案」頁的 12 個模擬內部檔案（xlsx 8、docx 3、csv 1），例如經營目標與預算、客群輪廓、客訴與解約、銀行通路佣金與月銷量 | 全部是模擬資料，由 `mock_data/build_library.py` 產生；**任何知道網址的人都能下載** |
+
+### 2.5 `docs/`
+
+| 路徑 | 用途 | 重點 |
+|---|---|---|
+| `docs/` | 正式版後端交接規格（2026-10 初版） | 計畫寫在 `docs/plan-<主題>.md` |
+| `docs/backend-spec.md` | 第 1 批：Supabase 資料表、列舉值、FastAPI 端點、偵測規則 | 未實作；前端 `js/api.js` 照這份的欄位 |
+| `docs/auth-spec.md` | 第 2 批：帳號系統的資料表與 API | 未照這份用 Supabase 實作；實際用 `api/acct.js`＋Redis |
+
+### 2.6 `js/`
+
+| 路徑 | 用途 | 重點 |
+|---|---|---|
+| `js/` | 新版頁面、共用元件、資料層、i18n、同步 | |
+| `js/api.js` | 新版頁面的資料入口 `window.API` | `CONFIG.USE_MOCK: true`（讀 `window.MOCK_DB` 在瀏覽器計算）；`FASTAPI_BASE`、`SUPABASE_URL`、`SUPABASE_ANON_KEY` 是空的；`route(name, mockFn, realFn)`；函式：`listEvents`、`getEvent`、`listProducts`、`getProduct`、`diffProduct`、`compare`、`marketPeers`、`listRates`、`priceBands`、`listMarketStats`、`salesSummary`、`salesTrend`、`bankMix`、`customerProfile`、`fundChanges`、`listHandoffs`、`createHandoff`、`updateHandoff`、`listReports`、`battleCard`、`getHome`；另有 `API.chat`（`POST api/ai`，解析 NDJSON）；`getHome` 目前沒有頁面呼叫 |
+| `js/roles.js` | 6 個角色設定 | `window.ROLE_CONFIG`（名稱、部門、tagline、`widgets`）、`window.getCurrentRole`、`window.setCurrentRole`、`window.LEGACY_ROLE_MAP`、`window.EVENT_TYPE_LABEL`；`widgets` 目前沒有頁面使用 |
+| `js/components.js` | 共用元件 `window.UI`（傳入資料、回傳 HTML 字串） | `renderEventCard`、`renderDiffTable`、`renderKpis`、`renderBattlefields`、`openHandoffDialog`、`renderHandoffList`、`renderHandoffBoard`、`renderAiReport`、`renderLineChart`、`renderStack100`、`renderHBar`、`renderRangeChart`、`renderMockBanner`、`loadingHTML`、`errorHTML`、`loadInto`；目前只有 `js/pages.js` 用到其中一部分 |
+| `js/home.js` | 首頁 `#home` | `R.ROUTES.home`；3 張輪播海報，主題依角色 `ORDER`（`comp` 競品、`rate` 利率、`reg` 法規、`mkt` 市場、`week` 本週重點）；最新情報 5 則；我的任務（成員看進行中、主管看待審核）；資料直接讀 `R.allNews`、`R.collab`，不經 `window.API` |
+| `js/pages.js` | 事件、商品、比較頁 | `R.ROUTES.event`（`#event?id=`）、`R.ROUTES.products`、`R.ROUTES.product`（`#product?id=`）、`R.ROUTES.compare`（`#compare?ids=`）、`R.productFilter`；資料只透過 `window.API` |
+| `js/account.js` | 個人帳戶 `#account` | `R.ROUTES.account`：基本資料 → 安全性 → 偏好設定 → 部門與權限；讀寫透過 `R.acct` |
+| `js/collab.js` | 團隊協作 `#collab` | `R.ROUTES.collab`；資料層 `R.collab`：`members`、`addMember`、`removeMember`、`tasks`、`assign`、`submit`、`review`、`taskNotifs`、`convs`、`msgs`、`send`、`askAI`（@AI）、`draftTasks`（討論轉任務）、`markRead`、`unreadTotal`、`isManager`；任務行事曆；附件存 IndexedDB `radar-files`（每檔上限 10MB）；`R.renderChatBadge` |
+| `js/task-refs.js` | 任務的「相關資料」 | `R.taskRefs.suggest({ title, desc, role, roleName })`（AI 挑最多 6 個站內連結，失敗時關鍵字比對最多 4 個）、`R.taskRefs.resolve` |
+| `js/chartlab.js` | AI 製圖助手 `#chartlab` | `R.ROUTES.chartlab`；內建 17 份資料集（`products`、`rates_company`、`rates_trend`、`premium_annual`、`premium_monthly`、`fx_share`、`company_indicators`、`supply`、`news`、`regs`、`shelf`、`macro_monthly`、`aud_mortgage_age`、`aud_mortgage_loan`、`aud_mortgage_terms`、`aud_population`、`macro_cbc`）＋使用者上傳；AI 回 JSON 計畫、程式檢查並計算；圖種：長條、折線、堆疊、散布、時間軸、比較表、流程圖（Mermaid）、心智圖（自畫 SVG）；團隊圖表庫與分享連結 `#chartlab?chart=` |
+| `js/library.js` | 「檔案」頁 `#library` | `R.ROUTES.library`、`R.library`（`get`、`link`）；5 個資料夾 `sales`、`customers`、`product`、`actuarial`、`admin`；上傳（讀 Excel 預覽、存成 data URL）、下載、主管刪除上傳檔、PDF 預覽（pdf.js） |
+| `js/library-data.js` | 「檔案」頁清單與預覽 `window.LIBRARY_FILES` | 自動產生，**不可手改**；12 筆，全部是模擬資料 |
+| `js/sync.js` | 團隊共享資料的背景同步 | `R.sync`：`start(userId, token)`（`auth.js` 登入伺服器帳號後呼叫）、`stop`、`tick`、`enabled`、`now`；`localItems()` 收集本機可上傳的項目；監聽 `collabchange`、`syncdirty` |
+| `js/i18n.js` | 介面語言 | `window.I18N`：`t`（介面文字）、`d`（資料文字）、`tr`、`apply`（`data-i18n*` 屬性）、`setLang`、`missing`、`lang` |
+| `js/i18n-en.js` | 介面英文字典第一批 `window.I18N_EN` | 頁首、選單、登入、帳戶、首頁、事件／商品／比較頁、後台使用者與權限 |
+| `js/i18n-en-legacy.js` | 介面英文字典第二批 | 舊頁面（情報、法規、市場、競爭公司、AI 助理、追蹤、協作、後台、可信度、搜尋、導覽） |
+| `js/i18n-data-en.js` | 固定資料的英文 `window.I18N_DATA_EN` | 公司、通路、險種、分類、團隊成員、常用詞、格式規則 |
+| `js/mock-summaries.js` | 新聞與法規重點摘要的備援 `window.MOCK_SUMMARY` | `news[id]`、`regs[id] = { line, sum }`；爬蟲有摘要時優先用爬蟲的 |
+
+### 2.7 `mock/`
+
+| 路徑 | 用途 | 重點 |
+|---|---|---|
+| `mock/` | 前端資料層的表 | |
+| `mock/mock-db.js` | `window.MOCK_DB`，欄位依 `docs/backend-spec.md` | 自動產生，**不可手改**；載入後由 `real-db.js` 換成真實資料；`tools/test_api.js` 直接測原始的模擬內容 |
+
+### 2.8 `mock_data/`
+
+| 路徑 | 用途 | 重點 |
+|---|---|---|
+| `mock_data/` | 模擬資料（全部 `is_mock=true`） | |
+| `mock_data/README.md` | 模擬資料說明 | 欄位、期間 2025-01–2026-09、刻意埋的 demo 異常 A1–A4、偵測規則 |
+| `mock_data/generate_mock.py` | 產生 4 個 CSV | `main`、`anomaly`、`noise`；固定 seed |
+| `mock_data/build_mock_db.py` | CSV＋手工示範資料 → `mock/mock-db.js` | `read_csv`、`spec`、`fund`、`share`、`age60`、`ev`、`src`、`quarter` |
+| `mock_data/build_library.py` | 產生 `assets/library/` 與 `js/library-data.js` | `xlsx`、`docx`（自己組 OOXML zip）、`spreadsheet_files`、`document_files`、`main`；數字由 CSV 計算 |
+| `mock_data/banks.csv` | 8 家銀行 | 欄位見 3.4 |
+| `mock_data/self_products.csv` | 8 張法巴示範商品 | 欄位見 3.4 |
+| `mock_data/bank_sales.csv` | 904 列銀行月銷量 | 欄位見 3.4 |
+| `mock_data/customer_segments.csv` | 8,624 列客群輪廓 | 欄位見 3.4 |
+
+### 2.9 `scripts/`
+
+| 路徑 | 用途 | 重點 |
+|---|---|---|
+| `scripts/` | 文件檢查 | |
+| `scripts/check_architecture.py` | 檢查本文件跟 repo 一致 | 用 `git ls-files -z` 比對第 2 節第一欄；檢查 `[整批]` 資料夾沒有程式碼；檢查第 3 節寫到所有資料表與資料鍵 |
+
+### 2.10 `tools/`
+
+| 路徑 | 用途 | 重點 |
+|---|---|---|
+| `tools/` | 測試與工具 | |
+| `tools/package.json` | 讓 `tools/test_api.js` 用 CommonJS | `{ "type": "commonjs" }` |
+| `tools/test_api.js` | `js/api.js` mock 模式測試 | 見第 7 節 |
+| `tools/test_acct.mjs` | 帳號 API 測試 | 見第 7 節 |
+| `tools/test_sync.mjs` | 團隊共享 API 測試 | 見第 7 節 |
+| `tools/translate-data.mjs` | 爬蟲資料翻譯 | 先查 `js/i18n-en.js`、`js/i18n-data-en.js`、既有 `real-data-en.js`，查不到才送 AI；`--check` 只列缺幾筆；需要 `ANTHROPIC_API_KEY` 或 `OLLAMA_API_KEY` |
 
 ## 3. 資料與儲存
 
-儲存方式有四種：**Upstash Redis**（伺服器）、**靜態資料檔**（JS 檔，隨網站部署）、**瀏覽器儲存**、**檔案**（`assets/library/`）。沒有關聯式資料庫。
+儲存方式有四種：**Upstash Redis**（伺服器）、**靜態資料檔**（JS 檔與 CSV，隨網站部署）、**瀏覽器儲存**、**檔案**（`assets/library/`）。沒有關聯式資料庫。型別寫法：`str`、`int`、`num`、`bool`、`[]` 是陣列、`{}` 是物件、`?` 是可能為空。
 
 ### 3.1 Upstash Redis（`api/_acct/store.js`）
 
 值全部是 JSON 字串。
 
-| 鍵 | 用途 | 重要欄位 | 由誰寫入 |
-|---|---|---|---|
-| `acct:user:{id}` | 帳號 | `user_id`、`name`、`email`、`role`、`perm`、`pw`（scrypt 雜湊）、`logins[]`（最近 10 筆）、偏好 | `api/acct.js` |
-| `acct:email:{email}` | Email → 帳號編號 | — | `api/acct.js` |
-| `acct:ids` | 帳號編號清單 | — | `api/acct.js` |
-| `acct:audit` | 稽核紀錄（最近 500 筆） | `ts`、`actor`、`action`、`target`、`before`、`after` | `api/acct.js` |
-| `acct:lock:{email}` | 登入失敗計數與鎖定 | `n`、`until` | `api/acct.js` |
-| `acct:seeded` | 示範帳號 u1–u6 是否已建立 | — | `api/acct.js` |
-| `shared:ver` | 團隊共享的遞增版本號 | — | `api/sync.js` |
-| `shared:{集合}` | 每個集合一個 hash，欄位＝項目編號 | `u`（更新時間 ms）、`ver`、`by`、`d`（內容） | `api/sync.js` |
+| 鍵 | 用途 | 欄位與型別 | 寫入 | 讀取 |
+|---|---|---|---|---|
+| `acct:user:{id}` | 帳號 | `user_id` str、`name` str、`email` str、`contact_email` str、`ext` str、`title` str、`avatar_color` str、`role` str（`pm`／`actuary`／`marketing`／`channel`／`investment`／`exec`／`admin`）、`perm` str（`admin`／`editor`／`viewer`）、`default_role` str、`theme` str（`light`／`dark`／`system`）、`lang` str（`zh`／`en`／空）、`pw` str（`scrypt$鹽$雜湊`）、`pw_changed_at` str?、`updated_at` str、`logins` [{`ts` str、裝置資訊}]（最近 10 筆） | `api/acct.js` | `api/acct.js`、`api/sync.js`（`authed`） |
+| `acct:email:{email}` | Email → 帳號編號 | str | `api/acct.js` | `api/acct.js` |
+| `acct:ids` | 帳號編號清單 | str[] | `api/acct.js` | `api/acct.js` |
+| `acct:audit` | 稽核紀錄（最近 500 筆） | [{`ts` str、`actor` str、`action` str、`target` str、`before` any、`after` any}] | `api/acct.js` | `api/acct.js` |
+| `acct:lock:{email}` | 登入失敗計數 | `n` int、`until` int（ms） | `api/acct.js` | `api/acct.js` |
+| `acct:seeded` | 示範帳號 u1–u6 是否已建立 | bool | `api/acct.js` | `api/acct.js` |
+| `shared:ver` | 團隊共享的遞增版本號 | int | `api/sync.js` | `api/sync.js` |
+| `shared:{集合}` | 每個集合一個 hash，欄位＝項目編號 | `u` int（更新時間 ms）、`ver` int、`by` str（上傳者）、`d` {}（內容，見下表） | `api/sync.js` | `api/sync.js` |
 
-`shared:{集合}` 的集合（`api/sync.js` 的 `COLLS`）：
+`shared:{集合}` 的集合（`api/sync.js` 的 `COLLS`）。內容 `d` 的格式跟瀏覽器裡的資料相同（3.5）。
 
-| 集合 | 內容 | 誰看得到 | 單筆上限 |
-|---|---|---|---|
-| `collab_msgs` | 群組與私訊訊息 | 群組所有人；私訊只有雙方 | 60KB |
-| `collab_tasks` | 任務（指派、提交、退回） | 指派人和被指派的人 | 60KB |
-| `collab_members` | 團隊成員 | 所有人 | 60KB |
-| `collab_reads` | 聊天已讀位置 | 只有本人 | 60KB |
-| `charts` | AI 製圖助手的團隊圖表庫 | 所有人 | 60KB |
-| `chart_uploads` | 製圖助手上傳的 Excel／CSV 資料集 | 所有人 | 700KB |
-| `comments` | 新聞等項目與圖表的留言 | 所有人 | 60KB |
-| `library_uploads` | 「檔案」頁使用者上傳的檔案 | 所有人 | 2MB |
+| 集合 | 內容 | 誰看得到 | 誰能寫 | 單筆上限 |
+|---|---|---|---|---|
+| `collab_msgs` | 訊息 | 群組 `all` 所有人；私訊 `dm:a\|b` 只有雙方 | `from` 是本人且是對話成員 | 60KB |
+| `collab_tasks` | 任務 | 指派人 `by` 和被指派的人 `assignees` | 同左 | 60KB |
+| `collab_members` | 團隊成員增減（編號 `add:{id}`、`rm:{id}`） | 所有人 | 所有人 | 60KB |
+| `collab_reads` | 聊天已讀位置（編號 `reads:{uid}`） | 只有本人 | 只有本人 | 60KB |
+| `charts` | AI 製圖助手的團隊圖表庫 | 所有人 | 所有人 | 60KB |
+| `chart_uploads` | 製圖助手上傳的資料集 | 所有人 | 所有人 | 700KB |
+| `comments` | 留言（編號 `key\|ts\|u\|hash`） | 所有人 | 所有人 | 60KB |
+| `library_uploads` | 「檔案」頁使用者上傳的檔案 | 所有人 | 所有人 | 2MB |
 
-### 3.2 靜態資料檔
+### 3.2 `real-data.js`：`window.REAL_DATA`
 
-| 檔案 | 全域變數 | 內容 | 由誰產生 |
-|---|---|---|---|
-| `real-data.js` | `window.REAL_DATA` | 見下表 | 爬蟲 repo `scripts/export_radar.py`（經 `update_radar.py`） |
-| `real-data-en.js` | `window.I18N_DATA_EN` | 爬蟲資料的英文（key＝中文原文） | `tools/translate-data.mjs` |
-| `data.js` | `window.RADAR_DATA` | 公司、險種（`inv`／`par`／`mort`／`usd`）、分類、團隊成員 | 手寫 |
-| `mock/mock-db.js` | `window.MOCK_DB` | 依 `docs/backend-spec.md` 的資料表（見下表） | `mock_data/build_mock_db.py` |
-| `js/library-data.js` | `window.LIBRARY_FILES` | 「檔案」頁的清單與預覽 | `mock_data/build_library.py` |
-| `mock_data/*.csv` | — | `banks.csv`、`self_products.csv`、`bank_sales.csv`、`customer_segments.csv`（全部 `is_mock=true`） | `mock_data/generate_mock.py` |
-| `data-live.js` | `window.RADAR_LIVE` | 停用（沒有被載入） | 舊版爬蟲 |
+寫入：爬蟲 repo `scripts/export_radar.py`。讀取：`real-merge.js`、`real-db.js`、`views-market.js`、`js/chartlab.js`、`tools/translate-data.mjs`（經 `R.REAL`、`D.REAL`）。
 
-`window.REAL_DATA` 的區塊（快照 2026-10-26 12:49）：
-
-| 區塊 | 內容 |
+| 區塊 | 欄位與型別 |
 |---|---|
-| `meta` | `snapshot_at`、`today`、`self_company`、`counts` |
-| `products` | 376 張商品（`id`、`co`、`name`、`line`、`sub`、`cur`、`launch`、`status`…） |
-| `news` | 新聞與爬蟲比對產生的情報 |
-| `regs` | 法規異動、函釋、草案預告 |
-| `market` | `supply`、`demand`、`companies`、`fx_share`、`macro`、`audience` |
-| `shelf` | 銀行上架清單 |
-| `rates` | 各公司宣告利率 |
-| `sources` | 資料來源與最後抓取時間（後台「資料來源」用） |
+| `meta` | `snapshot_at` str、`today` str、`self_company` str、`counts` {`products` int、`news` int、`regs` int、`shelf` int} |
+| `products`（376 筆） | `id` str、`co` str（公司代碼）、`name` str、`short` str、`line` str（`inv`／`par`／`mort`／`usd`）、`sub` str（險種細類）、`cur` str、`launch` str、`status` str、`channel` str[]、`min` str、`minTwd` num?、`age` str、`pay` str、`term` str、`coverage` str、`fees` {}、`premCharge` num、`surrMax` num、`feeIdx` num?、`guarantee` num?、`declared` num、`predetermined` num?、`riders` str、`funds` num?、`dividend` str、`deathType` str、`minGuar` str、`segment` str、`pros` str[]、`cons` str[]、`conf` {}（欄位信心）、`reviewed` bool、`real` bool、`auto` bool（規則抽取）、`src` str、`versions` []、`articles` int、`missing` str[]、`feat` {}、`banks` str[]、`declaredMonth` str、`rateSrc` str、`rateHist` [{}] |
+| `news`（31 筆） | `id` str、`d` str（日期）、`t` str（標題）、`src` str、`real` bool、`auto` bool、`url` str、`gist` str（一行主旨）、`lines` str[]、`imp` int（1–5）、`why` str、`prods` str[]、`prodCount` int、`srcId` str、`cat` str、`co` str[]、`ch` str、`cur` str、`seg` str、`ev` str?、`en` {}?、`sum` str[]（重點摘要）、`impact` {}（`dir`、說明）、`ai` {}（AI 判讀） |
+| `regs`（67 筆） | `id` str、`d` str、`t` str、`src` str、`real` bool、`auto` bool、`url` str、`gist` str、`lines` str[]、`imp` int、`why` str、`prods` str[]、`prodCount` int、`srcId` str、`topic` str、`status` str、`analysis` str、`design` str[]（商品設計建議）、`affected` str[]（受影響險種）、`ai` {} |
+| `market` | `supply` {`as_of`、`from_12m`、`conclusions`、`companies`、`quarters`、`recent`}；`demand` {`as_of`、`lines`、`conclusions`、`ytd_label`、`ytd_last_label`、`ytd`、`monthly`、`annual`、`investment_ref`、`source`}；`companies` {`period`、`n_companies`、`conclusions`、`indicators`、`growth_trend`、`source`}；`fx_share` {`title`、`press`、`date`、`url`、`pdf`、`points`}；`macro` {`series`、`cbc`、`curve`、`assets`、`spread`、`conclusions`}；`audience` {`mortgage_age`、`mortgage_terms`、`mortgage_stock`、`population`、`conclusions`} |
+| `shelf` | `as_of` str、`banks` [{銀行、上架商品}] |
+| `rates` | `months` str[]、`latest` str、`prev` str、`market` {}、`dist` [{`co`、`n`、`min`、`p25`、`med`、`p75`、`max`}]、`moves` {}、`history` [{}]、`last_change` str、`movers` [{}]、`series` [{}]、`companies` [{}]、`market_trend` [{}] |
+| `sources`（14 筆） | `id` str、`name` str、`type` str、`freq` str、`status` str、`last` str、`items` int |
 
-`window.MOCK_DB` 的表（`real-db.js` 執行後的內容）：
+### 3.3 其他靜態資料檔
 
-| 表 | 用途 | `real-db.js` 之後 |
-|---|---|---|
-| `meta` | 產生時間 | — |
-| `companies` | 公司 | 真實資料 |
-| `products` | 商品 | 真實資料 |
-| `product_versions` | 商品規格快照 `specs` | 真實資料 |
-| `declared_rates` | 宣告利率序列 | 真實資料 |
-| `events` | 所有情報都是事件（`type`、`importance`、`roles[]`、`sources`、`is_mock`） | 真實資料 |
-| `market_stats` | 市場統計 | 真實資料 |
-| `banks` | 銀行 | 真實資料 |
-| `bank_sales` | 銀行月銷量（模擬） | 清空 |
-| `customer_segments` | 客群輪廓（模擬） | 清空 |
-| `premium_samples` | 保費試算樣本 | 清空 |
-| `fund_lineups` | 投資標的清單 | 清空 |
-| `handoffs` | 跨部門交辦 | 指向真實事件的示範交辦 |
-| `ai_reports` | 週報、比較、battle card | 依真實事件以規則產生 |
-| `profiles` | 使用者與角色 | 示範資料 |
+| 檔案 | 全域變數 | 欄位與型別 | 寫入 | 讀取 |
+|---|---|---|---|---|
+| `real-data-en.js` | `window.I18N_DATA_EN` | {中文原文 str: 英文 str} | `tools/translate-data.mjs` | `js/i18n.js` |
+| `js/i18n-data-en.js` | `window.I18N_DATA_EN` | 同上（手寫） | 手寫 | `js/i18n.js`、`tools/translate-data.mjs` |
+| `js/i18n-en.js`、`js/i18n-en-legacy.js` | `window.I18N_EN` | {中文介面文字: 英文} | 手寫 | `js/i18n.js`、`tools/translate-data.mjs` |
+| `js/mock-summaries.js` | `window.MOCK_SUMMARY` | `news` {id: str}、`regs` {id: {`line` str、`sum` str}} | 手寫 | `core.js`（`R.newsSummary`、`R.regSummary`） |
+| `js/library-data.js` | `window.LIBRARY_FILES` | [{`id` str、`name` str、`folder` str、`dept` str、`type` str、`size` int、`updated` str、`desc` str、`keywords` str[]、`roles` str[]、`sheets` [{名稱、列}]、`doc` str}] | `mock_data/build_library.py` | `js/library.js`、`js/task-refs.js` |
+| `data.js` | `window.RADAR_DATA` | `TODAY` str、`LINES` {代碼: {`id`、`name`、`en`、`slot`}}、`CATS` str[]、`COMPANIES` [{`id`、`name`、`full`、`self`、`type`、`group`、`channels`、`lines`、`facts`、`strategy`、`kpi`}]、`TEAM` [{`id`、`name`、`role`}]、`SOURCES` [{`id`、`name`、`type`、`freq`、`status`、`last`、`items`、`err`}]、`INBOX`、`REGS`；以及會被換掉的 `PRODUCTS`、`NEWS`、`MARKET`、`RATE_MONTHS`、`RATES`、`FUNDS`、`IDEAS` | 手寫；`real-merge.js` 執行時改寫 | 幾乎所有舊頁面（經 `R.D`） |
+| `data-live.js` | `window.RADAR_LIVE` | `generated` str、`asOf` str、`REGS` [] | 舊版爬蟲 | 停用（沒有被載入） |
 
-### 3.3 瀏覽器儲存
+### 3.4 `mock/mock-db.js`：`window.MOCK_DB`，以及 `mock_data/*.csv`
 
-| 鍵 | 種類 | 內容 | 寫入的程式 |
+寫入：`mock_data/build_mock_db.py`（CSV 由 `mock_data/generate_mock.py` 產生）。執行時 `real-db.js` 改寫。讀取：`js/api.js`（mock 模式）、`tools/test_api.js`。
+
+| 表 | 用途 | 欄位與型別 | `real-db.js` 之後 |
 |---|---|---|---|
-| `radar-state-v1` | localStorage | 全站狀態（收藏、留言、稽核、AI 用量、本機帳號）；`:code` 團隊密碼、`:last`、`:lock` | `core.js`、`auth.js` |
-| `radar-state-v1:session` | sessionStorage／localStorage | 登入狀態（沒勾「記住我」時放 sessionStorage） | `auth.js` |
-| `radar-collab-v1` | localStorage | 團隊協作的訊息、任務、成員（同步的快取） | `js/collab.js` |
-| `radar-charts-v1` | localStorage | 製圖助手圖表庫與留言 | `js/chartlab.js` |
-| `radar-chartlab-uploads-v1` | localStorage | 製圖助手上傳的資料集 | `js/chartlab.js` |
-| `radar-library-uploads-v1` | localStorage | 「檔案」頁上傳的檔案 | `js/library.js` |
-| `radar-sync-v1:` | localStorage | 同步版本號與上次同步的紀錄（依帳號） | `js/sync.js` |
-| `radar-task-refs-v3` | localStorage | 任務「相關資料」的 AI 結果快取 | `js/collab.js`（`js/task-refs.js` 用） |
-| `radar-ai-model` | localStorage | 使用者選的模型 | `core.js` |
-| `radar-lang` | localStorage | 介面語言 | `js/i18n.js` |
-| `radar-theme` | localStorage | 淺色／深色 | `auth.js` |
-| `radar-market-open` | localStorage | 市場數據展開了哪些分類 | `views-market.js` |
-| `demo_role` | localStorage | 示範角色切換 | `js/roles.js` |
-| `mock_banner_closed` | localStorage | 是否關掉模擬資料橫幅 | `js/components.js` |
-| `radar-files` | IndexedDB | 聊天室附件檔案（**只在傳送者的電腦**） | `js/collab.js` |
+| `meta` | 產生資訊 | `generated_at` str、`note` str | — |
+| `companies` | 公司 | `id` str、`name` str、`short_name` str、`is_self` bool、`group_name` str | 真實資料 |
+| `products` | 商品 | `id` str、`company_id` str、`name` str、`line` str（`investment`／`participating`／`mortgage_term`／`usd_interest`／`annuity`／`health`）、`currency` str、`channels` str[]、`status` str（`on_sale`／`discontinued`／`suspended`）、`launch_date` str、`end_date` str?、`source_url` str?、`is_mock` bool | 真實資料 |
+| `product_versions` | 規格快照 | `id` str、`product_id` str、`captured_at` str、`specs` {}、`doc_url` str?、`is_mock` bool | 真實資料 |
+| `declared_rates` | 宣告利率 | `product_id` str、`month` str、`rate_pct` num、`currency` str | 真實資料 |
+| `premium_samples` | 保費試算樣本 | `product_id` str、`age` int、`gender` str、`pay_years` int、`sum_insured` int、`annual_premium` int | 清空 |
+| `fund_lineups` | 投資標的 | `product_id` str、`fund_code` str、`fund_name` str、`asset_class` str、`first_seen` str、`last_seen` str | 清空 |
+| `events` | 所有情報都是事件 | `id` str、`type` str（`news`／`new_product`／`product_change`／`rate_change`／`regulation`／`sales_alert`／`fund_change`）、`title` str、`summary` str、`impact_text` str、`impact_dir` str（`positive`／`negative`／`neutral`）、`importance` int（1–5）、`lines` str[]、`company_ids` str[]、`product_ids` str[]、`roles` str[]、`sources` [{}]、`detail` {}、`ai_confidence` num、`is_mock` bool、`published_at` str、`created_at` str、`dedup_key` str | 真實資料 |
+| `market_stats` | 市場統計 | `period` str、`metric` str、`dimension` str、`value` num、`unit` str、`source` str、`source_url` str、`is_mock` bool | 真實資料 |
+| `banks` | 銀行 | `id` str、`name` str、`is_mock` bool | 真實資料 |
+| `bank_sales` | 銀行月銷量（模擬） | `bank_id` str、`month` str、`line` str、`product_id` str、`policies` int、`premium_twd` int、`is_mock` bool | 清空 |
+| `customer_segments` | 客群輪廓（模擬，依季） | `bank_id` str、`quarter` str、`line` str、`age_band` str、`gender` str、`policies` int、`avg_premium_twd` int、`is_mock` bool | 清空 |
+| `handoffs` | 跨部門交辦 | `id` str、`event_id` str、`from_role` str、`to_role` str、`created_by` str、`assignee` str、`status` str（`open`／`in_progress`／`done`）、`note` str、`created_at` str、`updated_at` str | 指向真實事件的示範交辦 |
+| `ai_reports` | 週報、比較、battle card | `id` str、`kind` str（`daily_brief`／`weekly`／`compare`／`sales_insight`／`battle_card`）、`role` str、`scope_key` str、`lang` str、`content_md` str、`sources` [{}]、`model` str、`created_at` str、`confidence` num、`is_mock` bool | 依真實事件以規則產生 |
+| `profiles` | 使用者與角色 | `user_id` str、`name` str、`role` str | 示範資料 |
 
-### 3.4 外部資料來源（都由爬蟲 repo 抓取）
+CSV（全部有 `is_mock` bool 欄）：
 
-各壽險公司官網商品條款（法巴、國泰、富邦、凱基、台灣人壽）；兆豐、華南、永豐銀行官網保險商品上架清單；國泰、保誠、凱基、台灣人壽、南山官網宣告利率；金管會新聞稿、法規草案預告、裁罰；保發中心法規異動與函釋；保發中心保費收入（104113）、保險局公司指標（7191）；新聞 RSS（中央社、自由時報、經濟日報）；FRED（美債殖利率等）；行政院主計總處（政府資料開放平臺 6019、9663）；聯徵中心房貸、國發會人口。
+| 檔案 | 列數 | 欄位與型別 |
+|---|---|---|
+| `mock_data/banks.csv` | 8 | `id` str、`name` str |
+| `mock_data/self_products.csv` | 8 | `id` str、`company_id` str、`name` str、`line` str、`currency` str、`launch_month` str |
+| `mock_data/bank_sales.csv` | 904 | `bank_id` str、`month` str、`line` str、`product_id` str、`policies` int、`premium_twd` int |
+| `mock_data/customer_segments.csv` | 8,624 | `bank_id` str、`month` str、`line` str、`product_id` str、`age_band` str、`gender` str、`policies` int、`avg_premium_twd` int |
 
-### 3.5 刻意不存的資料
+### 3.5 瀏覽器儲存
+
+| 鍵 | 種類 | 欄位與型別 | 寫入 | 讀取 |
+|---|---|---|---|---|
+| `radar-state-v1` | localStorage | 全站狀態 `window.S`：`role` str、`lang` str、`watch` {`co` str[]、`line` str[]、`kw` str[]、`prod` str[]}、`rules` [{`id`、`type`、`label`、`on` bool…}]（通知規則）、`freq` str、`email` bool、`read` {id: bool}、`fb` {}、`comments` {key: [{`u` str、`ts` str、`t` str}]}、`assign` []、`folders` []、`reviews` {}、`votes` {}、`audit` []、`ai` {`calls`、`live`、`demo`、`inChars`、`outChars` int、`by` {}}、`chats` []、`tables` []、`cmp` str[]（比較清單）、`sourcesOff` {}、`users` [{`id`、`perm`、`pw`?、`profile`?…}]（本機模式帳號）、`tagsExtra` []、`cats`、`budget` int，以及舊功能留下的 `newsExtra`、`productsExtra`、`ideasExtra`、`ingested`、`ideaComments` | `core.js`（`R.save`）、`auth.js`、各頁 | 各頁 |
+| `radar-state-v1:code` | localStorage | 團隊密碼 str | `core.js`（`AI.setCode`） | `core.js` |
+| `radar-state-v1:session` | sessionStorage 或 localStorage（勾「記住我」） | 登入狀態 {`uid`、token…} | `auth.js` | `auth.js` |
+| `radar-state-v1:last`、`radar-state-v1:lock` | localStorage | 上次登入帳號；本機模式的鎖定 | `auth.js` | `auth.js` |
+| `radar-collab-v1` | localStorage | `tasks` [{`id` str、`batch` str、`title` str、`desc` str、`due` str、`type` str（個人／`group`）、`assignees` str[]、`by` str、`createdAt` str、`status` str（`in_progress`／`submitted`／`done`…）、`submissions` [{`by`、`at`、`text`、`files`}]、`history` [{`at`、`by`、`action`、`comment`?}]}]；`msgs` [{`id` str、`conv` str（`all` 或 `dm:a\|b`）、`from` str、`at` str、`text` str、`files` [{`id`、`name`、`type`、`size`}]、`sys` bool?、`task` str?、`ai` bool?}]；`reads` {uid: {conv: 時間 str}}；`members` {`added` [{`id`、`name`、`role`…}]、`removed` str[]} | `js/collab.js`、`js/sync.js`（合併） | `js/collab.js`、`js/home.js`、`js/sync.js` |
+| `radar-charts-v1` | localStorage | [{`id` str、`title` str、`q` str、`plan` {}、`conclusion` str、`by` str、`byName` str、`at` str、`snapshot` str、`live` bool}] | `js/chartlab.js`、`js/sync.js` | `js/chartlab.js`、`js/sync.js` |
+| `radar-chartlab-uploads-v1` | localStorage | [{`id` str、`name` str、`source` str、`desc` str、`rows` [{欄位: 值}]}] | `js/chartlab.js`、`js/sync.js` | `js/chartlab.js`、`js/sync.js` |
+| `radar-library-uploads-v1` | localStorage | [{`id` str、`by` str、`name` str、`folder` str、`dept` str、`desc` str、`updated` str、`size` int、`type` str、`keywords` []、`b64` str（data URL）、`sheets`?}] | `js/library.js`、`js/sync.js` | `js/library.js`、`js/sync.js` |
+| `radar-sync-v1:` | localStorage（後面接帳號編號） | `ver` int、`h` {項目: 雜湊}（上次同步的紀錄） | `js/sync.js` | `js/sync.js` |
+| `radar-task-refs-v3` | localStorage | {任務編號: [{`id`、`why`}]}（AI 挑的相關資料） | `js/collab.js` | `js/collab.js`、`js/task-refs.js` |
+| `radar-ai-model` | localStorage | 使用者選的模型 str（`auto` 或模型編號） | `core.js` | `core.js` |
+| `radar-lang` | localStorage | `zh`／`en` | `js/i18n.js` | `js/i18n.js` |
+| `radar-theme` | localStorage | `light`／`dark`／`system` | `auth.js` | `auth.js` |
+| `radar-market-open` | localStorage | 市場數據展開的分類 | `views-market.js` | `views-market.js` |
+| `demo_role` | localStorage | 示範角色 str | `js/roles.js` | `js/roles.js` |
+| `mock_banner_closed` | localStorage | 是否關掉模擬資料橫幅 | `js/components.js` | `js/components.js` |
+| `radar-files` | IndexedDB（store `files`，keyPath `id`） | {`id`、`name`、`type`、`size`、`blob`}，聊天室附件，**只在傳送者的電腦** | `js/collab.js` | `js/collab.js` |
+
+### 3.6 外部資料來源（都由爬蟲 repo 抓取）
+
+各壽險公司官網商品條款（法巴、國泰、富邦、凱基、台灣人壽）；兆豐、華南、永豐銀行官網保險商品上架清單；國泰、保誠、凱基、台灣人壽、南山官網宣告利率；金管會新聞稿、法規草案預告、裁罰；保發中心法規異動與函釋；保發中心保費收入（104113）、保險局公司指標（7191）；新聞 RSS（中央社、自由時報、經濟日報）；FRED（美債殖利率等）；行政院主計總處（政府資料開放平臺 6019、9663）；聯徵中心房貸、國發會人口。各來源最後抓取時間在 `REAL_DATA.sources`。
+
+### 3.7 刻意不存的資料
 
 - 法巴或銀行的真實內部資料、真實客戶資料（競賽限制）。
 - 密碼明文：伺服器只存 scrypt 雜湊；本機模式存 SHA-256 雜湊。
 - AI 金鑰：只在 Vercel 環境變數；團隊密碼只存在使用者自己的瀏覽器。
 - 銀行銷量、客群輪廓、保費樣本、投資標的：沒有公開來源，`real-db.js` 清空。
+- 刪除紀錄：同步沒有刪除功能，訊息、任務、圖表不會被同步刪除。
 
 ## 4. 主要流程
 
-**A. 打開網站到看到首頁**
-1. `index.html` 依序載入：`mock/mock-db.js` → `js/api.js` → `js/roles.js` → `js/i18n*.js` → `js/components.js` → `data.js` → `real-data.js` → `real-data-en.js` → `real-merge.js`（真實資料併進 `RADAR_DATA`）→ `real-db.js`（真實資料換掉 `MOCK_DB`）→ `js/mock-summaries.js` → `core.js` → `charts.js` → `views-*.js` → `js/home.js` … `js/sync.js` → `auth.js` → `boot.js`。
-2. `auth.js` 呼叫 `GET api/v1/auth/status`（`vercel.json` 轉到 `api/acct.js`）：`enabled:true` 走伺服器帳號，否則本機模式。
-3. 登入後 `core.js` 的 `R.route()` 依 hash 呼叫 `R.ROUTES[頁面]`；首頁是 `js/home.js` 的 `R.ROUTES.home`，透過 `window.API.getHome(role)`（`js/api.js`）取資料。
+### A. 共通
 
-**B. 每日資料更新（爬蟲 repo → 網站）**
-1. 爬蟲 repo：`scripts/schedule_radar.sh` 安裝的 launchd 每天 08:00、18:00 執行 `scripts/update_radar.py --push`。
-2. 爬取 → 解析 → AI 判讀 → `scripts/export_radar.py` 寫出本 repo 的 `real-data.js`。
-3. 本 repo 在 `main` 分支時才 commit（只 commit `real-data.js`）、push，再 `npx vercel deploy --prod`。
-4. 英文：手動執行 `node tools/translate-data.mjs`，寫進 `real-data-en.js`（自動更新還沒串這一步）。
+**A1 打開網站**
+1. `index.html` 依序載入：`mock/mock-db.js` → `js/api.js` → `js/roles.js` → `js/i18n.js` → `js/i18n-en.js` → `js/i18n-en-legacy.js` → `js/i18n-data-en.js` → `js/components.js` → `data.js` → `real-data.js` → `real-data-en.js` → `real-merge.js` → `real-db.js` → `js/mock-summaries.js` → `core.js` → `charts.js` → `views-intel.js` → `views-product.js` → `views-market.js` → `views-ai.js` → `views-system.js` → `js/home.js` → `js/pages.js` → `js/account.js` → `js/library-data.js` → `js/library.js` → `js/task-refs.js` → `js/collab.js` → `js/chartlab.js` → `js/sync.js` → `auth.js` → `boot.js`。
+2. `core.js` 讀 `radar-state-v1` 建 `window.S`；各 `views-*.js`、`js/*.js` 在 `R.ROUTES` 註冊頁面。
+3. `boot.js` 最後呼叫 `R.authBoot()`（`auth.js`）：打 `GET api/v1/auth/status`，`enabled:true` → 伺服器模式；否則本機模式。有登入狀態就直接進站，否則顯示登入畫面。
+4. `boot.js` 接著呼叫 `R.AI.init()`（`core.js`）：打 `GET api/ai` 檢查 AI 狀態，`R.renderAIChip` 顯示「AI 即時連線」或「AI 未登入」。
 
-**C. AI 呼叫**
-1. 頁面呼叫 `R.AI.run({feature, prompt, tier, …})`（`core.js`）。
-2. 已連線時經 `window.API.chat`（`js/api.js`）`POST api/ai`，header 帶 `x-access-code`（團隊密碼）。
-3. `api/ai.js`：`authorized()` 驗證團隊密碼 → `buildMessages()` 檢查格式 → 有 `OLLAMA_API_KEY` 走 `ollamaStream()`（依 `tier` 或使用者選的模型挑模型，有圖片時用讀圖模型），否則用 Anthropic SDK 串流 → 回傳 NDJSON。
-4. 沒連線、沒密碼或伺服器沒有金鑰時，`R.AI.run` 改用各功能的示範回覆。
-5. 本機：`dev-server.js` 沒有金鑰時把 `/api/ai` 轉給正式站。
+**A2 登入、登出**
+1. 伺服器模式：`auth.js` → `POST api/v1/auth/login` → `api/acct.js` `login()`（鎖定檢查 `acct:lock:{email}`、`checkPw`、寫 `logins`）→ 回 token；`auth.js` 存進 `radar-state-v1:session`，呼叫 `R.sync.start`。
+2. 本機模式：`auth.js` 比對 `S.users` 裡的 SHA-256 雜湊（沒改過密碼就是 `cardif2026`）。
+3. 登入後 `R.applyPrefs`、`R.applyTheme`，`R.route()` 進首頁或 hash 指定的頁面。登出：`R.logout` 清 session、`R.sync.stop`。
 
-**D. 團隊共享同步**
-1. `js/collab.js`、`js/chartlab.js`、`js/library.js` 寫 localStorage，發出 `collabchange`／`syncdirty` 事件。
-2. `js/sync.js` 比對上次同步的紀錄，把有變的項目 `POST api/v1/shared/push`（轉到 `api/sync.js` 的 `push()`）；伺服器用 `allowed()` 檢查不能冒名，後寫的贏。
-3. 定期 `GET api/v1/shared/sync?since=<ver>`（團隊協作頁 8 秒、其他頁 30 秒）→ `pull()` 只回 `visible()` 允許的項目 → 合併進本機並重畫畫面。
+**A3 換頁** — hash 改變 → `core.js` `R.route()`：`R.current()` 取頁面代碼（找不到就是 `home`）→ `R.renderNav()` → 關掉彈窗 → `R.ROUTES[代碼](view)`；頁面出錯時顯示「這一頁載入失敗」。
 
-**E. 並排比較**
-1. `#products`（`js/pages.js`）勾 2–4 張 → `#compare?ids=…`。
-2. `window.API` 取商品與 `marketPeers`（`js/api.js`，資料是 `real-db.js` 換過的 `MOCK_DB`）→ 差異欄位標底色、規格定位與機制矩陣。
-3. 按「AI 比較分析」才呼叫流程 C。
+**A4 全站搜尋** — 頁首搜尋框 → `core.js` `R.search(q)` 在情報、商品、公司、法規找最多 14 筆 → 點結果經 `R.openTarget` 打開。
+
+**A5 通知鈴** — `core.js` `R.notifications()`（追蹤的公司、通知規則 `S.rules`、任務 `R.collab.taskNotifs`）→ `R.renderBell` → 點一則 `R.openNotif`。
+
+**A6 AI 設定與團隊密碼** — 頭像選單「AI 設定」→ `boot.js` `R.aiSheet` → 輸入密碼 `R.AI.setCode`（存 `radar-state-v1:code`）→ `R.AI.init` 重新檢查；選模型 `R.AI.setModel`（存 `radar-ai-model`）。
+
+**A7 AI 呼叫（所有 AI 功能共用）**
+1. 頁面呼叫 `R.AI.run({feature, prompt, json, tier, onText, signal, demo, cache, images})`（`core.js`）。
+2. 已連線 → `window.API.chat`（`js/api.js`）`POST api/ai`，header `x-access-code`，body `{messages, images, tier, model}`。
+3. `api/ai.js` `POST`：`authorized()` → `buildMessages()` → `ollamaStream()`（`tier: quick` 用 `OLLAMA_MODEL_QUICK`、有圖片用 `OLLAMA_MODEL_VISION`、否則 `OLLAMA_MODEL` 或使用者選的）或 Anthropic `messages.stream` → NDJSON 串流。
+4. `R.AI.run` 累計用量到 `S.ai`、可快取結果；沒連線、沒密碼、伺服器沒金鑰時改用 `demo` 回覆，畫面標「示範回覆（預先產生）」。
+5. 本機：`dev-server.js` 沒金鑰時把 `/api/ai` 轉到 `AI_PROXY`（預設正式站）。
+
+**A8 語言與外觀** — 頁首語言切換 → `js/i18n.js` `I18N.setLang`（存 `radar-lang`）→ `I18N.apply` 換靜態文字、重畫頁面；資料文字 `I18N.d` 查 `real-data-en.js`、`js/i18n-data-en.js`。外觀 → `auth.js` `R.applyTheme`（存 `radar-theme`）。
+
+**A9 留言** — 新聞、法規、圖表等項目的留言區 `core.js` `R.collabBlock`／`R.bindCollab` → 寫 `S.comments[key]`、發 `syncdirty` → 流程 C1 同步。
+
+**A10 匯出** — `core.js` `R.exportXLSX(檔名, sheets)`：`R.loadScript(R.LIB.xlsx)` → SheetJS 產生 → `R.saveFile` 下載。用在市場數據、AI 研究助理。`R.exportPPTX` 還在但目前沒有頁面呼叫。
+
+### B. 頁面
+
+**B1 首頁 `#home`** — `js/home.js` `R.ROUTES.home`：依 `R.session` 的角色從 `ORDER` 取 3 張海報主題，各自從 `R.allNews`、`R.REAL.rates`、`R.topRegs`、市場資料挑內容；最新情報 5 則（`R.allNews`）；我的任務（`R.collab.tasks()`，主管看 `submitted`、成員看 `in_progress`）。
+
+**B2 新聞動態 `#intel`** — `views-intel.js` `R.ROUTES.intel`：`R.allNews()` 依分類、險種、公司篩選 → `R.newsRow` 列表 → 點開 `R.openNews`（摘要 `R.newsSummary`、AI 判讀 `R.aiReadHTML`、相關商品、原文連結、留言 A9）；`#intel?news=<id>` 直接打開。
+
+**B3 法規動態 `#regs`** — `views-intel.js` `R.ROUTES.regs`：`D.REGS`（置頂 `R.REG_PINNED`、排序 `R.regScore`）→ `R.openReg`（`R.regLine` 一句白話、`R.regSummary`、受影響險種、商品設計建議）。
+
+**B4 事件詳細 `#event?id=`** — `js/pages.js` `R.ROUTES.event` → `API.getEvent`（`js/api.js` → `MOCK_DB.events`，已被 `real-db.js` 換成真實事件）→ `UI.renderEventCard`、相關商品、`UI.renderHandoffList`；交辦按鈕 `UI.openHandoffDialog` → `API.createHandoff`。
+
+**B5 商品資料庫 `#products`** — `js/pages.js` `R.ROUTES.products` → `API.listProducts`（篩公司、險種、已追蹤公司 `R.productFilter`）→ 勾 2–4 張 → `#compare?ids=`。
+
+**B6 商品詳細 `#product?id=`** — `js/pages.js` `R.ROUTES.product` → `API.getProduct`（規格、版本、相關事件）→ `API.diffProduct` → `UI.renderDiffTable`；規格欄位名稱用 `R.SPEC`（`views-product.js`）。
+
+**B7 並排比較 `#compare?ids=`** — `js/pages.js` `R.ROUTES.compare` → `API.listProducts`＋`API.marketPeers`（同險種、可限細類）→ 差異欄位標底色、規格定位矩陣、機制矩陣 → 按「AI 比較分析」→ `API.compare` 準備資料＋A7。
+
+**B8 市場數據 `#market`** — `views-market.js` `R.ROUTES.market` → `R.marketItems()` 從 `REAL_DATA.market`、`rates` 組出各卡片，依 `GROUPS` 分類收合（展開狀態存 `radar-market-open`）→ `charts.js` 畫圖（期間按鈕、拖曳放大、勾選線條）→ 「匯出」A10；`#market?item=rates` 直接打開宣告利率卡（舊 `#rates` 會轉來這裡）。
+
+**B9 競爭公司 `#companies`** — `views-market.js` `R.ROUTES.companies` → `D.COMPANIES`（`real-merge.js` 補上公司指標）→ `R.openCompany`（商品結構、銀行上架、宣告利率、公司指標、近期情報，都由規則整理）。
+
+**B10 AI 研究助理 `#assistant`** — `views-ai.js` `R.ROUTES.assistant`：使用者問題＋`R.assistantRules()`＋`R.ctxNews`、`R.ctxProducts`、`R.ctxRegs`、`R.ctxCompanies`（`core.js`）組成提示 → A7 → 回答用 `R.md` 顯示，資料編號用 `R.citeHTML` 可點開原文；表格可匯出 Excel；`R.pendingQ` 讓導覽預先填問題。
+
+**B11 AI 製圖助手 `#chartlab`** — `js/chartlab.js` `R.ROUTES.chartlab`：問題＋資料集清單 → A7（要求 JSON 計畫）→ 檢查資料集與欄位都存在（不合格當「找不到」）→ 程式篩選、分組、計算 → 畫圖或 Mermaid 流程圖或 SVG 心智圖 → 「存到團隊圖表庫」寫 `radar-charts-v1`、發 `syncdirty`；上傳 Excel／CSV（自動判斷 UTF-8／Big5）寫 `radar-chartlab-uploads-v1`；示範模式只能回答範例題。
+
+**B12 AI 可信度 `#trust`** — `views-system.js` `R.ROUTES.trust`：資料來源（`REAL_DATA.sources`）、限制、人工覆核、正式版架構說明。
+
+**B13 檔案 `#library`** — `js/library.js` `R.ROUTES.library`：`window.LIBRARY_FILES`＋`radar-library-uploads-v1` → 5 個資料夾、跨資料夾搜尋 → 預覽（工作表、文件文字、PDF 用 pdf.js）→ 下載（`assets/library/` 或上傳的 data URL）→ 上傳（`buildUploadRecord`，Excel 用 SheetJS 讀預覽）→ 主管可刪除上傳檔；`#library?file=<id>` 直接打開。
+
+**B14 個人帳戶 `#account`** — `js/account.js` `R.ROUTES.account` → `R.acct` 讀寫：伺服器模式打 `me`（PATCH）、`me/password`、`me/logins`；本機模式寫 `S.users`。
+
+**B15 追蹤與通知 `#watch`** — `views-system.js` `R.ROUTES.watch`：左邊通知（`R.notifications`），右邊追蹤的公司（`R.follow`、`R.unfollow`、`R.followMap`）；點公司會強調它的通知。
+
+**B16 團隊協作 `#collab`**
+1. `js/collab.js` `R.ROUTES.collab`：左邊任務（清單、行事曆），右邊聊天室（群組 `all`、私訊 `dm:a|b`）。
+2. 指派：`R.collab.assign` → 寫 `radar-collab-v1.tasks`＋系統訊息 → 發 `collabchange`。提交：`R.collab.submit`（附件 `putFile` 存 IndexedDB `radar-files`）。審核：`R.collab.review`（完成或退回）。
+3. 任務的相關資料：`R.taskRefs.suggest`（`js/task-refs.js`，A7；失敗時關鍵字比對）→ 結果存 `radar-task-refs-v3`；點連結後畫面下方有「回到任務」（`R.collab.clearBack`）。
+4. 訊息：`R.collab.send`；打 `@AI` → `R.collab.askAI`（`R.assistantRules`＋A7，回覆由提問者帳號送出，標 `ai: true`）；主管「討論轉任務」→ `R.collab.draftTasks`（A7 產生草稿，確認後才建立）。
+5. 成員：主管 `R.collab.addMember`、`removeMember`；未讀 `R.collab.unreadTotal` → `R.renderChatBadge`。
+
+**B17 後台管理 `#admin`** — `views-system.js` `R.ROUTES.admin`：非管理員只看到提示；N1 資料來源（`REAL_DATA.sources`、`S.sourcesOff`）、N2 公司與戰場、N3 使用者與權限（伺服器模式 `admin/users`、`admin/users/{id}`、`reset-password`；本機模式寫 `S.users`）、N4 AI 用量（`S.ai`）、N5 操作紀錄（`S.audit`；伺服器的 `acct:audit`）、N6 分類與標籤。
+
+**B18 Demo 導覽** — `views-system.js` `R.tour(i)`：5 步（首頁海報 → 打開最重要的一則情報 → 法巴與同細類競品並排比較 → 團隊協作 → 問 AI），每步 `R.go` 換頁並標出區塊。
+
+### C. 背景工作
+
+**C1 團隊共享同步**
+1. 登入伺服器帳號後 `auth.js` 呼叫 `R.sync.start(uid, token)`（`js/sync.js`）。
+2. 推：收到 `collabchange`／`syncdirty` → `localItems()` 收集本人有資格上傳的項目 → 跟 `radar-sync-v1:{uid}` 的雜湊比對 → `POST api/v1/shared/push` → `api/sync.js` `push()`：`allowed()` 檢查、`shared:ver` 加一、後寫的贏。
+3. 拉：團隊協作頁每 8 秒、其他頁 30 秒 `GET api/v1/shared/sync?since=<ver>` → `pull()`（版本沒變時只花一次資料庫呼叫；只回 `visible()` 允許的）→ 合併進 localStorage → 發 `collabchange` 重畫。
+
+**C2 每日資料更新（爬蟲 repo → 本 repo）**
+1. 爬蟲 repo：`scripts/schedule_radar.sh install` 裝的 launchd 每天 08:00、18:00 執行 `scripts/update_radar.py --push`。
+2. 爬取 → 解析 → AI 判讀 → `scripts/export_radar.py` 寫本 repo 的 `real-data.js`。
+3. 本 repo 在 `main` 分支時才 commit（只 commit `real-data.js`，訊息「資料自動更新：時間」）、push，再 `npx vercel deploy --prod`。
+
+**C3 資料翻譯（手動）** — `node tools/translate-data.mjs`：讀 `real-data.js` 所有中文字串 → 扣掉已有英文的 → 分批送 AI → 寫回 `real-data-en.js`。`--check` 只列缺幾筆。
+
+**C4 產生模擬資料（手動）** — `python3 mock_data/generate_mock.py` → 4 個 CSV → `python3 mock_data/build_mock_db.py` → `mock/mock-db.js`；`python3 mock_data/build_library.py` → `assets/library/*`＋`js/library-data.js`。
+
+**C5 部署** — 本機 `npx vercel deploy --prod`（Vercel 專案 `product-intel-radar`）；第一次有人打開時 `api/acct.js` `ensureSeed()` 建立 6 個示範帳號。
+
+**C6 本機開發** — `npm run dev` → `dev-server.js`：靜態檔、`/api/v1/*` 交給 `api/acct.js`／`api/sync.js`、`/api/ai` 交給 `api/ai.js` 或轉發；`ACCT_MEMORY=1 npm run dev` 測伺服器帳號模式。
 
 ## 5. 設定與外部服務
 
-**環境變數**（只寫名稱；`.env.example` 只列了前兩個）
+**設定檔**
+
+| 檔案 | 用途 |
+|---|---|
+| `package.json` | Node ≥20、`type: module`、`npm run dev`、相依 `@anthropic-ai/sdk` |
+| `package-lock.json` | 鎖定套件版本 |
+| `tools/package.json` | `tools/` 底下預設 CommonJS（給 `tools/test_api.js`） |
+| `vercel.json` | Function 時限與 `/api/v1` rewrites |
+| `.vercelignore` | 不部署的檔案 |
+| `.gitignore` | 不進 git 的檔案 |
+| `.env.example` | 環境變數範本（只放名稱） |
+| `.vscode/settings.json` | Claude Code 不套用 `.gitignore` |
+| `js/api.js` 的 `CONFIG` | `USE_MOCK`、`FASTAPI_BASE`、`SUPABASE_URL`、`SUPABASE_ANON_KEY`（都還沒用） |
+| `api/ai.js` 開頭常數 | `MODEL`、`EFFORT`、`MAX_TOKENS`、`LIMITS`、`OLLAMA`、`DEFAULT_CHOICES` |
+| `core.js` 的 `R.LIB` | CDN 函式庫網址與版本 |
+
+**環境變數**（只寫名稱）
 
 | 名稱 | 用途 | 用在 |
 |---|---|---|
-| `OLLAMA_API_KEY` | Ollama Cloud 金鑰（設了就優先用 Ollama） | `api/ai.js`、`tools/translate-data.mjs` |
-| `ACCESS_CODE` | 團隊密碼（AI 功能要輸入） | `api/ai.js` |
-| `ANTHROPIC_API_KEY` | Claude 金鑰（備用） | `api/ai.js`、`tools/translate-data.mjs` |
+| `OLLAMA_API_KEY` | Ollama Cloud 金鑰（設了就優先用 Ollama） | `api/ai.js`、`tools/translate-data.mjs`、`dev-server.js` |
+| `ANTHROPIC_API_KEY` | Claude 金鑰（備用） | `api/ai.js`、`tools/translate-data.mjs`、`dev-server.js` |
+| `ACCESS_CODE` | 團隊密碼（AI 功能要輸入；沒設就不檢查） | `api/ai.js` |
 | `OLLAMA_MODEL`、`OLLAMA_MODEL_QUICK`、`OLLAMA_MODEL_VISION` | 覆寫報告／短任務／讀圖模型 | `api/ai.js` |
 | `OLLAMA_MODELS` | 覆寫使用者可選的模型清單（`id\|名稱\|說明,…`） | `api/ai.js` |
-| `KV_REST_API_URL`、`KV_REST_API_TOKEN`（或 `UPSTASH_REDIS_REST_URL`、`UPSTASH_REDIS_REST_TOKEN`） | Upstash Redis | `api/_acct/store.js` |
-| `AUTH_SECRET` | token 簽章密鑰 | `api/acct.js` |
-| `ACCT_MEMORY` | `1`＝用記憶體代替 Redis（測試用） | `api/_acct/store.js`、`api/acct.js` |
+| `KV_REST_API_URL`、`KV_REST_API_TOKEN` | Upstash Redis（Vercel 市集自動加入） | `api/_acct/store.js` |
+| `UPSTASH_REDIS_REST_URL`、`UPSTASH_REDIS_REST_TOKEN` | 同上的另一組名稱 | `api/_acct/store.js` |
+| `AUTH_SECRET` | token 簽章密鑰（換掉會讓所有人登出） | `api/acct.js` |
+| `ACCT_MEMORY` | `1`＝用記憶體代替 Redis（測試用） | `api/_acct/store.js`、`api/acct.js`、`tools/test_*.mjs` |
 | `AI_PROXY` | 本機沒有金鑰時 AI 轉發的網址；`off` 關閉 | `dev-server.js` |
 | `PORT` | 本機開發伺服器埠號（預設 3000） | `dev-server.js` |
 
-**外部 API**：Ollama Cloud `https://ollama.com/api/chat`；Anthropic Messages API（模型 `claude-opus-5-5`，`server-side-fallback-2026-07-01` beta）；Upstash Redis REST；CDN（cdnjs、jsdelivr）。
+**外部 API**：Ollama Cloud `https://ollama.com/api/chat`；Anthropic Messages API（`claude-opus-5-5`，beta `server-side-fallback-2026-07-01`）；Upstash Redis REST；CDN（cdnjs、jsdelivr）。
 
-**部署**：Vercel 專案 `product-intel-radar`（jousinliaaron1224 的帳號），網址 <https://product-intel-radar-taupe.vercel.app>。用 `npx vercel deploy --prod` 從本機部署（Hobby 方案不能加協作者）。`.vercelignore` 排除 `dev-server.js`、`部署說明.md`、`.env*`。詳細步驟見 [部署說明.md](部署說明.md)。
+**部署**：Vercel 專案 `product-intel-radar`（jousinliaaron1224 的帳號），網址 <https://product-intel-radar-taupe.vercel.app>。用 `npx vercel deploy --prod` 從本機部署（Hobby 方案不能加協作者）。詳細步驟見 [部署說明.md](部署說明.md)。
 
 ## 6. 規則在哪裡強制
 
@@ -256,31 +456,31 @@
 | 規則 | 強制它的程式 | 測試 |
 |---|---|---|
 | R1 金鑰不進前端、不進 repo | `api/ai.js` 從環境變數讀金鑰；`.gitignore` 排除 `.env*`；`dev-server.js` 擋 `.env` 路徑 | 無 |
-| R2 只顯示真實資料；模擬檔案要標示、不進 AI | `real-merge.js`、`real-db.js` 清掉模擬資料；`js/library.js` 標「模擬資料」 | 無 |
-| R3 AI 只根據資料庫回答 | `views-ai.js` 的 `RULES()`（`R.assistantRules`，`js/collab.js` 的 @AI 也用）；`js/chartlab.js` 檢查 AI 計畫，不合格當「找不到」 | 無 |
-| R4 只透過自己的 AI 伺服器 | `js/api.js` 的 `chat` → `api/ai` | 無 |
+| R2 只顯示真實資料；模擬檔案要標示、不進 AI | `real-merge.js`、`real-db.js` 清掉模擬資料；`js/library.js` 標「模擬資料」；`R.ctx*` 不含 `LIBRARY_FILES` | 無 |
+| R3 AI 只根據資料庫回答 | `views-ai.js` 的 `R.assistantRules`（`js/collab.js` 的 @AI 也用）；`js/chartlab.js` 檢查 AI 計畫，不合格當「找不到」 | 無 |
+| R4 只透過自己的 AI 伺服器 | `js/api.js` 的 `API.chat` → `api/ai` | 無 |
 | R5 沒有後端也能用 | `auth.js`（`auth/status` 回 `enabled:false` 時用本機模式）；`core.js` 的 `R.AI.run` 示範回覆；`api/acct.js` 的 `enabled()` | `tools/test_acct.mjs` |
 | R6 伺服器端再檢查 | `api/acct.js` 的 `pwProblem()`、`checkFields()`、`needAdmin()`；`api/sync.js` 的 `allowed()`、`visible()` | `tools/test_acct.mjs`、`tools/test_sync.mjs` |
 | R7 自動產生的檔案不手改 | 只有檔頭註解 | 無 |
-| R8 新版頁面只透過 `window.API` | `js/api.js` 的 `route()`（慣例，沒有強制） | `tools/test_api.js` |
+| R8 `js/pages.js`、`js/components.js` 只透過 `window.API` | `js/api.js` 的 `route()`（慣例，沒有強制） | `tools/test_api.js` |
 | R9 模擬資料標 `is_mock` | `mock_data/generate_mock.py`、`build_mock_db.py`；`js/components.js` 的模擬資料橫幅 | 無 |
-| R10 介面文字用 `I18N.t` | `js/i18n.js`（慣例，沒有強制） | 無 |
-| 文件規則：目錄與資料表都寫進本文件 | — | `scripts/check_architecture.py` |
+| R10 介面文字用 `I18N.t` | `js/i18n.js`（慣例，沒有強制） | `node tools/translate-data.mjs --check`（只檢查資料文字） |
+| 文件規則：每個檔案與資料表都寫進本文件 | — | `scripts/check_architecture.py` |
 
 ## 7. 測試
 
-沒有測試框架、沒有 CI，`package.json` 也沒有 `test` 指令；每個測試是獨立的 Node 腳本，不需要網路、不需要 `npm install`。
+沒有測試框架、沒有 CI，`package.json` 也沒有 `test` 指令；每個測試是獨立腳本，不需要網路、不需要 `npm install`。
 
 | 指令 | 測什麼 |
 |---|---|
-| `node tools/test_api.js` | `js/api.js` 在 mock 模式下的輸出 |
-| `node tools/test_acct.mjs` | 帳號 API 的錯誤碼與驗收項目（記憶體資料庫，62 項） |
-| `node tools/test_sync.mjs` | 團隊共享的權限與同步規則（記憶體資料庫，27 項） |
-| `python3 scripts/check_architecture.py` | 本文件的目錄地圖與第 3 節是否跟 repo 一致 |
-| `node tools/translate-data.mjs --check` | 還缺幾筆英文（不呼叫 AI） |
+| `node tools/test_api.js` | 用 `vm` 載入 `mock/mock-db.js`、`js/api.js`、`js/roles.js`（不載入 `real-db.js`，所以測的是原始模擬資料）：A1 華南投資型占比、A1–A4 警示、安聯版本差異 3 欄、A3 合庫房貸 9 月件數、交辦 PM → 精算、`compare` 錯誤處理等 8 項 |
+| `node tools/test_acct.mjs` | `api/acct.js`＋記憶體資料庫：登入、鎖定、token、個人資料欄位檢查、改密碼規則、管理員權限、重設密碼、稽核、錯誤碼，共 62 項 |
+| `node tools/test_sync.mjs` | `api/sync.js`＋記憶體資料庫：沒 token 401、不能冒名、私訊與任務的可見範圍、已讀只給本人、後寫的贏、增量拉取、格式錯誤 400、太大 413、未知路徑 404，共 27 項 |
+| `python3 scripts/check_architecture.py` | 本文件第 2 節列出每個 git 追蹤的檔案與資料夾、列出的路徑都存在、`[整批]` 資料夾沒有程式碼、第 3 節寫到所有資料表與資料鍵 |
+| `node tools/translate-data.mjs --check` | 爬蟲資料還缺幾筆英文（不呼叫 AI） |
 
 本機手動測試：`npm run dev` → <http://localhost:3000>；要測伺服器帳號模式：`ACCT_MEMORY=1 npm run dev`。
 
 ---
 
-**更新規則**：新增、刪除、改名或搬移資料夾或重要檔案；資料表、欄位或資料檔格式改變；新增外部服務或環境變數；主要流程經過的檔案改變。以上任一情況，都要在**同一個 commit** 更新 ARCHITECTURE.md，並更新開頭的日期和 commit。只改函式內部的邏輯，不用更新。
+**更新規則**：新增、刪除、改名或搬移任何資料夾或檔案；檔案的用途、主要函式、對外介面或狀態改變；資料表、欄位或資料檔格式改變；設定、環境變數或外部服務改變；任何流程經過的檔案改變。以上任一情況，都要在**同一個 commit** 更新 ARCHITECTURE.md，並更新開頭的日期和 commit。只改函式內部的實作、而且以上都沒變，才不用更新。

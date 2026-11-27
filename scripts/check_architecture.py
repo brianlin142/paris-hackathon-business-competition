@@ -1,8 +1,12 @@
 #!/usr/bin/env python3
 """檢查 ARCHITECTURE.md 跟 repo 是否一致。在專案根目錄執行：python3 scripts/check_architecture.py
 
-1. 目錄：第二層以內的每個資料夾都寫在 ARCHITECTURE.md 第 2 節的樹裡；樹裡寫到的資料夾都還存在。
-2. 資料表與資料鍵：下面這些名稱都要出現在 ARCHITECTURE.md 的反引號裡（`名稱`）。
+1. 目錄地圖（第 2 節表格的第一欄，格式 | `路徑` | 用途 | 重點 |）：
+   - git 追蹤的每個檔案（`git ls-files -z`，中文檔名不會變成跳脫字元）和它所在的每一層資料夾都要列出；
+     資料夾寫成 `路徑/`。用途欄標 [整批] 的資料夾，裡面的檔案可以不列。
+   - 第一欄寫到的路徑都要存在。
+   - [整批] 資料夾裡不能有程式碼檔。
+2. 資料表與資料鍵：下面這些名稱都要出現在 ARCHITECTURE.md 的反引號裡。
    - api/sync.js 的 COLLS（Redis 的團隊共享集合）
    - api/acct.js、api/sync.js 用到的 Redis 鍵前綴（"acct:..."、"shared:..."）
    - mock/mock-db.js 的每張表（window.MOCK_DB 的第一層）
@@ -17,9 +21,8 @@ import subprocess
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-DOC = os.path.join(ROOT, "ARCHITECTURE.md")
-# 不列進目錄地圖的資料夾（git、套件、build 產物、工具設定）
-EXCLUDE = {".git", "node_modules", ".venv", ".vercel", "__pycache__", ".claude", "tools/screenshots"}
+CODE_EXT = {".js", ".mjs", ".cjs", ".ts", ".tsx", ".jsx", ".py", ".sh", ".html", ".css"}
+BATCH = "[整批]"
 
 
 def read(path):
@@ -27,36 +30,10 @@ def read(path):
         return f.read()
 
 
-def excluded(d):
-    parts = d.split("/")
-    return any(p in EXCLUDE for p in parts) or d in EXCLUDE
-
-
-def actual_dirs():
-    """第二層以內、沒被 .gitignore 排除的資料夾。有 git 時用 git 判斷，沒有時直接掃描。"""
-    files = None
-    try:
-        out = subprocess.run(["git", "-c", "core.quotepath=off", "ls-files", "--cached", "--others", "--exclude-standard", "-z"],
-                             cwd=ROOT, capture_output=True, check=True)
-        files = [f for f in out.stdout.decode("utf-8").split("\0") if f]
-    except (OSError, subprocess.CalledProcessError):
-        pass
-    dirs = set()
-    if files is not None:
-        for f in files:
-            if not os.path.exists(os.path.join(ROOT, f)):   # 已刪除但還沒 commit 的檔案
-                continue
-            parts = f.split("/")[:-1]
-            for i in range(1, min(len(parts), 2) + 1):
-                dirs.add("/".join(parts[:i]))
-    else:
-        for top in os.listdir(ROOT):
-            if os.path.isdir(os.path.join(ROOT, top)):
-                dirs.add(top)
-                for sub in os.listdir(os.path.join(ROOT, top)):
-                    if os.path.isdir(os.path.join(ROOT, top, sub)):
-                        dirs.add(top + "/" + sub)
-    return {d for d in dirs if not excluded(d)}
+def tracked_files():
+    out = subprocess.run(["git", "ls-files", "-z"], cwd=ROOT, capture_output=True, check=True)
+    files = [f for f in out.stdout.decode("utf-8").split("\0") if f]
+    return [f for f in files if os.path.exists(os.path.join(ROOT, f))]   # 已刪除但還沒 commit 的不算
 
 
 def section(text, num):
@@ -64,35 +41,26 @@ def section(text, num):
     return m.group(1) if m else ""
 
 
-def documented_dirs(text):
-    """解析第 2 節第一個程式碼區塊裡的樹：每層縮排 4 個字元，資料夾名稱以 / 結尾。"""
-    sec = section(text, 2)
-    m = re.search(r"```[^\n]*\n(.*?)```", sec, re.S)
-    if not m:
-        return None
-    dirs, stack = set(), []
-    for line in m.group(1).splitlines():
-        lm = re.match(r"^((?:│   |    )*)(?:├── |└── )(\S+?)/(?:\s|$)", line)
-        if not lm:
-            continue
-        depth = len(lm.group(1)) // 4
-        stack = stack[:depth] + [lm.group(2)]
-        dirs.add("/".join(stack))
-    return dirs
+def map_rows(text):
+    """第 2 節表格每一列的第一欄路徑 → 整列文字。"""
+    rows = {}
+    for line in section(text, 2).splitlines():
+        m = re.match(r"^\|\s*`([^`]+)`\s*\|", line)
+        if m:
+            rows[m.group(1)] = line
+    return rows
 
 
 def js_object_keys(path, var):
     src = read(path)
-    i = src.index("window.%s" % var)
-    start = src.index("{", i)
+    start = src.index("{", src.index("window.%s" % var))
     obj, _ = json.JSONDecoder().raw_decode(src[start:])
     return list(obj.keys())
 
 
 def data_names():
     names = {}
-    sync = read("api/sync.js")
-    m = re.search(r"const COLLS = \[(.*?)\]", sync)
+    m = re.search(r"const COLLS = \[(.*?)\]", read("api/sync.js"))
     for c in re.findall(r'"([^"]+)"', m.group(1) if m else ""):
         names[c] = "api/sync.js COLLS"
     for path in ("api/acct.js", "api/sync.js"):
@@ -103,8 +71,8 @@ def data_names():
     for k in js_object_keys("real-data.js", "REAL_DATA"):
         names[k] = "real-data.js 的區塊"
     pats = [r'\b[A-Z_]*KEY\s*=\s*"([^"]+)"', r'localStorage\.(?:get|set|remove)Item\(\s*"([^"]+)"', r'indexedDB\.open\(\s*"([^"]+)"']
-    front = [f for f in os.listdir(ROOT) if f.endswith(".js")] + ["js/" + f for f in os.listdir(os.path.join(ROOT, "js")) if f.endswith(".js")]
-    for f in sorted(front):
+    front = sorted([f for f in os.listdir(ROOT) if f.endswith(".js")] + ["js/" + f for f in os.listdir(os.path.join(ROOT, "js")) if f.endswith(".js")])
+    for f in front:
         src = read(f)
         for p in pats:
             for k in re.findall(p, src):
@@ -113,24 +81,37 @@ def data_names():
 
 
 def main():
-    if not os.path.exists(DOC):
+    if not os.path.exists(os.path.join(ROOT, "ARCHITECTURE.md")):
         print("找不到 ARCHITECTURE.md")
         return 1
     text = read("ARCHITECTURE.md")
     problems = []
 
-    doc_dirs = documented_dirs(text)
-    if doc_dirs is None:
-        problems.append("ARCHITECTURE.md 第 2 節找不到目錄樹（程式碼區塊）")
-        doc_dirs = set()
-    have = actual_dirs()
-    for d in sorted(have - doc_dirs):
-        problems.append("資料夾沒寫進 ARCHITECTURE.md 第 2 節：%s/" % d)
-    for d in sorted(doc_dirs - have):
-        problems.append("ARCHITECTURE.md 第 2 節寫到的資料夾不存在：%s/" % d)
+    rows = map_rows(text)
+    if not rows:
+        problems.append("ARCHITECTURE.md 第 2 節找不到 | `路徑` | 用途 | 重點 | 格式的表格")
+    batch = {p.rstrip("/") + "/" for p, line in rows.items() if p.endswith("/") and BATCH in line}
+    in_batch = lambda f: any(f.startswith(b) for b in batch)
+
+    files = tracked_files()
+    need = set()
+    for f in files:
+        parts = f.split("/")
+        for i in range(1, len(parts)):
+            need.add("/".join(parts[:i]) + "/")
+        if not in_batch(f):
+            need.add(f)
+        elif os.path.splitext(f)[1].lower() in CODE_EXT:
+            problems.append("[整批] 資料夾裡有程式碼檔，要單獨列出並移出 [整批]：%s" % f)
+    for p in sorted(need - set(rows)):
+        problems.append("沒寫進 ARCHITECTURE.md 第 2 節：`%s`" % p)
+    for p in sorted(rows):
+        if not os.path.exists(os.path.join(ROOT, p.rstrip("/"))):
+            problems.append("ARCHITECTURE.md 第 2 節寫到的路徑不存在：`%s`" % p)
 
     spans = re.findall(r"`([^`\n]+)`", text)
-    for name, where in sorted(data_names().items()):
+    names = data_names()
+    for name, where in sorted(names.items()):
         if not any(s == name or s.startswith(name) for s in spans):
             problems.append("沒寫進 ARCHITECTURE.md：`%s`（%s）" % (name, where))
 
@@ -139,7 +120,7 @@ def main():
         for p in problems:
             print("  -", p)
         return 1
-    print("OK：%d 個資料夾、%d 個資料表與資料鍵都寫在 ARCHITECTURE.md" % (len(have), len(data_names())))
+    print("OK：%d 個 git 檔案、%d 列目錄地圖（%d 個 [整批] 資料夾）、%d 個資料表與資料鍵都對得上" % (len(files), len(rows), len(batch), len(names)))
     return 0
 
 

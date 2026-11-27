@@ -7,6 +7,7 @@ import * as ai from "./api/ai.js";
 import * as acct from "./api/acct.js";
 import * as sync from "./api/sync.js";
 import * as files from "./api/files.js";
+import * as kb from "./api/kb.js";
 import { order as aiOrder } from "./api/_ai/providers.js";
 
 const PORT = Number(process.env.PORT) || 3000;
@@ -26,6 +27,14 @@ http.createServer(async (req, res) => {
     const target = new URL("/api/" + kind, url); target.searchParams.set("p", url.pathname.slice("/api/v1/".length));
     for (const [k, v] of url.searchParams) if (k !== "p") target.searchParams.set(k, v);   // 例如 sync?since=、files/raw?path=
     const response = await handler(new Request(target, { method: req.method, headers: req.headers, body: req.method === "GET" ? undefined : Buffer.concat(chunks) }));
+    res.writeHead(response.status, Object.fromEntries(response.headers)).end(Buffer.from(await response.arrayBuffer()));
+    return;
+  }
+  if (url.pathname.startsWith("/api/kb/")) {   // 知識庫（F41，只在本機）：對應 vercel.json 的 /api/kb/:path* → /api/kb?p=
+    if (req.method !== "GET") { res.writeHead(405).end(); return; }
+    const target = new URL("/api/kb", url); target.searchParams.set("p", url.pathname.slice("/api/kb/".length));
+    for (const [k, v] of url.searchParams) if (k !== "p") target.searchParams.set(k, v);
+    const response = await kb.GET(new Request(target, { headers: req.headers }));
     res.writeHead(response.status, Object.fromEntries(response.headers)).end(Buffer.from(await response.arrayBuffer()));
     return;
   }

@@ -9,8 +9,8 @@
 |---|---|---|
 | 1 | F36 秘密設定檔 | **已完成**（2026-11-27）：等 Brian 在 `.env` 填金鑰 |
 | 2 | F42 模型出口（Gemini、Groq、供應商順序、工具呼叫） | **已完成**（2026-11-27）：本機實測與 AG04 通過；正式網站要加 `GEMINI_API_KEY` |
-| 3 | F37–F41 知識庫 | 下一步；要 `intel.db` 才能跑真資料；程式和測試用假的小型 `intel.db` 先做 |
-| 4 | F43–F45 agent 迴圈、工具、skill 機制 | 先用不需要知識庫的 `find_products`、`get_rates` 跑通 |
+| 3 | F37–F41 知識庫 | 程式與測試完成（KB01–KB05：Python 22 項、Node 18 項）；爬蟲第一輪跑完後用真資料建置 |
+| 4 | F43–F45 agent 迴圈、工具、skill 機制 | 下一步（跟真資料建置同時做）；先用不需要知識庫的 `find_products`、`get_rates` 跑通 |
 | 5 | F46–F48 skills | |
 | 6 | F50 查證與評測 | 題目由 Claude Code 擬，Brian 確認 |
 | 7 | F51 介面 | |
@@ -71,7 +71,7 @@
 | 檔案 | 做什麼 |
 |---|---|
 | `kb/config.py` | 讀根目錄 `.env`（自己解析，不用 python-dotenv）；只提供值給程式，**不印值**；`--check` 只列名稱有沒有值 |
-| `kb/source.py` | 以唯讀模式（`file:...?mode=ro`）打開 `CRAWLER_DB_PATH`，讀新聞、法規、金管會、條款。**資料表名稱要等拿到 `intel.db` 才能確認**（推論：爬蟲的 `export_radar.py` 匯出 `real-data.js` 用的就是這些表） |
+| `kb/sources.py` | 以唯讀模式（`file:...?mode=ro`）打開 `CRAWLER_DB_PATH`，讀新聞、法規、金管會、條款。**資料表名稱要等拿到 `intel.db` 才能確認**（推論：爬蟲的 `export_radar.py` 匯出 `real-data.js` 用的就是這些表） |
 | `kb/fetch.py` | 抓新聞頁：同網域間隔 ≥3 秒、`urllib.robotparser`、User-Agent 沿用爬蟲；原始 HTML 快取在 `kb/data/cache/` |
 | `kb/extract.py` | 抽正文：優先 `trafilatura`（推論：1.8 版起改成 Apache-2.0，**安裝時用 `pip show` 確認授權**），沒裝就用標準函式庫 `html.parser` 的簡易抽取（取 `<article>`／最長的段落群） |
 | `kb/cards.py` | 知識卡：呼叫模型出口（本機 `npm run dev` 的 `/api/ai`，讓所有模型呼叫都經同一個出口），只收 JSON；程式驗證公司代碼（`real-data.js` 的公司清單）、戰場值、每個數字在原文找得到 |
@@ -84,6 +84,14 @@
 - trigram 的限制：少於 3 個字的查詢詞 FTS5 找不到 → 1–2 字的詞改用 `LIKE`。
 - 檢索服務：`api/kb.js`＋`api/_kb/search.js`（Node，`node:sqlite` 動態載入），`dev-server.js` 加 `/api/kb/*`。在 Vercel 上（`VERCEL=1`）或 `kb.db` 不存在時回 `{ ok:false, reason:"local_only", message:"知識庫只在本機版" }`。RRF：`score = Σ 1/(60 + 名次)`。
 - 新聞全文只存在 `kb/data/`（R16、README 明確不做的著作權決定）。
+
+### 4.1 實際做法（2026-11-27）
+
+- **爬蟲資料**：Brian 決定自己跑。爬蟲 repo clone 到 `~/Desktop/Market-Insight-Platform`（跟網站 repo 並排；兩個專案原本就這樣設計：爬蟲設定的 `site_dir` 是 `../../paris-hackathon-business-competition`）。只跑 `python -m scheduler.run --all` 與 `--parse`，只寫它自己的 `data/intel.db`；不跑 `scripts/update_radar.py`（會改網站的 `real-data.js`，`--push` 還會部署到 Aaron 的專案）。爬蟲的虛擬環境要 `pip install --prefer-binary`（這台 macOS 12 的 pip 會去編譯 `cryptography`、`pypdfium2` 而失敗）。
+- **舊新聞**：RSS 只有最新幾十則，10 月以來的舊新聞爬不回來。`real-data.js` 的 10 則新聞都有原文網址 → 知識庫的第二個來源就是 `real-data.js`，照網址抓全文，順便帶網站編號。
+- **資料表名稱已確認**（推論驗證）：`raw_docs`（`raw_path` 相對於 `intel.db` 所在資料夾）、`doc_labels`、`news_leads`、`product_terms`、`clause_articles`。金管會裁罰與草案的內文在 RSS 的 `description`（HTML），保發中心與金管會新聞稿是原始 HTML 頁。
+- **知識卡**經本機 `/api/ai`（要開著 `npm run dev`），沒開就先跳過、下次建置補。
+- **Python 環境**：系統的 python.org Python 3.10 沒有 `certifi`，抓 HTTPS 可能失敗 → 知識庫用 `kb/.venv`（`kb/requirements.txt`）。
 
 ## 5. F43–F45 agent、工具、skill
 
@@ -113,7 +121,7 @@
 |---|---|---|
 | EN01、EN02 | `tools/test_env.mjs` | 1（已完成，18 項全過） |
 | AG04 | `tools/test_agent.mjs` | 2（已完成，36 項全過） |
-| KB01–KB05 | `python3 -m unittest discover kb/tests` | 3 |
+| KB01–KB05 | `python3 -m unittest discover -s kb/tests -t .`、`node tools/test_kb.mjs` | 3（已完成，22＋18 項全過） |
 | AG01–AG03、AG05、SK01、SK02 | `tools/test_agent.mjs` | 4–6 |
 | EV01 | `kb/tests` 與 `tools/test_agent.mjs` | 6 |
 

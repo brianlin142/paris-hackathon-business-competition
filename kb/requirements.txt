@@ -1,0 +1,5 @@
+# 知識庫（kb/）的 Python 套件：kb/.venv/bin/pip install -r kb/requirements.txt
+# trafilatura 2.4.0：Apache-2.0（2026-11-27 用 pip show 確認）；抽新聞正文。沒裝時退回標準函式庫的簡易抽取。
+trafilatura>=2.0,<3
+# 根憑證（python.org 的 Python 沒有內建，抓 HTTPS 會失敗）
+certifi

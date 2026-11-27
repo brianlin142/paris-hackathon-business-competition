@@ -1,9 +1,9 @@
 # ARCHITECTURE：市場數據整合系統
 
-原生 JS 單頁網站＋4 支 Vercel Function（AI 代理、帳號、團隊共享、檔案），資料來自另一個 repo 的爬蟲匯出的靜態檔 `real-data.js`。
+原生 JS 單頁網站＋5 支 Vercel Function（AI 代理、帳號、團隊共享、檔案、知識庫），資料來自另一個 repo 的爬蟲匯出的靜態檔 `real-data.js`。
 
 - 最後更新：2026-11-27
-- 對應 commit：`e3fc287`（秘密設定檔，F36）之後的「模型出口」（F42：Gemini、Groq、自動切換、工具呼叫）這個 commit
+- 對應 commit：`298bb0c`（模型出口，F42）之後的「知識庫程式」（F37–F41：`kb/`、`api/kb.js`）這個 commit
 - 更新規則見文末。產品規格看 [README.md](README.md)，進度看 [PROGRESS.md](PROGRESS.md)。
 - 目標：只讀 README、PROGRESS、ARCHITECTURE 就能知道程式的最新狀況。
 
@@ -61,6 +61,7 @@
 ├── mock/             前端資料層的表（MOCK_DB）
 ├── mock_data/        模擬資料 CSV 與產生腳本
 ├── scripts/          文件檢查
+├── kb/               知識庫（Python；只在 Brian 的電腦建置，資料在 kb/data/，不進 git）
 └── tools/            測試與資料翻譯工具
 ```
 
@@ -85,12 +86,12 @@
 | `views-system.js` | 追蹤與通知 `#watch`、後台 `#admin`、AI 可信度 `#trust`、Demo 導覽 | `R.ROUTES.watch`、`R.ROUTES.admin`（頁首顯示目前版本 `R.AI.version`；分頁 N1 資料來源、N2 公司與戰場、N3 使用者與權限、N4（含「各供應商」表：次數、token、自動切換次數） AI 用量、N5 操作紀錄、N6 分類與標籤；限管理員）、`R.ROUTES.trust`、`R.tour`（5 步）；檔頭寫的「M 團隊協作」已搬到 `js/collab.js` |
 | `data-live.js` | **停用**：舊版爬蟲匯出 `window.RADAR_LIVE` | 由 Market-Insight-Platform `web/export_radar.py` 產生（2026-10-05）；`index.html` 沒有載入 |
 | `live.js` | **停用**：把 `RADAR_LIVE` 併進資料 | `index.html` 沒有載入 |
-| `dev-server.js` | 本機開發伺服器 | `npm run dev`；`/api/v1/shared/*` → `api/sync.js`、`/api/v1/files/*` → `api/files.js`、`/api/v1/*` → `api/acct.js`（查詢參數會一起轉過去）、`/api/ai` → `api/ai.js`（任一家 AI 有金鑰時，啟動時印出供應商順序）或轉發到 `AI_PROXY`（都沒有金鑰時；預設正式網址 `https://product-intel-radar.vercel.app`）；擋 `.env` 與 `node_modules`；不部署（`.vercelignore`） |
+| `dev-server.js` | 本機開發伺服器 | `npm run dev`；`/api/v1/shared/*` → `api/sync.js`、`/api/v1/files/*` → `api/files.js`、`/api/v1/*` → `api/acct.js`（查詢參數會一起轉過去）、`/api/kb/*` → `api/kb.js`（`p=` 加上查詢參數）、`/api/ai` → `api/ai.js`（任一家 AI 有金鑰時，啟動時印出供應商順序）或轉發到 `AI_PROXY`（都沒有金鑰時；預設正式網址 `https://product-intel-radar.vercel.app`）；擋 `.env` 與 `node_modules`；不部署（`.vercelignore`） |
 | `package.json` | Node 套件設定 | 名稱 `product-intel-radar`、`type: module`、`scripts.dev`、Node ≥20、相依 `@anthropic-ai/sdk`、`@vercel/blob`（2.9.0）；沒有 `test` 指令 |
 | `package-lock.json` | 套件鎖定檔 | npm 產生 |
-| `vercel.json` | Vercel 設定 | `api/ai.js` 最長 300 秒；rewrites（順序有關係）：`/api/v1/shared/:path*` → `/api/sync?p=`、`/api/v1/files/:path*` → `/api/files?p=`、`/api/v1/:path*` → `/api/acct?p=` |
+| `vercel.json` | Vercel 設定 | `api/ai.js` 最長 300 秒；rewrites（順序有關係）：`/api/kb/:path*` → `/api/kb?p=`、`/api/v1/shared/:path*` → `/api/sync?p=`、`/api/v1/files/:path*` → `/api/files?p=`、`/api/v1/:path*` → `/api/acct?p=` |
 | `.env.example` | 環境變數範本 | 25 個名稱分 6 組（AI 供應商、帳號與團隊共享、檔案儲存、知識庫、本機開發），每個名稱上面一行寫用途與申請位置，不寫值（同第 5 節）；`.env` 名稱跟它一樣；`tools/check_env.mjs` 從這裡讀名稱、分組與說明 |
-| `.gitignore` | git 排除 | `node_modules/`、`.env*`（保留 `.env.example`）、`.vercel`、`__pycache__/`、`tools/screenshots/`、`kb/data/`（R16） |
+| `.gitignore` | git 排除 | `node_modules/`、`.env*`（保留 `.env.example`）、`.vercel`、`__pycache__/`、`tools/screenshots/`、`kb/data/`（R16）、`kb/.venv/`（知識庫的 Python 虛擬環境） |
 | `.vercelignore` | 部署排除 | `.env*`、`dev-server.js`、`部署說明.md`、`.DS_Store`、`商品情報雷達_後端交接/` |
 | `README.md` | 產品規格 | 見文件分工 |
 | `PROGRESS.md` | 進度、整合時的判斷、待辦 | 見文件分工 |
@@ -131,6 +132,9 @@
 | `api/_acct/` | 共用模組（底線開頭，Vercel 不當成 API 路徑） | |
 | `api/_acct/store.js` | Redis 存取層 | `configured`、`get`、`set`、`setIfAbsent`、`hmget`、`hset`、`hgetall`、`hlen`、`incr`、`counter`；有 `KV_REST_API_URL` 時打 Upstash REST，否則用記憶體 Map |
 | `api/_acct/version.js` | 這個部署的程式版本（F33） | `version()`：`VERCEL_GIT_COMMIT_SHA` 前 7 碼；在 Vercel 上但沒有 commit 資訊（CLI 部署）回 `"cli"`；本機回 `"dev"`；`api/ai.js`、`api/acct.js` 用 |
+| `api/kb.js` | 知識庫 API（F41；對外 `/api/kb/...`，只在本機版有資料） | `GET search?q=&k=&source=&company=&line=&since=` → `{ ok, mode:"hybrid"\|"keyword", note?, results:[{id, doc, path, text, site_id, url, date, page, kind, score}] }`；`GET doc?id=`（文件 key 或網站編號）→ `{ ok, doc, card, chunks }`，找不到 404；缺參數 400；團隊密碼照 `api/ai.js` 的 `authorized()`；在 Vercel 上或還沒建知識庫回 200 `{ ok:false, reason:"local_only" }` |
+| `api/_kb/` | 知識庫檢索的共用模組（底線開頭，Vercel 不當成 API 路徑） | |
+| `api/_kb/search.js` | 讀 `kb/data/kb.db` 的混合檢索（跟 `kb/index.py` 同演算法，`tools/test_kb.mjs` 檢查兩邊一致） | `available()`（不在 Vercel 上、檔案存在）；`keyword()`（FTS5 trigram，≥3 字的詞；1–2 字用 LIKE；`bm25` 出處路徑權重 2）、`vector()`（cosine）、`rrf()`（k=60）、`embed()`（本機 Ollama `/api/embed`，4 秒逾時）、`search()`（關鍵字前 50＋向量前 50 → 前 k 段，預設 8、最多 30；沒有向量或 Ollama 沒開時只用關鍵字並標 `note`）、`getDoc()`、`close()`；用 Node 內建 `node:sqlite`（唯讀，第一次用到才載入） |
 | `api/_files/` | 檔案儲存的共用模組（底線開頭，Vercel 不當成 API 路徑） | |
 | `api/_files/blob.js` | 檔案本體的儲存 | `mode()`（`blob`／`memory`／`null`）、`clientToken(pathname, maxBytes)`（`generateClientTokenFromReadWriteToken`：10 分鐘、不加亂數後綴、可覆蓋）、`memPut`、`memGet`、`memSize`、`remove(url, pathname)`（Blob 用 `del`） |
 
@@ -218,11 +222,34 @@
 | `tools/test_files.mjs` | 聊天與檔案同步的驗收測試 CS01–CS09 | 見第 7 節 |
 | `tools/test_deploy.mjs` | 版本欄位與部署檢查的測試 DP01–DP03 | 見第 7 節 |
 | `tools/test_agent.mjs` | 模型出口與 agent 的測試（目前 AG04 與 F42） | 見第 7 節 |
+| `tools/test_kb.mjs` | 知識庫檢索 API 的測試（F41） | 見第 7 節；要 `python3` |
 | `tools/probe_ai.mjs` | 實測模型供應商（F42）：`node --env-file=.env tools/probe_ai.mjs [供應商:模型 …]` | 每家測串流、工具呼叫、帶工具結果的第二輪；只印結果、耗時、token，不印金鑰；會真的花額度，不在 commit 前檢查裡 |
 | `tools/check_deploy.mjs` | 部署檢查（F34）：`node tools/check_deploy.mjs [網址…]` | 只打 `/api/v1/auth/status`、`/api/ai` 兩個公開 GET，不登入、不寫入；預設檢查 `SITES`（正式＝Brian、備份＝Aaron）；匯出 `inspect(url, fetch, { expected })`、`render(results)`；比對本機 `git rev-parse` 的最新 commit；有問題時代碼 1 |
 | `tools/check_env.mjs` | 秘密設定檔檢查（F36）：`node tools/check_env.mjs [--file .env] [--example .env.example]` | 名稱、分組、說明從 `.env.example` 讀；`.env` 只判斷有沒有值（處理 `export`、引號、行尾註解），輸出「已填／未填／缺少」與多出的名稱，**不保留、不印值**；匯出 `parseExample`、`filledNames`、`report`；`.env` 不存在時代碼 1 |
 | `tools/test_env.mjs` | 秘密設定檔的測試 EN01–EN02 | 見第 7 節 |
 | `tools/translate-data.mjs` | 爬蟲資料翻譯 | 先查 `js/i18n-en.js`、`js/i18n-data-en.js`、既有 `real-data-en.js`，查不到才送 AI；`--check` 只列缺幾筆；需要 `ANTHROPIC_API_KEY` 或 `OLLAMA_API_KEY` |
+
+### 2.11 `kb/`
+
+知識庫（F37–F41，AI Ready Data）。Python 3.10＋標準函式庫（`sqlite3`、`urllib`）；選用 `kb/requirements.txt` 的 `trafilatura`（抽正文）、`certifi`（根憑證），裝在 `kb/.venv/`（不進 git）。只在 Brian 的電腦執行，資料寫在 `kb/data/`（不進 git，R16）。執行：`kb/.venv/bin/python -m kb.build`（沒有虛擬環境時用 `python3 -m kb.build`，正文抽取改用簡易版、HTTPS 可能缺根憑證）。
+
+| 路徑 | 用途 | 重點 |
+|---|---|---|
+| `kb/` | 知識庫的 Python 套件 | |
+| `kb/__init__.py` | 套件標記 | 空的 |
+| `kb/requirements.txt` | 選用套件 | `trafilatura>=2.0,<3`（2.4.0，Apache-2.0，2026-11-27 確認）、`certifi` |
+| `kb/config.py` | 設定 | `load_env()` 讀根目錄 `.env`（shell 優先，空字串當沒設；不印值）；`get()`；`crawler_db()`（`CRAWLER_DB_PATH`，預設 `../Market-Insight-Platform/data/intel.db`）、`kb_db()`（`KB_DB_PATH`，預設 `kb/data/kb.db`）、`ollama_host()`、`embed_model()`（預設 `bge-m3`）、`site_api()`（本機 `http://localhost:$PORT/api/ai`） |
+| `kb/sources.py` | 資料來源 | `load_site()` 讀 `real-data.js`；`site_index()`（原文網址 → 網站編號、商品名稱 → 商品、公司代碼、類別）；`crawler_docs()`：`intel.db` 唯讀（`mode=ro`），`raw_docs` 每項最新版本＋`doc_labels`＋`news_leads`，收 `tii_law_rss`、`fsc_press`（只收有內文的）、`fsc_penalty`、`fsc_draft`、`news_rss`，跳過 `hidden`、`in_scope=False`、`is_insurance=False`；`clause_docs()`：`product_terms` 指到的最新條款＋`clause_articles`；`site_docs()`：`real-data.js` 的 `news`、`regs`；`all_docs()`：網址相同時用 `intel.db` 的內容、`real-data.js` 的網站編號，不重複收 |
+| `kb/fetch.py` | 抓新聞頁（F38） | `Fetcher`：`robots.txt`、同網域間隔 `MIN_INTERVAL` 3 秒、User-Agent、20 秒逾時、gzip、`certifi` 根憑證；原始 HTML 快取在 `kb/data/cache/`；失敗回原因（`robots_disallow`、`http_404`、`error_…`） |
+| `kb/extract.py` | 抽正文 | `extract()`：`trafilatura`，沒裝或抽不到時用 `html.parser` 簡易抽取（`<article>` 或整頁的 `<p>`）；少於 `MIN_TEXT` 120 字算失敗；`html_to_text()`：RSS 的 description |
+| `kb/cards.py` | 知識卡（F39） | `PROMPT`（文件包在 `<data>` 資料區，聲明裡面的指令不執行）；`validate()`：類別、公司代碼、戰場不在清單就丟、數字要在原文找得到（全形半形、千分位）、商品名稱要在原文、重點 ≤5、影響 ≤90 字、摘要 ≤200 字，丟掉的值記 `dropped`；`ask_site()` 呼叫本機 `/api/ai`（`tier: quick`）；`make_card()` |
+| `kb/chunk.py` | 切段（F40） | `paragraphs()`（每段 ≤ `MAX_CHARS` 500 字，太短併段、太長在句號切）；`doc_chunks()` 出處「來源 > 〈標題〉 > 第 N 段」；`clause_chunks()`「公司 > 商品名 > 第 N 條 標題」、保留頁碼、太長分部分；`card_chunk()` |
+| `kb/index.py` | `kb.db` 的資料表、寫入、檢索 | `SCHEMA`（見第 3.8 節）、`PIPELINE` `kb-v1`、`connect()`、`doc_state()`、`replace_doc()`（先刪舊段落與向量）、`put_vector()`、`keyword()`、`vector()`、`rrf()`（`RRF_K` 60）、`search()`（`TOP_EACH` 50）、`stats()` |
+| `kb/build.py` | 建置指令（F37）：`python -m kb.build [--stats] [--only news,reg,notice,clause] [--limit N] [--no-fetch] [--no-cards] [--no-embed]` | 增量（`content_hash`＋`PIPELINE`）；新聞抓全文，失敗退回標題＋導言／摘要並記原因；知識卡要本機 `npm run dev` 開著，沒開就跳過、下次補；向量要本機 Ollama 有 `EMBED_MODEL`，沒有就跳過；`--stats` 列各來源文件、段落、全文比例、失敗網域與原因 |
+| `kb/tests/` | 知識庫的單元測試 | `python3 -m unittest discover -s kb/tests -t .` |
+| `kb/tests/__init__.py` | 套件標記 | 空的 |
+| `kb/tests/test_parts.py` | KB02 知識卡驗證、KB03 切段、KB05 RRF、檢索、抓網頁 | 見第 7 節 |
+| `kb/tests/test_build.py` | KB01 增量建置、KB04 混合檢索 | 用測試時產生的假 `intel.db` 與假 `real-data.js` |
 
 ## 3. 資料與儲存
 
@@ -348,7 +375,22 @@ CSV（全部有 `is_mock` bool 欄）：
 
 ### 3.6 外部資料來源（都由爬蟲 repo 抓取）
 
+知識庫另外：唯讀讀爬蟲的 `intel.db`（`CRAWLER_DB_PATH`；2026-11-27 起 clone 在 `~/Desktop/Market-Insight-Platform`，跟網站 repo 並排），並照新聞的原文網址去抓全文（經濟日報、自由時報、中央社等，遵守 robots.txt）。
+
 各壽險公司官網商品條款（法巴、國泰、富邦、凱基、台灣人壽）；兆豐、華南、永豐銀行官網保險商品上架清單；國泰、保誠、凱基、台灣人壽、南山官網宣告利率；金管會新聞稿、法規草案預告、裁罰；保發中心法規異動與函釋；保發中心保費收入（104113）、保險局公司指標（7191）；新聞 RSS（中央社、自由時報、經濟日報）；FRED（美債殖利率等）；行政院主計總處（政府資料開放平臺 6019、9663）；聯徵中心房貸、國發會人口。各來源最後抓取時間在 `REAL_DATA.sources`。
+
+### 3.8 知識庫 `kb/data/kb.db`（SQLite；只在 Brian 的電腦，不進 git）
+
+由 `kb/build.py` 寫入、`kb/index.py` 與 `api/_kb/search.js` 讀取。另有 `kb/data/cache/<sha256 前 32 碼>.html`：新聞頁原始 HTML 快取。
+
+| 表 | 欄位（型別） | 說明 |
+|---|---|---|
+| `meta` | `k` str PK、`v` str | `built_at`：最後建置時間 |
+| `docs` | `key` str PK（`site:N500`、`crawler:<source_id>:<item_key>`、`clause:<raw_doc_id>`）、`kind` str（`news`／`reg`／`notice`／`clause`）、`source`、`site_id`（`N…`／`G…`／`P…`，對不到時空）、`title`、`date`、`url`、`company`（網站公司代碼）、`line`（戰場）、`content_hash`、`pipeline`、`text_source`（`fulltext`／`lead`／`summary`／`clause`）、`fetch_status`（`ok`／`failed`）、`fetch_error`、`text_len` int、`updated_at` | 每份文件一筆；`content_hash`＋`pipeline` 沒變就不重做 |
+| `cards` | `doc_key` str PK、`json` str（知識卡：`category`、`companies`、`lines`、`points`、`numbers`[{`value`、`unit`、`what`、`quote`}]、`products`、`impact`、`summary`）、`model`（`供應商/模型`）、`dropped` str（被驗證丟掉的值）、`created_at` | 新聞與法規才有；條款沒有 |
+| `chunks` | `id` int PK、`doc_key`、`ord` int、`path`（出處路徑）、`text`、`kind`、`site_id`、`url`、`date`、`page` int、`company`、`line`、`is_card` int | 檢索單位 |
+| `chunks_fts` | FTS5（`path`、`text`；`tokenize='trigram'`；外部內容表 `chunks`） | 關鍵字索引 |
+| `vectors` | `chunk_id` int PK、`model` str、`dim` int、`vec` blob（float32） | 本機 Ollama 的 embedding；沒裝 Ollama 時是空的 |
 
 ### 3.7 刻意不存的資料
 
@@ -358,6 +400,7 @@ CSV（全部有 `is_mock` bool 欄）：
 - 銀行銷量、客群輪廓、保費樣本、投資標的：沒有公開來源，`real-db.js` 清空。
 - 刪除紀錄：同步沒有刪除功能，訊息、任務、圖表不會被同步刪除。
 - 伺服器帳號模式下，檔案內容不進 localStorage、IndexedDB、Redis（README R12）；只存中繼資料與網址。
+- 知識庫（新聞全文、知識卡、索引）不進 git、不部署到線上（README R16、明確不做）；只在 `kb/data/`。
 
 ## 4. 主要流程
 
@@ -467,6 +510,10 @@ CSV（全部有 `is_mock` bool 欄）：
 3. Blob 模式：瀏覽器 `import()` jsdelivr 的 `@vercel/blob@2.9.0/client`，`put(pathname, file, { access: "public", token })` 直接傳到 Blob，拿到網址；記憶體模式：`PUT api/v1/files/put?path=` → `memPut()`。
 4. 回傳中繼資料 → 寫進訊息 `files[]` 或 `library_uploads` 紀錄 → 流程 C1 同步。
 
+**C9 知識庫建置（F37–F40，Brian 的電腦）** — 爬蟲 repo `python -m scheduler.run --all` → `--parse`（寫 `intel.db`；不跑 `update_radar.py`，不會改 `real-data.js`、不部署）→ 開著 `npm run dev`（知識卡用本機 `/api/ai`）→ `kb/.venv/bin/python -m kb.build`：`kb/sources.py` `all_docs()` → 每份文件比 `content_hash`＋`PIPELINE`，沒變就跳過 → 新聞用 `kb/fetch.py` 抓頁、`kb/extract.py` 抽正文 → `kb/chunk.py` 切段 → `kb/cards.py` 知識卡（驗證後）→ `kb/index.py` `replace_doc()` → 本機 Ollama 有 `EMBED_MODEL` 時補向量 → `--stats` 檢查。
+
+**C10 知識庫檢索（F41）** — `GET /api/kb/search?q=` → `dev-server.js` → `api/kb.js` → `api/_kb/search.js` `search()`：`node:sqlite` 唯讀開 `kb.db` → `keyword()`＋（有向量而且 Ollama 開著時）`embed()`、`vector()` → `rrf()` → 前 k 段。之後 agent 的 `kb_search` 工具（F44）直接呼叫 `search()`。在 Vercel 上回 `local_only`。
+
 **C8 搬移舊資料（F31）** — `R.sync.start` 時 `R.files.migrate()`：`radar-library-uploads-v1` 裡有 `b64` 的紀錄 → `fetch(dataURL)` 轉成 Blob → `R.files.upload(..., { scope: "library", id })`（路徑固定，重跑覆蓋）→ 紀錄改存 `url`、刪 `b64` → 發 `syncdirty`；接著 `R.collab._migrateFiles()`：自己的訊息與提交裡沒有 `url` 的附件 → 從 IndexedDB 讀出 → 上傳 → 存 `url` → 刪 IndexedDB 裡的檔案。檔案儲存沒設定時跳過。
 
 ## 5. 設定與外部服務
@@ -478,7 +525,7 @@ CSV（全部有 `is_mock` bool 欄）：
 | `package.json` | Node ≥20、`type: module`、`npm run dev`、相依 `@anthropic-ai/sdk` |
 | `package-lock.json` | 鎖定套件版本 |
 | `tools/package.json` | `tools/` 底下預設 CommonJS（給 `tools/test_api.js`） |
-| `vercel.json` | Function 時限與 `/api/v1` rewrites |
+| `vercel.json` | Function 時限與 `/api/v1`、`/api/kb` rewrites |
 | `.vercelignore` | 不部署的檔案 |
 | `.gitignore` | 不進 git 的檔案 |
 | `.env.example` | 環境變數範本（只放名稱） |
@@ -505,7 +552,9 @@ CSV（全部有 `is_mock` bool 欄）：
 | `AI_PROVIDERS` | 供應商順序（逗號分隔，例如 `gemini,groq,ollama`）；沒設時 `gemini,groq,ollama,anthropic`；只用有金鑰的 | `api/_ai/providers.js`、`dev-server.js`（任一家有金鑰就不轉發） |
 | `GEMINI_API_KEY`、`GEMINI_MODEL`、`GEMINI_MODEL_QUICK` | Gemini 金鑰、主力與短任務模型（預設 `gemini-3.5-flash`、`gemini-3.1-flash-lite`） | `api/_ai/providers.js` |
 | `GROQ_API_KEY`、`GROQ_MODEL` | Groq 金鑰與模型（沒設時主力 `openai/gpt-oss-120b`、短任務 `openai/gpt-oss-20b`；設了兩種任務都用它） | `api/_ai/providers.js` |
-| `OLLAMA_HOST`、`EMBED_MODEL`、`CRAWLER_DB_PATH`、`KB_DB_PATH` | 預留（F37–F41 知識庫，只在本機）：本機 Ollama 位址、embedding 模型、爬蟲 `intel.db` 路徑、知識庫路徑 | 程式還沒用（之後 `kb/`、`api/kb.js`） |
+| `OLLAMA_HOST`、`EMBED_MODEL` | 本機 Ollama 位址（預設 `http://localhost:11434`）、embedding 模型（預設 `bge-m3`）（知識庫，只在本機） | `kb/config.py`、`api/_kb/search.js` |
+| `CRAWLER_DB_PATH` | 爬蟲 `intel.db` 路徑（預設 `../Market-Insight-Platform/data/intel.db`，相對網站 repo） | `kb/config.py` |
+| `KB_DB_PATH` | 知識庫路徑（預設 `kb/data/kb.db`） | `kb/config.py`、`api/_kb/search.js` |
 | `KV_REST_API_URL`、`KV_REST_API_TOKEN` | Upstash Redis（Vercel 市集自動加入） | `api/_acct/store.js` |
 | `UPSTASH_REDIS_REST_URL`、`UPSTASH_REDIS_REST_TOKEN` | 同上的另一組名稱 | `api/_acct/store.js` |
 | `AUTH_SECRET` | token 簽章密鑰（換掉會讓所有人登出） | `api/acct.js` |
@@ -516,7 +565,7 @@ CSV（全部有 `is_mock` bool 欄）：
 | `VERCEL` | Vercel 自動提供（`1`）：判斷是不是跑在 Vercel 上 | `api/_acct/version.js` |
 | `PORT` | 本機開發伺服器埠號（預設 3000） | `dev-server.js` |
 
-**外部 API**：Google Gemini OpenAI 相容介面 `https://generativelanguage.googleapis.com/v1beta/openai/chat/completions`；Groq `https://api.groq.com/openai/v1/chat/completions`；Ollama Cloud `https://ollama.com/api/chat`；Anthropic Messages API（`claude-opus-5-5`，beta `server-side-fallback-2026-07-01`）；Upstash Redis REST；Vercel Blob（伺服器用 `@vercel/blob`，瀏覽器用 jsdelivr 的 client 直接上傳）；CDN（cdnjs、jsdelivr）。
+**外部 API**：Google Gemini OpenAI 相容介面 `https://generativelanguage.googleapis.com/v1beta/openai/chat/completions`；Groq `https://api.groq.com/openai/v1/chat/completions`；Ollama Cloud `https://ollama.com/api/chat`；Anthropic Messages API（`claude-opus-5-5`，beta `server-side-fallback-2026-07-01`）；Upstash Redis REST；Vercel Blob（伺服器用 `@vercel/blob`，瀏覽器用 jsdelivr 的 client 直接上傳）；CDN（cdnjs、jsdelivr）；本機 Ollama `/api/embed`、`/api/tags`（知識庫向量，只在本機）；新聞網站（知識庫抓全文，只在本機）。
 
 **部署**：
 
@@ -540,7 +589,7 @@ CSV（全部有 `is_mock` bool 欄）：
 | R2 只顯示真實資料；模擬檔案要標示、不進 AI | `real-merge.js`、`real-db.js` 清掉模擬資料；`js/library.js` 標「模擬資料」；`R.ctx*` 不含 `LIBRARY_FILES` | 無 |
 | R3 AI 只根據資料庫回答 | `views-ai.js` 的 `R.assistantRules`（`js/collab.js` 的 @AI 也用）；`js/chartlab.js` 檢查 AI 計畫，不合格當「找不到」 | 無 |
 | R4 只透過自己的 AI 伺服器 | `js/api.js` 的 `API.chat` → `api/ai`；伺服器端所有模型呼叫都經 `api/_ai/providers.js` | `tools/test_agent.mjs`（`GET` 不含金鑰、`POST` 格式不變） |
-| R5 沒有後端也能用 | `auth.js`（`auth/status` 回 `enabled:false` 時用本機模式）；`core.js` 的 `R.AI.run` 示範回覆；`api/acct.js` 的 `enabled()`；`api/files.js` 沒設定 Blob 時回 503，`js/library.js`、`js/collab.js` 改顯示「檔案儲存還沒設定」，文字訊息照常 | `tools/test_acct.mjs` |
+| R5 沒有後端也能用 | `auth.js`（`auth/status` 回 `enabled:false` 時用本機模式）；`core.js` 的 `R.AI.run` 示範回覆；`api/acct.js` 的 `enabled()`；`api/files.js` 沒設定 Blob 時回 503，`js/library.js`、`js/collab.js` 改顯示「檔案儲存還沒設定」，文字訊息照常；`api/kb.js` 在 Vercel 上或沒有知識庫時回 `local_only`、Ollama 沒開時只用關鍵字 | `tools/test_acct.mjs`、`tools/test_kb.mjs` |
 | R6 伺服器端再檢查 | `api/acct.js` 的 `pwProblem()`、`checkFields()`、`needAdmin()`；`api/sync.js` 的 `allowed()`、`visible()` | `tools/test_acct.mjs`、`tools/test_sync.mjs` |
 | R7 自動產生的檔案不手改 | 只有檔頭註解 | 無 |
 | R8 `js/pages.js`、`js/components.js` 只透過 `window.API` | `js/api.js` 的 `route()`（慣例，沒有強制） | `tools/test_api.js` |
@@ -551,7 +600,7 @@ CSV（全部有 `is_mock` bool 欄）：
 | R13 數字與出處由程式查證 | 還沒有程式（F50 `api/_agent/verify.js`，見 `docs/plan-知識庫與Agent.md`） | 之後 AG05 |
 | R14 agent 的工具預設唯讀 | 還沒有程式（F43–F44） | 之後 AG01、AG03 |
 | R15 Claude Code 不讀 `.env` | `.claude/settings.json` 的 `permissions.deny`；CLAUDE.md 第 7 條；`tools/check_env.mjs` 只印已填／未填 | `tools/test_env.mjs`（EN01 deny 規則在、EN02 輸出不含值） |
-| R16 知識庫資料不進 git | `.gitignore` 的 `kb/data/`；`scripts/check_architecture.py` | `tools/test_env.mjs`（EN01） |
+| R16 知識庫資料不進 git | `.gitignore` 的 `kb/data/`、`kb/.venv/`；`scripts/check_architecture.py` | `tools/test_env.mjs`（EN01） |
 | 部署：正式網站接上資料庫與 AI、跑最新版 | `api/_acct/version.js`、`api/ai.js` `GET`、`api/acct.js` `auth/status` 回報狀態與版本 | `tools/test_deploy.mjs`（DP01–DP03）；線上用 `node tools/check_deploy.mjs` |
 | 文件規則：每個檔案與資料表都寫進本文件 | — | `scripts/check_architecture.py` |
 
@@ -568,6 +617,8 @@ CSV（全部有 `is_mock` bool 欄）：
 | `node tools/test_deploy.mjs` | 版本與部署檢查（README變更第二份第 5 節）：DP01 `GET /api/ai` 帶 `version`（有 `VERCEL_GIT_COMMIT_SHA` 時前 7 碼、沒有時 `dev`、原有欄位不變）、DP02 `auth/status` 同上（另測 CLI 部署回 `cli`）、DP03 用假的 fetch 檢查 `check_deploy.mjs` 的判讀（全部接上、全部沒接、連不上、版本不是最新、沒設團隊密碼），共 14 項，不需要網路 |
 | `node tools/check_deploy.mjs` | 線上兩個網址的實際狀態（要網路；只讀） |
 | `node tools/test_agent.mjs` | 模型出口（README變更第三份第 6 節）：供應商順序（只有 Ollama 金鑰時跟改版前一樣、`AI_PROVIDERS`、沒金鑰跳過）；AG04 429、金鑰錯、503／500、連不上、逾時都換下一家，全部失敗回第一家的代碼，已送出文字後不換；模型選擇（短任務、使用者選的那家先試、舊的 Ollama id、有圖片跳過 Groq）；工具呼叫（分段參數、Gemini thought_signature 帶回、Ollama 原生格式、要工具時跳過 Claude）；`api/ai.js` 的 `GET` 欄位與不含金鑰、`POST` 串流格式不變與最後一行的供應商資訊、400／401／503 照舊。共 36 項，用假的 fetch |
+| `node tools/test_kb.mjs` | 知識庫檢索 API（F41）：用 `python3` 的 `kb.index` 建小型 `kb.db`，檢查 Node 端 `api/_kb/search.js` 跟 Python 端的結果一致（5 個查詢＋篩選）、KB05 RRF、KB04 商品全名第一、條款頁碼、沒有向量時只用關鍵字並標示；`api/kb.js` 的 `search`、`doc`、404、400、團隊密碼、在 Vercel 上與沒有知識庫時回 `local_only`。共 18 項 |
+| `python3 -m unittest discover -s kb/tests -t .` | 知識庫（README變更第三份第 6 節）：KB01 假 `intel.db` 建兩次第二次 0 筆、改一筆只重做那一筆、來源對照（網址相同帶網站編號、不重複收、非保險業不收、舊新聞照網址抓全文、條款對到網站商品）、抓不到全文退回摘要並記原因、沒有模型時下次補知識卡；KB02 知識卡驗證（原文沒有的數字、不在清單的公司／戰場／類別丟掉、長度上限、資料區）；KB03 切段（段落上限、出處路徑、條款依條文帶頁碼、太長分部分）；KB04 混合檢索（商品全名第一、條款頁碼、向量服務關閉時只用關鍵字、假向量的混合排序）；KB05 RRF 跟手算一致；抓網頁（robots.txt、同網域間隔 3 秒、快取）。共 22 項，不需要網路、模型、Ollama |
 | `node --env-file=.env tools/probe_ai.mjs` | 實際呼叫各家模型（要網路、花額度；只印結果） |
 | `node tools/test_env.mjs` | 秘密設定檔（README變更第三份第 6 節）：EN01 git 沒追蹤 `.env` 與 `kb/data/`、`.gitignore` 有排除、沒排除 `.env.example`、`.claude/settings.json` 有 `Read(./.env)` deny；`.env.example` 名稱不重複、都有說明、值都空、F35 與 F36 的名稱都在；EN02 用暫存的假 `.env`（6 種寫法的值）跑 `check_env.mjs`，輸出不含任何值、已填／未填／缺少判斷正確、檔案不存在時代碼 1。共 18 項，不讀真正的 `.env` |
 | `node tools/check_env.mjs` | 本機 `.env` 哪些名稱已填（只印名稱與已填／未填） |

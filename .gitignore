@@ -10,3 +10,6 @@ tools/screenshots/
 
 # 知識庫資料只在本機（R16）
 kb/data/
+
+# 知識庫的 Python 虛擬環境
+kb/.venv/

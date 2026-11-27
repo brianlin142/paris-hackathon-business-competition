@@ -26,6 +26,14 @@
 
 ## 紀錄（新的在上）
 
+### 2026-11-27 知識庫程式（F37–F41）；自己跑一次爬蟲
+- Brian 決定自己 clone 爬蟲 repo 跑一次。Claude Code clone 到 `~/Desktop/Market-Insight-Platform`（跟網站 repo 並排：爬蟲本來就假設網站在旁邊，放進網站 repo 裡會變成 repo 套 repo、容易誤 commit），在背景跑 `scheduler.run --all` 與 `--parse`，只寫爬蟲自己的 `intel.db`；**沒有跑 `update_radar.py`**（會改 `real-data.js`、會部署到 Aaron 的專案）。宣告利率第一次要回補 12 個月，整輪要一段時間。
+- 舊新聞：RSS 抓不回來 → 知識庫從 `real-data.js` 的原文網址抓全文（10 則都有網址）。
+- 新增 `kb/`（設定、來源、抓網頁、抽正文、知識卡、切段、索引與檢索、建置指令 `python -m kb.build`）、`api/kb.js`＋`api/_kb/search.js`（`/api/kb/search`、`/api/kb/doc`；Vercel 上回 `local_only`）；`dev-server.js`、`vercel.json` 加 `/api/kb/*`；`.gitignore` 加 `kb/.venv/`。
+- 抽正文選 `trafilatura` 2.4.0（Apache-2.0，`pip show` 確認），裝在 `kb/.venv`。
+- 測試：`kb/tests`（KB01–KB05 等 22 項）、`tools/test_kb.mjs`（18 項，含 Node 與 Python 檢索結果一致）全過；加進 CLAUDE.md 第 6 條。
+- 還沒做：用真資料建置與 `--stats`（等爬蟲跑完）、向量（本機沒有 Ollama）。
+
 ### 2026-11-27 F42 模型出口：Gemini、Groq、自動切換、工具呼叫
 - 新增 `api/_ai/providers.js`：所有模型呼叫都經過這裡。依 `AI_PROVIDERS`（沒設時 gemini,groq,ollama,anthropic，只用有金鑰的）依序試；429、5xx、金鑰錯、402、連不上、30 秒沒回應，而且還沒送出文字時換下一家。Gemini、Groq 用 OpenAI 相容介面，Ollama 用原生 `/api/chat`，都支援工具呼叫；Claude 沿用 SDK、暫不支援工具。每次呼叫在 log 記供應商、模型、token、耗時，錯誤訊息遮掉金鑰。
 - `api/ai.js` 改用它，前端的請求與串流格式不變；`GET` 多回 `providers`，`models` 列出各家可選模型（Ollama 的舊 id 不變）；`POST` 最後一行多帶 `provider`、`model`、`usage`、`ms`、`fallback`。只有 Ollama 金鑰的正式網站行為跟以前一樣。
@@ -152,6 +160,8 @@
 | 2026-11-27 | 初始化指令寫「至少有 `backend-spec.md`、`auth-spec.md`」 | 兩份在 `docs/` | 照實際位置連結 |
 | 2026-11-27 | `Claude協作流程.md` 寫初始化指令在 `claude/` 資料夾 | 在 repo 根目錄，而且有一份內容相同的 `(1)` 副本 | 不移動；Brian 同意後刪掉 `(1)` 副本，其餘一起 commit |
 | 2026-11-27 | `js/roles.js` 檔頭寫「首頁依 `ROLE_CONFIG[role].widgets` 排版」、`js/api.js` 檔頭寫「所有頁面只能呼叫 `window.API`」 | 首頁 `js/home.js` 直接讀 `R.allNews`、`R.collab`，沒有呼叫 `API.getHome`，也沒用 `widgets`；只有 `js/pages.js`、`js/components.js` 經過 `window.API` | 以程式為準：README R8 改成只約束 `js/pages.js`、`js/components.js`；ARCHITECTURE 照實寫；註解沒改，列入待辦 |
+| 2026-11-27 | 第三份第 3 節：知識庫只讀爬蟲 `intel.db` | 爬蟲 RSS 只有最新幾十則，`intel.db` 沒有 10 月的舊新聞；網站的 `real-data.js` 有 | 知識庫加第二個來源 `real-data.js`（舊新聞照原文網址抓全文）；同一則兩邊都有時用 `intel.db` 的內容、`real-data.js` 的網站編號 |
+| 2026-11-27 | 第三份 F39：知識卡由 AI 整理（沒寫怎麼呼叫） | F42「所有模型呼叫都經過同一個出口」 | `kb/cards.py` 呼叫本機 `npm run dev` 的 `/api/ai`，不在 Python 直接呼叫供應商；沒開時跳過、下次補 |
 | 2026-11-27 | 第三份 F42：推論「Gemini、Groq、Ollama 都有 OpenAI 相容介面，可以寫一個共用的客戶端」 | 實測 Gemini、Groq 的相容介面可用；Gemini 3 的工具呼叫要把 `thought_signature` 帶回下一輪，不然 400。Ollama 既有程式用原生 `/api/chat`（也支援工具） | Gemini、Groq 共用 OpenAI 相容客戶端（帶回 `extra_content`）；Ollama 維持原生介面，訊息格式在 `providers.js` 轉換 |
 | 2026-11-27 | 第三份 F42：「依 `AI_PROVIDERS` 順序」 | 沒設 `AI_PROVIDERS` 時要有預設；正式網站現在只有 Ollama 金鑰 | 沒設時 gemini,groq,ollama,anthropic，只用有金鑰的：只有 Ollama 金鑰時跟改版前一樣，填了 Gemini 金鑰就用 Gemini（符合做好的定義） |
 | 2026-11-27 | 第三份 F42：「遇到 429 或錯誤自動換下一個」 | 已經串流出一半文字才出錯時，換下一家會讓畫面上的文字重複 | 只有還沒送出任何文字時才換；送出後出錯就回錯誤（跟以前一樣讓使用者重試） |

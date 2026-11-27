@@ -1,0 +1,127 @@
+/* agent/tools/data.js — 查網站結構化資料的工具（F44，全部唯讀）。數字由程式從 real-data.js 算出來，回傳一律帶網站編號（refs）。
+ * 編號：商品 P…、新聞 N…、法規 G…、市場數據 M-<項目>（例如 M-rates、M-ust10、M-premium）。 */
+import { site, LINES } from "../../api/_agent/data.js";
+
+const LINE_ENUM = Object.keys(LINES);
+const short = (s, n = 160) => (s && String(s).length > n ? String(s).slice(0, n) + "…" : s);
+const coName = (co) => {
+  const r = (site().rates.dist || []).find((d) => d.co === co);
+  return r ? r.name : co;
+};
+const productRow = (p) => ({ id: p.id, company: p.co, name: p.name, line: p.line, line_name: LINES[p.line] || p.line, currency: p.cur, status: p.status,
+  ...(p.declared != null ? { declared_rate: p.declared, declared_month: p.declaredMonth } : {}), ...(p.banks && p.banks.length ? { banks: p.banks } : {}) });
+const match = (text, q) => !q || String(text || "").includes(q);
+
+export const find_products = {
+  name: "find_products", readOnly: true,
+  description: "依公司代碼、險種（inv 投資型、par 分紅、mort 房貸壽險、usd 美元利變）、幣別、關鍵字篩選商品，回傳商品編號 P… 與基本欄位。",
+  schema: { type: "object", additionalProperties: false, properties: {
+    company: { type: "string", description: "公司代碼，例如 cardif、cathay、fubon" }, line: { type: "string", enum: LINE_ENUM },
+    currency: { type: "string", description: "例如 USD、TWD" }, query: { type: "string", description: "商品名稱關鍵字" },
+    limit: { type: "integer", minimum: 1, maximum: 30 } } },
+  run({ company, line, currency, query, limit = 15 }) {
+    const all = site().products.filter((p) => (!company || p.co === company) && (!line || p.line === line) && (!currency || String(p.cur || "").includes(currency)) && match(p.name, query));
+    const rows = all.slice(0, limit).map(productRow);
+    return { total: all.length, shown: rows.length, products: rows, refs: rows.map((r) => r.id) };
+  },
+};
+
+const DETAIL = ["id", "co", "name", "line", "sub", "cur", "launch", "status", "channel", "banks", "min", "age", "pay", "term", "coverage", "fees", "premCharge", "surrMax", "guarantee", "declared", "declaredMonth", "rateHist", "predetermined", "riders", "dividend", "deathType", "minGuar", "segment", "pros", "cons", "src"];
+export const get_product = {
+  name: "get_product", readOnly: true,
+  description: "取一張商品的詳細規格（商品編號 P…）。",
+  schema: { type: "object", additionalProperties: false, required: ["id"], properties: { id: { type: "string" } } },
+  run({ id }) {
+    const p = site().products.find((x) => x.id === id);
+    if (!p) return { error: "找不到商品 " + id, refs: [] };
+    const out = {};
+    for (const k of DETAIL) if (p[k] != null && p[k] !== "—") out[k] = p[k];
+    out.company_name = coName(p.co);
+    out.line_name = LINES[p.line] || p.line;
+    return { product: out, refs: [p.id] };
+  },
+};
+
+const COMPARE = [["company", (p) => coName(p.co)], ["line", (p) => LINES[p.line] || p.line], ["currency", (p) => p.cur], ["status", (p) => p.status],
+  ["channel", (p) => (p.channel || []).join("、")], ["min_premium", (p) => p.min], ["issue_age", (p) => p.age], ["pay", (p) => p.pay], ["term", (p) => p.term],
+  ["declared_rate", (p) => p.declared], ["premium_charge", (p) => p.premCharge], ["surrender_max", (p) => p.surrMax], ["death_type", (p) => p.deathType], ["guarantee", (p) => p.guarantee]];
+export const compare_products = {
+  name: "compare_products", readOnly: true,
+  description: "並排比較 2–4 張商品；比較表與「哪些欄位不同」由程式算。",
+  schema: { type: "object", additionalProperties: false, required: ["ids"], properties: { ids: { type: "array", minItems: 2, maxItems: 4, items: { type: "string" } } } },
+  run({ ids }) {
+    const ps = ids.map((id) => site().products.find((x) => x.id === id));
+    const missing = ids.filter((id, i) => !ps[i]);
+    if (missing.length) return { error: "找不到商品 " + missing.join("、"), refs: [] };
+    const blank = (v) => v == null || v === "—" || v === "";
+    const rows = COMPARE.map(([field, f]) => {
+      const values = Object.fromEntries(ps.map((p) => [p.id, blank(f(p)) ? null : f(p)]));
+      const known = Object.values(values).filter((v) => v != null).map(String);
+      return { field, values, differs: new Set(known).size > 1, missing: Object.values(values).filter((v) => v == null).length };
+    });
+    return { products: ps.map((p) => ({ id: p.id, name: p.name })), table: rows, differing_fields: rows.filter((r) => r.differs).map((r) => r.field), refs: ids.slice() };
+  },
+};
+
+export const get_rates = {
+  name: "get_rates", readOnly: true,
+  description: "美元利率變動型商品的宣告利率：各公司最新月份的分布（最低、四分位、中位數、最高）、與上月相比調升／調降張數、7 個月中位數趨勢、調幅最大的商品。可指定公司代碼。",
+  schema: { type: "object", additionalProperties: false, properties: { company: { type: "string" } } },
+  run({ company }) {
+    const R = site().rates;
+    const pick = (arr) => (company ? (arr || []).filter((x) => x.co === company) : arr || []);
+    const products = site().products.filter((p) => p.declared != null && (!company || p.co === company))
+      .sort((a, b) => b.declared - a.declared).slice(0, 8).map((p) => ({ id: p.id, company: p.co, name: p.name, declared_rate: p.declared, month: p.declaredMonth }));
+    return {
+      unit: "%", latest_month: R.latest, previous_month: R.prev, months: R.months, market: R.market,
+      distribution: pick(R.dist), moves: company ? { [company]: (R.moves || {})[company] } : R.moves,
+      median_trend: pick(R.series).map((s) => ({ company: s.co, label: s.label, values: s.v })), movers: pick(R.movers).slice(0, 8),
+      top_products: products, note: "趨勢只用 7 個月都有公告的商品（固定樣本）",
+      refs: ["M-rates"].concat(products.map((p) => p.id)),
+    };
+  },
+};
+
+const macro = () => site().market.macro.series;
+export const get_market_series = {
+  name: "get_market_series", readOnly: true,
+  description: "市場數據時間序列：key 用 premium（人身保險業每月保費收入，依險種，億元）或總經指標代碼（例如 ust10 美國 10 年期公債殖利率、fed 聯準會利率、usdtwd 美元兌新台幣、tw10、us_cpi…）。不給 key 時列出可用的代碼。",
+  schema: { type: "object", additionalProperties: false, properties: { key: { type: "string" }, months: { type: "integer", minimum: 1, maximum: 120 } } },
+  run({ key, months = 24 }) {
+    if (!key) return { keys: [{ key: "premium", name: "人身保險業保費收入（依險種，每月）" }].concat(Object.entries(macro()).map(([k, s]) => ({ key: k, name: s.name, unit: s.unit }))), refs: [] };
+    if (key === "premium") {
+      const d = site().market.demand;
+      return { name: "人身保險業保費收入", unit: "億元", source: d.source, lines: d.lines, conclusions: d.conclusions, monthly: (d.monthly || []).slice(-months), refs: ["M-premium"] };
+    }
+    const s = macro()[key];
+    if (!s) return { error: "沒有這個代碼：" + key + "（不給 key 可以列出全部）", refs: [] };
+    return { name: s.name, unit: s.unit, source: s.source, page: s.page, latest: s.latest, one_month_ago: s.m1, one_year_ago: s.y1, monthly: (s.monthly || []).slice(-months), refs: ["M-" + key] };
+  },
+};
+
+const since = (d, s) => !s || String(d || "") >= s;
+export const list_regs = {
+  name: "list_regs", readOnly: true,
+  description: "法規動態（保發中心法規、金管會草案等）清單，可依日期（YYYY-MM-DD 之後）、險種、關鍵字篩選；回傳法規編號 G…、一句話說明、影響。",
+  schema: { type: "object", additionalProperties: false, properties: { since: { type: "string" }, line: { type: "string", enum: LINE_ENUM }, query: { type: "string" }, limit: { type: "integer", minimum: 1, maximum: 30 } } },
+  run({ since: s, line, query, limit = 12 }) {
+    const all = site().regs.filter((g) => since(g.d, s) && (!line || (g.lines || []).includes(line)) && (match(g.t, query) || match(g.gist, query) || match(g.analysis, query)))
+      .sort((a, b) => String(b.d).localeCompare(String(a.d)));
+    const rows = all.slice(0, limit).map((g) => ({ id: g.id, date: g.d, title: g.t, source: g.src, gist: g.gist, importance: g.imp, lines: g.lines, affected: g.affected, analysis: short(g.analysis, 200), url: g.url }));
+    return { total: all.length, regs: rows, refs: rows.map((r) => r.id) };
+  },
+};
+
+export const list_news = {
+  name: "list_news", readOnly: true,
+  description: "新聞與情報動態（新聞、金管會新聞稿與裁罰、宣告利率異動、新核准商品、銀行上架）清單，可依日期、公司代碼、險種、類別、關鍵字篩選；回傳情報編號 N…。",
+  schema: { type: "object", additionalProperties: false, properties: { since: { type: "string" }, company: { type: "string" }, line: { type: "string", enum: LINE_ENUM }, category: { type: "string" }, query: { type: "string" }, limit: { type: "integer", minimum: 1, maximum: 30 } } },
+  run({ since: s, company, line, category, query, limit = 12 }) {
+    const all = site().news.filter((n) => since(n.d, s) && (!company || (n.co || []).includes(company)) && (!line || (n.lines || []).includes(line)) && (!category || n.cat === category)
+      && (match(n.t, query) || match(n.gist, query) || match((n.sum || []).join(" "), query))).sort((a, b) => String(b.d).localeCompare(String(a.d)));
+    const rows = all.slice(0, limit).map((n) => ({ id: n.id, date: n.d, title: n.t, source: n.src, category: n.cat, companies: n.co, lines: n.lines, importance: n.imp, gist: n.gist, summary: (n.sum || []).filter((x) => !String(x).startsWith("來源：")).map((x) => short(x, 160)), impact: n.impact && short(n.impact.text, 160), url: n.url }));
+    return { total: all.length, news: rows, refs: rows.map((r) => r.id) };
+  },
+};
+
+export default [find_products, get_product, compare_products, get_rates, get_market_series, list_regs, list_news];

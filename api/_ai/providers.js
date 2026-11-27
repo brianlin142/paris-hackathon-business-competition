@@ -218,11 +218,15 @@ export const assistantMessage = (r) => ({
 /** 工具結果訊息。 */
 export const toolMessage = (call, content) => ({ role: "tool", tool_call_id: call.id, name: call.name, content: typeof content === "string" ? content : JSON.stringify(content) });
 
+const foreignToolCalls = (messages) => (messages || []).some((m) => m.role === "assistant" && (m.tool_calls || []).some((c) => !(c.extra_content && c.extra_content.google)));
+
 /** 這次要試的 [供應商, 模型] 清單。picked 是使用者在介面選的模型 id（choices() 裡的）。 */
-export function plan({ tier, images, picked, tools, only } = {}) {
+export function plan({ tier, images, picked, tools, only, prefer, messages } = {}) {
   const hasImg = Boolean(images && images.length), wantTools = Boolean(tools && tools.length);
   let ids = order().filter((id) => (!hasImg || PROVIDERS[id].vision) && (!wantTools || PROVIDERS[id].tools));
   if (only) ids = ids.filter((id) => [].concat(only).includes(id));
+  // 對話紀錄裡有別家產生的工具呼叫（沒有 Gemini 的 thought_signature）→ Gemini 會回 400，跳過它（2026-11-27 實測）
+  if (foreignToolCalls(messages)) ids = ids.filter((id) => id !== "gemini");
   const pick = picked && picked !== "auto" ? choices().find((c) => c.id === picked) : null;
   const modelFor = (id) => {
     const p = PROVIDERS[id];
@@ -235,12 +239,13 @@ export function plan({ tier, images, picked, tools, only } = {}) {
     return tier === "quick" ? p.quick() : p.model();
   };
   if (pick && ids.includes(pick.provider)) ids = [pick.provider].concat(ids.filter((id) => id !== pick.provider));
+  if (prefer && ids.includes(prefer)) ids = [prefer].concat(ids.filter((id) => id !== prefer)); // agent：同一次執行優先沿用上一輪成功的供應商
   return ids.map((id) => ({ provider: id, model: modelFor(id) }));
 }
 
 /** 呼叫模型；前一家失敗而且還沒送出文字時換下一家。onText(片段) 收到串流文字。 */
-export async function complete({ messages, tier, images, picked, tools, onText, signal, only, route, firstByteMs = FIRST_BYTE_MS } = {}) {
-  const steps = route || plan({ tier, images, picked, tools, only }); // route：直接指定 [{provider, model}]（tools/probe_ai.mjs 用）
+export async function complete({ messages, tier, images, picked, tools, onText, signal, only, route, prefer, firstByteMs = FIRST_BYTE_MS } = {}) {
+  const steps = route || plan({ tier, images, picked, tools, only, prefer, messages }); // route：直接指定 [{provider, model}]（tools/probe_ai.mjs 用）
   if (!steps.length) throw Object.assign(fail("no_key", 503, ""), { attempts: [] });
   const attempts = [], t0 = Date.now();
   let first = null;

@@ -1,9 +1,9 @@
 # ARCHITECTURE：市場數據整合系統
 
-原生 JS 單頁網站＋5 支 Vercel Function（AI 代理、帳號、團隊共享、檔案、知識庫），資料來自另一個 repo 的爬蟲匯出的靜態檔 `real-data.js`。
+原生 JS 單頁網站＋6 支 Vercel Function（AI 代理、AI agent、帳號、團隊共享、檔案、知識庫），資料來自另一個 repo 的爬蟲匯出的靜態檔 `real-data.js`。
 
 - 最後更新：2026-11-27
-- 對應 commit：`298bb0c`（模型出口，F42）之後的「知識庫程式」（F37–F41：`kb/`、`api/kb.js`）這個 commit
+- 對應 commit：`46a416a`（知識庫程式，F37–F41）之後的「AI agent」（F43–F46：`api/agent.js`、`api/_agent/`、`agent/`）這個 commit
 - 更新規則見文末。產品規格看 [README.md](README.md)，進度看 [PROGRESS.md](PROGRESS.md)。
 - 目標：只讀 README、PROGRESS、ARCHITECTURE 就能知道程式的最新狀況。
 
@@ -49,9 +49,12 @@
 .
 ├── .claude/          Claude Code 專案設定（禁止讀 .env）
 ├── .vscode/          VS Code 設定
+├── agent/            AI agent 的工具註冊表與 skills（SKILL.md）
 ├── api/              Vercel Function
 │   ├── _acct/        Redis 存取層、版本
+│   ├── _agent/       agent 執行迴圈、skill 載入、參數驗證、查證
 │   ├── _ai/          模型出口（Gemini、Groq、Ollama、Claude）
+│   ├── _kb/          知識庫檢索（讀 kb/data/kb.db）
 │   └── _files/       檔案儲存（Vercel Blob）
 ├── assets/           靜態檔
 │   ├── brand/        Logo
@@ -89,7 +92,7 @@
 | `dev-server.js` | 本機開發伺服器 | `npm run dev`；`/api/v1/shared/*` → `api/sync.js`、`/api/v1/files/*` → `api/files.js`、`/api/v1/*` → `api/acct.js`（查詢參數會一起轉過去）、`/api/kb/*` → `api/kb.js`（`p=` 加上查詢參數）、`/api/ai` → `api/ai.js`（任一家 AI 有金鑰時，啟動時印出供應商順序）或轉發到 `AI_PROXY`（都沒有金鑰時；預設正式網址 `https://product-intel-radar.vercel.app`）；擋 `.env` 與 `node_modules`；不部署（`.vercelignore`） |
 | `package.json` | Node 套件設定 | 名稱 `product-intel-radar`、`type: module`、`scripts.dev`、Node ≥20、相依 `@anthropic-ai/sdk`、`@vercel/blob`（2.9.0）；沒有 `test` 指令 |
 | `package-lock.json` | 套件鎖定檔 | npm 產生 |
-| `vercel.json` | Vercel 設定 | `api/ai.js` 最長 300 秒；rewrites（順序有關係）：`/api/kb/:path*` → `/api/kb?p=`、`/api/v1/shared/:path*` → `/api/sync?p=`、`/api/v1/files/:path*` → `/api/files?p=`、`/api/v1/:path*` → `/api/acct?p=` |
+| `vercel.json` | Vercel 設定 | `api/ai.js` 最長 300 秒；`api/agent.js` 最長 300 秒、`includeFiles` 帶上 `real-data.js` 與 `agent/**`；rewrites（順序有關係）：`/api/kb/:path*` → `/api/kb?p=`、`/api/v1/shared/:path*` → `/api/sync?p=`、`/api/v1/files/:path*` → `/api/files?p=`、`/api/v1/:path*` → `/api/acct?p=` |
 | `.env.example` | 環境變數範本 | 25 個名稱分 6 組（AI 供應商、帳號與團隊共享、檔案儲存、知識庫、本機開發），每個名稱上面一行寫用途與申請位置，不寫值（同第 5 節）；`.env` 名稱跟它一樣；`tools/check_env.mjs` 從這裡讀名稱、分組與說明 |
 | `.gitignore` | git 排除 | `node_modules/`、`.env*`（保留 `.env.example`）、`.vercel`、`__pycache__/`、`tools/screenshots/`、`kb/data/`（R16）、`kb/.venv/`（知識庫的 Python 虛擬環境） |
 | `.vercelignore` | 部署排除 | `.env*`、`dev-server.js`、`部署說明.md`、`.DS_Store`、`商品情報雷達_後端交接/` |
@@ -125,13 +128,21 @@
 | `api/` | Vercel Function，每個檔案對應一個 `/api/<名稱>` 路徑 | |
 | `api/ai.js` | AI 代理 | `GET`：健康檢查 `{ ok, provider（第一家）, providers:[{id,label,model,quick,tools}], needCode, authorized, models, version }`（不含金鑰）；`POST`：`{ messages, images?, tier, model? }` → NDJSON `{"t":…}`… `{"done":true,"stop","provider","model","usage":{in,out},"ms","fallback"?}` 或 `{"error":代碼}`；`authorized()`（匯出，之後 `api/agent.js` 共用）比對 `x-access-code`；`checkMessages()` 限 40 則、40 萬字、4 張圖；模型呼叫交給 `api/_ai/providers.js` 的 `complete()` |
 | `api/_ai/` | 模型出口的共用模組（底線開頭，Vercel 不當成 API 路徑） | |
-| `api/_ai/providers.js` | 模型出口（F42）：所有模型呼叫都經過這裡 | `PROVIDERS`（gemini、groq、ollama、anthropic：金鑰名稱、網址、主力／短任務模型、支不支援工具與圖片）；`order()` 依 `AI_PROVIDERS`（沒設時 gemini,groq,ollama,anthropic）只留有金鑰的；`choices()` 可選模型（Ollama 沿用舊 id，其他家 `gemini:…`、`groq:…`）；`plan()` 這次要試的供應商與模型（使用者選的那家先試；有圖片跳過 Groq；要工具跳過 Claude）；`complete({messages,tier,images,picked,tools,onText,signal,only,route})` 依序試，前一家 429／5xx／金鑰錯／402 額度用完／連不上／30 秒沒回應 `FIRST_BYTE_MS`，而且還沒送出文字時換下一家；回 `{text,toolCalls,stop,provider,model,usage,ms,attempts}`；`assistantMessage()`、`toolMessage()` 組下一輪訊息（帶回 Gemini 的 `extra_content.google.thought_signature`）；錯誤訊息寫進 log 前遮掉金鑰；每次呼叫 `console.log("[ai]", …)` 記供應商、模型、token、耗時 |
+| `api/_ai/providers.js` | 模型出口（F42）：所有模型呼叫都經過這裡（`plan()` 另有 `prefer`：agent 優先沿用上一輪的供應商；對話裡有別家產生的工具呼叫時跳過 Gemini） | `PROVIDERS`（gemini、groq、ollama、anthropic：金鑰名稱、網址、主力／短任務模型、支不支援工具與圖片）；`order()` 依 `AI_PROVIDERS`（沒設時 gemini,groq,ollama,anthropic）只留有金鑰的；`choices()` 可選模型（Ollama 沿用舊 id，其他家 `gemini:…`、`groq:…`）；`plan()` 這次要試的供應商與模型（使用者選的那家先試；有圖片跳過 Groq；要工具跳過 Claude）；`complete({messages,tier,images,picked,tools,onText,signal,only,route})` 依序試，前一家 429／5xx／金鑰錯／402 額度用完／連不上／30 秒沒回應 `FIRST_BYTE_MS`，而且還沒送出文字時換下一家；回 `{text,toolCalls,stop,provider,model,usage,ms,attempts}`；`assistantMessage()`、`toolMessage()` 組下一輪訊息（帶回 Gemini 的 `extra_content.google.thought_signature`）；錯誤訊息寫進 log 前遮掉金鑰；每次呼叫 `console.log("[ai]", …)` 記供應商、模型、token、耗時 |
 | `api/acct.js` | 帳號 API（對外 `/api/v1/...`） | 路徑：`auth/status`（回 `{ enabled, version }`）、`auth/login`、`me`（GET／PATCH）、`me/password`、`me/logins`、`users`、`admin/users`、`admin/users/{id}`（PATCH）、`admin/users/{id}/reset-password`；`ensureSeed()` 建 6 個示範帳號（預設密碼 `cardif2026`）；token 14 天；匯出 `ApiError`、`fail`、`json`、`ok`、`enabled`、`authed` 給 `api/sync.js` 用 |
 | `api/sync.js` | 團隊共享 API（對外 `/api/v1/shared/...`），伺服器是正本 | `GET sync?since=<ver>&after=<集合\|編號>` → `pull()`：依（版本號、鍵）排序分批，每批最多 `PAGE_ITEMS` 500 筆或 `PAGE_BYTES` 1MB，回 `{ ver, after, more, items }`；回應用 `slim()` 拿掉舊紀錄的 `b64`（標 `legacy`）；`POST push` `{ items:[{c,id,u,d}] }` → `writeItems(uid, items)`（匯出，伺服器端也能直接呼叫）；`allowed()` 寫入檢查、`visible()` 讀取範圍；`collab_msgs`、`collab_tasks`、`library_uploads` 拒絕 data URL（400 `file_data`）；一次最多 200 筆、每集合最多 2 萬筆；沒有刪除功能 |
 | `api/files.js` | 檔案 API（對外 `/api/v1/files/...`） | `GET status` → `{ enabled, mode, max_bytes }`；`POST token` `{ id?, name, size, type, scope:"library"\|"chat" }` → Blob 模式 `{ mode, id, pathname, token, by }`、記憶體模式 `{ mode, id, pathname, upload_url, url, by }`；`POST delete` `{ id }`（只有上傳者或主管能刪「檔案」頁的上傳，連雲端檔案一起刪）；記憶體模式 `PUT put?path=`、`GET raw?path=`；`MAX_FILE` 10MB；沒設定時 503 `not_configured` |
 | `api/_acct/` | 共用模組（底線開頭，Vercel 不當成 API 路徑） | |
 | `api/_acct/store.js` | Redis 存取層 | `configured`、`get`、`set`、`setIfAbsent`、`hmget`、`hset`、`hgetall`、`hlen`、`incr`、`counter`；有 `KV_REST_API_URL` 時打 Upstash REST，否則用記憶體 Map |
 | `api/_acct/version.js` | 這個部署的程式版本（F33） | `version()`：`VERCEL_GIT_COMMIT_SHA` 前 7 碼；在 Vercel 上但沒有 commit 資訊（CLI 部署）回 `"cli"`；本機回 `"dev"`；`api/ai.js`、`api/acct.js` 用 |
+| `api/agent.js` | AI agent（F43；本機和 Vercel 都能跑，線上沒有知識庫） | `GET` → `{ ok, authorized, skills:[{name, description, output}], tools, budget, errors? }`；`POST { request（1–4000 字）, skill?, model? }` → NDJSON 一行一個事件：`{type:"skill",name,by}`、`{type:"step",step,tool,args,summary,ms,error?}`、`{type:"final",skill,output,result,format_errors?,drafts?,tool_calls,rounds,tokens,ms,provider,model,refs}`、`{type:"verify",ok,numbers,numbers_ok,refs,refs_ok,flagged}` 或 `{type:"error",error}`；沒金鑰 503、團隊密碼錯 401、格式錯 400 |
+| `api/_agent/` | agent 的共用模組（底線開頭，Vercel 不當成 API 路徑） | |
+| `api/_agent/loop.js` | 執行迴圈（F43） | `runAgent({ request, skill, complete, registry, skills, budget, emit, signal, picked })`：系統提示（規則、資料區、skill 清單只有名稱與描述）→ 每輪 `complete()`（帶工具定義、`prefer` 上一輪成功的供應商）→ 工具呼叫：不在註冊表或目前 skill 不允許 → 錯誤、參數不合 schema → 錯誤、`use_skill` → 載入全文並把工具範圍縮小到 skill 的 `tools`、`readOnly:false` → 只記成草稿 `drafts`（R14）、其他 → 執行；結果包進 `<data source="tool:…">` 資料區（每個最多 `MAX_RESULT_CHARS` 8000 字）；`BUDGET` 工具 12 次、6 萬 token、240 秒（工程預設），超過或已查到資料後某一輪模型全部失敗 → 不給工具請模型交出結果、`result.incomplete` 寫原因；最後 `validate()` 輸出格式、`verify()` 查證；`DEFAULT_SKILL` `research` |
+| `api/_agent/skills.js` | skill 機制（F45） | `SKILLS_DIR`（`agent/skills/`）；`parse()` frontmatter；`check()`：必填 `name`、`description`、`tools`、`output`、`version`，工具要在註冊表、不能列 `use_skill`、輸出格式要存在；`loadAll()` → `{ skills, errors }`；`catalog()` 只有名稱與描述 |
+| `api/_agent/schema.js` | 簡易 JSON Schema 驗證 | `validate(schema, value)` → 錯誤字串陣列（`type`、`properties`、`required`、`additionalProperties:false`、`enum`、範圍、長度、`items`） |
+| `api/_agent/outputs.js` | skill 的輸出格式 | `OUTPUTS.research`：`{ not_found bool, answer str, sources str[], followups str[]（≤3） }` |
+| `api/_agent/verify.js` | 程式查證（F50 的查證部分，R13） | `sentences()`、`numbersIn()`（拿掉出處編號與條列序號；個位數整數不查，但百分比一律查）、`verify(answer, refs, evidence)`：出處編號要在這次工具結果的 refs、數字要在這次工具結果裡、有數字的句子要有出處 → `{ ok, numbers, numbers_ok, refs, refs_ok, flagged:[{sentence, problems}] }`；不刪句子 |
+| `api/_agent/data.js` | agent 讀的網站資料 | `site()`：讀 `real-data.js` 的 `window.REAL_DATA` 並快取；`setSite()`（測試）；`LINES` |
 | `api/kb.js` | 知識庫 API（F41；對外 `/api/kb/...`，只在本機版有資料） | `GET search?q=&k=&source=&company=&line=&since=` → `{ ok, mode:"hybrid"\|"keyword", note?, results:[{id, doc, path, text, site_id, url, date, page, kind, score}] }`；`GET doc?id=`（文件 key 或網站編號）→ `{ ok, doc, card, chunks }`，找不到 404；缺參數 400；團隊密碼照 `api/ai.js` 的 `authorized()`；在 Vercel 上或還沒建知識庫回 200 `{ ok:false, reason:"local_only" }` |
 | `api/_kb/` | 知識庫檢索的共用模組（底線開頭，Vercel 不當成 API 路徑） | |
 | `api/_kb/search.js` | 讀 `kb/data/kb.db` 的混合檢索（跟 `kb/index.py` 同演算法，`tools/test_kb.mjs` 檢查兩邊一致） | `available()`（不在 Vercel 上、檔案存在）；`keyword()`（FTS5 trigram，≥3 字的詞；1–2 字用 LIKE；`bm25` 出處路徑權重 2）、`vector()`（cosine）、`rrf()`（k=60）、`embed()`（本機 Ollama `/api/embed`，4 秒逾時）、`search()`（關鍵字前 50＋向量前 50 → 前 k 段，預設 8、最多 30；沒有向量或 Ollama 沒開時只用關鍵字並標 `note`）、`getDoc()`、`close()`；用 Node 內建 `node:sqlite`（唯讀，第一次用到才載入） |
@@ -250,6 +261,21 @@
 | `kb/tests/__init__.py` | 套件標記 | 空的 |
 | `kb/tests/test_parts.py` | KB02 知識卡驗證、KB03 切段、KB05 RRF、檢索、抓網頁 | 見第 7 節 |
 | `kb/tests/test_build.py` | KB01 增量建置、KB04 混合檢索 | 用測試時產生的假 `intel.db` 與假 `real-data.js` |
+
+### 2.12 `agent/`
+
+AI agent 的工具註冊表與 skills（F43–F46）。`api/_agent/` 是執行它們的程式。
+
+| 路徑 | 用途 | 重點 |
+|---|---|---|
+| `agent/` | 工具與 skills | Vercel 部署時由 `vercel.json` 的 `includeFiles` 帶上 |
+| `agent/tools/` | 工具註冊表（F44） | agent 只能呼叫這裡登記的工具 |
+| `agent/tools/index.js` | 註冊表 | `TOOLS`（資料工具＋知識庫工具＋`USE_SKILL`）、`REGISTRY`、`toolDefs()`；每個工具 `{ name, description, schema, readOnly, run(args) }` |
+| `agent/tools/data.js` | 查網站結構化資料的工具（唯讀，數字由程式算） | `find_products`、`get_product`、`compare_products`（2–4 張，`differing_fields` 由程式算）、`get_rates`（最新月份分布、調升調降、7 個月中位數趨勢、調幅最大、利率最高的商品）、`get_market_series`（`premium` 保費收入或總經代碼）、`list_regs`、`list_news`；回傳都帶 `refs`（`P…`、`N…`、`G…`、`M-rates`、`M-<代碼>`、`M-premium`） |
+| `agent/tools/kb.js` | 查知識庫的工具（唯讀） | `kb_search`、`kb_get`：呼叫 `api/_kb/search.js`；線上回 `available:false`；`refs` 用網站編號，沒有的用 `K<段落編號>` |
+| `agent/skills/` | skills（F45）：每個 skill 一個資料夾、一個 `SKILL.md` | frontmatter `name`、`description`、`tools`、`output`、`version`；本文寫什麼時候用、步驟、輸出格式、常見錯誤。改本文就改 agent 的做法，不用改程式 |
+| `agent/skills/research/` | 研究問答 skill（F46，預設） | |
+| `agent/skills/research/SKILL.md` | 研究問答的做法 | 依問題挑工具、每個事實句尾加出處編號、數字照抄不換算、查不到第一句說「資料庫中沒有相關資料」、三個追問；輸出 `research` |
 
 ## 3. 資料與儲存
 
@@ -514,6 +540,10 @@ CSV（全部有 `is_mock` bool 欄）：
 
 **C10 知識庫檢索（F41）** — `GET /api/kb/search?q=` → `dev-server.js` → `api/kb.js` → `api/_kb/search.js` `search()`：`node:sqlite` 唯讀開 `kb.db` → `keyword()`＋（有向量而且 Ollama 開著時）`embed()`、`vector()` → `rrf()` → 前 k 段。之後 agent 的 `kb_search` 工具（F44）直接呼叫 `search()`。在 Vercel 上回 `local_only`。
 
+**C11 AI agent（F43）** — `POST /api/agent { request, skill? }` → `api/agent.js`（`authorized()`）→ `api/_agent/loop.js` `runAgent()`：`api/_agent/skills.js` `loadAll()`（`agent/skills/*/SKILL.md`）→ 系統提示（skill 清單只有名稱與描述）→ 每輪 `api/_ai/providers.js` `complete({ tools })` → 模型回工具呼叫 → `agent/tools/index.js` 的註冊表＋`api/_agent/schema.js` 驗證 → `agent/tools/data.js`（讀 `api/_agent/data.js` 的 `real-data.js`）或 `agent/tools/kb.js`（讀 `api/_kb/search.js`）→ 結果包進資料區交回模型 → … → 模型回最終 JSON → `api/_agent/outputs.js` 驗格式、`api/_agent/verify.js` 查證 → NDJSON 串流 `step`…`final`、`verify`。
+   - 2026-11-27 實測（Gemini `gemini-3.5-flash`）：「各家美元利變商品的宣告利率水準如何？」→ `use_skill` → `get_rates`，數字 29／29、出處 10／10 查證通過，約 47 秒；「最近哪些新聞跟分紅保單有關？」→ `list_news` 三次（知識庫還沒建），查證全過。
+   - 同一次執行中途換供應商時（例如 Gemini 逾時換 Groq），之後的輪次優先沿用 Groq，而且對話裡有別家的工具呼叫時跳過 Gemini（Gemini 要求每個工具呼叫都有它自己的 `thought_signature`，不然 400）。
+
 **C8 搬移舊資料（F31）** — `R.sync.start` 時 `R.files.migrate()`：`radar-library-uploads-v1` 裡有 `b64` 的紀錄 → `fetch(dataURL)` 轉成 Blob → `R.files.upload(..., { scope: "library", id })`（路徑固定，重跑覆蓋）→ 紀錄改存 `url`、刪 `b64` → 發 `syncdirty`；接著 `R.collab._migrateFiles()`：自己的訊息與提交裡沒有 `url` 的附件 → 從 IndexedDB 讀出 → 上傳 → 存 `url` → 刪 IndexedDB 裡的檔案。檔案儲存沒設定時跳過。
 
 ## 5. 設定與外部服務
@@ -525,7 +555,7 @@ CSV（全部有 `is_mock` bool 欄）：
 | `package.json` | Node ≥20、`type: module`、`npm run dev`、相依 `@anthropic-ai/sdk` |
 | `package-lock.json` | 鎖定套件版本 |
 | `tools/package.json` | `tools/` 底下預設 CommonJS（給 `tools/test_api.js`） |
-| `vercel.json` | Function 時限與 `/api/v1`、`/api/kb` rewrites |
+| `vercel.json` | Function 時限（`api/ai.js`、`api/agent.js`）、`api/agent.js` 要一起部署的檔案、`/api/v1`、`/api/kb` rewrites |
 | `.vercelignore` | 不部署的檔案 |
 | `.gitignore` | 不進 git 的檔案 |
 | `.env.example` | 環境變數範本（只放名稱） |
@@ -597,8 +627,8 @@ CSV（全部有 `is_mock` bool 欄）：
 | R11 伺服器為正本 | `js/collab.js` `send()`（`_pending` → `R.sync.pushNow` 成功才算送出）、`retry()`、`flushOrWarn()`；`js/sync.js` 快取標記、`status()` | `tools/test_files.mjs` CS01、CS02、CS08 |
 | R12 檔案內容不放 localStorage、Redis | `js/files.js`（上傳到雲端）；`js/sync.js` `clean()` 不推 `b64`；`api/sync.js` `writeItems()` 拒絕 data URL、`slim()` 回應不帶 `b64`、`library_uploads` 單筆 200KB | `tools/test_files.mjs` CS04、CS09 |
 | R10 介面文字用 `I18N.t` | `js/i18n.js`（慣例，沒有強制） | `node tools/translate-data.mjs --check`（只檢查資料文字） |
-| R13 數字與出處由程式查證 | 還沒有程式（F50 `api/_agent/verify.js`，見 `docs/plan-知識庫與Agent.md`） | 之後 AG05 |
-| R14 agent 的工具預設唯讀 | 還沒有程式（F43–F44） | 之後 AG01、AG03 |
+| R13 數字與出處由程式查證 | `api/_agent/verify.js`（`runAgent()` 最後一定跑，送 `verify` 事件；不過的句子標出原因、不刪）；`kb/cards.py` 的 `validate()`（知識卡的數字要在原文） | `tools/test_agent.mjs` AG05、`kb/tests` KB02 |
+| R14 agent 的工具預設唯讀 | `agent/tools/` 第一批全部 `readOnly:true`；`api/_agent/loop.js` 遇到 `readOnly:false` 只記成 `drafts`、不執行；工具結果包在資料區；只能呼叫註冊表裡、目前 skill 允許的工具 | `tools/test_agent.mjs` AG01、AG03 |
 | R15 Claude Code 不讀 `.env` | `.claude/settings.json` 的 `permissions.deny`；CLAUDE.md 第 7 條；`tools/check_env.mjs` 只印已填／未填 | `tools/test_env.mjs`（EN01 deny 規則在、EN02 輸出不含值） |
 | R16 知識庫資料不進 git | `.gitignore` 的 `kb/data/`、`kb/.venv/`；`scripts/check_architecture.py` | `tools/test_env.mjs`（EN01） |
 | 部署：正式網站接上資料庫與 AI、跑最新版 | `api/_acct/version.js`、`api/ai.js` `GET`、`api/acct.js` `auth/status` 回報狀態與版本 | `tools/test_deploy.mjs`（DP01–DP03）；線上用 `node tools/check_deploy.mjs` |
@@ -616,7 +646,7 @@ CSV（全部有 `is_mock` bool 欄）：
 | `node tools/test_files.mjs` | 聊天與檔案同步（README變更_20261127 第 5 節）：用 `vm` 載入真的 `js/files.js`、`js/collab.js`、`js/sync.js`，`fetch` 接到真的 `api/acct.js`、`api/sync.js`、`api/files.js`（記憶體資料庫與 Blob），localStorage 是有容量上限的假實作。CS01 訊息寫入伺服器與「未送出」、CS02 清空本機後歷史仍在、CS03 另一個帳號拉得到與私訊範圍、CS04 回應不含檔案內容、CS05 1,200 則分批、CS06 10MB 上限、CS07 檔案權限、CS08 503／離線後重試不重複與狀態顯示、CS09 舊資料搬移，加上 localStorage 塞滿的回歸測試，共 45 項 |
 | `node tools/test_deploy.mjs` | 版本與部署檢查（README變更第二份第 5 節）：DP01 `GET /api/ai` 帶 `version`（有 `VERCEL_GIT_COMMIT_SHA` 時前 7 碼、沒有時 `dev`、原有欄位不變）、DP02 `auth/status` 同上（另測 CLI 部署回 `cli`）、DP03 用假的 fetch 檢查 `check_deploy.mjs` 的判讀（全部接上、全部沒接、連不上、版本不是最新、沒設團隊密碼），共 14 項，不需要網路 |
 | `node tools/check_deploy.mjs` | 線上兩個網址的實際狀態（要網路；只讀） |
-| `node tools/test_agent.mjs` | 模型出口（README變更第三份第 6 節）：供應商順序（只有 Ollama 金鑰時跟改版前一樣、`AI_PROVIDERS`、沒金鑰跳過）；AG04 429、金鑰錯、503／500、連不上、逾時都換下一家，全部失敗回第一家的代碼，已送出文字後不換；模型選擇（短任務、使用者選的那家先試、舊的 Ollama id、有圖片跳過 Groq）；工具呼叫（分段參數、Gemini thought_signature 帶回、Ollama 原生格式、要工具時跳過 Claude）；`api/ai.js` 的 `GET` 欄位與不含金鑰、`POST` 串流格式不變與最後一行的供應商資訊、400／401／503 照舊。共 36 項，用假的 fetch |
+| `node tools/test_agent.mjs` | agent（F43–F45）：每個工具的單元測試（回傳帶網站編號）、AG01 未註冊工具與參數不合 schema 不執行、AG02 預算上限（12 次、6 萬 token、同一輪超過的不執行、最後一輪不給工具）、AG03 資料區與寫入工具只存草稿、AG05 查證（不存在的編號、找不到的數字、有數字沒出處；跑完 agent 會送 `verify` 事件）、SK01 skill 載入驗證（未註冊工具、缺欄位、輸出格式不存在、repo 裡的 SKILL.md 全部通過）、SK02 按需載入（初始只有名稱與描述、`use_skill` 後才有全文、工具範圍縮小、使用者直接選 skill）、中途換供應商（跳過 Gemini、沿用上一輪的供應商、已查到資料後失敗改交目前結果）、`api/agent.js` 的 `GET` 與 NDJSON 串流、400／401／503。模型出口（README變更第三份第 6 節）：供應商順序（只有 Ollama 金鑰時跟改版前一樣、`AI_PROVIDERS`、沒金鑰跳過）；AG04 429、金鑰錯、503／500、連不上、逾時都換下一家，全部失敗回第一家的代碼，已送出文字後不換；模型選擇（短任務、使用者選的那家先試、舊的 Ollama id、有圖片跳過 Groq）；工具呼叫（分段參數、Gemini thought_signature 帶回、Ollama 原生格式、要工具時跳過 Claude）；`api/ai.js` 的 `GET` 欄位與不含金鑰、`POST` 串流格式不變與最後一行的供應商資訊、400／401／503 照舊。共 85 項，用假的模型與假的 fetch |
 | `node tools/test_kb.mjs` | 知識庫檢索 API（F41）：用 `python3` 的 `kb.index` 建小型 `kb.db`，檢查 Node 端 `api/_kb/search.js` 跟 Python 端的結果一致（5 個查詢＋篩選）、KB05 RRF、KB04 商品全名第一、條款頁碼、沒有向量時只用關鍵字並標示；`api/kb.js` 的 `search`、`doc`、404、400、團隊密碼、在 Vercel 上與沒有知識庫時回 `local_only`。共 18 項 |
 | `python3 -m unittest discover -s kb/tests -t .` | 知識庫（README變更第三份第 6 節）：KB01 假 `intel.db` 建兩次第二次 0 筆、改一筆只重做那一筆、來源對照（網址相同帶網站編號、不重複收、非保險業不收、舊新聞照網址抓全文、條款對到網站商品）、抓不到全文退回摘要並記原因、沒有模型時下次補知識卡；KB02 知識卡驗證（原文沒有的數字、不在清單的公司／戰場／類別丟掉、長度上限、資料區）；KB03 切段（段落上限、出處路徑、條款依條文帶頁碼、太長分部分）；KB04 混合檢索（商品全名第一、條款頁碼、向量服務關閉時只用關鍵字、假向量的混合排序）；KB05 RRF 跟手算一致；抓網頁（robots.txt、同網域間隔 3 秒、快取）。共 22 項，不需要網路、模型、Ollama |
 | `node --env-file=.env tools/probe_ai.mjs` | 實際呼叫各家模型（要網路、花額度；只印結果） |

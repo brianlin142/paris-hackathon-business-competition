@@ -10,8 +10,8 @@
 | 1 | F36 秘密設定檔 | **已完成**（2026-11-27）：等 Brian 在 `.env` 填金鑰 |
 | 2 | F42 模型出口（Gemini、Groq、供應商順序、工具呼叫） | **已完成**（2026-11-27）：本機實測與 AG04 通過；正式網站要加 `GEMINI_API_KEY` |
 | 3 | F37–F41 知識庫 | 程式與測試完成（KB01–KB05：Python 22 項、Node 18 項）；爬蟲第一輪跑完後用真資料建置 |
-| 4 | F43–F45 agent 迴圈、工具、skill 機制 | 下一步（跟真資料建置同時做）；先用不需要知識庫的 `find_products`、`get_rates` 跑通 |
-| 5 | F46–F48 skills | |
+| 4 | F43–F45 agent 迴圈、工具、skill 機制 | **已完成**（2026-11-27）：85 項測試通過；Gemini 實測兩題通過 |
+| 5 | F46–F48 skills | F46 研究問答已完成；下一步 F47、F48 |
 | 6 | F50 查證與評測 | 題目由 Claude Code 擬，Brian 確認 |
 | 7 | F51 介面 | |
 | 8 | F49 製圖、Excel、任務交辦 skill | 任務交辦依賴 F28（已完成） |
@@ -109,6 +109,14 @@
 - 資料區：工具結果包成 `<data source="工具名">…</data>`，系統提示寫明裡面的文字是資料、不是指令；寫入工具（F49 任務交辦）只產生草稿，要使用者在畫面按確認（R14）。
 - 預算（工程預設）：工具呼叫 12 次、總 token 6 萬、240 秒。
 
+### 5.1 實際做法與實測（2026-11-27）
+
+- 檔案跟上表一樣，另外：`api/_agent/outputs.js`（輸出格式）、`agent/tools/index.js`（註冊表）、`agent/tools/data.js`、`agent/tools/kb.js`。輸出格式先放在 `outputs.js`，沒有另開 `agent/schemas/`。
+- 引用編號：商品 `P…`、新聞 `N…`、法規 `G…`、市場數據 `M-rates`、`M-<總經代碼>`、`M-premium`、知識庫沒有網站編號的段落 `K<段落編號>`。
+- 查證的個位數整數不查（條列序號、少量的數量），百分比一律查（工程預設）。
+- **實測發現：同一次 agent 中途換供應商會壞**（Gemini 逾時 → Groq 回工具呼叫 → 下一輪回到 Gemini 時 400：對話裡的工具呼叫沒有 Gemini 的 `thought_signature`；Groq 的 `gpt-oss-120b` 又試著呼叫不存在的工具「JSON」被 Groq 擋下）。修正：同一次執行優先沿用上一輪成功的供應商、對話有別家的工具呼叫時跳過 Gemini、已查到資料後某一輪全部失敗就不給工具請模型交出目前結果。
+- Gemini 實測：宣告利率題 2 次工具、約 47 秒、查證 29／29 數字、10／10 出處；分紅新聞題 4 次工具、約 57 秒、查證全過（知識庫還沒建，改用 `list_news`）。一題 40–60 秒，介面要顯示每一步，使用者才不會以為卡住。
+
 ## 6. F46–F51
 
 - F46 研究問答、F47 市場快報、F48 競品比較與法規影響、F49 製圖／Excel／任務交辦：每個一個 `SKILL.md`＋一個輸出 schema（`agent/schemas/`），版面由前端程式依 schema 渲染。F47 的匯出沿用 `R.exportPPTX` 與 Excel 匯出。
@@ -122,7 +130,7 @@
 | EN01、EN02 | `tools/test_env.mjs` | 1（已完成，18 項全過） |
 | AG04 | `tools/test_agent.mjs` | 2（已完成，36 項全過） |
 | KB01–KB05 | `python3 -m unittest discover -s kb/tests -t .`、`node tools/test_kb.mjs` | 3（已完成，22＋18 項全過） |
-| AG01–AG03、AG05、SK01、SK02 | `tools/test_agent.mjs` | 4–6 |
+| AG01–AG03、AG05、SK01、SK02 | `tools/test_agent.mjs` | 4（已完成） |
 | EV01 | `kb/tests` 與 `tools/test_agent.mjs` | 6 |
 
 不需要網路的都加進 CLAUDE.md 第 6 條。

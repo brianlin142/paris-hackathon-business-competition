@@ -6,7 +6,7 @@
 
 - **現在在做什麼**：
   - 2026-11-27 完成兩份 README 變更的程式部分，本機測試全過：第一份「聊天紀錄與檔案改成存伺服器」（F28–F32）、第二份「正式網站改回 Brian 的 Vercel」（F33–F35）。等 Brian 在 Vercel 控制台切換，切換後再做線上驗證。
-  - 2026-11-27 開始做第三份「知識庫、AI agent 與 skills」（F36–F51）：F36 秘密設定檔、F42 模型出口（Gemini → Groq → Ollama 自動切換、工具呼叫）已完成；接著做 F37–F41 知識庫與 F43–F45 agent（計畫在 `docs/plan-知識庫與Agent.md`）。
+  - 2026-11-27 開始做第三份「知識庫、AI agent 與 skills」（F36–F51）：已完成 F36 秘密設定檔、F42 模型出口、F37–F41 知識庫程式、F43–F45 agent 執行迴圈與 skill 機制、F46 研究問答 skill、查證。爬蟲第一輪還在跑，跑完用真資料建知識庫；接著做 F47、F48 skill 與 F51 介面（計畫在 `docs/plan-知識庫與Agent.md`）。
 - **下一步**：
   0. **知識庫要的資料**：爬蟲的 `intel.db`（這台電腦找不到，填 `CRAWLER_DB_PATH`）、本機 Ollama 與 `bge-m3`（還沒裝）。在那之前 Claude Code 先用測試資料做 F37–F41、用結構化工具做 F43–F45。
      - **建議換一把 Groq 金鑰**：2026-11-27 Brian 在編輯器選取 `.env` 的 `GROQ_API_KEY` 那一行時，選取內容被附進 Claude Code 的對話。
@@ -25,6 +25,13 @@
   8. 2026-12-05 複賽工作坊（至少半數組員出席）；2026-12-07 – 12-24 複賽收件。
 
 ## 紀錄（新的在上）
+
+### 2026-11-27 AI agent（F43–F46）
+- 新增 `api/agent.js`（`GET` 列 skill 與工具、`POST` NDJSON 串流每一步、最終結果、查證）、`api/_agent/`（`loop.js` 執行迴圈、`skills.js` skill 機制、`schema.js` 參數驗證、`outputs.js` 輸出格式、`verify.js` 查證、`data.js` 讀 `real-data.js`）、`agent/tools/`（10 個唯讀工具與註冊表）、`agent/skills/research/SKILL.md`（研究問答，預設）。`vercel.json` 加 `api/agent.js` 的時限與 `includeFiles`。
+- 測試 `tools/test_agent.mjs` 擴充到 85 項（每個工具、AG01–AG03、AG05、SK01、SK02、中途換供應商、`api/agent.js`），全過。
+- **Gemini 實測**（`.env` 的金鑰）：「各家美元利變商品的宣告利率水準如何？」→ 載入 research → `get_rates`，答案每句有出處，查證數字 29／29、出處 10／10；「最近哪些新聞跟分紅保單有關？」→ `list_news`（知識庫還沒建，自動改用其他工具），查證全過。F43 的做好定義達成。
+- **實測發現並修正**：同一次 agent 中途換供應商會失敗（Gemini 要求工具呼叫帶它自己的 `thought_signature`；Groq 的模型試著呼叫不存在的工具「JSON」）。改成沿用上一輪的供應商、對話有別家的工具呼叫時跳過 Gemini、已查到資料後某一輪失敗就請模型交出目前結果。
+- 爬蟲第一輪還在跑（2026-11-27 21:00 左右在抓銀行上架，華南銀行重試中）。
 
 ### 2026-11-27 知識庫程式（F37–F41）；自己跑一次爬蟲
 - Brian 決定自己 clone 爬蟲 repo 跑一次。Claude Code clone 到 `~/Desktop/Market-Insight-Platform`（跟網站 repo 並排：爬蟲本來就假設網站在旁邊，放進網站 repo 裡會變成 repo 套 repo、容易誤 commit），在背景跑 `scheduler.run --all` 與 `--parse`，只寫爬蟲自己的 `intel.db`；**沒有跑 `update_radar.py`**（會改 `real-data.js`、會部署到 Aaron 的專案）。宣告利率第一次要回補 12 個月，整輪要一段時間。
@@ -160,6 +167,8 @@
 | 2026-11-27 | 初始化指令寫「至少有 `backend-spec.md`、`auth-spec.md`」 | 兩份在 `docs/` | 照實際位置連結 |
 | 2026-11-27 | `Claude協作流程.md` 寫初始化指令在 `claude/` 資料夾 | 在 repo 根目錄，而且有一份內容相同的 `(1)` 副本 | 不移動；Brian 同意後刪掉 `(1)` 副本，其餘一起 commit |
 | 2026-11-27 | `js/roles.js` 檔頭寫「首頁依 `ROLE_CONFIG[role].widgets` 排版」、`js/api.js` 檔頭寫「所有頁面只能呼叫 `window.API`」 | 首頁 `js/home.js` 直接讀 `R.allNews`、`R.collab`，沒有呼叫 `API.getHome`，也沒用 `widgets`；只有 `js/pages.js`、`js/components.js` 經過 `window.API` | 以程式為準：README R8 改成只約束 `js/pages.js`、`js/components.js`；ARCHITECTURE 照實寫；註解沒改，列入待辦 |
+| 2026-11-27 | 第三份 F43：「工具結果包在資料區再交給模型」、F45 skill「不能新增工具、不能擴權」 | `use_skill` 載入的是 repo 裡自己寫的 SKILL.md，不是外部內容 | `use_skill` 的結果不包資料區（它是做法說明，要照做）；其他工具結果一律包。載入 skill 後工具範圍縮小到 skill 的 `tools`，也不再提供 `use_skill`（一次執行只用一個 skill） |
+| 2026-11-27 | 第三份 F50：「每個數字要出現在這次的工具結果或原文」 | 條列序號（1. 2. 3.）、「3 家」這類小數量也是數字，全部要求會大量誤報 | 個位數整數不查，百分比一律查（工程預設）；記在 `api/_agent/verify.js` 檔頭，評測（F50）時再看誤報與漏報 |
 | 2026-11-27 | 第三份第 3 節：知識庫只讀爬蟲 `intel.db` | 爬蟲 RSS 只有最新幾十則，`intel.db` 沒有 10 月的舊新聞；網站的 `real-data.js` 有 | 知識庫加第二個來源 `real-data.js`（舊新聞照原文網址抓全文）；同一則兩邊都有時用 `intel.db` 的內容、`real-data.js` 的網站編號 |
 | 2026-11-27 | 第三份 F39：知識卡由 AI 整理（沒寫怎麼呼叫） | F42「所有模型呼叫都經過同一個出口」 | `kb/cards.py` 呼叫本機 `npm run dev` 的 `/api/ai`，不在 Python 直接呼叫供應商；沒開時跳過、下次補 |
 | 2026-11-27 | 第三份 F42：推論「Gemini、Groq、Ollama 都有 OpenAI 相容介面，可以寫一個共用的客戶端」 | 實測 Gemini、Groq 的相容介面可用；Gemini 3 的工具呼叫要把 `thought_signature` 帶回下一輪，不然 400。Ollama 既有程式用原生 `/api/chat`（也支援工具） | Gemini、Groq 共用 OpenAI 相容客戶端（帶回 `extra_content`）；Ollama 維持原生介面，訊息格式在 `providers.js` 轉換 |

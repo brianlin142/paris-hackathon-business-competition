@@ -1,9 +1,9 @@
 # ARCHITECTURE：市場數據整合系統
 
-原生 JS 單頁網站＋3 支 Vercel Function（AI 代理、帳號、團隊共享），資料來自另一個 repo 的爬蟲匯出的靜態檔 `real-data.js`。
+原生 JS 單頁網站＋4 支 Vercel Function（AI 代理、帳號、團隊共享、檔案），資料來自另一個 repo 的爬蟲匯出的靜態檔 `real-data.js`。
 
 - 最後更新：2026-11-27
-- 對應 commit：`8e10bdf`（正式網站改回 Brian 的 Vercel，F33–F35）之後的「秘密設定檔」（F36，第三份 README 變更的第一步）這個 commit
+- 對應 commit：`e3fc287`（秘密設定檔，F36）之後的「模型出口」（F42：Gemini、Groq、自動切換、工具呼叫）這個 commit
 - 更新規則見文末。產品規格看 [README.md](README.md)，進度看 [PROGRESS.md](PROGRESS.md)。
 - 目標：只讀 README、PROGRESS、ARCHITECTURE 就能知道程式的最新狀況。
 
@@ -13,7 +13,7 @@
  瀏覽器（index.html＋*.js，hash 路由）
    │  localStorage／sessionStorage／IndexedDB（快取與個人資料）
    │
-   ├─ GET/POST /api/ai ──────────────────────────→ api/ai.js ──→ Ollama Cloud（優先）／Anthropic Claude（備用）
+   ├─ GET/POST /api/ai ──────────────────────────→ api/ai.js ──→ api/_ai/providers.js ──→ 依 AI_PROVIDERS 順序：Gemini → Groq → Ollama Cloud → Claude（前一家失敗自動換）
    ├─ /api/v1/...（vercel.json 轉成 /api/acct?p=）────→ api/acct.js ─┐
    ├─ /api/v1/shared/...（轉成 /api/sync?p=）─────────→ api/sync.js ─┼→ api/_acct/store.js ──→ Upstash Redis（REST，中繼資料）
    ├─ /api/v1/files/...（轉成 /api/files?p=）─────────→ api/files.js ┘→ api/_files/blob.js ──→ 發上傳權杖、刪檔
@@ -27,7 +27,8 @@
 |---|---|---|---|
 | 網頁 | 原生 HTML／CSS／JavaScript（無打包工具、無框架），手寫 SVG 圖表 | 根目錄 `index.html`、`*.js`，`js/` | 所有畫面、路由、本機狀態、示範回覆 |
 | 按需載入的函式庫 | SheetJS 0.18.5、PptxGenJS 3.12.0、Mermaid 11.4.1、pdf.js 3.11.174（CDN） | `core.js` 的 `R.LIB`、`R.loadScript`；`js/library.js` | Excel 匯出與讀取、PPT 匯出、流程圖、PDF 預覽 |
-| AI 代理 | Vercel Function，Node.js ≥20，`@anthropic-ai/sdk` ^0.131.0，NDJSON 串流 | `api/ai.js` | 藏金鑰、驗證團隊密碼、挑模型、串流回傳 |
+| AI 代理 | Vercel Function，Node.js ≥20，NDJSON 串流 | `api/ai.js` | 藏金鑰、驗證團隊密碼、檢查訊息格式、串流回傳 |
+| 模型出口（F42） | Gemini、Groq 走 OpenAI 相容的 chat completions（SSE 串流）；Ollama Cloud 走原生 `/api/chat`；Claude 走 `@anthropic-ai/sdk` ^0.131.0 | `api/_ai/providers.js` | 供應商順序、挑模型、失敗自動換下一家、工具呼叫、記錄供應商／模型／token／耗時 |
 | 帳號 API | Vercel Function，scrypt 密碼雜湊、HMAC 簽章 token | `api/acct.js` | 登入、個人資料、改密碼、管理員改權限與重設密碼、稽核 |
 | 團隊共享 API | Vercel Function，版本號增量同步 | `api/sync.js` | 聊天、任務、成員、圖表、上傳檔案、留言的跨電腦同步與可見範圍 |
 | 資料庫存取 | Upstash Redis REST（沒設定時可用記憶體 `ACCT_MEMORY=1`） | `api/_acct/store.js` | GET／SET／HASH／INCR 的薄包裝 |
@@ -49,7 +50,9 @@
 ├── .claude/          Claude Code 專案設定（禁止讀 .env）
 ├── .vscode/          VS Code 設定
 ├── api/              Vercel Function
-│   └── _acct/        Redis 存取層
+│   ├── _acct/        Redis 存取層、版本
+│   ├── _ai/          模型出口（Gemini、Groq、Ollama、Claude）
+│   └── _files/       檔案儲存（Vercel Blob）
 ├── assets/           靜態檔
 │   ├── brand/        Logo
 │   └── library/      「檔案」頁的模擬內部檔案
@@ -66,9 +69,9 @@
 | 路徑 | 用途 | 重點 |
 |---|---|---|
 | `index.html` | 唯一的頁面 | 內含全站 CSS（含同步狀態 `.sync-st`、未送出訊息 `.bubble.pending`）、頁首（`#nav`、搜尋、通知 `#bellBtn`、帳戶 `#userBtn`）、登入畫面、`#view`；最後依序載入所有 `<script>`（順序有依賴，見第 4 節 A1） |
-| `core.js` | 全站核心 `window.R` | 狀態 `window.S`（localStorage `radar-state-v1`，`R.save`、`R.reset`）；資料存取 `R.allNews`、`R.allProducts`、`R.news`、`R.prod`、`R.reg`、`R.co`、`R.coName`；AI `R.AI`（`init`、`run`、`setCode`、`setModel`；`R.AI.version` 是伺服器回報的程式版本）；匯出 `R.exportXLSX`、`R.exportPPTX`（目前沒有入口）、`R.saveFile`；彈窗 `R.openSheet`、`R.openTop`、`R.textModal`、`R.toast`；追蹤 `R.follow`、`R.unfollow`；通知 `R.notifications`、`R.renderBell`；留言 `R.collabBlock`；路由 `R.ROUTES`、`R.NAV`、`R.renderNav`、`R.route`、`R.go`、`R.param`；全站搜尋 `R.search`；`R.ROUTES.rates` 轉到 `#market?item=rates` |
+| `core.js` | 全站核心 `window.R` | 狀態 `window.S`（localStorage `radar-state-v1`，`R.save`、`R.reset`）；資料存取 `R.allNews`、`R.allProducts`、`R.news`、`R.prod`、`R.reg`、`R.co`、`R.coName`；AI `R.AI`（`init`、`run`、`setCode`、`setModel`；`R.AI.version` 是伺服器回報的程式版本；`R.AI.providers` 供應商順序、`R.AI.last` 最近一次實際用的供應商與模型、`R.AI.providerLine()` 顯示在 AI 狀態與 AI 設定）；匯出 `R.exportXLSX`、`R.exportPPTX`（目前沒有入口）、`R.saveFile`；彈窗 `R.openSheet`、`R.openTop`、`R.textModal`、`R.toast`；追蹤 `R.follow`、`R.unfollow`；通知 `R.notifications`、`R.renderBell`；留言 `R.collabBlock`；路由 `R.ROUTES`、`R.NAV`、`R.renderNav`、`R.route`、`R.go`、`R.param`；全站搜尋 `R.search`；`R.ROUTES.rates` 轉到 `#market?item=rates` |
 | `auth.js` | 登入、密碼、權限、個人帳戶資料 | `R.authBoot`（先打 `auth/status` 決定伺服器或本機模式）、`R.acct`（帳號讀寫的唯一入口）、`R.session`、`R.account`、`R.can`、`R.perm`、`R.logout`、`R.pwDialog`、`R.resetPw`、`R.applyTheme`、`R.applyPrefs`、`R.authToken`；本機模式密碼用 SHA-256；錯 5 次鎖 30 秒 |
-| `boot.js` | 啟動與頂部工具列 | 通知與帳戶下拉面板、AI 設定視窗 `R.aiSheet`、語言切換 |
+| `boot.js` | 啟動與頂部工具列 | 通知與帳戶下拉面板、AI 設定視窗 `R.aiSheet`（顯示供應商順序與最近一次用的供應商）、語言切換 |
 | `charts.js` | 手寫 SVG 圖表 | `R.lineChart`、`R.columns`、`R.hbar`、`R.scatter`、`R.rangePlot`、`R.spark`、`R.barsRef`、`R.tip`（tooltip） |
 | `data.js` | 網站資料集骨架 `window.RADAR_DATA` | `LINES`（`inv`／`par`／`mort`／`usd`）、`CATS`、`COMPANIES`、`TEAM`、`SOURCES`；原本的模擬 `PRODUCTS`、`NEWS`、`MARKET`、`RATES`、`FUNDS`、`IDEAS` 會被 `real-merge.js` 換掉 |
 | `real-data.js` | 爬蟲匯出的真實資料 `window.REAL_DATA` | 自動產生，**不可手改**；快照 2026-10-26 12:49；欄位見 3.2 |
@@ -79,10 +82,10 @@
 | `views-product.js` | 商品規格工具與商品彈窗 | `R.SPEC`（規格欄位表）、`R.specVal`、`R.specShow`、`R.openProduct`、`R.rateSummary`、`R.median`、`R.mdToSlides`；頁面本身在 `js/pages.js` |
 | `views-market.js` | 市場數據 `#market`、競爭公司 `#companies` | `R.ROUTES.market`（分類 `premium`、`peers`、`rates`、`audience`、`yields`… 可收合、期間縮放、匯出 Excel）、`R.ROUTES.companies`、`R.marketItems`、`R.openCompany` |
 | `views-ai.js` | AI 研究助理 `#assistant` | `R.ROUTES.assistant`、`R.askAssistant`、`R.assistantRules`（回答規則：附資料編號、查不到直說；@AI 共用）、`R.pendingQ`；回答可匯出 Excel |
-| `views-system.js` | 追蹤與通知 `#watch`、後台 `#admin`、AI 可信度 `#trust`、Demo 導覽 | `R.ROUTES.watch`、`R.ROUTES.admin`（頁首顯示目前版本 `R.AI.version`；分頁 N1 資料來源、N2 公司與戰場、N3 使用者與權限、N4 AI 用量、N5 操作紀錄、N6 分類與標籤；限管理員）、`R.ROUTES.trust`、`R.tour`（5 步）；檔頭寫的「M 團隊協作」已搬到 `js/collab.js` |
+| `views-system.js` | 追蹤與通知 `#watch`、後台 `#admin`、AI 可信度 `#trust`、Demo 導覽 | `R.ROUTES.watch`、`R.ROUTES.admin`（頁首顯示目前版本 `R.AI.version`；分頁 N1 資料來源、N2 公司與戰場、N3 使用者與權限、N4（含「各供應商」表：次數、token、自動切換次數） AI 用量、N5 操作紀錄、N6 分類與標籤；限管理員）、`R.ROUTES.trust`、`R.tour`（5 步）；檔頭寫的「M 團隊協作」已搬到 `js/collab.js` |
 | `data-live.js` | **停用**：舊版爬蟲匯出 `window.RADAR_LIVE` | 由 Market-Insight-Platform `web/export_radar.py` 產生（2026-10-05）；`index.html` 沒有載入 |
 | `live.js` | **停用**：把 `RADAR_LIVE` 併進資料 | `index.html` 沒有載入 |
-| `dev-server.js` | 本機開發伺服器 | `npm run dev`；`/api/v1/shared/*` → `api/sync.js`、`/api/v1/files/*` → `api/files.js`、`/api/v1/*` → `api/acct.js`（查詢參數會一起轉過去）、`/api/ai` → `api/ai.js` 或轉發到 `AI_PROXY`（預設正式網址 `https://product-intel-radar.vercel.app`）；擋 `.env` 與 `node_modules`；不部署（`.vercelignore`） |
+| `dev-server.js` | 本機開發伺服器 | `npm run dev`；`/api/v1/shared/*` → `api/sync.js`、`/api/v1/files/*` → `api/files.js`、`/api/v1/*` → `api/acct.js`（查詢參數會一起轉過去）、`/api/ai` → `api/ai.js`（任一家 AI 有金鑰時，啟動時印出供應商順序）或轉發到 `AI_PROXY`（都沒有金鑰時；預設正式網址 `https://product-intel-radar.vercel.app`）；擋 `.env` 與 `node_modules`；不部署（`.vercelignore`） |
 | `package.json` | Node 套件設定 | 名稱 `product-intel-radar`、`type: module`、`scripts.dev`、Node ≥20、相依 `@anthropic-ai/sdk`、`@vercel/blob`（2.9.0）；沒有 `test` 指令 |
 | `package-lock.json` | 套件鎖定檔 | npm 產生 |
 | `vercel.json` | Vercel 設定 | `api/ai.js` 最長 300 秒；rewrites（順序有關係）：`/api/v1/shared/:path*` → `/api/sync?p=`、`/api/v1/files/:path*` → `/api/files?p=`、`/api/v1/:path*` → `/api/acct?p=` |
@@ -119,7 +122,9 @@
 | 路徑 | 用途 | 重點 |
 |---|---|---|
 | `api/` | Vercel Function，每個檔案對應一個 `/api/<名稱>` 路徑 | |
-| `api/ai.js` | AI 代理 | `GET`：健康檢查 `{ ok, provider, needCode, authorized, models, version }`；`POST`：`{ messages, images?, tier, model? }` → NDJSON `{"t":…}`… `{"done":true}` 或 `{"error":代碼}`；`provider()` 有 `OLLAMA_API_KEY` 用 Ollama、否則 Anthropic；`authorized()` 比對 `x-access-code`；`buildMessages()` 限 40 則、40 萬字、4 張圖；`ollamaStream()`；Claude 用 `claude-opus-5-5`＋伺服器端備援模型 |
+| `api/ai.js` | AI 代理 | `GET`：健康檢查 `{ ok, provider（第一家）, providers:[{id,label,model,quick,tools}], needCode, authorized, models, version }`（不含金鑰）；`POST`：`{ messages, images?, tier, model? }` → NDJSON `{"t":…}`… `{"done":true,"stop","provider","model","usage":{in,out},"ms","fallback"?}` 或 `{"error":代碼}`；`authorized()`（匯出，之後 `api/agent.js` 共用）比對 `x-access-code`；`checkMessages()` 限 40 則、40 萬字、4 張圖；模型呼叫交給 `api/_ai/providers.js` 的 `complete()` |
+| `api/_ai/` | 模型出口的共用模組（底線開頭，Vercel 不當成 API 路徑） | |
+| `api/_ai/providers.js` | 模型出口（F42）：所有模型呼叫都經過這裡 | `PROVIDERS`（gemini、groq、ollama、anthropic：金鑰名稱、網址、主力／短任務模型、支不支援工具與圖片）；`order()` 依 `AI_PROVIDERS`（沒設時 gemini,groq,ollama,anthropic）只留有金鑰的；`choices()` 可選模型（Ollama 沿用舊 id，其他家 `gemini:…`、`groq:…`）；`plan()` 這次要試的供應商與模型（使用者選的那家先試；有圖片跳過 Groq；要工具跳過 Claude）；`complete({messages,tier,images,picked,tools,onText,signal,only,route})` 依序試，前一家 429／5xx／金鑰錯／402 額度用完／連不上／30 秒沒回應 `FIRST_BYTE_MS`，而且還沒送出文字時換下一家；回 `{text,toolCalls,stop,provider,model,usage,ms,attempts}`；`assistantMessage()`、`toolMessage()` 組下一輪訊息（帶回 Gemini 的 `extra_content.google.thought_signature`）；錯誤訊息寫進 log 前遮掉金鑰；每次呼叫 `console.log("[ai]", …)` 記供應商、模型、token、耗時 |
 | `api/acct.js` | 帳號 API（對外 `/api/v1/...`） | 路徑：`auth/status`（回 `{ enabled, version }`）、`auth/login`、`me`（GET／PATCH）、`me/password`、`me/logins`、`users`、`admin/users`、`admin/users/{id}`（PATCH）、`admin/users/{id}/reset-password`；`ensureSeed()` 建 6 個示範帳號（預設密碼 `cardif2026`）；token 14 天；匯出 `ApiError`、`fail`、`json`、`ok`、`enabled`、`authed` 給 `api/sync.js` 用 |
 | `api/sync.js` | 團隊共享 API（對外 `/api/v1/shared/...`），伺服器是正本 | `GET sync?since=<ver>&after=<集合\|編號>` → `pull()`：依（版本號、鍵）排序分批，每批最多 `PAGE_ITEMS` 500 筆或 `PAGE_BYTES` 1MB，回 `{ ver, after, more, items }`；回應用 `slim()` 拿掉舊紀錄的 `b64`（標 `legacy`）；`POST push` `{ items:[{c,id,u,d}] }` → `writeItems(uid, items)`（匯出，伺服器端也能直接呼叫）；`allowed()` 寫入檢查、`visible()` 讀取範圍；`collab_msgs`、`collab_tasks`、`library_uploads` 拒絕 data URL（400 `file_data`）；一次最多 200 筆、每集合最多 2 萬筆；沒有刪除功能 |
 | `api/files.js` | 檔案 API（對外 `/api/v1/files/...`） | `GET status` → `{ enabled, mode, max_bytes }`；`POST token` `{ id?, name, size, type, scope:"library"\|"chat" }` → Blob 模式 `{ mode, id, pathname, token, by }`、記憶體模式 `{ mode, id, pathname, upload_url, url, by }`；`POST delete` `{ id }`（只有上傳者或主管能刪「檔案」頁的上傳，連雲端檔案一起刪）；記憶體模式 `PUT put?path=`、`GET raw?path=`；`MAX_FILE` 10MB；沒設定時 503 `not_configured` |
@@ -154,7 +159,7 @@
 | 路徑 | 用途 | 重點 |
 |---|---|---|
 | `js/` | 新版頁面、共用元件、資料層、i18n、同步 | |
-| `js/api.js` | 新版頁面的資料入口 `window.API` | `CONFIG.USE_MOCK: true`（讀 `window.MOCK_DB` 在瀏覽器計算）；`FASTAPI_BASE`、`SUPABASE_URL`、`SUPABASE_ANON_KEY` 是空的；`route(name, mockFn, realFn)`；函式：`listEvents`、`getEvent`、`listProducts`、`getProduct`、`diffProduct`、`compare`、`marketPeers`、`listRates`、`priceBands`、`listMarketStats`、`salesSummary`、`salesTrend`、`bankMix`、`customerProfile`、`fundChanges`、`listHandoffs`、`createHandoff`、`updateHandoff`、`listReports`、`battleCard`、`getHome`；另有 `API.chat`（`POST api/ai`，解析 NDJSON）；`getHome` 目前沒有頁面呼叫 |
+| `js/api.js` | 新版頁面的資料入口 `window.API` | `CONFIG.USE_MOCK: true`（讀 `window.MOCK_DB` 在瀏覽器計算）；`FASTAPI_BASE`、`SUPABASE_URL`、`SUPABASE_ANON_KEY` 是空的；`route(name, mockFn, realFn)`；函式：`listEvents`、`getEvent`、`listProducts`、`getProduct`、`diffProduct`、`compare`、`marketPeers`、`listRates`、`priceBands`、`listMarketStats`、`salesSummary`、`salesTrend`、`bankMix`、`customerProfile`、`fundChanges`、`listHandoffs`、`createHandoff`、`updateHandoff`、`listReports`、`battleCard`、`getHome`；另有 `API.chat`（`POST api/ai`，解析 NDJSON；回傳多帶 `provider`、`model`、`usage`、`fallback`）；`getHome` 目前沒有頁面呼叫 |
 | `js/roles.js` | 6 個角色設定 | `window.ROLE_CONFIG`（名稱、部門、tagline、`widgets`）、`window.getCurrentRole`、`window.setCurrentRole`、`window.LEGACY_ROLE_MAP`、`window.EVENT_TYPE_LABEL`；`widgets` 目前沒有頁面使用 |
 | `js/components.js` | 共用元件 `window.UI`（傳入資料、回傳 HTML 字串） | `renderEventCard`、`renderDiffTable`、`renderKpis`、`renderBattlefields`、`openHandoffDialog`、`renderHandoffList`、`renderHandoffBoard`、`renderAiReport`、`renderLineChart`、`renderStack100`、`renderHBar`、`renderRangeChart`、`renderMockBanner`、`loadingHTML`、`errorHTML`、`loadInto`；目前只有 `js/pages.js` 用到其中一部分 |
 | `js/home.js` | 首頁 `#home` | `R.ROUTES.home`；3 張輪播海報，主題依角色 `ORDER`（`comp` 競品、`rate` 利率、`reg` 法規、`mkt` 市場、`week` 本週重點）；最新情報 5 則；我的任務（成員看進行中、主管看待審核）；資料直接讀 `R.allNews`、`R.collab`，不經 `window.API` |
@@ -212,6 +217,8 @@
 | `tools/test_sync.mjs` | 團隊共享 API 測試 | 見第 7 節 |
 | `tools/test_files.mjs` | 聊天與檔案同步的驗收測試 CS01–CS09 | 見第 7 節 |
 | `tools/test_deploy.mjs` | 版本欄位與部署檢查的測試 DP01–DP03 | 見第 7 節 |
+| `tools/test_agent.mjs` | 模型出口與 agent 的測試（目前 AG04 與 F42） | 見第 7 節 |
+| `tools/probe_ai.mjs` | 實測模型供應商（F42）：`node --env-file=.env tools/probe_ai.mjs [供應商:模型 …]` | 每家測串流、工具呼叫、帶工具結果的第二輪；只印結果、耗時、token，不印金鑰；會真的花額度，不在 commit 前檢查裡 |
 | `tools/check_deploy.mjs` | 部署檢查（F34）：`node tools/check_deploy.mjs [網址…]` | 只打 `/api/v1/auth/status`、`/api/ai` 兩個公開 GET，不登入、不寫入；預設檢查 `SITES`（正式＝Brian、備份＝Aaron）；匯出 `inspect(url, fetch, { expected })`、`render(results)`；比對本機 `git rev-parse` 的最新 commit；有問題時代碼 1 |
 | `tools/check_env.mjs` | 秘密設定檔檢查（F36）：`node tools/check_env.mjs [--file .env] [--example .env.example]` | 名稱、分組、說明從 `.env.example` 讀；`.env` 只判斷有沒有值（處理 `export`、引號、行尾註解），輸出「已填／未填／缺少」與多出的名稱，**不保留、不印值**；匯出 `parseExample`、`filledNames`、`report`；`.env` 不存在時代碼 1 |
 | `tools/test_env.mjs` | 秘密設定檔的測試 EN01–EN02 | 見第 7 節 |
@@ -321,7 +328,7 @@ CSV（全部有 `is_mock` bool 欄）：
 
 | 鍵 | 種類 | 欄位與型別 | 寫入 | 讀取 |
 |---|---|---|---|---|
-| `radar-state-v1` | localStorage | 全站狀態 `window.S`：`role` str、`lang` str、`watch` {`co` str[]、`line` str[]、`kw` str[]、`prod` str[]}、`rules` [{`id`、`type`、`label`、`on` bool…}]（通知規則）、`freq` str、`email` bool、`read` {id: bool}、`fb` {}、`comments` {key: [{`u` str、`ts` str、`t` str}]}、`assign` []、`folders` []、`reviews` {}、`votes` {}、`audit` []、`ai` {`calls`、`live`、`demo`、`inChars`、`outChars` int、`by` {}}、`chats` []、`tables` []、`cmp` str[]（比較清單）、`sourcesOff` {}、`users` [{`id`、`perm`、`pw`?、`profile`?…}]（本機模式帳號）、`tagsExtra` []、`cats`、`budget` int，以及舊功能留下的 `newsExtra`、`productsExtra`、`ideasExtra`、`ingested`、`ideaComments` | `core.js`（`R.save`）、`auth.js`、各頁 | 各頁 |
+| `radar-state-v1` | localStorage | 全站狀態 `window.S`：`role` str、`lang` str、`watch` {`co` str[]、`line` str[]、`kw` str[]、`prod` str[]}、`rules` [{`id`、`type`、`label`、`on` bool…}]（通知規則）、`freq` str、`email` bool、`read` {id: bool}、`fb` {}、`comments` {key: [{`u` str、`ts` str、`t` str}]}、`assign` []、`folders` []、`reviews` {}、`votes` {}、`audit` []、`ai` {`calls`、`live`、`demo`、`inChars`、`outChars` int、`by` {}、`byProvider` {供應商: {`calls`、`in`、`out`、`fallback` int}}（F42）}、`chats` []、`tables` []、`cmp` str[]（比較清單）、`sourcesOff` {}、`users` [{`id`、`perm`、`pw`?、`profile`?…}]（本機模式帳號）、`tagsExtra` []、`cats`、`budget` int，以及舊功能留下的 `newsExtra`、`productsExtra`、`ideasExtra`、`ingested`、`ideaComments` | `core.js`（`R.save`）、`auth.js`、各頁 | 各頁 |
 | `radar-state-v1:code` | localStorage | 團隊密碼 str | `core.js`（`AI.setCode`） | `core.js` |
 | `radar-state-v1:session` | sessionStorage 或 localStorage（勾「記住我」） | 登入狀態 {`uid`、token…} | `auth.js` | `auth.js` |
 | `radar-state-v1:last`、`radar-state-v1:lock` | localStorage | 上次登入帳號；本機模式的鎖定 | `auth.js` | `auth.js` |
@@ -378,8 +385,9 @@ CSV（全部有 `is_mock` bool 欄）：
 **A7 AI 呼叫（所有 AI 功能共用）**
 1. 頁面呼叫 `R.AI.run({feature, prompt, json, tier, onText, signal, demo, cache, images})`（`core.js`）。
 2. 已連線 → `window.API.chat`（`js/api.js`）`POST api/ai`，header `x-access-code`，body `{messages, images, tier, model}`。
-3. `api/ai.js` `POST`：`authorized()` → `buildMessages()` → `ollamaStream()`（`tier: quick` 用 `OLLAMA_MODEL_QUICK`、有圖片用 `OLLAMA_MODEL_VISION`、否則 `OLLAMA_MODEL` 或使用者選的）或 Anthropic `messages.stream` → NDJSON 串流。
-4. `R.AI.run` 累計用量到 `S.ai`、可快取結果；沒連線、沒密碼、伺服器沒金鑰時改用 `demo` 回覆，畫面標「示範回覆（預先產生）」。
+3. `api/ai.js` `POST`：`authorized()` → `checkMessages()` → `api/_ai/providers.js` `complete()`：`plan()` 排出要試的供應商與模型（`tier: quick` 用各家的短任務模型、有圖片用能讀圖的、使用者選的那家先試）→ 依序呼叫，失敗而且還沒送出文字就換下一家 → NDJSON 串流，最後一行帶實際用的供應商、模型、token 與切換紀錄。
+   - 2026-11-27 實測：Groq 免費層每分鐘 8,000 token，研究助理這種帶整個資料庫的長 prompt 會被拒（413），只能靠 Gemini；Ollama Cloud 的帳號回 402（額度用完）。
+4. `R.AI.run` 累計用量到 `S.ai`（含 `byProvider`）、記下 `R.AI.last`、可快取結果；沒連線、沒密碼、伺服器沒金鑰時改用 `demo` 回覆，畫面標「示範回覆（預先產生）」。
 5. 本機：`dev-server.js` 沒金鑰時把 `/api/ai` 轉到 `AI_PROXY`（預設正式站）。
 
 **A8 語言與外觀** — 頁首語言切換 → `js/i18n.js` `I18N.setLang`（存 `radar-lang`）→ `I18N.apply` 換靜態文字、重畫頁面；資料文字 `I18N.d` 查 `real-data-en.js`、`js/i18n-data-en.js`。外觀 → `auth.js` `R.applyTheme`（存 `radar-theme`）。
@@ -478,7 +486,8 @@ CSV（全部有 `is_mock` bool 欄）：
 | `.claude/settings.json` | Claude Code 不能讀 `.env` |
 | `.vscode/settings.json` | Claude Code 不套用 `.gitignore` |
 | `js/api.js` 的 `CONFIG` | `USE_MOCK`、`FASTAPI_BASE`、`SUPABASE_URL`、`SUPABASE_ANON_KEY`（都還沒用） |
-| `api/ai.js` 開頭常數 | `MODEL`、`EFFORT`、`MAX_TOKENS`、`LIMITS`、`OLLAMA`、`DEFAULT_CHOICES` |
+| `api/ai.js` 開頭常數 | `LIMITS`、`IMAGE_TYPES` |
+| `api/_ai/providers.js` 開頭常數 | `PROVIDERS`（各家預設模型：Gemini `gemini-3.5-flash`／`gemini-3.1-flash-lite`、Groq `openai/gpt-oss-120b`／`openai/gpt-oss-20b`、Ollama `deepseek-v4-pro:0813`／`glm-5.3-flash`／讀圖 `kimi-k3`、Claude `claude-opus-5-5`）、`DEFAULT_ORDER`、`OLLAMA_CHOICES`、`MAX_TOKENS` 16000、`FIRST_BYTE_MS` 30 秒（工程預設） |
 | `core.js` 的 `R.LIB` | CDN 函式庫網址與版本 |
 | `js/files.js` 的 `BLOB_CLIENT` | `@vercel/blob@2.9.0/client` 的 jsdelivr 網址 |
 | `api/files.js` 的 `MAX_FILE`、`api/sync.js` 的 `PAGE_ITEMS`、`PAGE_BYTES`、`MAX_BYTES` | 單檔 10MB、每批 500 筆或 1MB、各集合單筆上限（工程預設） |
@@ -487,13 +496,15 @@ CSV（全部有 `is_mock` bool 欄）：
 
 | 名稱 | 用途 | 用在 |
 |---|---|---|
-| `OLLAMA_API_KEY` | Ollama Cloud 金鑰（設了就優先用 Ollama） | `api/ai.js`、`tools/translate-data.mjs`、`dev-server.js` |
-| `ANTHROPIC_API_KEY` | Claude 金鑰（備用） | `api/ai.js`、`tools/translate-data.mjs`、`dev-server.js` |
+| `OLLAMA_API_KEY` | Ollama Cloud 金鑰 | `api/_ai/providers.js`、`tools/translate-data.mjs`、`dev-server.js` |
+| `ANTHROPIC_API_KEY` | Claude 金鑰（備用） | `api/_ai/providers.js`、`tools/translate-data.mjs`、`dev-server.js` |
 | `ACCESS_CODE` | 團隊密碼（AI 功能要輸入；沒設就不檢查） | `api/ai.js` |
-| `OLLAMA_MODEL`、`OLLAMA_MODEL_QUICK`、`OLLAMA_MODEL_VISION` | 覆寫報告／短任務／讀圖模型 | `api/ai.js` |
-| `OLLAMA_MODELS` | 覆寫使用者可選的模型清單（`id\|名稱\|說明,…`） | `api/ai.js` |
+| `OLLAMA_MODEL`、`OLLAMA_MODEL_QUICK`、`OLLAMA_MODEL_VISION` | 覆寫報告／短任務／讀圖模型 | `api/_ai/providers.js` |
+| `OLLAMA_MODELS` | 覆寫使用者可選的模型清單（`id\|名稱\|說明,…`） | `api/_ai/providers.js` |
 | `OLLAMA_MODEL_TRANSLATE` | 覆寫資料翻譯用的模型 | `tools/translate-data.mjs` |
-| `AI_PROVIDERS`、`GEMINI_API_KEY`、`GEMINI_MODEL`、`GEMINI_MODEL_QUICK`、`GROQ_API_KEY`、`GROQ_MODEL` | 預留（F42 模型出口）：供應商順序、Gemini 與 Groq 的金鑰和模型 | 程式還沒用（F42 會用在 `api/ai.js`） |
+| `AI_PROVIDERS` | 供應商順序（逗號分隔，例如 `gemini,groq,ollama`）；沒設時 `gemini,groq,ollama,anthropic`；只用有金鑰的 | `api/_ai/providers.js`、`dev-server.js`（任一家有金鑰就不轉發） |
+| `GEMINI_API_KEY`、`GEMINI_MODEL`、`GEMINI_MODEL_QUICK` | Gemini 金鑰、主力與短任務模型（預設 `gemini-3.5-flash`、`gemini-3.1-flash-lite`） | `api/_ai/providers.js` |
+| `GROQ_API_KEY`、`GROQ_MODEL` | Groq 金鑰與模型（沒設時主力 `openai/gpt-oss-120b`、短任務 `openai/gpt-oss-20b`；設了兩種任務都用它） | `api/_ai/providers.js` |
 | `OLLAMA_HOST`、`EMBED_MODEL`、`CRAWLER_DB_PATH`、`KB_DB_PATH` | 預留（F37–F41 知識庫，只在本機）：本機 Ollama 位址、embedding 模型、爬蟲 `intel.db` 路徑、知識庫路徑 | 程式還沒用（之後 `kb/`、`api/kb.js`） |
 | `KV_REST_API_URL`、`KV_REST_API_TOKEN` | Upstash Redis（Vercel 市集自動加入） | `api/_acct/store.js` |
 | `UPSTASH_REDIS_REST_URL`、`UPSTASH_REDIS_REST_TOKEN` | 同上的另一組名稱 | `api/_acct/store.js` |
@@ -505,7 +516,7 @@ CSV（全部有 `is_mock` bool 欄）：
 | `VERCEL` | Vercel 自動提供（`1`）：判斷是不是跑在 Vercel 上 | `api/_acct/version.js` |
 | `PORT` | 本機開發伺服器埠號（預設 3000） | `dev-server.js` |
 
-**外部 API**：Ollama Cloud `https://ollama.com/api/chat`；Anthropic Messages API（`claude-opus-5-5`，beta `server-side-fallback-2026-07-01`）；Upstash Redis REST；Vercel Blob（伺服器用 `@vercel/blob`，瀏覽器用 jsdelivr 的 client 直接上傳）；CDN（cdnjs、jsdelivr）。
+**外部 API**：Google Gemini OpenAI 相容介面 `https://generativelanguage.googleapis.com/v1beta/openai/chat/completions`；Groq `https://api.groq.com/openai/v1/chat/completions`；Ollama Cloud `https://ollama.com/api/chat`；Anthropic Messages API（`claude-opus-5-5`，beta `server-side-fallback-2026-07-01`）；Upstash Redis REST；Vercel Blob（伺服器用 `@vercel/blob`，瀏覽器用 jsdelivr 的 client 直接上傳）；CDN（cdnjs、jsdelivr）。
 
 **部署**：
 
@@ -528,7 +539,7 @@ CSV（全部有 `is_mock` bool 欄）：
 | R1 金鑰不進前端、不進 repo | `api/ai.js` 從環境變數讀金鑰；`.gitignore` 排除 `.env*`；`dev-server.js` 擋 `.env` 路徑；`scripts/check_architecture.py` 擋被追蹤的 `.env` | `tools/test_env.mjs`（EN01、`.env.example` 的值都空） |
 | R2 只顯示真實資料；模擬檔案要標示、不進 AI | `real-merge.js`、`real-db.js` 清掉模擬資料；`js/library.js` 標「模擬資料」；`R.ctx*` 不含 `LIBRARY_FILES` | 無 |
 | R3 AI 只根據資料庫回答 | `views-ai.js` 的 `R.assistantRules`（`js/collab.js` 的 @AI 也用）；`js/chartlab.js` 檢查 AI 計畫，不合格當「找不到」 | 無 |
-| R4 只透過自己的 AI 伺服器 | `js/api.js` 的 `API.chat` → `api/ai` | 無 |
+| R4 只透過自己的 AI 伺服器 | `js/api.js` 的 `API.chat` → `api/ai`；伺服器端所有模型呼叫都經 `api/_ai/providers.js` | `tools/test_agent.mjs`（`GET` 不含金鑰、`POST` 格式不變） |
 | R5 沒有後端也能用 | `auth.js`（`auth/status` 回 `enabled:false` 時用本機模式）；`core.js` 的 `R.AI.run` 示範回覆；`api/acct.js` 的 `enabled()`；`api/files.js` 沒設定 Blob 時回 503，`js/library.js`、`js/collab.js` 改顯示「檔案儲存還沒設定」，文字訊息照常 | `tools/test_acct.mjs` |
 | R6 伺服器端再檢查 | `api/acct.js` 的 `pwProblem()`、`checkFields()`、`needAdmin()`；`api/sync.js` 的 `allowed()`、`visible()` | `tools/test_acct.mjs`、`tools/test_sync.mjs` |
 | R7 自動產生的檔案不手改 | 只有檔頭註解 | 無 |
@@ -556,6 +567,8 @@ CSV（全部有 `is_mock` bool 欄）：
 | `node tools/test_files.mjs` | 聊天與檔案同步（README變更_20261127 第 5 節）：用 `vm` 載入真的 `js/files.js`、`js/collab.js`、`js/sync.js`，`fetch` 接到真的 `api/acct.js`、`api/sync.js`、`api/files.js`（記憶體資料庫與 Blob），localStorage 是有容量上限的假實作。CS01 訊息寫入伺服器與「未送出」、CS02 清空本機後歷史仍在、CS03 另一個帳號拉得到與私訊範圍、CS04 回應不含檔案內容、CS05 1,200 則分批、CS06 10MB 上限、CS07 檔案權限、CS08 503／離線後重試不重複與狀態顯示、CS09 舊資料搬移，加上 localStorage 塞滿的回歸測試，共 45 項 |
 | `node tools/test_deploy.mjs` | 版本與部署檢查（README變更第二份第 5 節）：DP01 `GET /api/ai` 帶 `version`（有 `VERCEL_GIT_COMMIT_SHA` 時前 7 碼、沒有時 `dev`、原有欄位不變）、DP02 `auth/status` 同上（另測 CLI 部署回 `cli`）、DP03 用假的 fetch 檢查 `check_deploy.mjs` 的判讀（全部接上、全部沒接、連不上、版本不是最新、沒設團隊密碼），共 14 項，不需要網路 |
 | `node tools/check_deploy.mjs` | 線上兩個網址的實際狀態（要網路；只讀） |
+| `node tools/test_agent.mjs` | 模型出口（README變更第三份第 6 節）：供應商順序（只有 Ollama 金鑰時跟改版前一樣、`AI_PROVIDERS`、沒金鑰跳過）；AG04 429、金鑰錯、503／500、連不上、逾時都換下一家，全部失敗回第一家的代碼，已送出文字後不換；模型選擇（短任務、使用者選的那家先試、舊的 Ollama id、有圖片跳過 Groq）；工具呼叫（分段參數、Gemini thought_signature 帶回、Ollama 原生格式、要工具時跳過 Claude）；`api/ai.js` 的 `GET` 欄位與不含金鑰、`POST` 串流格式不變與最後一行的供應商資訊、400／401／503 照舊。共 36 項，用假的 fetch |
+| `node --env-file=.env tools/probe_ai.mjs` | 實際呼叫各家模型（要網路、花額度；只印結果） |
 | `node tools/test_env.mjs` | 秘密設定檔（README變更第三份第 6 節）：EN01 git 沒追蹤 `.env` 與 `kb/data/`、`.gitignore` 有排除、沒排除 `.env.example`、`.claude/settings.json` 有 `Read(./.env)` deny；`.env.example` 名稱不重複、都有說明、值都空、F35 與 F36 的名稱都在；EN02 用暫存的假 `.env`（6 種寫法的值）跑 `check_env.mjs`，輸出不含任何值、已填／未填／缺少判斷正確、檔案不存在時代碼 1。共 18 項，不讀真正的 `.env` |
 | `node tools/check_env.mjs` | 本機 `.env` 哪些名稱已填（只印名稱與已填／未填） |
 | `python3 scripts/check_architecture.py` | 本文件第 2 節列出每個 git 追蹤的檔案與資料夾、列出的路徑都存在、`[整批]` 資料夾沒有程式碼、第 3 節寫到所有資料表與資料鍵 |

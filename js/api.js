@@ -486,10 +486,10 @@
 
   // ---------------- AI 研究助理（沿用現有的 Vercel api/ai.js，不分 mock／真實） ----------------
   // input：{ messages:[{role, content}], tier, images }；opts：{ accessCode, onText({ text }), signal }
-  // 回傳 { data: { text, truncated }, meta }；失敗 throw { code, message, text（已收到的部分文字） }
+  // 回傳 { data: { text, truncated, provider, model, usage, fallback }, meta }；失敗 throw { code, message, text（已收到的部分文字） }
   const AI_ENDPOINT = "api/ai";
   window.API.chat = async function (input, opts = {}) {
-    let res, text = "", stop = null;
+    let res, text = "", stop = null, info = {};
     try {
       res = await fetch(AI_ENDPOINT, { method: "POST", headers: { "content-type": "application/json", "x-access-code": opts.accessCode || "" }, body: JSON.stringify(input), signal: opts.signal });
     } catch (e) {
@@ -514,7 +514,7 @@
           const ev = JSON.parse(line);
           if (ev.t) { text += ev.t; if (opts.onText) opts.onText({ text }); }
           else if (ev.error) throw { code: ev.error, message: ev.error, text };
-          else if (ev.done) stop = ev.stop;
+          else if (ev.done) { stop = ev.stop; info = ev; } // 最後一行帶實際用的供應商、模型、token（F42）
         }
       }
     } catch (e) {
@@ -523,6 +523,6 @@
     }
     if (!stop) throw { code: "upstream_error", message: "AI 回覆不完整", text };
     if (!text.trim()) throw { code: "empty_completion", message: "AI 沒有回覆內容", text };
-    return ok({ text, truncated: stop === "max_tokens" });
+    return ok({ text, truncated: stop === "max_tokens", provider: info.provider || null, model: info.model || null, usage: info.usage || null, fallback: info.fallback || null });
   };
 })();

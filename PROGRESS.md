@@ -6,9 +6,12 @@
 
 - **現在在做什麼**：
   - 2026-11-27 完成兩份 README 變更的程式部分，本機測試全過：第一份「聊天紀錄與檔案改成存伺服器」（F28–F32）、第二份「正式網站改回 Brian 的 Vercel」（F33–F35）。等 Brian 在 Vercel 控制台切換，切換後再做線上驗證。
-  - 2026-11-27 開始做第三份「知識庫、AI agent 與 skills」（F36–F51）：**第一步 F36 秘密設定檔已完成，等 Brian 在 `.env` 填金鑰**；接著做 F42 模型出口（計畫在 `docs/plan-知識庫與Agent.md`）。
+  - 2026-11-27 開始做第三份「知識庫、AI agent 與 skills」（F36–F51）：F36 秘密設定檔、F42 模型出口（Gemini → Groq → Ollama 自動切換、工具呼叫）已完成；接著做 F37–F41 知識庫與 F43–F45 agent（計畫在 `docs/plan-知識庫與Agent.md`）。
 - **下一步**：
-  0. **Brian 在 `.env` 填金鑰**（用編輯器直接打開 `.env` 貼上，不貼在對話裡）：至少 `GEMINI_API_KEY`、`GROQ_API_KEY`；填完執行 `node tools/check_env.mjs` 確認「已填」。之後 Claude Code 做 F42，用 `tools/probe_ai.mjs` 驗證 Gemini 的相容介面。另外要準備：爬蟲的 `intel.db`（這台電腦找不到）、安裝本機 Ollama 與 `bge-m3`（還沒裝）。
+  0. **知識庫要的資料**：爬蟲的 `intel.db`（這台電腦找不到，填 `CRAWLER_DB_PATH`）、本機 Ollama 與 `bge-m3`（還沒裝）。在那之前 Claude Code 先用測試資料做 F37–F41、用結構化工具做 F43–F45。
+     - **建議換一把 Groq 金鑰**：2026-11-27 Brian 在編輯器選取 `.env` 的 `GROQ_API_KEY` 那一行時，選取內容被附進 Claude Code 的對話。
+     - **Ollama Cloud 的帳號回 402（額度用完）**：要用 Ollama 當備援就加值或訂閱；不用的話可以不管（Gemini、Groq 照常）。如果 Aaron 的正式網站用的是同一個帳號，那邊的 AI 現在也會失敗，要確認。
+     - 正式網站要用 Gemini：把 `GEMINI_API_KEY`（和 `GROQ_API_KEY`）加進 Brian 的 Vercel 專案（`部署說明.md` 切換清單第 1 步）。
   1. **Brian 照 `部署說明.md`「切換到 Brian 的 Vercel 專案」切換**：
      - 跟 Aaron 私訊要環境變數，加到 Brian 的專案（Production）。
      - 確認專案連 GitHub `main`，然後 push。
@@ -22,6 +25,18 @@
   8. 2026-12-05 複賽工作坊（至少半數組員出席）；2026-12-07 – 12-24 複賽收件。
 
 ## 紀錄（新的在上）
+
+### 2026-11-27 F42 模型出口：Gemini、Groq、自動切換、工具呼叫
+- 新增 `api/_ai/providers.js`：所有模型呼叫都經過這裡。依 `AI_PROVIDERS`（沒設時 gemini,groq,ollama,anthropic，只用有金鑰的）依序試；429、5xx、金鑰錯、402、連不上、30 秒沒回應，而且還沒送出文字時換下一家。Gemini、Groq 用 OpenAI 相容介面，Ollama 用原生 `/api/chat`，都支援工具呼叫；Claude 沿用 SDK、暫不支援工具。每次呼叫在 log 記供應商、模型、token、耗時，錯誤訊息遮掉金鑰。
+- `api/ai.js` 改用它，前端的請求與串流格式不變；`GET` 多回 `providers`，`models` 列出各家可選模型（Ollama 的舊 id 不變）；`POST` 最後一行多帶 `provider`、`model`、`usage`、`ms`、`fallback`。只有 Ollama 金鑰的正式網站行為跟以前一樣。
+- 前端：`js/api.js` 的 `API.chat` 回傳供應商資訊；`core.js` 記 `R.AI.last`、`S.ai.byProvider`，AI 狀態的提示與 AI 設定視窗顯示「供應商順序」和「最近一次」用的；後台 AI 用量多「各供應商」表；錯誤訊息加「額度用完」「太久沒回應」；英文補進 `js/i18n-en.js`。
+- `dev-server.js` 任一家有金鑰就不轉發、啟動時印出順序；`tools/check_deploy.mjs` 顯示供應商順序。
+- 新增 `tools/probe_ai.mjs`（實測各家，只印結果）與 `tools/test_agent.mjs`（AG04＋模型出口，36 項全過，假的 fetch）。
+- **實測**（Brian 的金鑰，結果表在 `docs/plan-知識庫與Agent.md` 3.1）：
+  - Gemini `gemini-3.5-flash`、`gemini-3.1-flash-lite` 串流、工具呼叫、第二輪都可用，設為預設。`gemini-flash-latest`、`3.8-flash` 當天 503，`2.5-flash` 已 404。
+  - Groq 兩個模型都可用，但免費層每分鐘 8,000 token，6 萬字的 prompt 回 413。
+  - Ollama Cloud 回 402（帳號沒額度）。
+  - 本機 `npm run dev` 端對端：研究助理式的問題由 Gemini 回答；把 Gemini 金鑰蓋成錯的值，自動換 Groq 並標示切換原因。F42 的做好定義達成。
 
 ### 2026-11-27 開始做知識庫、AI agent 與 skills
 - 依 `README變更_20261127_第三份_知識庫與Agent.md` 整合進 README：F36–F51 加進第 3 節（F25 改成「規格見 F37–F49」、F26 註明 F42 還沒做）、技術選擇加 AI agent 與知識庫兩列、規則 R13–R16、明確不做、待決定；第 2、3 節的設計與驗收測試、demo 腳本、開發順序放進新的第 10 節「AI agent 設計」。計畫在 `docs/plan-知識庫與Agent.md`。
@@ -137,6 +152,10 @@
 | 2026-11-27 | 初始化指令寫「至少有 `backend-spec.md`、`auth-spec.md`」 | 兩份在 `docs/` | 照實際位置連結 |
 | 2026-11-27 | `Claude協作流程.md` 寫初始化指令在 `claude/` 資料夾 | 在 repo 根目錄，而且有一份內容相同的 `(1)` 副本 | 不移動；Brian 同意後刪掉 `(1)` 副本，其餘一起 commit |
 | 2026-11-27 | `js/roles.js` 檔頭寫「首頁依 `ROLE_CONFIG[role].widgets` 排版」、`js/api.js` 檔頭寫「所有頁面只能呼叫 `window.API`」 | 首頁 `js/home.js` 直接讀 `R.allNews`、`R.collab`，沒有呼叫 `API.getHome`，也沒用 `widgets`；只有 `js/pages.js`、`js/components.js` 經過 `window.API` | 以程式為準：README R8 改成只約束 `js/pages.js`、`js/components.js`；ARCHITECTURE 照實寫；註解沒改，列入待辦 |
+| 2026-11-27 | 第三份 F42：推論「Gemini、Groq、Ollama 都有 OpenAI 相容介面，可以寫一個共用的客戶端」 | 實測 Gemini、Groq 的相容介面可用；Gemini 3 的工具呼叫要把 `thought_signature` 帶回下一輪，不然 400。Ollama 既有程式用原生 `/api/chat`（也支援工具） | Gemini、Groq 共用 OpenAI 相容客戶端（帶回 `extra_content`）；Ollama 維持原生介面，訊息格式在 `providers.js` 轉換 |
+| 2026-11-27 | 第三份 F42：「依 `AI_PROVIDERS` 順序」 | 沒設 `AI_PROVIDERS` 時要有預設；正式網站現在只有 Ollama 金鑰 | 沒設時 gemini,groq,ollama,anthropic，只用有金鑰的：只有 Ollama 金鑰時跟改版前一樣，填了 Gemini 金鑰就用 Gemini（符合做好的定義） |
+| 2026-11-27 | 第三份 F42：「遇到 429 或錯誤自動換下一個」 | 已經串流出一半文字才出錯時，換下一家會讓畫面上的文字重複 | 只有還沒送出任何文字時才換；送出後出錯就回錯誤（跟以前一樣讓使用者重試） |
+| 2026-11-27 | 第三份 F42：「記錄供應商、模型、token、耗時，餵給後台 AI 用量（F16）」 | 後台 AI 用量是每個瀏覽器自己統計（`S.ai`），伺服器沒有存用量 | 伺服器把這些資訊放在串流最後一行，前端記進 `S.ai.byProvider` 顯示；伺服器端只寫 log（Vercel Function log），不另外存 |
 | 2026-11-27 | 第三份第 6 節：不需要網路的測試「加進 CLAUDE.md 第 6 條」；F36：「寫進 CLAUDE.md 規則」 | CLAUDE.md 第 6 條是 commit 前要跑的指令 | `test_env.mjs` 加進第 6 條；不讀 `.env` 的規則新增為第 7 條，既有編號不動 |
 | 2026-11-27 | 第二份 F35 的紀錄寫「`.env.example` 列出全部 14 個環境變數」 | 實際列了 12 個（14 是把 Vercel 自動提供的 `VERCEL`、`VERCEL_GIT_COMMIT_SHA` 也算進去） | 第三份 F36 合併後是 25 個：F35 的 12 個＋第三份 10 個＋程式已在用但沒列的 `OLLAMA_MODEL_TRANSLATE`、`ACCT_MEMORY`、`PORT`；ARCHITECTURE 的數字一起改 |
 | 2026-11-27 | 第三份 F36 的名稱表只列 AI 與知識庫 | `.env` 也是本機開發讀的檔，帳號、Blob 的名稱（`KV_REST_API_URL`、`AUTH_SECRET`、`BLOB_READ_WRITE_TOKEN`）也會被讀 | `.env` 與 `.env.example` 名稱一致，都列；說明寫「本機通常留空（填了本機就會連到正式資料庫）」 |

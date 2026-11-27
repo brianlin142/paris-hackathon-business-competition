@@ -37,7 +37,7 @@ export async function inspect(url, fetchImpl = fetch, { expected } = {}) {
   if (st.status) {
     if (!ai) add("AI", false, "沒有回應", "找不到 /api/ai：可能還沒部署 api/ai.js");
     else {
-      add("AI", !!ai.ok, ai.ok ? `已接上（${ai.provider || "供應商不明"}，${(ai.models || []).length} 個可選模型）` : "沒接上（示範模式）", ai.ok ? "" : "缺 `OLLAMA_API_KEY`（或 `ANTHROPIC_API_KEY`）");
+      add("AI", !!ai.ok, ai.ok ? `已接上（${Array.isArray(ai.providers) && ai.providers.length ? "順序 " + ai.providers.map((p) => p.id).join(" → ") : ai.provider || "供應商不明"}，${(ai.models || []).length} 個可選模型）` : "沒接上（示範模式）", ai.ok ? "" : "缺 `GEMINI_API_KEY`、`GROQ_API_KEY`、`OLLAMA_API_KEY` 其中一個（或 `ANTHROPIC_API_KEY`）");
       if (ai.ok) add("團隊密碼", !!ai.needCode, ai.needCode ? "需要" : "不需要", ai.needCode ? "" : "沒有設 `ACCESS_CODE`：知道網址的人都能用 AI 額度");
     }
   }

@@ -7,11 +7,12 @@ import * as ai from "./api/ai.js";
 import * as acct from "./api/acct.js";
 import * as sync from "./api/sync.js";
 import * as files from "./api/files.js";
+import { order as aiOrder } from "./api/_ai/providers.js";
 
 const PORT = Number(process.env.PORT) || 3000;
 const ROOT = process.cwd();
 // 沒有自己的金鑰時，AI 請求轉給已部署的網站（可用環境變數 AI_PROXY 改網址，AI_PROXY=off 關閉）
-const HAS_KEY = Boolean(process.env.OLLAMA_API_KEY || process.env.ANTHROPIC_API_KEY);
+const HAS_KEY = aiOrder().length > 0; // GEMINI_API_KEY、GROQ_API_KEY、OLLAMA_API_KEY、ANTHROPIC_API_KEY 任一個（F42）
 const PROXY = HAS_KEY || process.env.AI_PROXY === "off" ? "" : (process.env.AI_PROXY || "https://product-intel-radar.vercel.app").replace(/\/$/, "");
 const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".json": "application/json", ".png": "image/png", ".svg": "image/svg+xml" };
 
@@ -62,4 +63,4 @@ http.createServer(async (req, res) => {
   if (!path.startsWith(ROOT) || path.includes("node_modules") || /\.env/.test(path)) { res.writeHead(403).end(); return; }
   try { const data = await readFile(path); res.writeHead(200, { "content-type": TYPES[extname(path)] || "application/octet-stream" }).end(data); }
   catch (e) { res.writeHead(404).end("Not found"); }
-}).listen(PORT, () => console.log(`市場數據整合系統：http://localhost:${PORT}${PROXY ? `\nAI：沒有本機金鑰，轉用 ${PROXY}（要輸入團隊密碼）` : ""}`));
+}).listen(PORT, () => console.log(`市場數據整合系統：http://localhost:${PORT}${PROXY ? `\nAI：沒有本機金鑰，轉用 ${PROXY}（要輸入團隊密碼）` : `\nAI：本機金鑰，供應商順序 ${aiOrder().join(" → ")}`}`));

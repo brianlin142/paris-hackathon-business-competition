@@ -83,10 +83,11 @@
     ? `<p>${T("AI 已即時連線。研究助理、比較分析、週報、文件解析等功能會透過團隊伺服器即時產生內容，費用計入團隊的 AI 帳戶。")}</p>
       ${AI.models.length ? `<div class="field"><label for="aiModel">${T("使用的模型")}</label><select id="aiModel">${AI.models.map((m) => `<option value="${R.esc(m.id)}" ${m.id === AI.model() ? "selected" : ""}>${R.esc(m.label)}</option>`).join("")}</select>
         <p class="note" id="aiModelNote">${R.esc((AI.models.find((m) => m.id === AI.model()) || AI.models[0]).note)}</p><p class="note">${T("選擇只存在這個瀏覽器；上傳圖片時若選的模型不能讀圖，會自動改用能讀圖的模型。")}</p></div>` : ""}
+      ${AI.providerLine() ? `<p class="note">${R.esc(AI.providerLine())}</p>` : ""}
       <p class="note">${T("本瀏覽器累計 AI 呼叫")} ${S.ai.calls} ${T("次，可在「後台管理 › AI 用量」查看。")}</p>${AI.needCode ? `<div class="row"><button class="btn" id="aiOut">${T("登出（清除這台裝置的密碼）")}</button></div>` : ""}`
     : AI.server && AI.needCode
     ? `<p>${T("目前是")}<b>${T("示範模式")}</b>${T("。輸入團隊密碼後，所有 AI 功能都會改為即時產生；密碼只會存在這個瀏覽器。")}</p><form class="row" id="aiForm"><input type="password" id="aiCode" placeholder="${T("團隊密碼")}" autocomplete="current-password" style="flex:1;min-width:0"><button class="btn primary" type="submit">${T("登入")}</button></form><p class="note" id="aiMsg"></p>`
-    : `<p>${T("目前是")}<b>${T("示範模式")}</b>${T("：沒有連上 AI 伺服器，AI 功能會顯示預先產生的示範回覆（畫面會標示「示範回覆」）。")}</p><p class="note">${AI.server ? "" : "部署到 Vercel 並設定 OLLAMA_API_KEY（或 ANTHROPIC_API_KEY）後，AI 功能就會改為即時產生。直接用瀏覽器打開 index.html 時只能使用示範模式。"}</p>`,
+    : `<p>${T("目前是")}<b>${T("示範模式")}</b>${T("：沒有連上 AI 伺服器，AI 功能會顯示預先產生的示範回覆（畫面會標示「示範回覆」）。")}</p><p class="note">${AI.server ? "" : T("部署到 Vercel 並設定 GEMINI_API_KEY、GROQ_API_KEY 或 OLLAMA_API_KEY（任一個）後，AI 功能就會改為即時產生。直接用瀏覽器打開 index.html 時只能使用示範模式。")}</p>`,
     mount: (el) => {
       const f = el.querySelector("#aiForm");
       if (f) {

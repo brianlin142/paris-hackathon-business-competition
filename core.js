@@ -290,16 +290,22 @@
     AI.live = false;
     try {
       const r = await fetch(API, { headers: { "x-access-code": AI.code() }, cache: "no-store" });
-      if (r.ok) { const s = await r.json(); AI.server = !!s.ok; AI.needCode = !!s.needCode; AI.live = !!(s.ok && s.authorized); AI.models = s.models || []; AI.provider = s.provider; AI.version = s.version || null; }
+      if (r.ok) { const s = await r.json(); AI.server = !!s.ok; AI.needCode = !!s.needCode; AI.live = !!(s.ok && s.authorized); AI.models = s.models || []; AI.provider = s.provider; AI.providers = s.providers || []; AI.version = s.version || null; }
     } catch (e) {}
     AI.checked = true;
     R.renderAIChip();
   };
-  const bump = (feature, inLen, outLen, live) => {
+  const bump = (feature, inLen, outLen, live, r) => {
     S.ai.calls++; S.ai[live ? "live" : "demo"]++; S.ai.inChars += inLen; S.ai.outChars += outLen;
-    S.ai.by[feature] = (S.ai.by[feature] || 0) + 1; R.save(); R.renderAIChip();
+    S.ai.by[feature] = (S.ai.by[feature] || 0) + 1;
+    if (r && r.provider) { // F42：各供應商的次數與 token（伺服器回報）
+      const by = (S.ai.byProvider = S.ai.byProvider || {});
+      const p = (by[r.provider] = by[r.provider] || { calls: 0, in: 0, out: 0, fallback: 0 });
+      p.calls++; if (r.usage) { p.in += r.usage.in || 0; p.out += r.usage.out || 0; } if (r.fallback) p.fallback++;
+    }
+    R.save(); R.renderAIChip();
   };
-  const ERR = { rate_limited: "AI 請求太頻繁或已達用量上限，請稍後再試。", overloaded: "AI 服務目前忙碌中，請稍後再試。", server_auth: "伺服器的 AI 金鑰無效，請管理者到 Vercel 檢查 OLLAMA_API_KEY（或 ANTHROPIC_API_KEY）。", refused: "AI 無法處理這段內容，請換個說法。", bad_request: "內容太長或格式有誤，請縮短後再試。", invalid_json: "AI 回覆格式無法解析，請再試一次。", empty_completion: "AI 沒有產生內容，請簡化問題。", upstream_error: "連線中斷，請再試一次。" };
+  const ERR = { rate_limited: "AI 請求太頻繁或已達用量上限，請稍後再試。", overloaded: "AI 服務目前忙碌中，請稍後再試。", server_auth: "伺服器的 AI 金鑰無效，請管理者檢查 GEMINI_API_KEY、GROQ_API_KEY、OLLAMA_API_KEY（或 ANTHROPIC_API_KEY）。", no_credit: "AI 供應商的額度用完了，請管理者加值或換一家供應商。", timeout: "AI 太久沒有回應，請再試一次。", refused: "AI 無法處理這段內容，請換個說法。", bad_request: "內容太長或格式有誤，請縮短後再試。", invalid_json: "AI 回覆格式無法解析，請再試一次。", empty_completion: "AI 沒有產生內容，請簡化問題。", upstream_error: "連線中斷，請再試一次。" };
   const toImage = (file) => new Promise((res, rej) => {
     if (file.size > 3 * 1024 * 1024) return rej({ code: "image_too_large" });
     const fr = new FileReader();
@@ -334,7 +340,8 @@
         }
         const res = o.json ? { data: parseJSON(r.text), text: r.text } : { text: r.text, truncated: r.truncated };
         res.ms = performance.now() - t0; res.demo = false;
-        bump(o.feature, promptText.length, res.text.length, true);
+        if (r.provider) { AI.last = { provider: r.provider, model: r.model, fallback: r.fallback }; res.provider = r.provider; res.model = r.model; }
+        bump(o.feature, promptText.length, res.text.length, true, r);
         R.audit(`AI：${o.feature}`, "即時");
         return res;
       } catch (e) {
@@ -367,7 +374,17 @@
     c.classList.toggle("live", AI.live);
     const t = window.I18N.t;
     c.querySelector("span").textContent = t(AI.live ? "AI 即時連線" : !AI.checked ? "AI 檢查中…" : AI.server && AI.needCode ? "AI 未登入" : "AI 示範模式");
-    c.title = AI.live && AI.models.length ? t("AI 功能透過團隊伺服器即時產生・模型：{m}", { m: AI.modelLabel() }) : t(AI.live ? "AI 功能透過團隊伺服器即時產生" : AI.server && AI.needCode ? "輸入團隊密碼即可啟用即時 AI" : "未連上 AI 伺服器：AI 功能使用預先產生的示範回覆");
+    c.title = (AI.live && AI.models.length ? t("AI 功能透過團隊伺服器即時產生・模型：{m}", { m: AI.modelLabel() }) : t(AI.live ? "AI 功能透過團隊伺服器即時產生" : AI.server && AI.needCode ? "輸入團隊密碼即可啟用即時 AI" : "未連上 AI 伺服器：AI 功能使用預先產生的示範回覆"))
+      + (AI.live && AI.providerLine() ? "\n" + AI.providerLine() : "");
+  };
+  // F42：供應商順序與最近一次實際使用的供應商（AI 狀態與 AI 設定顯示）
+  AI.providerLabel = (id) => ((AI.providers || []).find((p) => p.id === id) || { label: id }).label;
+  AI.providerLine = () => {
+    const t = window.I18N.t, list = (AI.providers || []).map((p) => p.label).join(" → ");
+    if (!list) return "";
+    let line = t("供應商順序：{l}", { l: list });
+    if (AI.last) line += "・" + t("最近一次：{p}（{m}）", { p: AI.providerLabel(AI.last.provider), m: AI.last.model }) + (AI.last.fallback ? t("，前一家忙碌或失敗，已自動切換") : "");
+    return line;
   };
   // compact context for prompts
   R.ctxNews = (list) => (list || R.allNews()).map((n) => `[${n.id}] ${n.d}｜${n.ai ? `${n.src}（AI 判讀，建議負責：${n.ai.owner}）` : n.auto ? `${n.src}（規則判讀）` : "公開報導"}｜${n.cat}｜公司:${n.co.map(R.coName).join("、") || "—"}｜戰場:${n.lines.map((l) => D.LINES[l].name).join("、")}｜重要性${n.imp}｜${n.t}｜摘要:${n.sum.join(" ")}｜影響:${n.impact.text}`).join("\n");

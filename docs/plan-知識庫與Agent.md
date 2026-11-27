@@ -8,8 +8,8 @@
 | 階段 | 功能 | 狀態 |
 |---|---|---|
 | 1 | F36 秘密設定檔 | **已完成**（2026-11-27）：等 Brian 在 `.env` 填金鑰 |
-| 2 | F42 模型出口（Gemini、Groq、供應商順序、工具呼叫） | 下一步；程式和假供應商的測試可以先做，實測要等金鑰 |
-| 3 | F37–F41 知識庫 | 要 `intel.db` 才能跑真資料；程式和測試用假的小型 `intel.db` 先做 |
+| 2 | F42 模型出口（Gemini、Groq、供應商順序、工具呼叫） | **已完成**（2026-11-27）：本機實測與 AG04 通過；正式網站要加 `GEMINI_API_KEY` |
+| 3 | F37–F41 知識庫 | 下一步；要 `intel.db` 才能跑真資料；程式和測試用假的小型 `intel.db` 先做 |
 | 4 | F43–F45 agent 迴圈、工具、skill 機制 | 先用不需要知識庫的 `find_products`、`get_rates` 跑通 |
 | 5 | F46–F48 skills | |
 | 6 | F50 查證與評測 | 題目由 Claude Code 擬，Brian 確認 |
@@ -49,6 +49,22 @@
 - `GET /api/ai` 健康檢查多回 `providers`（順序與各家有沒有金鑰，不含金鑰）。
 - 驗證工具 `tools/probe_ai.mjs`：每家送一個很短的請求（含一個假工具），只印「能不能連、支不支援工具呼叫、串流、耗時」，不印金鑰。**Brian 填完金鑰後先跑它。**
 - 測試 AG04：假的 fetch 讓第一家回 429 → 換第二家，結果標示實際供應商。
+
+### 3.1 實測結果（2026-11-27，`tools/probe_ai.mjs`；Brian 的 `.env` 金鑰）
+
+| 供應商 · 模型 | 串流 | 工具呼叫 | 第二輪（帶工具結果） | 備註 |
+|---|---|---|---|---|
+| Gemini · `gemini-3.5-flash` | ✓ | ✓ | ✓ | **主力預設** |
+| Gemini · `gemini-3.1-flash-lite` | ✓ | ✓ | ✓ | **短任務預設** |
+| Gemini · `gemini-flash-lite-latest` | ✓ | ✓ | ✓ | 別名，背後的模型會變，不用 |
+| Gemini · `gemini-flash-latest`、`gemini-3.8-flash` | ✗ | ✗ | — | 當天 503「high demand」；等很久都不回 → 加 30 秒逾時換下一家 |
+| Gemini · `gemini-2.5-flash` | ✗ | ✗ | — | 404（已下架） |
+| Groq · `openai/gpt-oss-120b`、`openai/gpt-oss-20b` | ✓ | ✓ | ✓ | 免費層每分鐘 8,000 token：6 萬字的 prompt 回 413（研究助理這種長 prompt 用不了） |
+| Ollama Cloud · `deepseek-v4-pro:0813`、`glm-5.3-flash` | ✗ | ✗ | — | 402「Add usage credits or subscribe」：這把金鑰的帳號沒有額度 |
+
+- 推論驗證：Gemini 的 OpenAI 相容介面**支援 tools 與串流**，但 Gemini 3 的工具呼叫會帶 `extra_content.google.thought_signature`，下一輪要原樣送回，否則 400。`assistantMessage()` 會帶回去。
+- 端對端（`npm run dev`＋真的 `POST /api/ai`）：研究助理式的問題由 Gemini 回答；用 shell 把 `GEMINI_API_KEY` 蓋成錯的值，自動換 Groq，`done` 那一行帶 `fallback: [{provider:"gemini", code:"server_auth"}]`。log 裡沒有金鑰。
+- 6 萬字的 prompt：Gemini `gemini-3.5-flash` 正常（輸入 52,516 token）。
 
 ## 4. F37–F41 知識庫（`kb/`，Python 3 標準函式庫為主）
 
@@ -96,7 +112,7 @@
 | 測試 | 檔案 | 階段 |
 |---|---|---|
 | EN01、EN02 | `tools/test_env.mjs` | 1（已完成，18 項全過） |
-| AG04 | `tools/test_agent.mjs` | 2 |
+| AG04 | `tools/test_agent.mjs` | 2（已完成，36 項全過） |
 | KB01–KB05 | `python3 -m unittest discover kb/tests` | 3 |
 | AG01–AG03、AG05、SK01、SK02 | `tools/test_agent.mjs` | 4–6 |
 | EV01 | `kb/tests` 與 `tools/test_agent.mjs` | 6 |

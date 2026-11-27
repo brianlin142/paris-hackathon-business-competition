@@ -74,7 +74,15 @@ export function choices() {
 }
 
 // ---------- 錯誤 ----------
-const fail = (code, status, detail) => Object.assign(new Error(code), { code, status, detail });
+const fail = (code, status, detail, retryAfter) => Object.assign(new Error(code), { code, status, detail, ...(retryAfter ? { retryAfter } : {}) });
+// 429 時供應商說要等幾秒（Groq：「try again in 9.3s」；Gemini：retryDelay "20s"；或 Retry-After 標頭）
+export const retryAfterOf = (res, body) => {
+  const h = res && res.headers && Number(res.headers.get("retry-after"));
+  if (h > 0) return h;
+  const m = String(body || "").match(/try again in ([\d.]+)(ms|s)\b/i) || String(body || "").match(/"retryDelay"\s*:\s*"([\d.]+)(s)"/);
+  return m ? (m[2] === "ms" ? Number(m[1]) / 1000 : Number(m[1])) : 0;
+};
+export const MAX_RETRY_WAIT = 20; // 全部供應商都 429、其中一家說等 ≤20 秒就好時，等一下再試那一家一次（工程預設）
 const codeFor = (status, body) => {
   if (status === 429) return "rate_limited";
   if (status === 402) return "no_credit";
@@ -117,7 +125,7 @@ async function callOpenAI(p, model, { messages, images, tools, onText, onOpen, s
   const body = { model, messages: msgs, stream: true, stream_options: { include_usage: true } };
   if (tools && tools.length) body.tools = toOpenAITools(tools);
   const res = await fetch(p.base + "/chat/completions", { method: "POST", signal, headers: { "content-type": "application/json", authorization: "Bearer " + env(p.keyEnv) }, body: JSON.stringify(body) });
-  if (!res.ok) { const t = await res.text().catch(() => ""); throw fail(codeFor(res.status, t), res.status, redact(t)); }
+  if (!res.ok) { const t = await res.text().catch(() => ""); throw fail(codeFor(res.status, t), res.status, redact(t), res.status === 429 ? retryAfterOf(res, t) : 0); }
   onOpen && onOpen();
   let text = "", stop = null; const calls = []; const usage = { in: 0, out: 0 };
   for await (const line of lines(res.body)) {
@@ -164,7 +172,7 @@ async function callOllama(p, model, { messages, images, tools, onText, onOpen, s
   const body = { model, messages: msgs, stream: true, options: { num_predict: MAX_TOKENS } };
   if (tools && tools.length) body.tools = toOpenAITools(tools);
   const res = await fetch(p.url, { method: "POST", signal, headers: { "content-type": "application/json", authorization: "Bearer " + env(p.keyEnv) }, body: JSON.stringify(body) });
-  if (!res.ok) { const t = await res.text().catch(() => ""); throw fail(codeFor(res.status, t), res.status, redact(t)); }
+  if (!res.ok) { const t = await res.text().catch(() => ""); throw fail(codeFor(res.status, t), res.status, redact(t), res.status === 429 ? retryAfterOf(res, t) : 0); }
   onOpen && onOpen();
   let text = "", reason = null; const toolCalls = []; const usage = { in: 0, out: 0 };
   for await (const line of lines(res.body)) {
@@ -244,7 +252,7 @@ export function plan({ tier, images, picked, tools, only, prefer, messages } = {
 }
 
 /** 呼叫模型；前一家失敗而且還沒送出文字時換下一家。onText(片段) 收到串流文字。 */
-export async function complete({ messages, tier, images, picked, tools, onText, signal, only, route, prefer, firstByteMs = FIRST_BYTE_MS } = {}) {
+export async function complete({ messages, tier, images, picked, tools, onText, signal, only, route, prefer, firstByteMs = FIRST_BYTE_MS, retried = false } = {}) {
   const steps = route || plan({ tier, images, picked, tools, only, prefer, messages }); // route：直接指定 [{provider, model}]（tools/probe_ai.mjs 用）
   if (!steps.length) throw Object.assign(fail("no_key", 503, ""), { attempts: [] });
   const attempts = [], t0 = Date.now();
@@ -263,11 +271,21 @@ export async function complete({ messages, tier, images, picked, tools, onText, 
       t.done();
       if (signal && signal.aborted) throw Object.assign(fail("cancelled", 0, ""), { attempts });
       const code = t.ac.timedOut ? "timeout" : e.code || (e.name === "AbortError" ? "timeout" : "upstream_error");
-      attempts.push({ provider, model, ok: false, code, status: e.status || 0, ms: Date.now() - t1 });
+      attempts.push({ provider, model, ok: false, code, status: e.status || 0, ms: Date.now() - t1, ...(e.retryAfter ? { retryAfter: e.retryAfter } : {}) });
       console.error("[ai] " + provider + " " + model + " 失敗：" + code + " " + (e.status || "") + " " + redact(e.detail || e.message));
       first = first || code;
       if (sent) throw Object.assign(fail(code === "timeout" ? "upstream_error" : code, 0, ""), { attempts, partial: true }); // 已經送出文字就不換，避免內容重複
     }
+  }
+  // 全部失敗：如果有一家是 429 而且說等一下就好（≤ MAX_RETRY_WAIT 秒），等完再試那一家一次
+  const wait = attempts.filter((a) => a.code === "rate_limited" && a.retryAfter && a.retryAfter <= MAX_RETRY_WAIT).sort((a, b) => a.retryAfter - b.retryAfter)[0];
+  if (wait && !retried && !(signal && signal.aborted)) {
+    await new Promise((r) => setTimeout(r, Math.ceil((wait.retryAfter + 0.5) * 1000)));
+    try {
+      const r = await complete({ messages, tier, images, picked, tools, onText, signal, route: [{ provider: wait.provider, model: wait.model }], firstByteMs, retried: true });
+      r.attempts = attempts.concat(r.attempts);
+      return r;
+    } catch (e2) { attempts.push(...(e2.attempts || [])); }
   }
   throw Object.assign(fail(first === "timeout" ? "upstream_error" : first, 0, ""), { attempts });
 }

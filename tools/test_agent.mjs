@@ -146,7 +146,7 @@ const { validate } = await import("../api/_agent/schema.js");
 const agentApi = await import("../api/agent.js");
 
 // ---------- 工具（F44）：每個都有測試、回傳帶網站編號 ----------
-check("工具註冊表：10 個工具（第一批），都有 schema 與描述，資料工具都是唯讀", TOOLS.length === 10 && TOOLS.every((t) => t.schema && t.description && t.readOnly === true));
+check("工具註冊表：11 個工具，都有 schema 與描述，資料工具都是唯讀", TOOLS.length === 11 && TOOLS.every((t) => t.schema && t.description && t.readOnly === true));
 let tr = T.find_products.run({ line: "usd", limit: 5 });
 check("find_products：依險種篩選，回傳 P… 編號", tr.total > 0 && tr.products.length === 5 && tr.products.every((p) => p.line === "usd" && /^P\d+/.test(p.id)) && tr.refs.length === 5);
 const pid = tr.products[0].id;
@@ -251,7 +251,7 @@ check("SK02 使用者在介面直接選 skill → 全文放進 context、只給�
 // ---------- api/agent.js ----------
 keys(FAKE);
 let ag = await (await agentApi.GET(new Request("http://x/api/agent"))).json();
-check("GET /api/agent：列出 skill 與工具、預算", ag.ok && ag.skills.some((s) => s.name === "research") && ag.tools.length === 10 && ag.budget.toolCalls === 12);
+check("GET /api/agent：列出 skill 與工具、預算", ag.ok && ag.skills.some((s) => s.name === "research") && ag.tools.length === 11 && ag.budget.toolCalls === 12);
 const agentPost = async (body, headers = {}) => {
   const r = await agentApi.POST(new Request("http://x/api/agent", { method: "POST", headers: { "content-type": "application/json", ...headers }, body: JSON.stringify(body) }));
   return { status: r.status, lines: r.status === 200 ? (await r.text()).trim().split("\n").map((l) => JSON.parse(l)) : [await r.json()] };
@@ -297,6 +297,34 @@ check("出處寫成【M-rates】、［P101］、[ N500 ] → 統一成 [M-rates]
 fm = fakeModel((n) => n === 1 ? { toolCalls: [call("get_rates", {})] } : finalJSON({ answer: "### 宣告利率（2026-10）\n- 國泰中位數 4%【M-rates】。" }));
 res = await runAgent({ request: "x", complete: fm });
 check("最終答案的全形出處被統一、Markdown 標題不查證 → 查證通過", res.result.answer.includes("[M-rates]") && res.verify.ok, JSON.stringify(res.verify.flagged));
+
+// ---------- F47、F48：法規影響工具、程式算的表、各種輸出格式的查證 ----------
+const g100 = (await import("../api/_agent/data.js")).site().regs.find((g) => (g.affected || []).includes("投資型"));
+tr = T.reg_impact_products.run({ reg_id: g100.id });
+check("reg_impact_products：依法規的險種比對法巴商品（數量、編號）與競品數量", tr.cardif.total > 0 && tr.cardif.sample.every((p) => /^P/.test(p.id)) && tr.lines.some((l) => l.line === "inv") && tr.refs[0] === g100.id && tr.competitors.length > 0);
+check("reg_impact_products：找不到法規回錯誤", !!T.reg_impact_products.run({ reg_id: "G0" }).error);
+const ids3 = T.find_products.run({ line: "usd", limit: 2 }).products.map((p) => p.id);
+fm = fakeModel((n) => n === 1 ? { toolCalls: [call("compare_products", { ids: ids3 })] } : { text: JSON.stringify({ ids: ids3, conclusion: `兩張都是美元利變 [${ids3[0]}]。`, strengths: [{ id: ids3[0], items: ["宣告利率較高"] }], weaknesses: [], suggestions: ["檢視費用"] }) });
+res = await runAgent({ request: "比較", skill: "compare", complete: fm });
+check("compare 輸出：final.data 附上 compare_products 程式算的比較表、格式通過", res.output === "compare" && res.data && Array.isArray(res.data.table) && !res.format_errors, JSON.stringify(res.format_errors));
+fm = fakeModel((n) => n === 1 ? { toolCalls: [call("get_rates", {})] } : { text: JSON.stringify({ period: { from: "2026-10-19", to: "2026-10-26" }, sections: [{ title: "宣告利率", items: ["國泰中位數 4% [M-rates]", "富邦 9.87% [M-rates]"] }], actions: [{ action: "檢視宣告利率", owner: "商品開發" }] }) });
+res = await runAgent({ request: "週報", skill: "brief", complete: fm });
+check("brief 輸出：查證涵蓋所有文字欄位（找出 9.87）、日期欄位不查", res.output === "brief" && res.verify.flagged.length === 1 && /9\.87/.test(res.verify.flagged[0].problems.join()), JSON.stringify(res.verify.flagged));
+check("系統提示有今天日期與資料快照時間", /今天是 \d{4}-\d{2}-\d{2}；網站資料的快照時間是 2026-10-26/.test(fm.seen[0].messages[0].content));
+check("SK01 新的 skill（brief、compare、reg_impact）都通過驗證", ["brief", "compare", "reg_impact"].every((n) => SK.loadAll().skills.has(n)), JSON.stringify(SK.loadAll().errors));
+
+// ---------- 429 等一下再試（2026-11-27 實測：Groq 每分鐘 8,000 token） ----------
+check("retryAfterOf：Groq「try again in 9.35s」、毫秒、Gemini retryDelay", P.retryAfterOf(null, "Please try again in 9.35s. Need more") === 9.35 && P.retryAfterOf(null, "try again in 412.5ms") === 0.4125 && P.retryAfterOf(null, '"retryDelay": "17s"') === 17);
+keys(FAKE);
+let groqN = 0;
+route({ gemini: () => err(429, { error: { message: "quota" } }), groq: () => (++groqN === 1 ? err(429, { error: { message: "Rate limit reached. Please try again in 0.2s." } }) : openaiText("等完再試成功")), ollama: () => err(402) });
+let t0 = Date.now();
+r = await P.complete({ messages: msgs });
+check("全部 429、Groq 說 0.2 秒後再試 → 等一下再試 Groq 一次，成功", r.provider === "groq" && r.text === "等完再試成功" && groqN === 2 && Date.now() - t0 >= 200, JSON.stringify(r.attempts));
+groqN = 0;
+route({ gemini: () => err(429, { error: { message: "quota" } }), groq: () => (++groqN, err(429, { error: { message: "Please try again in 60s." } })), ollama: () => err(402) });
+e = await P.complete({ messages: msgs }).catch((x) => x);
+check("要等超過 20 秒 → 不等，直接回 rate_limited", e.code === "rate_limited" && groqN === 1);
 
 console.log(`\n${pass} 通過，${bad} 失敗`);
 process.exitCode = bad ? 1 : 0;

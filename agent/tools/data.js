@@ -124,4 +124,32 @@ export const list_news = {
   },
 };
 
-export default [find_products, get_product, compare_products, get_rates, get_market_series, list_regs, list_news];
+// 法規 → 受影響的險種 → 法巴（自家）與各競品在這些險種的商品數（由程式比對，F48）
+const AFFECTED_LINE = { "投資型": "inv", "分紅": "par", "房貸壽險": "mort", "美元利變・年金": "usd" };
+export const reg_impact_products = {
+  name: "reg_impact_products", readOnly: true,
+  description: "給一則法規編號 G…：依它影響的險種，列出法巴（cardif）在這些險種的商品數與商品編號，以及各競品的商品數（由程式比對險種）。",
+  schema: { type: "object", additionalProperties: false, required: ["reg_id"], properties: { reg_id: { type: "string" } } },
+  run({ reg_id }) {
+    const g = site().regs.find((x) => x.id === reg_id);
+    if (!g) return { error: "找不到法規 " + reg_id, refs: [] };
+    const lines = [...new Set([...(g.lines || []), ...(g.affected || []).map((a) => AFFECTED_LINE[a]).filter(Boolean)])];
+    const companyWide = (g.affected || []).includes("公司層級");
+    const ps = site().products.filter((p) => companyWide || lines.includes(p.line));
+    const own = ps.filter((p) => p.co === "cardif");
+    const byCo = {};
+    for (const p of ps) byCo[p.co] = (byCo[p.co] || 0) + 1;
+    const ownByLine = {};
+    for (const p of own) ownByLine[p.line] = (ownByLine[p.line] || 0) + 1;
+    const sample = own.slice(0, 12).map((p) => ({ id: p.id, name: p.name, line: p.line }));
+    return {
+      reg: { id: g.id, date: g.d, title: g.t, gist: g.gist, affected: g.affected, lines, status: g.status, topic: g.topic, analysis: g.analysis, design: g.design, url: g.url },
+      company_wide: companyWide, lines: lines.map((l) => ({ line: l, name: LINES[l] })),
+      cardif: { total: own.length, by_line: ownByLine, sample }, competitors: Object.entries(byCo).filter(([co]) => co !== "cardif").sort((a, b) => b[1] - a[1]).map(([co, n]) => ({ company: co, products: n })),
+      note: "依法規標註的險種比對網站商品資料；實際是否受影響要看條款與要保規則",
+      refs: [g.id].concat(sample.map((p) => p.id)),
+    };
+  },
+};
+
+export default [find_products, get_product, compare_products, get_rates, get_market_series, list_regs, list_news, reg_impact_products];

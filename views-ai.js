@@ -50,7 +50,45 @@
   const MODE_KEY = "radar-assistant-mode-v1"; // localStorage：chat｜agent
   const getMode = () => { try { return localStorage.getItem(MODE_KEY) === "agent" ? "agent" : "chat"; } catch (e) { return "chat"; } };
   const setMode = (m) => { try { localStorage.setItem(MODE_KEY, m); } catch (e) {} };
-  const SKILL_LABEL = { research: "研究問答" };
+  const SKILL_LABEL = { research: "研究問答", brief: "市場快報／週報", compare: "競品比較報告", reg_impact: "法規影響評估" };
+  const FIELD_LABEL = { company: "公司", line: "險種", currency: "幣別", status: "狀態", channel: "通路", min_premium: "最低保費", issue_age: "投保年齡", pay: "繳費方式", term: "保障期間",
+    declared_rate: "宣告利率（%）", premium_charge: "保費費用率", surrender_max: "解約費用率上限", death_type: "身故給付型態", guarantee: "保證" };
+  const LINE_NAME = { inv: "投資型", par: "分紅", mort: "房貸壽險", usd: "美元利變／年金" };
+  // 各種輸出格式 → Markdown（AI 只回 JSON，版面由這裡的程式決定，F47、F48）
+  const outputMD = (out, r) => {
+    const list = (xs) => (xs || []).map((x) => "- " + x).join("\n");
+    if (out === "brief") return [`### ${T("市場快報")}（${r.period ? `${r.period.from} – ${r.period.to}` : ""}）`, r.headline || "",
+      ...(r.sections || []).map((sec) => `#### ${sec.title}\n${list(sec.items)}`),
+      (r.actions || []).length ? `#### ${T("建議行動")}\n| ${T("建議行動")} | ${T("負責部門")} |\n|---|---|\n${r.actions.map((a) => `| ${a.action} | ${a.owner} |`).join("\n")}` : ""].filter(Boolean).join("\n\n");
+    if (out === "compare") return [`#### ${T("結論")}\n${r.conclusion || ""}`,
+      `#### ${T("優勢")}\n${(r.strengths || []).map((x) => `- [${x.id}] ${(x.items || []).join("；")}`).join("\n")}`,
+      `#### ${T("劣勢")}\n${(r.weaknesses || []).map((x) => `- [${x.id}] ${(x.items || []).join("；")}`).join("\n")}`,
+      `#### ${T("對法巴的建議")}\n${list(r.suggestions)}`].join("\n\n");
+    if (out === "reg_impact") return [`#### ${T("法規重點")}\n${r.summary || ""}`, `#### ${T("對法巴的影響")}\n${r.impact || ""}`,
+      `#### ${T("建議檢視")}\n${list(r.review)}`, `#### ${T("建議負責部門")}\n${r.owner || ""}`, `#### ${T("建議行動")}\n${list(r.actions)}`].join("\n\n");
+    return r.answer || "";
+  };
+  // 程式算的表（final.data）：比較表、受影響商品
+  const dataHTML = (out, d) => {
+    if (!d) return "";
+    if (out === "compare" && d.table) {
+      const ps = d.products || [];
+      return `<div class="tw" style="margin:8px 0"><table class="t"><thead><tr><th>${T("欄位")}</th>${ps.map((p) => `<th>${R.citeHTML(p.id)}<div class="small">${esc(p.name)}</div></th>`).join("")}</tr></thead><tbody>${d.table.map((row) => `<tr${row.differs ? ' class="diff"' : ""}><td>${esc(T(FIELD_LABEL[row.field] || row.field))}</td>${ps.map((p) => `<td>${row.values[p.id] == null ? `<span class="muted">${T("資料缺")}</span>` : esc(String(row.values[p.id]))}</td>`).join("")}</tr>`).join("")}</tbody></table></div><p class="note">${T("比較表由程式從商品資料產生，標底色的是不同的欄位。")}</p>`;
+    }
+    if (out === "reg_impact" && d.cardif) {
+      const byLine = Object.entries(d.cardif.by_line || {}).map(([l, n]) => `${T(LINE_NAME[l] || l)} ${n}`).join("、");
+      return `<div class="ag-verify ok" style="margin:8px 0"><b>${esc(T("程式比對：法巴可能受影響的商品 {n} 張", { n: d.cardif.total }))}</b>${byLine ? `（${esc(byLine)}）` : ""}${d.company_wide ? `・${T("公司層級")}` : ""}
+        <div style="margin-top:6px">${(d.cardif.sample || []).map((p) => R.citeHTML(p.id)).join(" ")}${d.cardif.total > (d.cardif.sample || []).length ? ` <span class="small muted">…${T("等 {n} 張", { n: d.cardif.total })}</span>` : ""}</div>
+        <div class="small" style="margin-top:6px">${T("各競品同險種商品數：")}${(d.competitors || []).slice(0, 8).map((c) => `${esc(R.coName(c.company))} ${c.products}`).join("、")}</div><div class="small muted">${esc(T(d.note || ""))}</div></div>`;
+    }
+    return "";
+  };
+  const exportRows = (out, r, d) => {
+    if (out === "brief") return [{ name: T("市場快報"), rows: [[T("段落"), T("內容")], ...(r.sections || []).flatMap((sec) => (sec.items || []).map((x) => [sec.title, x])), [], [T("建議行動"), T("負責部門")], ...(r.actions || []).map((a) => [a.action, a.owner])] }];
+    if (out === "compare" && d && d.table) return [{ name: T("比較表"), rows: [[T("欄位"), ...d.products.map((p) => `${p.id} ${p.name}`)], ...d.table.map((row) => [T(FIELD_LABEL[row.field] || row.field), ...d.products.map((p) => (row.values[p.id] == null ? "" : row.values[p.id]))])] }];
+    if (out === "reg_impact" && d && d.cardif) return [{ name: T("受影響商品"), rows: [[T("商品編號"), T("商品名稱"), T("險種")], ...(d.cardif.sample || []).map((p) => [p.id, p.name, T(LINE_NAME[p.line] || p.line)])] }];
+    return null;
+  };
   const TOOL_LABEL = { find_products: "查商品", get_product: "看商品規格", compare_products: "比較商品", get_rates: "查宣告利率", get_market_series: "查市場數據",
     list_regs: "查法規", list_news: "查新聞與情報", kb_search: "搜尋知識庫", kb_get: "讀知識庫原文", use_skill: "載入做法（skill）" };
   const AGENT_ERR = { unauthorized: "團隊密碼錯誤或已變更。", no_key: "伺服器沒有設定 AI 金鑰。", bad_request: "問題太長或格式有誤。", bad_skill: "沒有這個 skill。", rate_limited: "AI 請求太頻繁或已達免費額度上限，請稍後再試。", no_credit: "AI 供應商的額度用完了。" };
@@ -78,10 +116,11 @@
     const verifyHTML = vf ? (vf.ok
       ? `<div class="ag-verify ok">${esc(T("查證：數字 {a}／{b}、出處 {c}／{d} 都對得上這次查到的資料。", { a: vf.numbers_ok, b: vf.numbers, c: vf.refs_ok, d: vf.refs }))}</div>`
       : `<div class="ag-verify warn"><b>${esc(T("查證：{n} 句沒通過（答案裡標黃）", { n: vf.flagged.length }))}</b>・${esc(T("數字 {a}／{b}、出處 {c}／{d}", { a: vf.numbers_ok, b: vf.numbers, c: vf.refs_ok, d: vf.refs }))}<ul>${vf.flagged.map((x) => `<li>${esc(x.sentence.slice(0, 80))}<br><span class="small">${esc(x.problems.join("；"))}</span></li>`).join("")}</ul></div>`) : "";
-    return `<div class="ai-out">${stepsHTML}<div class="md">${mdAgent(res.answer || a.text, vf && vf.flagged, fin && fin.ref_info)}</div>
+    const out = (fin && fin.output) || "research";
+    return `<div class="ai-out">${stepsHTML}${dataHTML(out, fin && fin.data)}<div class="md">${mdAgent(fin ? outputMD(out, res) : a.text, vf && vf.flagged, fin && fin.ref_info)}</div>
       ${res.incomplete ? `<p class="note">⚠ ${esc(T("沒有做完：{r}", { r: res.incomplete }))}</p>` : ""}${verifyHTML}
       ${fin ? `<p class="note">${esc([T("Agent 模式"), skill && T(SKILL_LABEL[skill] || skill), fin.provider && `${fin.provider} · ${fin.model}`, T("工具 {n} 次", { n: fin.tool_calls }), `${Math.round(fin.ms / 1000)} ${T("秒")}`].filter(Boolean).join("・"))}</p>` : ""}
-      <div class="row" style="margin-top:8px"><button class="btn sm ghost" data-copy="${i}">${T("複製")}</button></div>
+      <div class="row" style="margin-top:8px">${fin && exportRows(out, res, fin.data) ? `<button class="btn sm" data-agx="${i}">${T("匯出 Excel")}</button>` : ""}<button class="btn sm ghost" data-copy="${i}">${T("複製")}</button></div>
       ${fq.length ? `<div class="row" style="margin-top:8px"><span class="small muted">${T("追問：")}</span>${fq.map((q) => `<button class="chip btnlike" data-fq="${esc(q)}">${esc(q)}</button>`).join("")}</div>` : ""}</div>`;
   };
   R.askAssistant = (q) => { R.pendingQ = q; R.go("assistant"); };
@@ -114,6 +153,7 @@
       box.innerHTML = chat.turns.length ? chat.turns.map(msgHTML).join("") : `<div class="empty">${T("從右邊的建議問題開始，或直接輸入問題。")}<br>${esc(T("示範問題：「{q}」", { q: SUGG[0] }))}</div>`;
       R.$$("[data-fq]", box).forEach((b) => (b.onclick = () => ask(b.dataset.fq)));
       R.$$("[data-copy]", box).forEach((b) => (b.onclick = () => { const t = chat.turns[+b.dataset.copy]; R.copy(t.agent ? t.content : splitFollow(t.content).body); }));
+      R.$$("[data-agx]", box).forEach((b) => (b.onclick = () => { const t = chat.turns[+b.dataset.agx], fin = t.agent.final; const sheets = exportRows(fin.output, fin.result, fin.data); if (sheets) { R.audit("Agent 結果匯出 Excel", fin.output); R.exportXLSX(`${T(SKILL_LABEL[fin.output] || fin.output)}.xlsx`, sheets); } }));
       R.$$("[data-tbl]", box).forEach((b) => (b.onclick = () => {
         const body = splitFollow(chat.turns[+b.dataset.tbl].content).body; const lines = body.split("\n").filter((l) => /^\s*\|/.test(l) && !/^\s*\|?\s*:?-{2,}/.test(l));
         const rows = lines.map((l) => l.trim().replace(/^\||\|$/g, "").split("|").map((c) => c.trim().replace(/\*\*/g, "")));
@@ -150,7 +190,7 @@
           draw();
         } });
         if (!live.final) throw { code: (live.error && live.error.error) || "upstream_error" };
-        chat.turns.push({ role: "assistant", content: live.final.result.answer || "", agent: { steps: live.steps, skill: live.final.skill, final: live.final, verify: live.verify } });
+        chat.turns.push({ role: "assistant", content: outputMD(live.final.output, live.final.result), agent: { steps: live.steps, skill: live.final.skill, final: live.final, verify: live.verify } });
         R.audit("AI agent：" + (live.final.skill || ""), live.verify && live.verify.ok ? "查證通過" : "查證有標黃");
       } catch (e) {
         const msg = e && e.code === "cancelled" ? T("（已停止）") : "⚠ " + T(AGENT_ERR[e && e.code] || "Agent 發生錯誤，請再試一次，或切回一般模式。");

@@ -1,12 +1,33 @@
-/* api/_agent/outputs.js — skill 的輸出格式（SKILL.md 的 output 欄位指到這裡的名稱）。版面由前端程式依格式渲染（AI 只回 JSON）。 */
+/* api/_agent/outputs.js — skill 的輸出格式（SKILL.md 的 output 欄位指到這裡的名稱）。AI 只回 JSON，版面由前端程式依格式渲染（views-ai.js）。
+ * TABLE_FROM：這種輸出要附上哪個工具的結果（由程式算的表），執行迴圈放在 final.data。 */
+const str = { type: "string" }, strs = { type: "array", items: str };
 export const OUTPUTS = {
   research: {
     type: "object", required: ["not_found", "answer", "sources", "followups"],
+    properties: { not_found: { type: "boolean" }, answer: { type: "string", minLength: 1 }, sources: strs, followups: { type: "array", maxItems: 3, items: str } },
+  },
+  brief: { // F47 市場快報／週報
+    type: "object", required: ["period", "sections", "actions"],
     properties: {
+      period: { type: "object", required: ["from", "to"], properties: { from: str, to: str } },
+      headline: str,
+      sections: { type: "array", minItems: 1, items: { type: "object", required: ["title", "items"], properties: { title: str, items: strs } } },
+      actions: { type: "array", items: { type: "object", required: ["action", "owner"], properties: { action: str, owner: str } } },
       not_found: { type: "boolean" },
-      answer: { type: "string", minLength: 1 },
-      sources: { type: "array", items: { type: "string" } },
-      followups: { type: "array", maxItems: 3, items: { type: "string" } },
     },
   },
+  compare: { // F48 競品比較報告（比較表由 compare_products 程式產生）
+    type: "object", required: ["ids", "conclusion", "strengths", "weaknesses", "suggestions"],
+    properties: {
+      ids: { type: "array", minItems: 2, maxItems: 4, items: str }, conclusion: str,
+      strengths: { type: "array", items: { type: "object", required: ["id", "items"], properties: { id: str, items: strs } } },
+      weaknesses: { type: "array", items: { type: "object", required: ["id", "items"], properties: { id: str, items: strs } } },
+      suggestions: strs,
+    },
+  },
+  reg_impact: { // F48 法規影響評估（受影響商品由 reg_impact_products 程式比對）
+    type: "object", required: ["reg_id", "summary", "impact", "review", "owner", "actions"],
+    properties: { reg_id: str, summary: str, impact: str, review: strs, owner: str, actions: strs },
+  },
 };
+export const TABLE_FROM = { compare: "compare_products", reg_impact: "reg_impact_products" };

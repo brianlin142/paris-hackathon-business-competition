@@ -9,14 +9,18 @@ import { complete as defaultComplete, assistantMessage, toolMessage } from "../_
 import { REGISTRY as DEFAULT_REGISTRY } from "../../agent/tools/index.js";
 import { validate } from "./schema.js";
 import { loadAll, catalog } from "./skills.js";
-import { OUTPUTS } from "./outputs.js";
+import { OUTPUTS, TABLE_FROM } from "./outputs.js";
+import { site } from "./data.js";
 import { verify } from "./verify.js";
 
 export const BUDGET = { toolCalls: 12, tokens: 60000, ms: 240000 }; // 工程預設
 export const MAX_RESULT_CHARS = 8000;                                // 每個工具結果交給模型的上限（工程預設）
 export const DEFAULT_SKILL = "research";
 
+const today = () => new Date().toISOString().slice(0, 10);
+const snapshot = () => { try { return site().meta.snapshot_at || site().meta.today || ""; } catch (e) { return ""; } };
 const systemPrompt = (skills, preset) => `你是法國巴黎人壽（法巴）商品開發與行銷團隊的研究助理 agent。你用工具查資料，再依 skill 的做法產出結果。
+今天是 ${today()}；網站資料的快照時間是 ${snapshot()}（「最近」「本週」以快照日期往回算）。
 
 規則：
 1. 只根據這次工具結果回答；每個事實句尾加出處編號（工具結果的 refs／ref，例如 [P101]、[N500]、[G100]、[M-rates]、[K12]）。
@@ -48,6 +52,10 @@ const summarize = (name, r) => {
   return "完成";
 };
 
+// 查證用：把結果裡所有文字欄位接起來（一個欄位一行）；ids、reg_id 這類欄位本身就是編號，不查
+const SKIP_KEYS = new Set(["ids", "id", "reg_id", "from", "to", "owner"]);
+export const textOf = (o, k) => (typeof o === "string" ? (SKIP_KEYS.has(k) ? "" : o) : Array.isArray(o) ? o.map((x) => textOf(x, k)).filter(Boolean).join("\n") : o && typeof o === "object" ? Object.entries(o).map(([kk, v]) => textOf(v, kk)).filter(Boolean).join("\n") : "");
+const normalizeAll = (o) => { if (!o || typeof o !== "object") return; for (const [k, v] of Object.entries(o)) { if (typeof v === "string") o[k] = normalizeRefs(v); else normalizeAll(v); } };
 export const normalizeRefs = (s) => String(s).replace(/[【［\[]\s*([A-Z]{1,2}-?[A-Za-z0-9_]+)\s*[】］\]]/g, "[$1]");
 
 const parseFinal = (t) => {
@@ -68,7 +76,7 @@ export async function runAgent({ request, skill, complete = defaultComplete, reg
   const allowed = () => (active ? active.tools.filter((n) => registry.has(n)) : [...registry.keys()].filter((n) => n !== "use_skill")).concat(active ? [] : ["use_skill"]);
   const defs = () => allowed().map((n) => registry.get(n)).filter(Boolean).map((t) => ({ name: t.name, description: t.description, schema: t.schema }));
   const messages = [{ role: "system", content: systemPrompt(sk, preset) }, { role: "user", content: request }];
-  const refs = new Set(), evidence = [], steps = [], drafts = [], refInfo = {};
+  const refs = new Set(), evidence = [], steps = [], drafts = [], refInfo = {}, lastResult = {};
   let calls = 0, tokens = 0, stop = null, last = null, rounds = 0, prefer = null, roundErrors = [];
   if (preset) emit({ type: "skill", name: preset.name, by: "user" });
 
@@ -109,7 +117,7 @@ export async function runAgent({ request, skill, complete = defaultComplete, reg
       }
       for (const x of (result && result.refs) || []) refs.add(x);
       for (const x of (result && Array.isArray(result.results) && result.results) || []) if (x.ref && /^K/.test(x.ref)) refInfo[x.ref] = { path: x.path, url: x.url || null, date: x.date || null }; // 知識庫段落：前端點了開原文
-      if (call.name !== "use_skill") evidence.push(JSON.stringify(result));
+      if (call.name !== "use_skill") { evidence.push(JSON.stringify(result)); if (result && !result.error) lastResult[call.name] = result; }
       const step = { type: "step", step: calls, tool: call.name, args: call.args, summary: summarize(call.name, result), ms: Date.now() - t1, ...(result && result.error ? { error: result.error } : {}) };
       steps.push(step); emit(step);
       messages.push(toolMessage(call, call.name === "use_skill" && !result.error ? JSON.stringify(result) : wrap(call.name, result)));
@@ -126,11 +134,12 @@ export async function runAgent({ request, skill, complete = defaultComplete, reg
   let result = parseFinal(last && last.text), formatErrors = [];
   if (!result) { formatErrors = ["模型沒有回 JSON"]; result = { not_found: false, answer: (last && last.text) || "（沒有產生結果）", sources: [], followups: [] }; }
   else formatErrors = validate(OUTPUTS[outName], result);
-  if (typeof result.answer === "string") result.answer = normalizeRefs(result.answer); // 有的模型寫【M-rates】、［P101］：統一成 [ ]
+  normalizeAll(result); // 有的模型寫【M-rates】、［P101］：所有文字欄位統一成 [ ]
   if (incomplete) result.incomplete = incomplete;
-  const check = verify(result.answer || "", refs, evidence.join("\n"));
+  const check = verify(outName === "research" ? result.answer || "" : textOf(result), refs, evidence.join("\n"));
+  const table = TABLE_FROM[outName] && lastResult[TABLE_FROM[outName]]; // 程式算的表（比較表、受影響商品），前端直接畫
   const final = { type: "final", skill: active ? active.name : DEFAULT_SKILL, output: outName, result, ...(formatErrors.length ? { format_errors: formatErrors } : {}),
-    ...(drafts.length ? { drafts } : {}), ...(Object.keys(refInfo).length ? { ref_info: refInfo } : {}), tool_calls: calls, rounds, tokens, ms: Date.now() - t0, provider: last && last.provider, model: last && last.model, refs: [...refs] };
+    ...(table ? { data: table } : {}), ...(drafts.length ? { drafts } : {}), ...(Object.keys(refInfo).length ? { ref_info: refInfo } : {}), tool_calls: calls, rounds, tokens, ms: Date.now() - t0, provider: last && last.provider, model: last && last.model, refs: [...refs] };
   emit(final);
   emit({ type: "verify", ...check });
   return { ...final, verify: check, steps, messages };

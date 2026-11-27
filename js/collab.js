@@ -2,9 +2,10 @@
  * js/collab.js － 團隊協作（#collab）：左邊任務、右邊聊天室，加上團隊成員管理
  *
  * 資料層 R.collab：所有讀寫都集中在這裡，之後接後端只要把這一層換成呼叫 API（見後端交接文件「給後端的需求」）。
- *   文字資料在 localStorage（radar-collab-v1，當快取），檔案在 IndexedDB（radar-files，只在傳送者的電腦）。
- *   登入伺服器帳號時，js/sync.js 會把聊天、任務、成員同步給團隊（私訊只有雙方、任務只有指派人與被指派的人看得到）；
- *   本機模式下同一台電腦換帳號登入可以互相看到，開兩個分頁也會即時同步（storage 事件）。
+ *   伺服器帳號模式：伺服器是正本（README R11）。送出訊息直接寫伺服器（R.sync.pushNow），成功才算送出，失敗標「未送出」可以重試；
+ *     任務的變動立刻推送（R.sync.flush）。文字資料在 localStorage（radar-collab-v1）只當快取，寫不進去時先放記憶體，照樣同步。
+ *     附件上傳到雲端（js/files.js），訊息只存中繼資料與網址（README R12）。私訊只有雙方、任務只有指派人與被指派的人看得到。
+ *   本機模式：資料只在這個瀏覽器，附件在 IndexedDB（radar-files）；同一台電腦換帳號登入可以互相看到，開兩個分頁也會即時同步（storage 事件）。
  * 權限：主管＝登入帳號的部門角色是「主管」（exec）；只有主管能指派任務、新增或移除成員。
  * AI：訊息裡打 @AI 會由 AI 回覆；主管可以把討論整理成任務草稿，確認後才建立。AI 只在有人觸發時讀目前這個對話最近的文字，讀不到附件。
  */
@@ -17,8 +18,18 @@
 
   // ================= 資料層 =================
   const blank = () => ({ tasks: [], msgs: [], reads: {}, members: { added: [], removed: [] } });
-  const load = () => { try { return Object.assign(blank(), JSON.parse(localStorage.getItem(KEY) || "null") || {}); } catch (e) { return blank(); } };
-  const store = (db) => { try { localStorage.setItem(KEY, JSON.stringify(db)); } catch (e) { R.toast(t("瀏覽器儲存空間已滿，無法儲存")); } };
+  // localStorage 寫不進去（空間滿了）時，先把資料留在記憶體：這次開著的頁面照常使用，伺服器帳號模式也照樣同步
+  let memDb = null, fullWarned = false;
+  const load = () => { if (memDb) return memDb; try { return Object.assign(blank(), JSON.parse(localStorage.getItem(KEY) || "null") || {}); } catch (e) { return blank(); } };
+  const store = (db) => {
+    try { localStorage.setItem(KEY, JSON.stringify(db)); memDb = null; return true; }
+    catch (e) {
+      memDb = db;
+      if (!fullWarned) { fullWarned = true; R.toast(t(server() ? "瀏覽器儲存空間已滿：訊息照常同步到伺服器，但這台電腦不會留下快取" : "瀏覽器儲存空間已滿，無法儲存")); }
+      return false;
+    }
+  };
+  const server = () => !!(R.sync && R.sync.enabled());
   const change = (fn) => { const db = load(); const out = fn(db); store(db); window.dispatchEvent(new CustomEvent("collabchange")); return out; };
   const nowIso = () => new Date().toISOString();
   const uid = () => (R.session ? R.session.uid : null);
@@ -44,11 +55,19 @@
   }));
   const putFile = async (file) => {
     if (file.size > MAX_FILE) throw new Error(t("「{n}」超過 10MB，請壓縮後再上傳", { n: file.name }));
+    if (server()) {   // 伺服器帳號模式：上傳到雲端，訊息只存中繼資料與網址
+      if (!R.files || !R.files.ready()) throw new Error(t("檔案儲存還沒設定，暫時不能傳附件（文字訊息照常傳送）"));
+      const m = await R.files.upload(file, { scope: "chat" });
+      return { id: m.id, name: m.name, type: m.type, size: m.size, url: m.url, path: m.path };
+    }
     const db = await idb(), meta = { id: "f_" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), name: file.name, type: file.type, size: file.size };
     await new Promise((res, rej) => { const tx = db.transaction("files", "readwrite"); tx.objectStore("files").put(Object.assign({ blob: file }, meta)); tx.oncomplete = res; tx.onerror = () => rej(tx.error); });
     return meta;
   };
   const getFile = async (id) => { const db = await idb(); return new Promise((res, rej) => { const r = db.transaction("files").objectStore("files").get(id); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }); };
+  const dropFile = async (id) => { const db = await idb(); return new Promise((res, rej) => { const tx = db.transaction("files", "readwrite"); tx.objectStore("files").delete(id); tx.oncomplete = res; tx.onerror = () => rej(tx.error); }); };
+  // 伺服器帳號模式下，任務的變動要立刻送到伺服器；送不出去就提示（之後會自動重試）
+  const flushOrWarn = async () => { if (server() && !(await R.sync.flush())) R.toast(t("還沒送到伺服器，會自動重試")); };
 
   // ---------- 對話：全體群組 all、私人對話 dm:a|b ----------
   const dmId = (a, b) => "dm:" + [a, b].sort().join("|");
@@ -75,6 +94,25 @@
 
   R.collab = {
     _syncTeam: syncTeam,   // js/sync.js 合併別人新增或移除的成員後呼叫
+    _load: load, _store: store,   // js/sync.js 讀寫聊天資料都經過這裡（記憶體優先）
+    // js/sync.js 推送成功後呼叫：拿掉「未送出」
+    _ack(ids) { const db = load(); let n = 0; db.msgs.forEach((m) => { if (m._pending && ids.includes(m.id)) { delete m._pending; n++; } }); if (n) { store(db); notify(); } },
+    // js/files.js 搬移舊資料時呼叫（F31）：自己的訊息與提交裡、還沒有網址的附件 → 從 IndexedDB 讀出來上傳 → 存網址 → 刪掉本機檔案
+    async _migrateFiles(upload) {
+      const me = uid(), db = load(), metas = [];
+      db.msgs.forEach((m) => { if (m.from === me) (m.files || []).forEach((f) => { if (!f.url) metas.push(f); }); });
+      db.tasks.forEach((tk) => (tk.submissions || []).forEach((s) => { if (s.by === me) (s.files || []).forEach((f) => { if (!f.url) metas.push(f); }); }));
+      let moved = 0;
+      for (const f of metas) {
+        try {
+          const rec = await getFile(f.id); if (!rec) continue;   // 這台電腦沒有這個檔案
+          const m = await upload(rec);
+          Object.assign(f, { url: m.url, path: m.path }); await dropFile(f.id); moved++;
+        } catch (e) { console.warn("搬移附件失敗：", f.name, e.message); }
+      }
+      if (moved) { store(db); window.dispatchEvent(new CustomEvent("collabchange")); }
+      return moved;
+    },
     isManager: (id = uid()) => !!id && R.acct.profile(id).role === "exec",
     members: () => D.TEAM.map((m) => ({ id: m.id, name: nm(m.id), roleName: R.acct.profile(m.id).roleName, email: R.acct.profile(m.id).email, manager: R.collab.isManager(m.id) })),
     addMember({ name, email, role }) {
@@ -110,6 +148,7 @@
         made.forEach((tk) => tk.assignees.forEach((a) => sysMsg(db, dmId(me, a), me, `新任務：${title}（期限 ${due}）${type === "group" ? `\n小組任務：${tk.assignees.map(nm).join("、")}` : ""}`, tk.id)));
       });
       R.audit("指派任務", title);
+      flushOrWarn();
       return null;
     },
     async submit(id, text, files) {
@@ -118,6 +157,7 @@
       const metas = [];
       for (const f of files) metas.push(await putFile(f));
       change((db) => { const tk = db.tasks.find((x) => x.id === id); tk.submissions.push({ by: uid(), at: nowIso(), text, files: metas }); tk.status = "submitted"; tk.history.push({ at: nowIso(), by: uid(), action: "submit" }); });
+      await flushOrWarn();
       return null;
     },
     review(id, ok, comment) {
@@ -129,6 +169,7 @@
         tk.history.push({ at: nowIso(), by: uid(), action: ok ? "done" : "return", comment });
         if (!ok) tk.assignees.forEach((a) => sysMsg(db, dmId(tk.by, a), tk.by, `任務被退回：${tk.title}${tk.type === "group" ? `（小組任務：${tk.assignees.map(nm).join("、")}）` : ""}\n${comment}`, tk.id));
       });
+      flushOrWarn();
       return null;
     },
     // 給通知用：成員收到新任務、主管收到成員的提交
@@ -154,8 +195,18 @@
       if (!text && !files.length) return null;
       const metas = [];
       for (const f of files) metas.push(await putFile(f));
-      change((db) => db.msgs.push({ id: msgId(), conv, from: uid(), at: nowIso(), text, files: metas }));
+      const msg = { id: msgId(), conv, from: uid(), at: nowIso(), text, files: metas };
+      if (!server()) { change((db) => db.msgs.push(msg)); return null; }
+      // 伺服器帳號模式：先顯示「傳送中」，伺服器確認後才算送出
+      change((db) => db.msgs.push(Object.assign({ _pending: true }, msg)));
+      try { await R.sync.pushNow([{ c: "collab_msgs", id: msg.id, d: msg }]); }
+      catch (e) { notify(); return t("訊息還沒送出：{e}", { e: e.message }); }
       return null;
+    },
+    // 重送「未送出」的訊息（同一個編號，伺服器不會變成兩則）
+    async retry(id) {
+      const m = load().msgs.find((x) => x.id === id && x._pending); if (!m) return null;
+      try { await R.sync.pushNow([{ c: "collab_msgs", id: m.id, d: m }]); return null; } catch (e) { return t("訊息還沒送出：{e}", { e: e.message }); }
     },
     // @AI：同步規則要求訊息的 from 是本人，所以回覆由提問者的帳號送出，用 ai 標記顯示成 AI 的回覆
     async askAI(conv, text) {
@@ -166,7 +217,7 @@
         const r = await R.AI.run({ feature: "聊天室 @AI", cache: false, prompt: [
           { role: "user", content: R.assistantRules() }, { role: "assistant", content: "好，我會只根據資料庫回答並附編號。" },
           { role: "user", content: `團隊聊天室最近的對話：\n${transcript(conv)}\n\n${nm(me)} 問你：${q || "請回應最新的討論"}\n\n這是聊天室，請精簡回答（200 字內，必要時用小表格），不要寫【追問】。` }] });
-        if (!r.demo && uid() === me) change((db) => db.msgs.push({ id: msgId(), conv, from: me, at: nowIso(), text: r.text.replace(/【追問】[^\n]*\s*$/, "").trim(), files: [], ai: true }));
+        if (!r.demo && uid() === me) { change((db) => db.msgs.push({ id: msgId(), conv, from: me, at: nowIso(), text: r.text.replace(/【追問】[^\n]*\s*$/, "").trim(), files: [], ai: true })); flushOrWarn(); }
       } catch (e) { R.toast(e.message || t("AI 發生錯誤，請再試一次。")); }
       aiBusy.delete(conv); notify();
     },
@@ -202,7 +253,7 @@ ${transcript(conv)}` });
   const overdue = (tk) => tk.status === "in_progress" && tk.due < today();
   const when = (iso) => { const d = new Date(iso), p = (x) => String(x).padStart(2, "0"); return `${d.toDateString() === new Date().toDateString() ? "" : `${d.getMonth() + 1}/${d.getDate()} `}${p(d.getHours())}:${p(d.getMinutes())}`; };
   const fileSize = (n) => (n >= 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
-  const fileChips = (files) => (files || []).map((f) => `<button type="button" class="file-chip" data-file="${esc(f.id)}" data-fname="${esc(f.name)}">📎 ${esc(f.name)} <span>${fileSize(f.size)}</span></button>`).join("");
+  const fileChips = (files) => (files || []).map((f) => `<button type="button" class="file-chip" data-file="${esc(f.id)}" data-fname="${esc(f.name)}"${f.url ? ` data-url="${esc(f.url)}"` : ""}>📎 ${esc(f.name)} <span>${fileSize(f.size)}</span></button>`).join("");
   // 文字裡的連結：站內新聞／法規連結（複製連結產生的）顯示成標題，點擊打開中央彈出視窗；其他網址照常開新分頁
   const linkify = (text) => esc(text).replace(/https?:\/\/[^\s<]+/g, (url) => {
     const raw = url.replace(/&amp;/g, "&"), m = raw.match(/#(intel\?news|regs\?reg)=([A-Za-z0-9_]+)/);
@@ -230,8 +281,9 @@ ${transcript(conv)}` });
     const ab = R.$("#asgBtn", v); if (ab) ab.onclick = assignDialog;
     R.$("#collabPage", v).addEventListener("click", (e) => {
       const tk = e.target.closest("[data-task]"); if (tk) return openTask(tk.dataset.task);
-      const f = e.target.closest("[data-file]"); if (f) return download(f.dataset.file, f.dataset.fname);
+      const f = e.target.closest("[data-file]"); if (f) return download(f.dataset.file, f.dataset.fname, f.dataset.url);
       const n = e.target.closest("[data-open-target]"); if (n) return R.openTarget(n.dataset.openTarget);
+      const rt = e.target.closest("[data-retry]"); if (rt) return R.collab.retry(rt.dataset.retry).then((err) => err && R.toast(err));
     });
     const tid = R.param("task"); if (tid && R.collab.task(tid)) openTask(tid);
   };
@@ -319,7 +371,7 @@ ${transcript(conv)}` });
           refs.innerHTML = `<h3>${t("相關資料")}${r.live ? ` <span class="tag-ai">AI</span>` : ""}</h3><ul>${R.taskRefs.resolve(r.files).map((f) => `<li><a href="${esc(f.href)}">${f.icon} ${esc(f.label)}</a>${f.why ? `<span>${esc(f.why)}</span>` : ""}</li>`).join("")}</ul>`;
           refs.querySelectorAll("a").forEach((a) => (a.onclick = () => leaveTask(tk, el)));
         });
-        el.addEventListener("click", (e) => { const f = e.target.closest("[data-file]"); if (f) download(f.dataset.file, f.dataset.fname); const n = e.target.closest("[data-open-target]"); if (n) R.openTarget(n.dataset.openTarget); });
+        el.addEventListener("click", (e) => { const f = e.target.closest("[data-file]"); if (f) download(f.dataset.file, f.dataset.fname, f.dataset.url); const n = e.target.closest("[data-open-target]"); if (n) R.openTarget(n.dataset.openTarget); });
         const form = el.querySelector("#tkSubmit");
         if (form) {
           if (drafts[id]) form.querySelector("#tkText").value = drafts[id];
@@ -339,9 +391,10 @@ ${transcript(conv)}` });
       } });
   }
 
-  async function download(id, name) {
+  async function download(id, name, url) {
+    if (url) { const a = Object.assign(document.createElement("a"), { href: url, download: name || "", target: "_blank", rel: "noopener" }); document.body.appendChild(a); a.click(); a.remove(); return; }   // 雲端的檔案
     try {
-      const f = await R.collab.getFile(id); if (!f) return R.toast(t("找不到檔案（檔案只存在上傳它的那台電腦）"));
+      const f = await R.collab.getFile(id); if (!f) return R.toast(t(server() ? "這個附件是舊版存在傳送者電腦裡的，還沒搬到雲端" : "找不到檔案（檔案只存在上傳它的那台電腦）"));
       const url = URL.createObjectURL(f.blob), a = Object.assign(document.createElement("a"), { href: url, download: name || f.name });
       document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 30000);
     } catch (e) { R.toast(t("無法讀取檔案")); }
@@ -425,7 +478,7 @@ ${transcript(conv)}` });
     const box = R.$("#chatBox", v); if (!box) return;
     const me = uid();
     if (!chatConv) {
-      box.innerHTML = `<h2 class="sec-h">${t("聊天室")}</h2><div class="conv-list">${R.collab.convs().map((c) => `<button type="button" class="conv" data-conv="${esc(c.id)}">${c.id === "all" ? `<span class="avatar conv-all" aria-hidden="true">全</span>` : R.avatar(c.id.slice(3).split("|").find((x) => x !== me))}
+      box.innerHTML = `<h2 class="sec-h">${t("聊天室")}</h2>${syncLine()}<div class="conv-list">${R.collab.convs().map((c) => `<button type="button" class="conv" data-conv="${esc(c.id)}">${c.id === "all" ? `<span class="avatar conv-all" aria-hidden="true">全</span>` : R.avatar(c.id.slice(3).split("|").find((x) => x !== me))}
         <span class="conv-main"><b>${esc(c.name)}</b><span>${c.last ? esc((c.last.ai ? "AI：" : c.last.from === me ? t("你：") : c.id === "all" && !c.last.sys ? nm(c.last.from) + "：" : "") + (c.last.text || (c.last.files.length ? "📎 " + c.last.files[0].name : "")).split("\n")[0]) : t("還沒有訊息")}</span></span>
         <span class="conv-side">${c.last ? `<span>${when(c.last.at)}</span>` : ""}${c.unread ? `<span class="badge hot">${c.unread}</span>` : ""}</span></button>`).join("")}</div>`;
       box.querySelectorAll("[data-conv]").forEach((b) => (b.onclick = () => { chatConv = b.dataset.conv; drawChat(v); }));
@@ -434,11 +487,11 @@ ${transcript(conv)}` });
     const c = R.collab.convs().find((x) => x.id === chatConv); if (!c) { chatConv = null; return drawChat(v); }
     const ms = R.collab.msgs(chatConv), draft = (box.querySelector("#chatText") || {}).value || ""; // 重畫時保留還沒送出的文字
     const drafting = aiBusy.has("draft:" + chatConv);
-    box.innerHTML = `<div class="chat-h"><button class="btn ghost back" type="button" id="chatBack">← ${t("返回")}</button><b>${esc(c.name)}</b>${R.collab.isManager() && ms.some((m) => !m.sys) ? `<button class="btn sm chat-tasks" type="button" id="chatTasks" ${drafting ? "disabled" : ""}>${t(drafting ? "AI 整理中…" : "討論轉任務")}</button>` : ""}</div>
+    box.innerHTML = `${syncLine()}<div class="chat-h"><button class="btn ghost back" type="button" id="chatBack">← ${t("返回")}</button><b>${esc(c.name)}</b>${R.collab.isManager() && ms.some((m) => !m.sys) ? `<button class="btn sm chat-tasks" type="button" id="chatTasks" ${drafting ? "disabled" : ""}>${t(drafting ? "AI 整理中…" : "討論轉任務")}</button>` : ""}</div>
       <div class="chat-body" id="chatBody">${ms.map((m) => m.sys
         ? `<div class="msg-sys"><div>${linkify(m.text)}</div>${m.task ? `<button type="button" class="linklike" data-task="${esc(m.task)}">${t("查看任務")}</button>` : ""}<span>${when(m.at)}</span></div>`
         : m.ai ? `<div class="bubble ai"><span class="b-from"><span class="tag-ai">AI</span> ${t("回覆 {n}", { n: esc(nm(m.from)) })}</span><div class="md">${R.md(m.text)}</div><span class="b-at">${when(m.at)}</span></div>`
-        : `<div class="bubble ${m.from === me ? "me" : ""}">${m.from !== me && chatConv === "all" ? `<span class="b-from">${esc(nm(m.from))}</span>` : ""}${m.text ? `<div>${linkify(m.text)}</div>` : ""}${m.files.length ? `<div class="file-list">${fileChips(m.files)}</div>` : ""}<span class="b-at">${when(m.at)}</span></div>`).join("") || `<div class="empty">${t("還沒有訊息，打聲招呼吧")}</div>`}${aiBusy.has(chatConv) ? `<div class="bubble ai"><span class="thinking">${t("AI 回覆中…")}</span></div>` : ""}</div>
+        : `<div class="bubble ${m.from === me ? "me" : ""}${m._pending ? " pending" : ""}">${m.from !== me && chatConv === "all" ? `<span class="b-from">${esc(nm(m.from))}</span>` : ""}${m.text ? `<div>${linkify(m.text)}</div>` : ""}${m.files.length ? `<div class="file-list">${fileChips(m.files)}</div>` : ""}<span class="b-at">${m._pending ? `${t("未送出")} <button type="button" class="linklike" data-retry="${esc(m.id)}">${t("重試")}</button>` : when(m.at)}</span></div>`).join("") || `<div class="empty">${t("還沒有訊息，打聲招呼吧")}</div>`}${aiBusy.has(chatConv) ? `<div class="bubble ai"><span class="thinking">${t("AI 回覆中…")}</span></div>` : ""}</div>
       <form class="chat-in" id="chatForm"><label class="btn icon-btn ghost file-btn" title="${t("附加檔案")}">📎<input type="file" id="chatFiles" multiple accept="${ACCEPT}" hidden></label>
         <textarea id="chatText" rows="1" placeholder="${t("輸入訊息，可貼上新聞連結；打 @AI 可以問 AI")}"></textarea><button class="btn primary" type="submit">${t("傳送")}</button></form>
       <div class="file-list chat-picked" id="chatPicked"></div>`;
@@ -446,20 +499,30 @@ ${transcript(conv)}` });
     R.collab.markRead(chatConv);
     box.querySelector("#chatBack").onclick = () => { chatConv = null; drawChat(v); };
     const tb = box.querySelector("#chatTasks"); if (tb) tb.onclick = () => discussionToTasks(chatConv);
-    const f = box.querySelector("#chatForm"), ta = f.querySelector("#chatText"), inp = f.querySelector("#chatFiles");
-    inp.onchange = () => { box.querySelector("#chatPicked").innerHTML = [...inp.files].map((x) => `<span class="file-chip">📎 ${esc(x.name)}</span>`).join(""); };
+    const f = box.querySelector("#chatForm"), ta = f.querySelector("#chatText"), inp = f.querySelector("#chatFiles");    inp.onchange = () => { box.querySelector("#chatPicked").innerHTML = [...inp.files].map((x) => `<span class="file-chip">📎 ${esc(x.name)}</span>`).join(""); };
     ta.onkeydown = (e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); f.requestSubmit(); } };
     f.onsubmit = async (e) => {
       e.preventDefault();
       const text = ta.value, conv = chatConv; ta.value = "";
       try {
-        await R.collab.send(conv, text, [...inp.files]);
-        if (AI_TAG.test(text)) R.collab.askAI(conv, text);
+        const err = await R.collab.send(conv, text, [...inp.files]);
+        if (err) R.toast(err);   // 訊息已留在畫面上標「未送出」，可以按重試
+        else if (AI_TAG.test(text)) R.collab.askAI(conv, text);
       } catch (x) { ta.value = text; R.toast(x.message || t("上傳失敗，請再試一次")); }
     };
     if (draft && !ta.value) ta.value = draft;
     ta.focus();
   }
+
+  // ---------- 同步狀態（F32）：聊天室上方一行字 ----------
+  function syncLine() {
+    const s = R.sync ? R.sync.label() : { cls: "local", text: t("本機模式：不會同步給團隊") };
+    const noFiles = R.files && R.files.notConfigured() ? `・${t("檔案儲存還沒設定")}` : "";
+    return `<div class="sync-st ${s.cls}" id="syncSt" role="status">${esc(s.text)}${esc(noFiles)}</div>`;
+  }
+  const drawSyncLine = () => { const el = document.getElementById("syncSt"); if (el) el.outerHTML = syncLine(); };
+  window.addEventListener("syncstatus", drawSyncLine);
+  window.addEventListener("filestatus", drawSyncLine);
 
   // ---------- 未讀：主選單「帳戶」旁的小紅點、下拉面板中「團隊協作」旁的數字 ----------
   R.renderChatBadge = () => {
@@ -479,6 +542,6 @@ ${transcript(conv)}` });
     if (R.renderBell) R.renderBell();
   };
   window.addEventListener("collabchange", refresh);
-  window.addEventListener("storage", (e) => { if (e.key === KEY) refresh(); });
+  window.addEventListener("storage", (e) => { if (e.key === KEY) { memDb = null; refresh(); } });
   window.addEventListener("hashchange", () => { if (R.current() !== "collab") { chatConv = null; calMonth = null; } });
 })();

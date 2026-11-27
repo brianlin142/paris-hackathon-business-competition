@@ -4,15 +4,30 @@
 
 ## 現在
 
-- **現在在做什麼**：2026-11-27 初始化四份文件（README、PROGRESS、ARCHITECTURE、CLAUDE）與 `scripts/check_architecture.py`，沒有改既有程式。
+- **現在在做什麼**：2026-11-27 完成「聊天紀錄與檔案改成存伺服器」（`README變更_20261127_聊天與檔案同步.md`，F28–F32），本機測試全過；等部署與線上驗證。
 - **下一步**：
-  1. Brian 回覆 README 裡的【待確認】，特別是 AI agent 要做的具體任務、複賽 demo 主線、週報要不要放回。
-  2. 依回覆寫第一份 README 變更文件（複賽版本），交給 Claude Code 實作。
-  3. 2026-12-05 複賽工作坊（至少半數組員出席）；2026-12-07 – 12-24 複賽收件。
+  1. **請 Aaron 在 Vercel 開 Blob**（步驟見 `部署說明.md`「檔案儲存」），然後部署。沒開之前文字訊息照常同步，附件與「檔案」頁上傳會顯示「檔案儲存還沒設定」。
+  2. 部署後在線上跑 README 變更第 5 節的手動 demo 腳本（兩台電腦，`pm@radar.demo`＋`exec@radar.demo`），順便看 Vercel 的 Function log。
+  3. 跟 Brian 討論工程預設的數字（`docs/plan-聊天與檔案同步.md` 第 3 節）。
+  4. Brian 回覆 README 裡的【待確認】（AI agent 的具體任務、複賽 demo 主線、週報要不要放回）。
+  5. 2026-12-05 複賽工作坊（至少半數組員出席）；2026-12-07 – 12-24 複賽收件。
 
 ## 紀錄（新的在上）
 
-### 2026-11-27
+### 2026-11-27 聊天紀錄與檔案改成存伺服器
+- 依 `README變更_20261127_聊天與檔案同步.md` 整合進 README（F28–F32、R11、R12、明確不做、待決定；F13、F14 狀態），計畫在 `docs/plan-聊天與檔案同步.md`。
+- **查到的實際原因**（本機用真的 `api/sync.js`＋記憶體資料庫模擬；線上的 Function log 沒查到，見整合時的判斷）：
+  1. 「檔案」頁的上傳以 data URL 存進 localStorage：3 個 1.4MB 的檔案就用掉 5.87M 字元，超過瀏覽器約 5M 字元的上限 → `js/collab.js` 的 `store()` 寫入失敗只跳 toast，訊息沒存進本機，`js/sync.js` 從 localStorage 讀要上傳的東西，所以也沒送到伺服器。**別人的檔案經同步合併進來時，也會塞滿其他人的 localStorage**，所以一個人上傳大檔，全隊的聊天都會壞。
+  2. 新電腦第一次同步（`since=0`）要一次拿全部，回應 5.60MB，超過 Vercel Function 回應上限 4.5MB；`tick()` 把錯誤吞掉，畫面看不出來。
+  3. 聊天附件本來就只在 IndexedDB（已知）。
+  4. 另外發現：`dev-server.js` 轉給 `api/sync.js`、`api/acct.js` 時會丟掉網址的查詢參數（`since=`），本機開發時每次同步都從頭拉。一起修掉。
+- 改動：
+  - 伺服器：新增 `api/files.js`（上傳權杖、刪除、記憶體模式的上傳與下載）與 `api/_files/blob.js`（Vercel Blob／記憶體）；`api/sync.js` 分批回應（500 筆或 1MB）、回應不帶 `b64`、拒絕 data URL、抽出 `writeItems()` 給伺服器端直接寫入；`vercel.json` 加 `/api/v1/files/*`；`package.json` 加 `@vercel/blob` 2.9.0。
+  - 前端：新增 `js/files.js`（上傳、刪除、搬移舊資料）；`js/sync.js` 改成伺服器為正本（`pushNow`、`flush`、分批拉、快取被清掉時重拉、同步狀態）；`js/collab.js` 送出訊息等伺服器確認、未送出可重試、附件上雲端、localStorage 滿了改用記憶體、聊天室上方顯示同步狀態；`js/library.js` 上傳到雲端、預覽限制大小、刪除時一併刪雲端檔案、沒設定 Blob 時顯示「檔案儲存還沒設定」。
+  - 測試：新增 `tools/test_files.mjs`（CS01–CS09 加 localStorage 塞滿的回歸測試，45 項全過）；既有 `test_sync.mjs`（27 項）、`test_acct.mjs`（62 項）、`test_api.js` 全過；`ACCT_MEMORY=1` 本機伺服器實測上傳、下載、同步 API 正常；Blob 模式的上傳權杖用假金鑰離線產生，內容正確。
+  - 文件：`部署說明.md` 加 Blob 設定步驟（請 Aaron 操作）；`.env.example` 加 `BLOB_READ_WRITE_TOKEN`；英文字串補進 `js/i18n-en.js`；ARCHITECTURE、CLAUDE.md 同步更新。
+
+### 2026-11-27 初始化文件
 - 初始化文件：新增 `README.md`、`PROGRESS.md`、`ARCHITECTURE.md`、`CLAUDE.md`、`scripts/check_architecture.py`（檢查目錄與資料表都寫進 ARCHITECTURE.md）。
 - 現有測試全部通過：`tools/test_api.js`、`tools/test_acct.mjs`（62 項）、`tools/test_sync.mjs`（27 項）。
 - 依新版文件規格（ARCHITECTURE 不限長度、要完整）補齊：ARCHITECTURE 第 2 節改成每個資料夾一張表、列出 git 追蹤的全部 83 個檔案；第 3 節寫出每張表與資料檔的欄位、型別、寫入與讀取的程式；第 4 節改成涵蓋全部頁面與背景工作（A1–A10、B1–B18、C1–C6）；第 5 節列出每個設定檔；第 7 節寫出每個測試檔測什麼。
@@ -89,6 +104,10 @@
 | 2026-11-27 | 初始化指令寫「至少有 `backend-spec.md`、`auth-spec.md`」 | 兩份在 `docs/` | 照實際位置連結 |
 | 2026-11-27 | `Claude協作流程.md` 寫初始化指令在 `claude/` 資料夾 | 在 repo 根目錄，而且有一份內容相同的 `(1)` 副本 | 不移動；Brian 同意後刪掉 `(1)` 副本，其餘一起 commit |
 | 2026-11-27 | `js/roles.js` 檔頭寫「首頁依 `ROLE_CONFIG[role].widgets` 排版」、`js/api.js` 檔頭寫「所有頁面只能呼叫 `window.API`」 | 首頁 `js/home.js` 直接讀 `R.allNews`、`R.collab`，沒有呼叫 `API.getHome`，也沒用 `widgets`；只有 `js/pages.js`、`js/components.js` 經過 `window.API` | 以程式為準：README R8 改成只約束 `js/pages.js`、`js/components.js`；ARCHITECTURE 照實寫；註解沒改，列入待辦 |
+| 2026-11-27 | README 變更第 2 節：先在線上網站重現（兩個瀏覽器、看 Vercel Function log） | 線上登入示範帳號被 Claude Code 的權限擋下，Vercel log 也沒有權限 | 改在本機用真的 `api/sync.js`＋記憶體資料庫重現，原因 1、2 都成立；線上 log 留到部署後驗證（下一步 2） |
+| 2026-11-27 | README 變更第 6 節：前端「可能需要 `@vercel/blob` 的 client upload」 | Vercel Function 的請求上限是 4.5MB，10MB 的檔案不能經過 Function 轉傳 | 瀏覽器用 jsdelivr 的 `@vercel/blob@2.9.0/client/+esm` 直接傳到 Blob，`api/files.js` 只發權杖；維持不需要打包工具。CDN 的 client 只確認過能下載與匯出 `put`，還沒在真的 Blob 上試 |
+| 2026-11-27 | F29：「前端不再把檔案內容寫進 localStorage 或 IndexedDB」 | 本機模式（沒設資料庫）沒有伺服器可以放檔案 | 照 README 變更「本機模式維持原本行為（R5）」：只有伺服器帳號模式改用雲端；本機模式仍用 data URL 與 IndexedDB。R12 加註 |
+| 2026-11-27 | F31：搬移「這台電腦還沒上傳的檔案和訊息」 | 伺服器上已有的舊紀錄（含 data URL）只有上傳者的瀏覽器有內容 | 伺服器回應一律拿掉 `b64`；上傳者下次登入時搬到雲端。搬之前別人看得到檔名，但下載處顯示「還沒搬到雲端」。Blob 路徑固定為 `scope/編號/檔名`，重跑或別台電腦再搬都會覆蓋同一份 |
 | 2026-11-27 | 初始化指令的 ARCHITECTURE 規格（樹狀到第二層、只列重要檔案） | Brian 後來給的新版規格要列出每個檔案、每個欄位 | 以新版為準重寫 ARCHITECTURE，並同步 `Claude協作流程.md` |
 
 ## 待辦
@@ -102,7 +121,11 @@
 - [ ] `部署說明.md` 部分過時：仍以 Claude 為主要模型、`ANTHROPIC_API_KEY` 為必要步驟、費用估算用 Claude 價格；現在 Ollama Cloud 優先。
 - [ ] `.env.example` 只列 `OLLAMA_API_KEY`、`ACCESS_CODE`；`ANTHROPIC_API_KEY`、`AUTH_SECRET`、`KV_REST_API_URL`、`KV_REST_API_TOKEN`、`OLLAMA_MODEL*`、`AI_PROXY` 等名稱沒列（清單見 ARCHITECTURE 第 5 節）。
 - [ ] 每日自動更新（爬蟲 repo 的 `update_radar.py`）還沒串 `node tools/translate-data.mjs`，新資料不會自動有英文。
-- [ ] 聊天室附件只存在傳送者的電腦（IndexedDB），別人打不開。
+- [x] 聊天室附件只存在傳送者的電腦（IndexedDB），別人打不開：2026-11-27 改存雲端（F29），線上要等 Vercel Blob 開好。
+- [ ] Vercel Blob 還沒開（要 Aaron 操作）；開好後要在線上驗證 Blob 模式的上傳（CDN 的 client `put`）、PDF 預覽（跨網域 iframe）、下載。
+- [ ] 檔案網址是公開的（`access: public`），簡報的「限制與風險」要寫；正式版要改私有儲存＋限時連結。
+- [ ] `tools/test_files.mjs` 沒有測 IndexedDB 附件的搬移（Node 沒有 IndexedDB），要在瀏覽器手動測一次。
+- [ ] `api/sync.js` 的 `pull()` 每次仍讀出所有集合（`hgetall`），伺服器上舊的大型 `library_uploads`（含 b64）在搬移前還是會被讀出來再丟掉；資料量變大時要改成依版本號索引。
 - [ ] 模型抽象層：`api/ai.js` 的 Ollama 網址寫死為 `https://ollama.com/api/chat`，要換成地端模型還不行。
 - [ ] `package.json` 沒有 `test` 指令，也沒有 CI；目前靠 CLAUDE.md 規則在 commit 前手動執行。
 - [ ] 「資料庫」已改名「檔案」，但 `js/library.js`、`js/library-data.js`、`mock_data/README.md`、`部署說明.md` 的說明文字還寫「資料庫頁」。

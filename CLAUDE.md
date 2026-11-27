@@ -13,5 +13,5 @@
 
 ```bash
 python3 scripts/check_architecture.py
-node tools/test_api.js && node tools/test_acct.mjs && node tools/test_sync.mjs
+node tools/test_api.js && node tools/test_acct.mjs && node tools/test_sync.mjs && node tools/test_files.mjs
 ```

@@ -6,6 +6,7 @@ import { Readable } from "node:stream";
 import * as ai from "./api/ai.js";
 import * as acct from "./api/acct.js";
 import * as sync from "./api/sync.js";
+import * as files from "./api/files.js";
 
 const PORT = Number(process.env.PORT) || 3000;
 const ROOT = process.cwd();
@@ -17,11 +18,12 @@ const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; ch
 http.createServer(async (req, res) => {
   const url = new URL(req.url, `http://${req.headers.host}`);
   if (url.pathname.startsWith("/api/v1/")) {   // 帳號 API：對應 vercel.json 的 rewrite；沒設資料庫時回報 enabled:false，網站改用本機模式
-    const shared = url.pathname.startsWith("/api/v1/shared/");
-    const handler = (shared ? sync : acct)[req.method];
+    const kind = url.pathname.startsWith("/api/v1/shared/") ? "sync" : url.pathname.startsWith("/api/v1/files/") ? "files" : "acct";   // 對應 vercel.json 的 3 條 rewrite
+    const handler = { sync, files, acct }[kind][req.method];
     if (!handler) { res.writeHead(405).end(); return; }
     const chunks = []; if (req.method !== "GET") for await (const ch of req) chunks.push(ch);
-    const target = new URL(shared ? "/api/sync" : "/api/acct", url); target.searchParams.set("p", url.pathname.slice("/api/v1/".length));
+    const target = new URL("/api/" + kind, url); target.searchParams.set("p", url.pathname.slice("/api/v1/".length));
+    for (const [k, v] of url.searchParams) if (k !== "p") target.searchParams.set(k, v);   // 例如 sync?since=、files/raw?path=
     const response = await handler(new Request(target, { method: req.method, headers: req.headers, body: req.method === "GET" ? undefined : Buffer.concat(chunks) }));
     res.writeHead(response.status, Object.fromEntries(response.headers)).end(Buffer.from(await response.arrayBuffer()));
     return;

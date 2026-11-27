@@ -3,7 +3,7 @@
 原生 JS 單頁網站＋3 支 Vercel Function（AI 代理、帳號、團隊共享），資料來自另一個 repo 的爬蟲匯出的靜態檔 `real-data.js`。
 
 - 最後更新：2026-11-27
-- 對應 commit：`9c7b753`（本文件依這個 commit 的程式寫成）
+- 對應 commit：`98ceab8` 之後的「聊天紀錄與檔案改成存伺服器」（F28–F32）這個 commit
 - 更新規則見文末。產品規格看 [README.md](README.md)，進度看 [PROGRESS.md](PROGRESS.md)。
 - 目標：只讀 README、PROGRESS、ARCHITECTURE 就能知道程式的最新狀況。
 
@@ -15,7 +15,9 @@
    │
    ├─ GET/POST /api/ai ──────────────────────────→ api/ai.js ──→ Ollama Cloud（優先）／Anthropic Claude（備用）
    ├─ /api/v1/...（vercel.json 轉成 /api/acct?p=）────→ api/acct.js ─┐
-   └─ /api/v1/shared/...（轉成 /api/sync?p=）─────────→ api/sync.js ─┴→ api/_acct/store.js ──→ Upstash Redis（REST）
+   ├─ /api/v1/shared/...（轉成 /api/sync?p=）─────────→ api/sync.js ─┼→ api/_acct/store.js ──→ Upstash Redis（REST，中繼資料）
+   ├─ /api/v1/files/...（轉成 /api/files?p=）─────────→ api/files.js ┘→ api/_files/blob.js ──→ 發上傳權杖、刪檔
+   └─ 用權杖直接上傳檔案（js/files.js，CDN 的 @vercel/blob client）──────────────────────→ Vercel Blob（檔案本體）
 
  爬蟲 repo（insurance-intel／Market-Insight-Platform，不在本 repo）
    └─ scripts/update_radar.py（本機 launchd，每天 08:00、18:00）──→ 寫出 real-data.js ──→ git push ＋ npx vercel deploy --prod
@@ -29,6 +31,8 @@
 | 帳號 API | Vercel Function，scrypt 密碼雜湊、HMAC 簽章 token | `api/acct.js` | 登入、個人資料、改密碼、管理員改權限與重設密碼、稽核 |
 | 團隊共享 API | Vercel Function，版本號增量同步 | `api/sync.js` | 聊天、任務、成員、圖表、上傳檔案、留言的跨電腦同步與可見範圍 |
 | 資料庫存取 | Upstash Redis REST（沒設定時可用記憶體 `ACCT_MEMORY=1`） | `api/_acct/store.js` | GET／SET／HASH／INCR 的薄包裝 |
+| 檔案 API | Vercel Function | `api/files.js` | 檔案上傳權杖（10MB 上限）、刪「檔案」頁上傳、記憶體模式的上傳與下載 |
+| 檔案儲存 | Vercel Blob（`@vercel/blob` 2.9.0；`access: public`）；沒設定時可用記憶體 `ACCT_MEMORY=1` | `api/_files/blob.js`、`js/files.js` | 聊天附件與「檔案」頁上傳的檔案本體 |
 | 本機開發伺服器 | Node.js `http` | `dev-server.js` | 提供靜態檔、模擬 Vercel 路由、沒有金鑰時把 AI 轉給正式站 |
 | 模擬資料產生器 | Python 3 標準函式庫（固定 seed） | `mock_data/` | 銀行銷量與客群 CSV、`mock/mock-db.js`、「檔案」頁的模擬檔案 |
 | 資料翻譯工具 | Node.js 腳本 | `tools/translate-data.mjs` | 把 `real-data.js` 新進的中文送 AI 翻成英文 |
@@ -59,7 +63,7 @@
 
 | 路徑 | 用途 | 重點 |
 |---|---|---|
-| `index.html` | 唯一的頁面 | 內含全站 CSS、頁首（`#nav`、搜尋、通知 `#bellBtn`、帳戶 `#userBtn`）、登入畫面、`#view`；最後依序載入所有 `<script>`（順序有依賴，見第 4 節 A1） |
+| `index.html` | 唯一的頁面 | 內含全站 CSS（含同步狀態 `.sync-st`、未送出訊息 `.bubble.pending`）、頁首（`#nav`、搜尋、通知 `#bellBtn`、帳戶 `#userBtn`）、登入畫面、`#view`；最後依序載入所有 `<script>`（順序有依賴，見第 4 節 A1） |
 | `core.js` | 全站核心 `window.R` | 狀態 `window.S`（localStorage `radar-state-v1`，`R.save`、`R.reset`）；資料存取 `R.allNews`、`R.allProducts`、`R.news`、`R.prod`、`R.reg`、`R.co`、`R.coName`；AI `R.AI`（`init`、`run`、`setCode`、`setModel`）；匯出 `R.exportXLSX`、`R.exportPPTX`（目前沒有入口）、`R.saveFile`；彈窗 `R.openSheet`、`R.openTop`、`R.textModal`、`R.toast`；追蹤 `R.follow`、`R.unfollow`；通知 `R.notifications`、`R.renderBell`；留言 `R.collabBlock`；路由 `R.ROUTES`、`R.NAV`、`R.renderNav`、`R.route`、`R.go`、`R.param`；全站搜尋 `R.search`；`R.ROUTES.rates` 轉到 `#market?item=rates` |
 | `auth.js` | 登入、密碼、權限、個人帳戶資料 | `R.authBoot`（先打 `auth/status` 決定伺服器或本機模式）、`R.acct`（帳號讀寫的唯一入口）、`R.session`、`R.account`、`R.can`、`R.perm`、`R.logout`、`R.pwDialog`、`R.resetPw`、`R.applyTheme`、`R.applyPrefs`、`R.authToken`；本機模式密碼用 SHA-256；錯 5 次鎖 30 秒 |
 | `boot.js` | 啟動與頂部工具列 | 通知與帳戶下拉面板、AI 設定視窗 `R.aiSheet`、語言切換 |
@@ -76,11 +80,11 @@
 | `views-system.js` | 追蹤與通知 `#watch`、後台 `#admin`、AI 可信度 `#trust`、Demo 導覽 | `R.ROUTES.watch`、`R.ROUTES.admin`（分頁 N1 資料來源、N2 公司與戰場、N3 使用者與權限、N4 AI 用量、N5 操作紀錄、N6 分類與標籤；限管理員）、`R.ROUTES.trust`、`R.tour`（5 步）；檔頭寫的「M 團隊協作」已搬到 `js/collab.js` |
 | `data-live.js` | **停用**：舊版爬蟲匯出 `window.RADAR_LIVE` | 由 Market-Insight-Platform `web/export_radar.py` 產生（2026-10-05）；`index.html` 沒有載入 |
 | `live.js` | **停用**：把 `RADAR_LIVE` 併進資料 | `index.html` 沒有載入 |
-| `dev-server.js` | 本機開發伺服器 | `npm run dev`；`/api/v1/shared/*` → `api/sync.js`、`/api/v1/*` → `api/acct.js`、`/api/ai` → `api/ai.js` 或轉發到 `AI_PROXY`；擋 `.env` 與 `node_modules`；不部署（`.vercelignore`） |
-| `package.json` | Node 套件設定 | 名稱 `product-intel-radar`、`type: module`、`scripts.dev`、Node ≥20、相依 `@anthropic-ai/sdk`；沒有 `test` 指令 |
+| `dev-server.js` | 本機開發伺服器 | `npm run dev`；`/api/v1/shared/*` → `api/sync.js`、`/api/v1/files/*` → `api/files.js`、`/api/v1/*` → `api/acct.js`（查詢參數會一起轉過去）、`/api/ai` → `api/ai.js` 或轉發到 `AI_PROXY`；擋 `.env` 與 `node_modules`；不部署（`.vercelignore`） |
+| `package.json` | Node 套件設定 | 名稱 `product-intel-radar`、`type: module`、`scripts.dev`、Node ≥20、相依 `@anthropic-ai/sdk`、`@vercel/blob`（2.9.0）；沒有 `test` 指令 |
 | `package-lock.json` | 套件鎖定檔 | npm 產生 |
-| `vercel.json` | Vercel 設定 | `api/ai.js` 最長 300 秒；rewrites：`/api/v1/shared/:path*` → `/api/sync?p=`、`/api/v1/:path*` → `/api/acct?p=` |
-| `.env.example` | 環境變數範本 | 只列 `OLLAMA_API_KEY`、`ACCESS_CODE`（完整清單見第 5 節） |
+| `vercel.json` | Vercel 設定 | `api/ai.js` 最長 300 秒；rewrites（順序有關係）：`/api/v1/shared/:path*` → `/api/sync?p=`、`/api/v1/files/:path*` → `/api/files?p=`、`/api/v1/:path*` → `/api/acct?p=` |
+| `.env.example` | 環境變數範本 | 列 `OLLAMA_API_KEY`、`ACCESS_CODE`、`BLOB_READ_WRITE_TOKEN`（完整清單見第 5 節） |
 | `.gitignore` | git 排除 | `node_modules/`、`.env*`（保留 `.env.example`）、`.vercel`、`__pycache__/`、`tools/screenshots/` |
 | `.vercelignore` | 部署排除 | `.env*`、`dev-server.js`、`部署說明.md`、`.DS_Store`、`商品情報雷達_後端交接/` |
 | `README.md` | 產品規格 | 見文件分工 |
@@ -89,7 +93,8 @@
 | `CLAUDE.md` | 給 Claude Code 的規則 | 短 |
 | `Claude協作流程.md` | 跟 Claude／Claude Code 的合作流程、README 變更文件的寫法、四份文件的規格 | 從 ballast 專案搬來 |
 | `初始化指令_市場數據整合系統.md` | 建立四份文件的初始化指令與產品背景 | 2026-11-27 用過一次 |
-| `部署說明.md` | 部署、登入、帳號系統、同步、自動更新、檔案頁的操作說明 | 部分過時（見 PROGRESS 待辦）；不部署 |
+| `README變更_20261127_聊天與檔案同步.md` | README 變更文件：聊天紀錄與檔案改成存伺服器（F28–F32、R11、R12、CS01–CS09） | 已整合進 README；計畫在 `docs/plan-聊天與檔案同步.md` |
+| `部署說明.md` | 部署、登入、帳號系統、同步、檔案儲存（Vercel Blob）、自動更新、檔案頁的操作說明 | 部分過時（見 PROGRESS 待辦）；不部署 |
 
 ### 2.2 `.vscode/`
 
@@ -105,9 +110,12 @@
 | `api/` | Vercel Function，每個檔案對應一個 `/api/<名稱>` 路徑 | |
 | `api/ai.js` | AI 代理 | `GET`：健康檢查 `{ ok, provider, needCode, authorized, models }`；`POST`：`{ messages, images?, tier, model? }` → NDJSON `{"t":…}`… `{"done":true}` 或 `{"error":代碼}`；`provider()` 有 `OLLAMA_API_KEY` 用 Ollama、否則 Anthropic；`authorized()` 比對 `x-access-code`；`buildMessages()` 限 40 則、40 萬字、4 張圖；`ollamaStream()`；Claude 用 `claude-opus-5-5`＋伺服器端備援模型 |
 | `api/acct.js` | 帳號 API（對外 `/api/v1/...`） | 路徑：`auth/status`、`auth/login`、`me`（GET／PATCH）、`me/password`、`me/logins`、`users`、`admin/users`、`admin/users/{id}`（PATCH）、`admin/users/{id}/reset-password`；`ensureSeed()` 建 6 個示範帳號（預設密碼 `cardif2026`）；token 14 天；匯出 `ApiError`、`fail`、`json`、`ok`、`enabled`、`authed` 給 `api/sync.js` 用 |
-| `api/sync.js` | 團隊共享 API（對外 `/api/v1/shared/...`） | `GET sync?since=<ver>` → `pull()`；`POST push` `{ items:[{c,id,u,d}] }` → `push()`；`allowed()` 寫入檢查、`visible()` 讀取範圍；一次最多 200 筆、每集合最多 2 萬筆；沒有刪除功能 |
+| `api/sync.js` | 團隊共享 API（對外 `/api/v1/shared/...`），伺服器是正本 | `GET sync?since=<ver>&after=<集合\|編號>` → `pull()`：依（版本號、鍵）排序分批，每批最多 `PAGE_ITEMS` 500 筆或 `PAGE_BYTES` 1MB，回 `{ ver, after, more, items }`；回應用 `slim()` 拿掉舊紀錄的 `b64`（標 `legacy`）；`POST push` `{ items:[{c,id,u,d}] }` → `writeItems(uid, items)`（匯出，伺服器端也能直接呼叫）；`allowed()` 寫入檢查、`visible()` 讀取範圍；`collab_msgs`、`collab_tasks`、`library_uploads` 拒絕 data URL（400 `file_data`）；一次最多 200 筆、每集合最多 2 萬筆；沒有刪除功能 |
+| `api/files.js` | 檔案 API（對外 `/api/v1/files/...`） | `GET status` → `{ enabled, mode, max_bytes }`；`POST token` `{ id?, name, size, type, scope:"library"\|"chat" }` → Blob 模式 `{ mode, id, pathname, token, by }`、記憶體模式 `{ mode, id, pathname, upload_url, url, by }`；`POST delete` `{ id }`（只有上傳者或主管能刪「檔案」頁的上傳，連雲端檔案一起刪）；記憶體模式 `PUT put?path=`、`GET raw?path=`；`MAX_FILE` 10MB；沒設定時 503 `not_configured` |
 | `api/_acct/` | 共用模組（底線開頭，Vercel 不當成 API 路徑） | |
 | `api/_acct/store.js` | Redis 存取層 | `configured`、`get`、`set`、`setIfAbsent`、`hmget`、`hset`、`hgetall`、`hlen`、`incr`、`counter`；有 `KV_REST_API_URL` 時打 Upstash REST，否則用記憶體 Map |
+| `api/_files/` | 檔案儲存的共用模組（底線開頭，Vercel 不當成 API 路徑） | |
+| `api/_files/blob.js` | 檔案本體的儲存 | `mode()`（`blob`／`memory`／`null`）、`clientToken(pathname, maxBytes)`（`generateClientTokenFromReadWriteToken`：10 分鐘、不加亂數後綴、可覆蓋）、`memPut`、`memGet`、`memSize`、`remove(url, pathname)`（Blob 用 `del`） |
 
 ### 2.4 `assets/`
 
@@ -125,6 +133,7 @@
 | `docs/` | 正式版後端交接規格（2026-10 初版） | 計畫寫在 `docs/plan-<主題>.md` |
 | `docs/backend-spec.md` | 第 1 批：Supabase 資料表、列舉值、FastAPI 端點、偵測規則 | 未實作；前端 `js/api.js` 照這份的欄位 |
 | `docs/auth-spec.md` | 第 2 批：帳號系統的資料表與 API | 未照這份用 Supabase 實作；實際用 `api/acct.js`＋Redis |
+| `docs/plan-聊天與檔案同步.md` | F28–F32 的計畫：重現結果、做法、工程預設、限制 | 2026-11-27 |
 
 ### 2.6 `js/`
 
@@ -137,12 +146,13 @@
 | `js/home.js` | 首頁 `#home` | `R.ROUTES.home`；3 張輪播海報，主題依角色 `ORDER`（`comp` 競品、`rate` 利率、`reg` 法規、`mkt` 市場、`week` 本週重點）；最新情報 5 則；我的任務（成員看進行中、主管看待審核）；資料直接讀 `R.allNews`、`R.collab`，不經 `window.API` |
 | `js/pages.js` | 事件、商品、比較頁 | `R.ROUTES.event`（`#event?id=`）、`R.ROUTES.products`、`R.ROUTES.product`（`#product?id=`）、`R.ROUTES.compare`（`#compare?ids=`）、`R.productFilter`；資料只透過 `window.API` |
 | `js/account.js` | 個人帳戶 `#account` | `R.ROUTES.account`：基本資料 → 安全性 → 偏好設定 → 部門與權限；讀寫透過 `R.acct` |
-| `js/collab.js` | 團隊協作 `#collab` | `R.ROUTES.collab`；資料層 `R.collab`：`members`、`addMember`、`removeMember`、`tasks`、`assign`、`submit`、`review`、`taskNotifs`、`convs`、`msgs`、`send`、`askAI`（@AI）、`draftTasks`（討論轉任務）、`markRead`、`unreadTotal`、`isManager`；任務行事曆；附件存 IndexedDB `radar-files`（每檔上限 10MB）；`R.renderChatBadge` |
+| `js/collab.js` | 團隊協作 `#collab` | `R.ROUTES.collab`；資料層 `R.collab`：`members`、`addMember`、`removeMember`、`tasks`、`assign`、`submit`、`review`、`taskNotifs`、`convs`、`msgs`、`send`（伺服器模式先標 `_pending`，`R.sync.pushNow` 成功才算送出，失敗回錯誤字串）、`retry`、`askAI`（@AI）、`draftTasks`（討論轉任務）、`markRead`、`unreadTotal`、`isManager`；給 `js/sync.js` 的 `_load`、`_store`（localStorage 寫不進去時改用記憶體）、`_ack`、`_syncTeam`；給 `js/files.js` 的 `_migrateFiles`；附件：伺服器模式經 `R.files.upload` 上雲端，本機模式存 IndexedDB `radar-files`（每檔上限 10MB）；任務變動後 `flushOrWarn()`；聊天室上方 `syncLine()` 顯示同步狀態；任務行事曆；`R.renderChatBadge` |
 | `js/task-refs.js` | 任務的「相關資料」 | `R.taskRefs.suggest({ title, desc, role, roleName })`（AI 挑最多 6 個站內連結，失敗時關鍵字比對最多 4 個）、`R.taskRefs.resolve` |
 | `js/chartlab.js` | AI 製圖助手 `#chartlab` | `R.ROUTES.chartlab`；內建 17 份資料集（`products`、`rates_company`、`rates_trend`、`premium_annual`、`premium_monthly`、`fx_share`、`company_indicators`、`supply`、`news`、`regs`、`shelf`、`macro_monthly`、`aud_mortgage_age`、`aud_mortgage_loan`、`aud_mortgage_terms`、`aud_population`、`macro_cbc`）＋使用者上傳；AI 回 JSON 計畫、程式檢查並計算；圖種：長條、折線、堆疊、散布、時間軸、比較表、流程圖（Mermaid）、心智圖（自畫 SVG）；團隊圖表庫與分享連結 `#chartlab?chart=` |
-| `js/library.js` | 「檔案」頁 `#library` | `R.ROUTES.library`、`R.library`（`get`、`link`）；5 個資料夾 `sales`、`customers`、`product`、`actuarial`、`admin`；上傳（讀 Excel 預覽、存成 data URL）、下載、主管刪除上傳檔、PDF 預覽（pdf.js） |
+| `js/library.js` | 「檔案」頁 `#library` | `R.ROUTES.library`、`R.library`（`get`、`link`）；5 個資料夾 `sales`、`customers`、`product`、`actuarial`、`admin`；上傳：伺服器模式經 `R.files.upload` 上雲端、紀錄只存網址與預覽（`PREVIEW` 上限 5 個工作表 × 200 列 × 30 欄、15 萬字元），本機模式存 data URL（8MB）；沒設定 Blob 時上傳鈕顯示「檔案儲存還沒設定」；下載、上傳者或主管刪除（`deleteUpload` 先 `R.files.remove` 再寫墓碑）、PDF 預覽 |
 | `js/library-data.js` | 「檔案」頁清單與預覽 `window.LIBRARY_FILES` | 自動產生，**不可手改**；12 筆，全部是模擬資料 |
-| `js/sync.js` | 團隊共享資料的背景同步 | `R.sync`：`start(userId, token)`（`auth.js` 登入伺服器帳號後呼叫）、`stop`、`tick`、`enabled`、`now`；`localItems()` 收集本機可上傳的項目；監聽 `collabchange`、`syncdirty` |
+| `js/sync.js` | 團隊共享資料同步，伺服器為正本 | `R.sync`：`start(userId, token)`（`auth.js` 登入伺服器帳號後呼叫；檢查快取標記、跑 `R.files.migrate()`、第一次同步）、`stop`、`enabled`、`now`、`flush`（立刻推送並等結果）、`pushNow(items)`（直接寫伺服器）、`status()`、`label()`；`localItems()` 收集本機可上傳的項目、`clean()` 拿掉 `_` 開頭欄位與 `b64`；`pull()` 分批拉到 `more:false`；發出 `syncstatus`、`collabchange`、`syncchange`；監聽 `collabchange`、`syncdirty`、`online`、`offline` |
+| `js/files.js` | 檔案上傳（伺服器帳號模式） | `R.files`：`status()`（發出 `filestatus`）、`ready()`、`notConfigured()`、`upload(file, { scope, id, name })` → `{ id, name, type, size, url, path, by, at }`（Blob 模式用 CDN 的 `@vercel/blob@2.9.0/client` `put`）、`remove(id)`、`migrate()`（F31：data URL 與 IndexedDB 附件搬到雲端）、`reset()`、`MAX` |
 | `js/i18n.js` | 介面語言 | `window.I18N`：`t`（介面文字）、`d`（資料文字）、`tr`、`apply`（`data-i18n*` 屬性）、`setLang`、`missing`、`lang` |
 | `js/i18n-en.js` | 介面英文字典第一批 `window.I18N_EN` | 頁首、選單、登入、帳戶、首頁、事件／商品／比較頁、後台使用者與權限 |
 | `js/i18n-en-legacy.js` | 介面英文字典第二批 | 舊頁面（情報、法規、市場、競爭公司、AI 助理、追蹤、協作、後台、可信度、搜尋、導覽） |
@@ -186,6 +196,7 @@
 | `tools/test_api.js` | `js/api.js` mock 模式測試 | 見第 7 節 |
 | `tools/test_acct.mjs` | 帳號 API 測試 | 見第 7 節 |
 | `tools/test_sync.mjs` | 團隊共享 API 測試 | 見第 7 節 |
+| `tools/test_files.mjs` | 聊天與檔案同步的驗收測試 CS01–CS09 | 見第 7 節 |
 | `tools/translate-data.mjs` | 爬蟲資料翻譯 | 先查 `js/i18n-en.js`、`js/i18n-data-en.js`、既有 `real-data-en.js`，查不到才送 AI；`--check` 只列缺幾筆；需要 `ANTHROPIC_API_KEY` 或 `OLLAMA_API_KEY` |
 
 ## 3. 資料與儲存
@@ -207,7 +218,7 @@
 | `shared:ver` | 團隊共享的遞增版本號 | int | `api/sync.js` | `api/sync.js` |
 | `shared:{集合}` | 每個集合一個 hash，欄位＝項目編號 | `u` int（更新時間 ms）、`ver` int、`by` str（上傳者）、`d` {}（內容，見下表） | `api/sync.js` | `api/sync.js` |
 
-`shared:{集合}` 的集合（`api/sync.js` 的 `COLLS`）。內容 `d` 的格式跟瀏覽器裡的資料相同（3.5）。
+`shared:{集合}` 的集合（`api/sync.js` 的 `COLLS`）。內容 `d` 的格式跟瀏覽器裡的資料相同（3.5），但不含 `_` 開頭的本機欄位與 `b64`。`collab_msgs`、`collab_tasks`、`library_uploads` 不接受 data URL。
 
 | 集合 | 內容 | 誰看得到 | 誰能寫 | 單筆上限 |
 |---|---|---|---|---|
@@ -218,7 +229,17 @@
 | `charts` | AI 製圖助手的團隊圖表庫 | 所有人 | 所有人 | 60KB |
 | `chart_uploads` | 製圖助手上傳的資料集 | 所有人 | 所有人 | 700KB |
 | `comments` | 留言（編號 `key\|ts\|u\|hash`） | 所有人 | 所有人 | 60KB |
-| `library_uploads` | 「檔案」頁使用者上傳的檔案 | 所有人 | 所有人 | 2MB |
+| `library_uploads` | 「檔案」頁使用者上傳的檔案紀錄（中繼資料、網址、小預覽；不含檔案內容） | 所有人 | 所有人 | 200KB |
+
+### 3.1a 檔案儲存（Vercel Blob；測試與本機開發用記憶體）
+
+| 路徑 | 內容 | 寫入 | 讀取 |
+|---|---|---|---|
+| `library/{編號}/{檔名}` | 「檔案」頁上傳的檔案本體（編號＝紀錄的 `id`，例如 `up_xxx`） | 瀏覽器（`js/files.js`，用 `api/files.js` 發的權杖） | 任何拿到網址的人（`access: public`）；`api/files.js` 刪除 |
+| `chat/{編號}/{檔名}` | 聊天附件與任務提交的附件（編號＝`f_xxx`） | 同上 | 同上 |
+
+- 單檔上限 10MB（`api/files.js` 的 `MAX_FILE`，權杖也帶這個上限）。路徑固定、可覆蓋，所以重傳同一個檔案不會多一份。
+- 中繼資料存在訊息的 `files[]` 或 `library_uploads` 紀錄：`id` str、`name` str、`type` str、`size` int、`url` str、`path` str（`library_uploads` 另有 `by`、`folder` 等，見 3.5）。
 
 ### 3.2 `real-data.js`：`window.REAL_DATA`
 
@@ -286,11 +307,11 @@ CSV（全部有 `is_mock` bool 欄）：
 | `radar-state-v1:code` | localStorage | 團隊密碼 str | `core.js`（`AI.setCode`） | `core.js` |
 | `radar-state-v1:session` | sessionStorage 或 localStorage（勾「記住我」） | 登入狀態 {`uid`、token…} | `auth.js` | `auth.js` |
 | `radar-state-v1:last`、`radar-state-v1:lock` | localStorage | 上次登入帳號；本機模式的鎖定 | `auth.js` | `auth.js` |
-| `radar-collab-v1` | localStorage | `tasks` [{`id` str、`batch` str、`title` str、`desc` str、`due` str、`type` str（個人／`group`）、`assignees` str[]、`by` str、`createdAt` str、`status` str（`in_progress`／`submitted`／`done`…）、`submissions` [{`by`、`at`、`text`、`files`}]、`history` [{`at`、`by`、`action`、`comment`?}]}]；`msgs` [{`id` str、`conv` str（`all` 或 `dm:a\|b`）、`from` str、`at` str、`text` str、`files` [{`id`、`name`、`type`、`size`}]、`sys` bool?、`task` str?、`ai` bool?}]；`reads` {uid: {conv: 時間 str}}；`members` {`added` [{`id`、`name`、`role`…}]、`removed` str[]} | `js/collab.js`、`js/sync.js`（合併） | `js/collab.js`、`js/home.js`、`js/sync.js` |
+| `radar-collab-v1` | localStorage（寫不進去時暫存在記憶體） | `tasks` [{`id` str、`batch` str、`title` str、`desc` str、`due` str、`type` str（個人／`group`）、`assignees` str[]、`by` str、`createdAt` str、`status` str（`in_progress`／`submitted`／`done`…）、`submissions` [{`by`、`at`、`text`、`files`（同訊息的 `files`）}]、`history` [{`at`、`by`、`action`、`comment`?}]}]；`msgs` [{`id` str、`conv` str（`all` 或 `dm:a\|b`）、`from` str、`at` str、`text` str、`files` [{`id`、`name`、`type`、`size`、`url` str?、`path` str?}]（伺服器模式有 `url`）、`sys` bool?、`task` str?、`ai` bool?、`_pending` bool?（只在本機：還沒送到伺服器）}]；`reads` {uid: {conv: 時間 str}}；`members` {`added` [{`id`、`name`、`role`…}]、`removed` str[]}；`_cache` {uid: 快取標記 str}（跟 `radar-sync-v1:` 的 `cid` 對不上就從頭重拉） | `js/collab.js`、`js/sync.js`（合併） | `js/collab.js`、`js/home.js`、`js/sync.js` |
 | `radar-charts-v1` | localStorage | [{`id` str、`title` str、`q` str、`plan` {}、`conclusion` str、`by` str、`byName` str、`at` str、`snapshot` str、`live` bool}] | `js/chartlab.js`、`js/sync.js` | `js/chartlab.js`、`js/sync.js` |
 | `radar-chartlab-uploads-v1` | localStorage | [{`id` str、`name` str、`source` str、`desc` str、`rows` [{欄位: 值}]}] | `js/chartlab.js`、`js/sync.js` | `js/chartlab.js`、`js/sync.js` |
-| `radar-library-uploads-v1` | localStorage | [{`id` str、`by` str、`name` str、`folder` str、`dept` str、`desc` str、`updated` str、`size` int、`type` str、`keywords` []、`b64` str（data URL）、`sheets`?}] | `js/library.js`、`js/sync.js` | `js/library.js`、`js/sync.js` |
-| `radar-sync-v1:` | localStorage（後面接帳號編號） | `ver` int、`h` {項目: 雜湊}（上次同步的紀錄） | `js/sync.js` | `js/sync.js` |
+| `radar-library-uploads-v1` | localStorage | [{`id` str、`by` str、`name` str、`folder` str、`dept` str、`desc` str、`updated` str、`size` int、`type` str、`keywords` []、`url` str?、`path` str?（伺服器模式）、`b64` str?（本機模式或還沒搬移的舊檔，不會推上伺服器）、`legacy` bool?（伺服器上的舊紀錄，內容還沒搬到雲端）、`sheets`?（預覽）、`deleted` bool?（墓碑）}] | `js/library.js`、`js/sync.js`、`js/files.js`（搬移） | `js/library.js`、`js/sync.js`、`js/files.js` |
+| `radar-sync-v1:` | localStorage（後面接帳號編號） | `ver` int、`after` str（分批拉到一半的位置）、`cid` str（快取標記）、`h` {集合: {項目: 雜湊}}（上次同步的紀錄） | `js/sync.js` | `js/sync.js` |
 | `radar-task-refs-v3` | localStorage | {任務編號: [{`id`、`why`}]}（AI 挑的相關資料） | `js/collab.js` | `js/collab.js`、`js/task-refs.js` |
 | `radar-ai-model` | localStorage | 使用者選的模型 str（`auto` 或模型編號） | `core.js` | `core.js` |
 | `radar-lang` | localStorage | `zh`／`en` | `js/i18n.js` | `js/i18n.js` |
@@ -298,7 +319,7 @@ CSV（全部有 `is_mock` bool 欄）：
 | `radar-market-open` | localStorage | 市場數據展開的分類 | `views-market.js` | `views-market.js` |
 | `demo_role` | localStorage | 示範角色 str | `js/roles.js` | `js/roles.js` |
 | `mock_banner_closed` | localStorage | 是否關掉模擬資料橫幅 | `js/components.js` | `js/components.js` |
-| `radar-files` | IndexedDB（store `files`，keyPath `id`） | {`id`、`name`、`type`、`size`、`blob`}，聊天室附件，**只在傳送者的電腦** | `js/collab.js` | `js/collab.js` |
+| `radar-files` | IndexedDB（store `files`，keyPath `id`） | {`id`、`name`、`type`、`size`、`blob`}，**本機模式**的聊天附件（只在傳送者的電腦）；伺服器模式不再寫入，舊的由搬移上傳後刪掉 | `js/collab.js` | `js/collab.js`（含 `_migrateFiles`） |
 
 ### 3.6 外部資料來源（都由爬蟲 repo 抓取）
 
@@ -311,19 +332,20 @@ CSV（全部有 `is_mock` bool 欄）：
 - AI 金鑰：只在 Vercel 環境變數；團隊密碼只存在使用者自己的瀏覽器。
 - 銀行銷量、客群輪廓、保費樣本、投資標的：沒有公開來源，`real-db.js` 清空。
 - 刪除紀錄：同步沒有刪除功能，訊息、任務、圖表不會被同步刪除。
+- 伺服器帳號模式下，檔案內容不進 localStorage、IndexedDB、Redis（README R12）；只存中繼資料與網址。
 
 ## 4. 主要流程
 
 ### A. 共通
 
 **A1 打開網站**
-1. `index.html` 依序載入：`mock/mock-db.js` → `js/api.js` → `js/roles.js` → `js/i18n.js` → `js/i18n-en.js` → `js/i18n-en-legacy.js` → `js/i18n-data-en.js` → `js/components.js` → `data.js` → `real-data.js` → `real-data-en.js` → `real-merge.js` → `real-db.js` → `js/mock-summaries.js` → `core.js` → `charts.js` → `views-intel.js` → `views-product.js` → `views-market.js` → `views-ai.js` → `views-system.js` → `js/home.js` → `js/pages.js` → `js/account.js` → `js/library-data.js` → `js/library.js` → `js/task-refs.js` → `js/collab.js` → `js/chartlab.js` → `js/sync.js` → `auth.js` → `boot.js`。
+1. `index.html` 依序載入：`mock/mock-db.js` → `js/api.js` → `js/roles.js` → `js/i18n.js` → `js/i18n-en.js` → `js/i18n-en-legacy.js` → `js/i18n-data-en.js` → `js/components.js` → `data.js` → `real-data.js` → `real-data-en.js` → `real-merge.js` → `real-db.js` → `js/mock-summaries.js` → `core.js` → `charts.js` → `views-intel.js` → `views-product.js` → `views-market.js` → `views-ai.js` → `views-system.js` → `js/home.js` → `js/pages.js` → `js/account.js` → `js/files.js` → `js/library-data.js` → `js/library.js` → `js/task-refs.js` → `js/collab.js` → `js/chartlab.js` → `js/sync.js` → `auth.js` → `boot.js`。
 2. `core.js` 讀 `radar-state-v1` 建 `window.S`；各 `views-*.js`、`js/*.js` 在 `R.ROUTES` 註冊頁面。
 3. `boot.js` 最後呼叫 `R.authBoot()`（`auth.js`）：打 `GET api/v1/auth/status`，`enabled:true` → 伺服器模式；否則本機模式。有登入狀態就直接進站，否則顯示登入畫面。
 4. `boot.js` 接著呼叫 `R.AI.init()`（`core.js`）：打 `GET api/ai` 檢查 AI 狀態，`R.renderAIChip` 顯示「AI 即時連線」或「AI 未登入」。
 
 **A2 登入、登出**
-1. 伺服器模式：`auth.js` → `POST api/v1/auth/login` → `api/acct.js` `login()`（鎖定檢查 `acct:lock:{email}`、`checkPw`、寫 `logins`）→ 回 token；`auth.js` 存進 `radar-state-v1:session`，呼叫 `R.sync.start`。
+1. 伺服器模式：`auth.js` → `POST api/v1/auth/login` → `api/acct.js` `login()`（鎖定檢查 `acct:lock:{email}`、`checkPw`、寫 `logins`）→ 回 token；`auth.js` 存進 `radar-state-v1:session`，呼叫 `R.sync.start`（流程 C1）。
 2. 本機模式：`auth.js` 比對 `S.users` 裡的 SHA-256 雜湊（沒改過密碼就是 `cardif2026`）。
 3. 登入後 `R.applyPrefs`、`R.applyTheme`，`R.route()` 進首頁或 hash 指定的頁面。登出：`R.logout` 清 session、`R.sync.stop`。
 
@@ -374,7 +396,7 @@ CSV（全部有 `is_mock` bool 欄）：
 
 **B12 AI 可信度 `#trust`** — `views-system.js` `R.ROUTES.trust`：資料來源（`REAL_DATA.sources`）、限制、人工覆核、正式版架構說明。
 
-**B13 檔案 `#library`** — `js/library.js` `R.ROUTES.library`：`window.LIBRARY_FILES`＋`radar-library-uploads-v1` → 5 個資料夾、跨資料夾搜尋 → 預覽（工作表、文件文字、PDF 用 pdf.js）→ 下載（`assets/library/` 或上傳的 data URL）→ 上傳（`buildUploadRecord`，Excel 用 SheetJS 讀預覽）→ 主管可刪除上傳檔；`#library?file=<id>` 直接打開。
+**B13 檔案 `#library`** — `js/library.js` `R.ROUTES.library`：`window.LIBRARY_FILES`＋`radar-library-uploads-v1` → 5 個資料夾、跨資料夾搜尋 → 預覽（工作表、文件文字、PDF 用 iframe）→ 下載（`assets/library/`、雲端網址或本機 data URL；舊檔還沒搬到雲端時顯示說明）→ 上傳（`buildUploadRecord`：伺服器模式流程 C7、本機模式 data URL；Excel 用 SheetJS 讀預覽，`capSheets` 限制大小）→ 寫 `radar-library-uploads-v1`、發 `syncdirty` → 上傳者或主管可刪除（`deleteUpload` → `R.files.remove` → `api/files.js` `remove()` 刪雲端檔案 → 寫墓碑）；`#library?file=<id>` 直接打開。
 
 **B14 個人帳戶 `#account`** — `js/account.js` `R.ROUTES.account` → `R.acct` 讀寫：伺服器模式打 `me`（PATCH）、`me/password`、`me/logins`；本機模式寫 `S.users`。
 
@@ -382,10 +404,11 @@ CSV（全部有 `is_mock` bool 欄）：
 
 **B16 團隊協作 `#collab`**
 1. `js/collab.js` `R.ROUTES.collab`：左邊任務（清單、行事曆），右邊聊天室（群組 `all`、私訊 `dm:a|b`）。
-2. 指派：`R.collab.assign` → 寫 `radar-collab-v1.tasks`＋系統訊息 → 發 `collabchange`。提交：`R.collab.submit`（附件 `putFile` 存 IndexedDB `radar-files`）。審核：`R.collab.review`（完成或退回）。
+2. 指派：`R.collab.assign` → 寫 `radar-collab-v1.tasks`＋系統訊息 → 發 `collabchange` → `flushOrWarn()`（伺服器模式立刻 `R.sync.flush()`，失敗提示「會自動重試」）。提交：`R.collab.submit`（附件 `putFile`：伺服器模式流程 C7，本機模式 IndexedDB `radar-files`）。審核：`R.collab.review`（完成或退回）。
 3. 任務的相關資料：`R.taskRefs.suggest`（`js/task-refs.js`，A7；失敗時關鍵字比對）→ 結果存 `radar-task-refs-v3`；點連結後畫面下方有「回到任務」（`R.collab.clearBack`）。
-4. 訊息：`R.collab.send`；打 `@AI` → `R.collab.askAI`（`R.assistantRules`＋A7，回覆由提問者帳號送出，標 `ai: true`）；主管「討論轉任務」→ `R.collab.draftTasks`（A7 產生草稿，確認後才建立）。
+4. 訊息：`R.collab.send` → 伺服器模式先寫一筆 `_pending` → `R.sync.pushNow` → 成功 `_ack` 拿掉 `_pending`；失敗留著，畫面顯示「未送出」＋「重試」（`R.collab.retry`），下次同步也會自動重送；本機模式直接寫本機。打 `@AI` → `R.collab.askAI`（`R.assistantRules`＋A7，回覆由提問者帳號送出，標 `ai: true`）；主管「討論轉任務」→ `R.collab.draftTasks`（A7 產生草稿，確認後才建立）。
 5. 成員：主管 `R.collab.addMember`、`removeMember`；未讀 `R.collab.unreadTotal` → `R.renderChatBadge`。
+6. 同步狀態：聊天室上方 `syncLine()` 顯示 `R.sync.label()`（本機模式／同步中／已同步 HH:MM／離線，N 則待送出／同步失敗），檔案儲存沒設定時加註；收到 `syncstatus`、`filestatus` 時重畫。
 
 **B17 後台管理 `#admin`** — `views-system.js` `R.ROUTES.admin`：非管理員只看到提示；N1 資料來源（`REAL_DATA.sources`、`S.sourcesOff`）、N2 公司與戰場、N3 使用者與權限（伺服器模式 `admin/users`、`admin/users/{id}`、`reset-password`；本機模式寫 `S.users`）、N4 AI 用量（`S.ai`）、N5 操作紀錄（`S.audit`；伺服器的 `acct:audit`）、N6 分類與標籤。
 
@@ -393,10 +416,11 @@ CSV（全部有 `is_mock` bool 欄）：
 
 ### C. 背景工作
 
-**C1 團隊共享同步**
-1. 登入伺服器帳號後 `auth.js` 呼叫 `R.sync.start(uid, token)`（`js/sync.js`）。
-2. 推：收到 `collabchange`／`syncdirty` → `localItems()` 收集本人有資格上傳的項目 → 跟 `radar-sync-v1:{uid}` 的雜湊比對 → `POST api/v1/shared/push` → `api/sync.js` `push()`：`allowed()` 檢查、`shared:ver` 加一、後寫的贏。
-3. 拉：團隊協作頁每 8 秒、其他頁 30 秒 `GET api/v1/shared/sync?since=<ver>` → `pull()`（版本沒變時只花一次資料庫呼叫；只回 `visible()` 允許的）→ 合併進 localStorage → 發 `collabchange` 重畫。
+**C1 團隊共享同步（伺服器為正本）**
+1. 登入伺服器帳號後 `auth.js` 呼叫 `R.sync.start(uid, token)`（`js/sync.js`）：讀 `radar-sync-v1:{uid}`；`radar-collab-v1._cache[uid]` 跟 `cid` 對不上（本機快取被清掉）就從 `since=0` 重拉 → `R.files.status()` → `R.files.migrate()`（流程 C8）→ 第一次 `tick()`。
+2. 推：送出訊息用 `pushNow()` 直接寫；其他變動收到 `collabchange`／`syncdirty` → `dirty()`（`localItems()` 收集本人有資格上傳的項目，`clean()` 拿掉 `_` 欄位與 `b64`，跟雜湊比對；`_pending` 的訊息一律重送）→ `POST api/v1/shared/push` → `api/sync.js` `writeItems()`：`allowed()`、拒絕 data URL、`shared:ver` 加一、後寫的贏 → `acked()` 記雜湊、`R.collab._ack` 拿掉 `_pending`。
+3. 拉：團隊協作頁每 8 秒、其他頁 30 秒 `GET api/v1/shared/sync?since=<ver>&after=<鍵>` → `pull()`（版本沒變時只花一次資料庫呼叫；只回 `visible()` 允許的；每批 500 筆或 1MB，`more:true` 時接著拉）→ `apply()` 合併（經 `R.collab._store`；自己還沒搬的舊檔保留本機 `b64`）→ 發 `collabchange`、`syncchange` 重畫。
+4. 狀態：每次 `tick()` 更新 `R.sync.status()` 並發 `syncstatus`；斷線（`fetch` 失敗或 `navigator.onLine=false`）→ `offline`，其他錯誤 → `error` 並跳一次 toast；`online` 事件時馬上重試。
 
 **C2 每日資料更新（爬蟲 repo → 本 repo）**
 1. 爬蟲 repo：`scripts/schedule_radar.sh install` 裝的 launchd 每天 08:00、18:00 執行 `scripts/update_radar.py --push`。
@@ -409,7 +433,15 @@ CSV（全部有 `is_mock` bool 欄）：
 
 **C5 部署** — 本機 `npx vercel deploy --prod`（Vercel 專案 `product-intel-radar`）；第一次有人打開時 `api/acct.js` `ensureSeed()` 建立 6 個示範帳號。
 
-**C6 本機開發** — `npm run dev` → `dev-server.js`：靜態檔、`/api/v1/*` 交給 `api/acct.js`／`api/sync.js`、`/api/ai` 交給 `api/ai.js` 或轉發；`ACCT_MEMORY=1 npm run dev` 測伺服器帳號模式。
+**C6 本機開發** — `npm run dev` → `dev-server.js`：靜態檔、`/api/v1/*` 交給 `api/acct.js`／`api/sync.js`／`api/files.js`、`/api/ai` 交給 `api/ai.js` 或轉發；`ACCT_MEMORY=1 npm run dev` 測伺服器帳號模式（資料庫與檔案儲存都用記憶體）。
+
+**C7 上傳檔案（伺服器帳號模式）**
+1. `js/collab.js` `putFile()` 或 `js/library.js` `buildUploadRecord()` 呼叫 `R.files.upload(file, { scope, id })`（`js/files.js`）。
+2. `POST api/v1/files/token` → `api/files.js` `token()`：登入、`scope`、大小（10MB）檢查 → Blob 模式 `api/_files/blob.js` `clientToken()`；記憶體模式回 `upload_url`；都沒有回 503「檔案儲存還沒設定」。
+3. Blob 模式：瀏覽器 `import()` jsdelivr 的 `@vercel/blob@2.9.0/client`，`put(pathname, file, { access: "public", token })` 直接傳到 Blob，拿到網址；記憶體模式：`PUT api/v1/files/put?path=` → `memPut()`。
+4. 回傳中繼資料 → 寫進訊息 `files[]` 或 `library_uploads` 紀錄 → 流程 C1 同步。
+
+**C8 搬移舊資料（F31）** — `R.sync.start` 時 `R.files.migrate()`：`radar-library-uploads-v1` 裡有 `b64` 的紀錄 → `fetch(dataURL)` 轉成 Blob → `R.files.upload(..., { scope: "library", id })`（路徑固定，重跑覆蓋）→ 紀錄改存 `url`、刪 `b64` → 發 `syncdirty`；接著 `R.collab._migrateFiles()`：自己的訊息與提交裡沒有 `url` 的附件 → 從 IndexedDB 讀出 → 上傳 → 存 `url` → 刪 IndexedDB 裡的檔案。檔案儲存沒設定時跳過。
 
 ## 5. 設定與外部服務
 
@@ -428,6 +460,8 @@ CSV（全部有 `is_mock` bool 欄）：
 | `js/api.js` 的 `CONFIG` | `USE_MOCK`、`FASTAPI_BASE`、`SUPABASE_URL`、`SUPABASE_ANON_KEY`（都還沒用） |
 | `api/ai.js` 開頭常數 | `MODEL`、`EFFORT`、`MAX_TOKENS`、`LIMITS`、`OLLAMA`、`DEFAULT_CHOICES` |
 | `core.js` 的 `R.LIB` | CDN 函式庫網址與版本 |
+| `js/files.js` 的 `BLOB_CLIENT` | `@vercel/blob@2.9.0/client` 的 jsdelivr 網址 |
+| `api/files.js` 的 `MAX_FILE`、`api/sync.js` 的 `PAGE_ITEMS`、`PAGE_BYTES`、`MAX_BYTES` | 單檔 10MB、每批 500 筆或 1MB、各集合單筆上限（工程預設） |
 
 **環境變數**（只寫名稱）
 
@@ -441,11 +475,12 @@ CSV（全部有 `is_mock` bool 欄）：
 | `KV_REST_API_URL`、`KV_REST_API_TOKEN` | Upstash Redis（Vercel 市集自動加入） | `api/_acct/store.js` |
 | `UPSTASH_REDIS_REST_URL`、`UPSTASH_REDIS_REST_TOKEN` | 同上的另一組名稱 | `api/_acct/store.js` |
 | `AUTH_SECRET` | token 簽章密鑰（換掉會讓所有人登出） | `api/acct.js` |
-| `ACCT_MEMORY` | `1`＝用記憶體代替 Redis（測試用） | `api/_acct/store.js`、`api/acct.js`、`tools/test_*.mjs` |
+| `ACCT_MEMORY` | `1`＝用記憶體代替 Redis，沒有 `BLOB_READ_WRITE_TOKEN` 時也用記憶體代替 Blob（測試用） | `api/_acct/store.js`、`api/acct.js`、`api/_files/blob.js`、`tools/test_*.mjs` |
+| `BLOB_READ_WRITE_TOKEN` | Vercel Blob 金鑰（Vercel 專案 → Storage → Blob 連上後自動加入） | `api/_files/blob.js`（`@vercel/blob` 也會自己讀） |
 | `AI_PROXY` | 本機沒有金鑰時 AI 轉發的網址；`off` 關閉 | `dev-server.js` |
 | `PORT` | 本機開發伺服器埠號（預設 3000） | `dev-server.js` |
 
-**外部 API**：Ollama Cloud `https://ollama.com/api/chat`；Anthropic Messages API（`claude-opus-5-5`，beta `server-side-fallback-2026-07-01`）；Upstash Redis REST；CDN（cdnjs、jsdelivr）。
+**外部 API**：Ollama Cloud `https://ollama.com/api/chat`；Anthropic Messages API（`claude-opus-5-5`，beta `server-side-fallback-2026-07-01`）；Upstash Redis REST；Vercel Blob（伺服器用 `@vercel/blob`，瀏覽器用 jsdelivr 的 client 直接上傳）；CDN（cdnjs、jsdelivr）。
 
 **部署**：Vercel 專案 `product-intel-radar`（jousinliaaron1224 的帳號），網址 <https://product-intel-radar-taupe.vercel.app>。用 `npx vercel deploy --prod` 從本機部署（Hobby 方案不能加協作者）。詳細步驟見 [部署說明.md](部署說明.md)。
 
@@ -459,11 +494,13 @@ CSV（全部有 `is_mock` bool 欄）：
 | R2 只顯示真實資料；模擬檔案要標示、不進 AI | `real-merge.js`、`real-db.js` 清掉模擬資料；`js/library.js` 標「模擬資料」；`R.ctx*` 不含 `LIBRARY_FILES` | 無 |
 | R3 AI 只根據資料庫回答 | `views-ai.js` 的 `R.assistantRules`（`js/collab.js` 的 @AI 也用）；`js/chartlab.js` 檢查 AI 計畫，不合格當「找不到」 | 無 |
 | R4 只透過自己的 AI 伺服器 | `js/api.js` 的 `API.chat` → `api/ai` | 無 |
-| R5 沒有後端也能用 | `auth.js`（`auth/status` 回 `enabled:false` 時用本機模式）；`core.js` 的 `R.AI.run` 示範回覆；`api/acct.js` 的 `enabled()` | `tools/test_acct.mjs` |
+| R5 沒有後端也能用 | `auth.js`（`auth/status` 回 `enabled:false` 時用本機模式）；`core.js` 的 `R.AI.run` 示範回覆；`api/acct.js` 的 `enabled()`；`api/files.js` 沒設定 Blob 時回 503，`js/library.js`、`js/collab.js` 改顯示「檔案儲存還沒設定」，文字訊息照常 | `tools/test_acct.mjs` |
 | R6 伺服器端再檢查 | `api/acct.js` 的 `pwProblem()`、`checkFields()`、`needAdmin()`；`api/sync.js` 的 `allowed()`、`visible()` | `tools/test_acct.mjs`、`tools/test_sync.mjs` |
 | R7 自動產生的檔案不手改 | 只有檔頭註解 | 無 |
 | R8 `js/pages.js`、`js/components.js` 只透過 `window.API` | `js/api.js` 的 `route()`（慣例，沒有強制） | `tools/test_api.js` |
 | R9 模擬資料標 `is_mock` | `mock_data/generate_mock.py`、`build_mock_db.py`；`js/components.js` 的模擬資料橫幅 | 無 |
+| R11 伺服器為正本 | `js/collab.js` `send()`（`_pending` → `R.sync.pushNow` 成功才算送出）、`retry()`、`flushOrWarn()`；`js/sync.js` 快取標記、`status()` | `tools/test_files.mjs` CS01、CS02、CS08 |
+| R12 檔案內容不放 localStorage、Redis | `js/files.js`（上傳到雲端）；`js/sync.js` `clean()` 不推 `b64`；`api/sync.js` `writeItems()` 拒絕 data URL、`slim()` 回應不帶 `b64`、`library_uploads` 單筆 200KB | `tools/test_files.mjs` CS04、CS09 |
 | R10 介面文字用 `I18N.t` | `js/i18n.js`（慣例，沒有強制） | `node tools/translate-data.mjs --check`（只檢查資料文字） |
 | 文件規則：每個檔案與資料表都寫進本文件 | — | `scripts/check_architecture.py` |
 
@@ -476,6 +513,7 @@ CSV（全部有 `is_mock` bool 欄）：
 | `node tools/test_api.js` | 用 `vm` 載入 `mock/mock-db.js`、`js/api.js`、`js/roles.js`（不載入 `real-db.js`，所以測的是原始模擬資料）：A1 華南投資型占比、A1–A4 警示、安聯版本差異 3 欄、A3 合庫房貸 9 月件數、交辦 PM → 精算、`compare` 錯誤處理等 8 項 |
 | `node tools/test_acct.mjs` | `api/acct.js`＋記憶體資料庫：登入、鎖定、token、個人資料欄位檢查、改密碼規則、管理員權限、重設密碼、稽核、錯誤碼，共 62 項 |
 | `node tools/test_sync.mjs` | `api/sync.js`＋記憶體資料庫：沒 token 401、不能冒名、私訊與任務的可見範圍、已讀只給本人、後寫的贏、增量拉取、格式錯誤 400、太大 413、未知路徑 404，共 27 項 |
+| `node tools/test_files.mjs` | 聊天與檔案同步（README變更_20261127 第 5 節）：用 `vm` 載入真的 `js/files.js`、`js/collab.js`、`js/sync.js`，`fetch` 接到真的 `api/acct.js`、`api/sync.js`、`api/files.js`（記憶體資料庫與 Blob），localStorage 是有容量上限的假實作。CS01 訊息寫入伺服器與「未送出」、CS02 清空本機後歷史仍在、CS03 另一個帳號拉得到與私訊範圍、CS04 回應不含檔案內容、CS05 1,200 則分批、CS06 10MB 上限、CS07 檔案權限、CS08 503／離線後重試不重複與狀態顯示、CS09 舊資料搬移，加上 localStorage 塞滿的回歸測試，共 45 項 |
 | `python3 scripts/check_architecture.py` | 本文件第 2 節列出每個 git 追蹤的檔案與資料夾、列出的路徑都存在、`[整批]` 資料夾沒有程式碼、第 3 節寫到所有資料表與資料鍵 |
 | `node tools/translate-data.mjs --check` | 爬蟲資料還缺幾筆英文（不呼叫 AI） |
 

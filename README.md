@@ -10,12 +10,16 @@
 **現況快照（2026-11-27）**
 
 - 已通過初賽（11/20 公告），準備複賽。最後一個程式 commit 是 2026-11-02；真實資料快照停在 2026-10-26 12:49（376 張商品、31 則新聞、67 則法規、237 筆銀行上架）。
-- 網站是原生 JS 單頁網站，部署在 Vercel：<https://product-intel-radar-taupe.vercel.app>。帳號、團隊共享資料用 Vercel Function＋Upstash Redis；AI 走 `api/ai.js`（Ollama Cloud 優先，Claude 備用）。
+- 網站是原生 JS 單頁網站，部署在 Vercel。**正式網址改回 Brian 的專案：<https://product-intel-radar.vercel.app>**（push 到 GitHub `main` 自動部署）；Aaron 的專案 <https://product-intel-radar-taupe.vercel.app> 留作備份，兩個網站共用同一個 Upstash Redis。帳號、團隊共享資料用 Vercel Function＋Upstash Redis；AI 走 `api/ai.js`（Ollama Cloud 優先，Claude 備用）。
 - 網站**只顯示真實資料**（爬蟲 repo 匯出的 `real-data.js`）；唯一例外是「檔案」頁的模擬內部檔案。
 - 10 月規劃的 Supabase＋FastAPI 正式版後端**沒有接**（`js/api.js` 的 `USE_MOCK: true`），帳號改用 Upstash Redis 實作。
 - 報告中心（中英週報、PPT 匯出）與商品機會雷達在 10/25 已從介面移除。
 - 複賽新方向「AI agent」還沒開始做。
-- 2026-11-27：聊天紀錄與檔案改成存伺服器（F28–F32）。檔案本體要等 Vercel Blob 開好（Aaron 的帳號）才能在線上使用。
+- 2026-11-27：聊天紀錄與檔案改成存伺服器（F28–F32）。檔案本體要等 Vercel Blob 開好（加在 Brian 的專案）才能在線上使用。
+- 2026-11-27：發現有兩個 Vercel 網站、設定不同（實測 `node tools/check_deploy.mjs`）：
+  - Brian 的專案：帳號資料庫沒接（本機模式）、AI 沒接（示範模式）、跑的是舊程式。
+  - Aaron 的專案：資料庫與 AI 都接上，但也沒有版本欄位（2026-11-27 才加，F33）。
+  - 決定正式網站改回 Brian 的專案，**切換步驟要 Brian 在 Vercel 控制台做**（`部署說明.md`「切換到 Brian 的 Vercel 專案」）。
 
 ## 1. 比賽與 demo
 
@@ -85,10 +89,13 @@
 | F26 | 模型抽象層：前端只呼叫自己的 AI 伺服器，供應商可換成地端模型 | P0 | 部分完成（`api/ai.js` 已能在 Ollama Cloud 與 Claude 之間切換；Ollama 網址寫死為雲端，還不能指向地端） | 只改環境變數，就能把 AI 換到另一個供應商或地端模型，前端不用改 |
 | F27 | 正式版後端：Supabase＋FastAPI（`docs/backend-spec.md`、`docs/auth-spec.md`） | P2 | 未完成（`js/api.js` 仍是 `USE_MOCK: true`；帳號改用 Upstash Redis 實作） | 複賽還要不要做【待確認】 |
 | F28 | **聊天與任務以伺服器為正本**：伺服器帳號模式下，送出訊息、建立或更新任務時直接寫進伺服器，成功才算送出；失敗的訊息標「未送出」並可以重試。打開聊天室或登入時，從伺服器讀這個帳號看得到的歷史，不依賴本機 localStorage（本機只當快取，清掉也不影響） | P0 | 已完成（本機測試 CS01–CS03、CS08 通過；線上待驗證） | 帳號 A 在全體群組傳一句話 → 清除瀏覽器資料、重新登入 → 訊息還在；帳號 B 在另一台電腦 10 秒內看到（停在協作頁的輪詢間隔是 8 秒） |
-| F29 | **檔案存在雲端檔案儲存**：聊天附件和「檔案」頁的上傳，檔案本體存到 Vercel Blob（工程預設），伺服器和 Redis 只存中繼資料（名稱、大小、類型、上傳者、時間、網址）。前端不再把檔案內容寫進 localStorage 或 IndexedDB。單檔上限 10MB（工程預設） | P0 | 已完成程式（本機測試 CS04、CS06、CS07 通過，用記憶體代替 Blob）；**線上要等 Aaron 開好 Vercel Blob**，Blob 模式的上傳還沒實測 | A 上傳一個 5MB 的 PDF 到「檔案」頁、在聊天室傳一個附件 → B 在另一台電腦看得到兩個檔案，並且能下載、能預覽 PDF；上傳後 localStorage 用量沒有增加檔案大小 |
+| F29 | **檔案存在雲端檔案儲存**：聊天附件和「檔案」頁的上傳，檔案本體存到 Vercel Blob（工程預設），伺服器和 Redis 只存中繼資料（名稱、大小、類型、上傳者、時間、網址）。前端不再把檔案內容寫進 localStorage 或 IndexedDB。單檔上限 10MB（工程預設） | P0 | 已完成程式（本機測試 CS04、CS06、CS07 通過，用記憶體代替 Blob）；**線上要等 Brian 的專案開好 Vercel Blob**，Blob 模式的上傳還沒實測 | A 上傳一個 5MB 的 PDF 到「檔案」頁、在聊天室傳一個附件 → B 在另一台電腦看得到兩個檔案，並且能下載、能預覽 PDF；上傳後 localStorage 用量沒有增加檔案大小 |
 | F30 | **同步回應只帶中繼資料、可分批**：`pull` 不回傳檔案內容；單次回應超過上限（工程預設 500 筆或 1MB）時分批，前端接著拉下一批 | P0 | 已完成（CS04、CS05 通過） | 伺服器上有 300 則訊息、20 個檔案時，新電腦第一次登入能完整拉到全部，沒有任何一次回應超過 1MB |
 | F31 | **搬移舊資料**：登入伺服器帳號後，把這台電腦 localStorage／IndexedDB 裡還沒上傳的檔案和訊息傳到伺服器，成功後從本機刪掉檔案內容、釋放空間。只做一次，可以重跑 | P1 | 已完成（CS09 通過；IndexedDB 附件的搬移沒有自動測試） | 在一台 localStorage 已經塞滿的瀏覽器登入 → 舊檔案出現在另一台電腦，本機 localStorage 用量明顯下降，之後可以正常傳訊息 |
 | F32 | **同步狀態顯示**：聊天室上方顯示目前狀態：「已同步 HH:MM」／「同步中」／「離線，N 則待送出」／「本機模式：不會同步給團隊」。同步出錯時不再默默吞掉，要顯示出來 | P1 | 已完成（CS08 通過） | 拔網路時顯示離線與待送數量，恢復後自動送出並變回「已同步」；沒設資料庫時顯示本機模式 |
+| F33 | **網站回報自己的版本**：`GET /api/ai` 和 `GET /api/v1/auth/status` 多回傳 `version`（Vercel 自動提供的 `VERCEL_GIT_COMMIT_SHA` 前 7 碼；本機開發回傳 `"dev"`；在 Vercel 上但沒有 commit 資訊（CLI 部署）回傳 `"cli"`）。後台管理（F16）也顯示目前版本。只新增欄位，既有欄位不變 | P0 | 已完成（DP01、DP02 通過；線上要部署後才看得到） | 打開 `/api/ai`，看到的 `version` 跟 GitHub 上最新的 commit 一樣；`node tools/test_api.js`、`test_acct.mjs` 照常全過 |
+| F34 | **部署檢查指令** `node tools/check_deploy.mjs [網址…]`：預設同時檢查兩個網址，列出帳號資料庫是否接上、AI 是否接上與供應商、需要團隊密碼與否、版本。有問題的那項標紅並說明要去設定什麼。只讀，不登入、不寫入 | P0 | 已完成（DP03 通過；2026-11-27 切換前實測：Brian 網址資料庫、AI、版本 3 項有問題，Aaron 網址只有版本不明） | 切換前跑：Brian 網址顯示資料庫和 AI 都沒接；切換後跑：兩個網址都正常，版本列出 |
+| F35 | **文件與預設值改成新網址**：README、`部署說明.md`、ARCHITECTURE 的正式網址改成 Brian 的；`dev-server.js` 的 AI 轉發預設網址改成 Brian 的網址。`.env.example` 補齊所有環境變數**名稱**，每個一行說明用途，不寫值 | P0 | 已完成（Brian 的網址接上 AI 前，本機開發要在 `.env` 設 `AI_PROXY` 指向備份網址） | `grep -rn taupe` 只剩「備份網址」的說明；`dev-server.js` 可以用 `AI_PROXY` 改回 Aaron 的網址 |
 
 **已知數量**（從 `real-data.js` 統計，快照 2026-10-26）：商品 376 張、13 家公司（法巴 135 張）；依險種：投資型 276、分紅 39、美元利變 55、房貸壽險 6。企劃書與舊程式碼的數字以這裡為準。
 
@@ -105,7 +112,7 @@
 | 檔案儲存 | Vercel Blob（`@vercel/blob` 2.9.0；瀏覽器用 CDN 載入 client 直接上傳），`api/files.js` 發短效上傳權杖 | 跟 Vercel＋Upstash 同一個控制台，免費額度夠原型用；直接上傳不受 Function 4.5MB 請求上限限制（工程預設，見第 8 節） |
 | 資料蒐集 | 另一個 repo（insurance-intel／Market-Insight-Platform）的 Python 爬蟲＋AI 判讀，本機 launchd 排程，匯出 `real-data.js` | 原型階段不用雲端排程；網站只吃一份靜態檔 |
 | 模擬資料 | `mock_data/*.py`（Python 標準函式庫，固定 seed） | 主辦方不提供內部資料；重跑結果一致 |
-| 部署 | Vercel（jousinliaaron1224 的專案 `product-intel-radar`，CLI 部署） | 免費方案夠用；Hobby 方案不能加協作者，所以改 CLI 從本機部署 |
+| 部署 | Vercel：正式是 Brian 的專案 `product-intel-radar`（連 GitHub `main`，push 自動部署）；備份是 jousinliaaron1224 的專案（不再部署新版）。兩個專案用同一組環境變數，連同一個 Upstash Redis | 免費方案夠用；之後主要是 Brian 用 Claude Code 改程式，push 就上線，Blob、排程、環境變數也由 Brian 自己在控制台加。Hobby 方案只自動部署擁有者本人的 commit（2026-10-09 – 11-27 曾改用 Aaron 的專案從本機部署） |
 
 ## 5. 規則（架構上不能違反的事）
 
@@ -150,6 +157,9 @@
 - 即時推播（WebSocket）：維持輪詢，協作頁 8 秒、其他頁 30 秒。
 - 檔案版本控管、線上共同編輯。
 - 正式版的檔案權限控管（私有網址、限時下載連結）：原型階段的檔案都是模擬資料，見第 8 節。
+- 搬移或複製 Redis 裡的資料（兩個網站共用同一個資料庫，不需要搬）。
+- 刪除 Aaron 的 Vercel 專案或他的 Upstash 資料庫。
+- 升級 Vercel Pro（每人每月收費）來加協作者。
 
 ## 8. 待決定
 
@@ -161,10 +171,14 @@
 - 決賽簡報時間長度【待確認】。
 - 團隊分工：5 人。Brian 負責前端、UI/UX、功能設計、效益分析；其他人【待確認】。git 裡的作者有 Brian Lin／brianlin142、Chris（56 個 commit：真實資料串接、帳號系統、跨電腦同步、AI 製圖助手、Ollama 串接、團隊協作 AI）、jousinliAaron1224（爬蟲 repo 擁有者、Vercel 專案擁有者）、littledragon1102（檔案頁上傳與刪除）。各 git 名稱對應到哪位組員【待確認】。
 - 除了 Brian，還有誰會改這個 repo【待確認】（推論：會，git log 有 5 個作者名稱）。
-- **檔案儲存選哪個**：工程預設 Vercel Blob。如果 Aaron 那邊不方便開，替代方案是 Upstash Redis 分段存（較麻煩，大小限制較多）或 Supabase Storage。
+- **檔案儲存選哪個**：工程預設 Vercel Blob（加在 Brian 的專案）。如果不方便開，替代方案是 Upstash Redis 分段存（較麻煩，大小限制較多）或 Supabase Storage。
 - **Blob 網址的存取範圍**（推論，需確認）：Vercel Blob 用 `access: public`，網址很難猜，但知道網址就能下載。原型只放模擬資料可以接受；正式版要改成私有儲存＋限時連結。簡報裡要寫進「限制與風險」。
 - 工程預設的數字：單檔上限 10MB、單次同步回應 500 筆或 1MB、上傳權杖 10 分鐘、「檔案」頁紀錄單筆 200KB（預覽最多 5 個工作表 × 200 列 × 30 欄）（見 `docs/plan-聊天與檔案同步.md` 第 3 節）。
 - 伺服器端寫入介面 `writeItems()`（`api/sync.js`）之後 AI agent 也會用（AI 自動開任務、在聊天室發訊息）；AI agent 的規格另外寫。
+- **隊友的 commit 怎麼上線**：Hobby 方案只自動部署 Brian 本人的 commit。工程預設：隊友推到 GitHub，等 Brian 下一次 push 或在控制台按 Redeploy 時一起上線。
+- **爬蟲每日更新的 `real-data.js` 怎麼上線**（爬蟲的 commit 也會被擋）。候選做法（推論，還沒驗證）：Brian 的專案開一個 Vercel Deploy Hook，爬蟲 push 完呼叫它觸發部署；或之後 AI agent 需要雲端排程時改用 Vercel Cron，順便取代 Aaron 那台 Mac 上的排程。
+- **Redis 之後要不要換成 Brian 自己的**：比賽期間共用 Aaron 的就好；他如果刪掉，兩個網站都會壞。
+- **Preview 環境要不要也設環境變數**：設了的話，每個分支的預覽網址也會連到正式資料庫。
 
 ### 商業價值（初賽版，供簡報引用；基準情境 10 位使用者，單位新台幣／年）
 

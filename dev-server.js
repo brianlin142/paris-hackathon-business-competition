@@ -12,7 +12,7 @@ const PORT = Number(process.env.PORT) || 3000;
 const ROOT = process.cwd();
 // 沒有自己的金鑰時，AI 請求轉給已部署的網站（可用環境變數 AI_PROXY 改網址，AI_PROXY=off 關閉）
 const HAS_KEY = Boolean(process.env.OLLAMA_API_KEY || process.env.ANTHROPIC_API_KEY);
-const PROXY = HAS_KEY || process.env.AI_PROXY === "off" ? "" : (process.env.AI_PROXY || "https://product-intel-radar-taupe.vercel.app").replace(/\/$/, "");
+const PROXY = HAS_KEY || process.env.AI_PROXY === "off" ? "" : (process.env.AI_PROXY || "https://product-intel-radar.vercel.app").replace(/\/$/, "");
 const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".json": "application/json", ".png": "image/png", ".svg": "image/svg+xml" };
 
 http.createServer(async (req, res) => {

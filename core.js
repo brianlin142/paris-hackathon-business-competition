@@ -290,7 +290,7 @@
     AI.live = false;
     try {
       const r = await fetch(API, { headers: { "x-access-code": AI.code() }, cache: "no-store" });
-      if (r.ok) { const s = await r.json(); AI.server = !!s.ok; AI.needCode = !!s.needCode; AI.live = !!(s.ok && s.authorized); AI.models = s.models || []; AI.provider = s.provider; }
+      if (r.ok) { const s = await r.json(); AI.server = !!s.ok; AI.needCode = !!s.needCode; AI.live = !!(s.ok && s.authorized); AI.models = s.models || []; AI.provider = s.provider; AI.version = s.version || null; }
     } catch (e) {}
     AI.checked = true;
     R.renderAIChip();

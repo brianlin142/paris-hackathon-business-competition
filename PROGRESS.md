@@ -4,15 +4,36 @@
 
 ## 現在
 
-- **現在在做什麼**：2026-11-27 完成「聊天紀錄與檔案改成存伺服器」（`README變更_20261127_聊天與檔案同步.md`，F28–F32），本機測試全過；等部署與線上驗證。
+- **現在在做什麼**：2026-11-27 完成兩份 README 變更的程式部分，本機測試全過：
+  - 第一份「聊天紀錄與檔案改成存伺服器」（F28–F32）。
+  - 第二份「正式網站改回 Brian 的 Vercel」（F33–F35）。
+  - 等 Brian 在 Vercel 控制台切換，切換後再做線上驗證。
 - **下一步**：
-  1. **請 Aaron 在 Vercel 開 Blob**（步驟見 `部署說明.md`「檔案儲存」），然後部署。沒開之前文字訊息照常同步，附件與「檔案」頁上傳會顯示「檔案儲存還沒設定」。
-  2. 部署後在線上跑 README 變更第 5 節的手動 demo 腳本（兩台電腦，`pm@radar.demo`＋`exec@radar.demo`），順便看 Vercel 的 Function log。
-  3. 跟 Brian 討論工程預設的數字（`docs/plan-聊天與檔案同步.md` 第 3 節）。
-  4. Brian 回覆 README 裡的【待確認】（AI agent 的具體任務、複賽 demo 主線、週報要不要放回）。
-  5. 2026-12-05 複賽工作坊（至少半數組員出席）；2026-12-07 – 12-24 複賽收件。
+  1. **Brian 照 `部署說明.md`「切換到 Brian 的 Vercel 專案」切換**：
+     - 跟 Aaron 私訊要環境變數，加到 Brian 的專案（Production）。
+     - 確認專案連 GitHub `main`，然後 push。
+     - 跑 `node tools/check_deploy.mjs`，正式網址要全部 ✓。
+  2. **Vercel Blob 加在 Brian 的專案**（`部署說明.md`「檔案儲存」），再部署一次。沒開之前文字訊息照常同步，附件與「檔案」頁上傳會顯示「檔案儲存還沒設定」。
+  3. 切換完成前，本機開發在 `.env` 設 `AI_PROXY=https://product-intel-radar-taupe.vercel.app`（`dev-server.js` 的預設已改成 Brian 的網址，那邊還沒接 AI）。
+  4. 部署後在線上跑第一份 README 變更第 5 節的手動 demo 腳本（兩台電腦，`pm@radar.demo`＋`exec@radar.demo`），順便看 Vercel 的 Function log。
+  5. 通知隊友改用 product-intel-radar.vercel.app；爬蟲 repo 的部署設定要改（見待辦）。
+  6. 跟 Brian 討論工程預設的數字（`docs/plan-聊天與檔案同步.md` 第 3 節）。
+  7. Brian 回覆 README 裡的【待確認】（AI agent 的具體任務、複賽 demo 主線、週報要不要放回）。
+  8. 2026-12-05 複賽工作坊（至少半數組員出席）；2026-12-07 – 12-24 複賽收件。
 
 ## 紀錄（新的在上）
+
+### 2026-11-27 發現有兩個 Vercel 網站；正式網站改回 Brian 的專案
+- 依 `README變更_20261127_第二份_正式網站改回Brian的Vercel.md` 整合進 README（現況快照、技術選擇的部署列、F33–F35、明確不做、待決定），計畫在 `docs/plan-部署改回Brian.md`。
+- **切換前實測**（`node tools/check_deploy.mjs`，只打公開的 GET）：
+  - Brian 的網址：帳號資料庫沒接上（本機模式）、AI 沒接上（示範模式）、回應沒有版本欄位（舊程式），共 3 項問題。
+  - Aaron 的網址：資料庫與 AI（ollama、6 個模型、要團隊密碼）都正常，只有版本不明（也是 F33 之前的程式）。
+  - 跟 README 變更第 1 節一致。
+- 改動：
+  - 新增 `api/_acct/version.js` 的 `version()`，`api/ai.js` 的 `GET`、`api/acct.js` 的 `auth/status` 多回 `version`（F33）；`core.js` 記下 `R.AI.version`，後台管理頁首顯示「目前版本」。
+  - 新增部署檢查 `tools/check_deploy.mjs`（F34）與測試 `tools/test_deploy.mjs`（DP01–DP03，14 項全過）。
+  - `dev-server.js` 的 AI 轉發預設改成 Brian 的網址；`.env.example` 列出全部 14 個環境變數名稱與用途；README、`部署說明.md`、ARCHITECTURE 的正式網址改成 Brian 的，加上切換清單（F35）。
+  - `部署說明.md` 的 Vercel Blob 改成加在 Brian 的專案；順便把上一份變更時跑錯位置的「測試：test_sync.mjs」搬回團隊共享一節。
 
 ### 2026-11-27 聊天紀錄與檔案改成存伺服器
 - 依 `README變更_20261127_聊天與檔案同步.md` 整合進 README（F28–F32、R11、R12、明確不做、待決定；F13、F14 狀態），計畫在 `docs/plan-聊天與檔案同步.md`。
@@ -25,7 +46,7 @@
   - 伺服器：新增 `api/files.js`（上傳權杖、刪除、記憶體模式的上傳與下載）與 `api/_files/blob.js`（Vercel Blob／記憶體）；`api/sync.js` 分批回應（500 筆或 1MB）、回應不帶 `b64`、拒絕 data URL、抽出 `writeItems()` 給伺服器端直接寫入；`vercel.json` 加 `/api/v1/files/*`；`package.json` 加 `@vercel/blob` 2.9.0。
   - 前端：新增 `js/files.js`（上傳、刪除、搬移舊資料）；`js/sync.js` 改成伺服器為正本（`pushNow`、`flush`、分批拉、快取被清掉時重拉、同步狀態）；`js/collab.js` 送出訊息等伺服器確認、未送出可重試、附件上雲端、localStorage 滿了改用記憶體、聊天室上方顯示同步狀態；`js/library.js` 上傳到雲端、預覽限制大小、刪除時一併刪雲端檔案、沒設定 Blob 時顯示「檔案儲存還沒設定」。
   - 測試：新增 `tools/test_files.mjs`（CS01–CS09 加 localStorage 塞滿的回歸測試，45 項全過）；既有 `test_sync.mjs`（27 項）、`test_acct.mjs`（62 項）、`test_api.js` 全過；`ACCT_MEMORY=1` 本機伺服器實測上傳、下載、同步 API 正常；Blob 模式的上傳權杖用假金鑰離線產生，內容正確。
-  - 文件：`部署說明.md` 加 Blob 設定步驟（請 Aaron 操作）；`.env.example` 加 `BLOB_READ_WRITE_TOKEN`；英文字串補進 `js/i18n-en.js`；ARCHITECTURE、CLAUDE.md 同步更新。
+  - 文件：`部署說明.md` 加 Blob 設定步驟（後來改成加在 Brian 的專案，見上一筆）；`.env.example` 加 `BLOB_READ_WRITE_TOKEN`；英文字串補進 `js/i18n-en.js`；ARCHITECTURE、CLAUDE.md 同步更新。
 
 ### 2026-11-27 初始化文件
 - 初始化文件：新增 `README.md`、`PROGRESS.md`、`ARCHITECTURE.md`、`CLAUDE.md`、`scripts/check_architecture.py`（檢查目錄與資料表都寫進 ARCHITECTURE.md）。
@@ -104,6 +125,8 @@
 | 2026-11-27 | 初始化指令寫「至少有 `backend-spec.md`、`auth-spec.md`」 | 兩份在 `docs/` | 照實際位置連結 |
 | 2026-11-27 | `Claude協作流程.md` 寫初始化指令在 `claude/` 資料夾 | 在 repo 根目錄，而且有一份內容相同的 `(1)` 副本 | 不移動；Brian 同意後刪掉 `(1)` 副本，其餘一起 commit |
 | 2026-11-27 | `js/roles.js` 檔頭寫「首頁依 `ROLE_CONFIG[role].widgets` 排版」、`js/api.js` 檔頭寫「所有頁面只能呼叫 `window.API`」 | 首頁 `js/home.js` 直接讀 `R.allNews`、`R.collab`，沒有呼叫 `API.getHome`，也沒用 `widgets`；只有 `js/pages.js`、`js/components.js` 經過 `window.API` | 以程式為準：README R8 改成只約束 `js/pages.js`、`js/components.js`；ARCHITECTURE 照實寫；註解沒改，列入待辦 |
+| 2026-11-27 | 第二份 F33：沒有 `VERCEL_GIT_COMMIT_SHA` 時回 `"dev"` | 用 `npx vercel deploy` 從本機部署（Aaron 的專案）也沒有這個變數，回 `"dev"` 會被誤認成本機開發 | 加一種情況：在 Vercel 上（`VERCEL=1`）但沒有 commit 資訊時回 `"cli"`；本機仍回 `"dev"`，DP01、DP02 照文件的條件測 |
+| 2026-11-27 | 第二份 F35：「README、`部署說明.md`、ARCHITECTURE 的正式網址改成 Brian 的」 | `README變更_20261127_聊天與檔案同步.md` 也寫了 Aaron 的網址 | 變更文件是當時的紀錄，不改；`git grep taupe` 剩下的是備份網址的說明、`.env.example` 的切換提示、`tools/check_deploy.mjs` 的備份網址，以及這份紀錄 |
 | 2026-11-27 | README 變更第 2 節：先在線上網站重現（兩個瀏覽器、看 Vercel Function log） | 線上登入示範帳號被 Claude Code 的權限擋下，Vercel log 也沒有權限 | 改在本機用真的 `api/sync.js`＋記憶體資料庫重現，原因 1、2 都成立；線上 log 留到部署後驗證（下一步 2） |
 | 2026-11-27 | README 變更第 6 節：前端「可能需要 `@vercel/blob` 的 client upload」 | Vercel Function 的請求上限是 4.5MB，10MB 的檔案不能經過 Function 轉傳 | 瀏覽器用 jsdelivr 的 `@vercel/blob@2.9.0/client/+esm` 直接傳到 Blob，`api/files.js` 只發權杖；維持不需要打包工具。CDN 的 client 只確認過能下載與匯出 `put`，還沒在真的 Blob 上試 |
 | 2026-11-27 | F29：「前端不再把檔案內容寫進 localStorage 或 IndexedDB」 | 本機模式（沒設資料庫）沒有伺服器可以放檔案 | 照 README 變更「本機模式維持原本行為（R5）」：只有伺服器帳號模式改用雲端；本機模式仍用 data URL 與 IndexedDB。R12 加註 |
@@ -122,8 +145,11 @@
 - [ ] `.env.example` 只列 `OLLAMA_API_KEY`、`ACCESS_CODE`；`ANTHROPIC_API_KEY`、`AUTH_SECRET`、`KV_REST_API_URL`、`KV_REST_API_TOKEN`、`OLLAMA_MODEL*`、`AI_PROXY` 等名稱沒列（清單見 ARCHITECTURE 第 5 節）。
 - [ ] 每日自動更新（爬蟲 repo 的 `update_radar.py`）還沒串 `node tools/translate-data.mjs`，新資料不會自動有英文。
 - [x] 聊天室附件只存在傳送者的電腦（IndexedDB），別人打不開：2026-11-27 改存雲端（F29），線上要等 Vercel Blob 開好。
-- [ ] Vercel Blob 還沒開（要 Aaron 操作）；開好後要在線上驗證 Blob 模式的上傳（CDN 的 client `put`）、PDF 預覽（跨網域 iframe）、下載。
+- [ ] Vercel Blob 還沒開（加在 Brian 的專案）；開好後要在線上驗證 Blob 模式的上傳（CDN 的 client `put`）、PDF 預覽（跨網域 iframe）、下載。
 - [ ] 檔案網址是公開的（`access: public`），簡報的「限制與風險」要寫；正式版要改私有儲存＋限時連結。
+- [ ] **切換到 Brian 的 Vercel 專案**（要 Brian 在控制台做，清單見 `部署說明.md`）：跟 Aaron 私訊要環境變數的名稱和值。
+- [ ] **爬蟲 repo（jousinliAaron1224/Market-Insight-Platform）要配合改**：每日自動更新現在會 `vercel deploy` 到 Aaron 的專案（`config/sources.yaml` 的 `radar.vercel_deploy: true`），`.env.example` 的 `AI_PROXY_URL` 也指向 Aaron 的網址。切換後要改（做法見 README 待決定「爬蟲每日更新的 `real-data.js` 怎麼上線」）。最後一次自動更新是 2026-10-26，排程可能已經沒在跑。
+- [ ] 隊友的 commit 只有 Brian push 或按 Redeploy 時才會上線（Hobby 方案），要通知隊友。
 - [ ] `tools/test_files.mjs` 沒有測 IndexedDB 附件的搬移（Node 沒有 IndexedDB），要在瀏覽器手動測一次。
 - [ ] `api/sync.js` 的 `pull()` 每次仍讀出所有集合（`hgetall`），伺服器上舊的大型 `library_uploads`（含 b64）在搬移前還是會被讀出來再丟掉；資料量變大時要改成依版本號索引。
 - [ ] 模型抽象層：`api/ai.js` 的 Ollama 網址寫死為 `https://ollama.com/api/chat`，要換成地端模型還不行。

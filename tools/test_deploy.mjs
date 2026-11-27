@@ -1,0 +1,62 @@
+/* tools/test_deploy.mjs — 部署版本與檢查指令的測試 DP01–DP03（不需要網路）：node tools/test_deploy.mjs
+ * 對應 README變更_20261127_第二份_正式網站改回Brian的Vercel.md 第 5 節。 */
+process.env.ACCT_MEMORY = "1";
+delete process.env.VERCEL; delete process.env.VERCEL_GIT_COMMIT_SHA;
+const ai = await import("../api/ai.js"), acct = await import("../api/acct.js");
+const { inspect, render } = await import("./check_deploy.mjs");
+
+let pass = 0, bad = 0;
+const check = (name, cond, extra = "") => { if (cond) { pass++; console.log("✓", name); } else { bad++; console.log("✗", name, extra); } };
+const aiHealth = async () => (await ai.GET(new Request("http://x/api/ai"))).json();
+const authStatus = async () => (await (await acct.GET(new Request("http://x/api/acct?p=auth/status"))).json()).data;
+
+// ---------- DP01 ai 健康檢查帶版本 ----------
+let h = await aiHealth();
+check("DP01 沒設 VERCEL_GIT_COMMIT_SHA：version 是 dev", h.version === "dev", JSON.stringify(h));
+check("DP01 原有欄位都還在（ok、provider、needCode、authorized、models）", ["ok", "provider", "needCode", "authorized", "models"].every((k) => k in h));
+process.env.VERCEL_GIT_COMMIT_SHA = "abcdef123456";
+h = await aiHealth();
+check("DP01 設 VERCEL_GIT_COMMIT_SHA=abcdef123456：version 是 abcdef1", h.version === "abcdef1", h.version);
+
+// ---------- DP02 auth/status 帶版本 ----------
+let a = await authStatus();
+check("DP02 auth/status 的 version 是 abcdef1", a.version === "abcdef1", JSON.stringify(a));
+check("DP02 原有欄位 enabled 還在", a.enabled === true);
+delete process.env.VERCEL_GIT_COMMIT_SHA;
+a = await authStatus();
+check("DP02 沒設時 version 是 dev", a.version === "dev");
+process.env.VERCEL = "1";
+check("DP02 在 Vercel 上但沒有 commit 資訊（CLI 部署）：version 是 cli", (await authStatus()).version === "cli" && (await aiHealth()).version === "cli");
+delete process.env.VERCEL;
+
+// ---------- DP03 檢查指令判讀（假的 fetch） ----------
+const fake = (routes) => async (url) => {
+  const path = new URL(url).pathname, r = routes[path];
+  if (r === "down") throw new TypeError("getaddrinfo ENOTFOUND");
+  if (!r) return new Response("Not found", { status: 404 });
+  return new Response(JSON.stringify(r), { status: 200, headers: { "content-type": "application/json" } });
+};
+const good = fake({
+  "/api/v1/auth/status": { data: { enabled: true, version: "4e08a86" }, meta: {} },
+  "/api/ai": { ok: true, provider: "ollama", needCode: true, authorized: false, models: [1, 2, 3, 4, 5, 6], version: "4e08a86" },
+});
+const r1 = await inspect("https://good.example", good, { expected: "4e08a86" });
+const t1 = render([r1], { color: false });
+check("DP03 全部接上：沒有問題", r1.problems === 0, t1);
+check("DP03 全部接上：輸出寫「全部正常」並列出版本與供應商", /全部正常/.test(t1) && /4e08a86/.test(t1) && /ollama/.test(t1) && /6 個可選模型/.test(t1));
+
+const old = fake({ "/api/v1/auth/status": { data: { enabled: false }, meta: {} }, "/api/ai": { ok: false, needCode: false, authorized: true, models: [] } });   // Brian 的網址切換前的樣子
+const r2 = await inspect("https://old.example", old);
+const t2 = render([r2], { color: false });
+check("DP03 全部沒接：標出帳號資料庫、AI、版本三項問題", r2.problems === 3, t2);
+check("DP03 全部沒接：說明缺哪些設定", /KV_REST_API_URL/.test(t2) && /AUTH_SECRET/.test(t2) && /OLLAMA_API_KEY/.test(t2) && /舊程式/.test(t2));
+
+const r3 = await inspect("https://down.example", fake({ "/api/v1/auth/status": "down", "/api/ai": "down" }));
+check("DP03 連不上：標出連線問題", r3.problems === 1 && /連不上/.test(render([r3], { color: false })));
+const r4 = await inspect("https://stale.example", good, { expected: "9999999" });
+check("DP03 版本不是本機最新的 commit：標出來", r4.problems === 1 && /不是本機最新的 commit/.test(render([r4], { color: false })));
+const r5 = await inspect("https://nocode.example", fake({ "/api/v1/auth/status": { data: { enabled: true, version: "abc1234" } }, "/api/ai": { ok: true, provider: "ollama", needCode: false, models: [], version: "abc1234" } }));
+check("DP03 沒設團隊密碼：提醒設定 ACCESS_CODE", r5.problems === 1 && /ACCESS_CODE/.test(render([r5], { color: false })));
+
+console.log(bad ? `\n${bad} 項失敗、${pass} 項通過` : `\n全部通過（${pass} 項）`);
+process.exit(bad ? 1 : 0);

@@ -8,6 +8,7 @@
  */
 import Anthropic from "@anthropic-ai/sdk";
 import { createHash, timingSafeEqual } from "node:crypto";
+import { version } from "./_acct/version.js";
 
 const MODEL = "claude-opus-5-5";
 // 前端的 tier：quick 用於短任務（翻譯、摘要、分類），default 用於報告與分析
@@ -88,10 +89,10 @@ const errorCode = (e) => {
   return "upstream_error";
 };
 
-// 健康檢查：前端開啟時呼叫，判斷要用即時 AI 還是示範模式
+// 健康檢查：前端開啟時呼叫，判斷要用即時 AI 還是示範模式；version 是這個部署的程式版本（F33）
 export function GET(req) {
   return json({ ok: Boolean(provider()), provider: provider(), needCode: Boolean(process.env.ACCESS_CODE), authorized: authorized(req),
-    models: provider() === "ollama" ? choices() : [] });
+    models: provider() === "ollama" ? choices() : [], version: version() });
 }
 
 const NDJSON = { "content-type": "application/x-ndjson; charset=utf-8", "cache-control": "no-store", "x-accel-buffering": "no" };

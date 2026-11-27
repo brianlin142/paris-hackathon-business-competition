@@ -61,7 +61,7 @@
     }
     const tab = R.admTab || "sources";
     const tabs = [["sources", "資料來源", "N1"], ["targets", "公司與戰場", "N2"], ["users", "使用者與權限", "N3"], ["usage", "AI 用量", "N4"], ["audit", "操作紀錄", "N5"], ["tags", "分類與標籤", "N6"]];
-    v.innerHTML = `<div class="ph"><div><div class="eyebrow">${T("N・後台管理")}</div><h1>${T("後台管理")}</h1><p>${T("管理資料來源、追蹤範圍、權限與 AI 成本，所有操作都有稽核紀錄。")}</p></div><div class="acts"><button class="btn" id="resetBtn">${T("重設示範資料")}</button></div></div>
+    v.innerHTML = `<div class="ph"><div><div class="eyebrow">${T("N・後台管理")}</div><h1>${T("後台管理")}</h1><p>${T("管理資料來源、追蹤範圍、權限與 AI 成本，所有操作都有稽核紀錄。")}</p><p class="small muted">${T("目前版本：")}<span class="mono">${esc(R.AI.version || (R.AI.checked ? T("不明（伺服器是舊版或連不上）") : "…"))}</span></p></div><div class="acts"><button class="btn" id="resetBtn">${T("重設示範資料")}</button></div></div>
       <div class="tabs" role="tablist">${tabs.map(([k, t, c]) => `<button role="tab" aria-selected="${tab === k}" data-at="${k}">${T(t)} <span class="mono small muted">${c}</span></button>`).join("")}</div><div id="admBody"></div>`;
     R.$$("[data-at]", v).forEach((b) => (b.onclick = () => { R.admTab = b.dataset.at; R.route(); }));
     R.$("#resetBtn", v).onclick = () => R.openSheet({ title: T("重設示範資料？"), modal: true, body: `<p>${T("會清除這個瀏覽器中的追蹤設定、留言、指派、AI 用量與新增的情報、商品，所有人的密碼與權限也會回到預設，回到初始示範狀態。")}</p><div class="row"><button class="btn primary" id="rsOk">${T("確定重設")}</button><button class="btn" data-close>${T("取消")}</button></div>`, mount: (el) => { el.querySelector("#rsOk").onclick = R.reset; el.querySelector("[data-close]").onclick = R.closeLayer; } });

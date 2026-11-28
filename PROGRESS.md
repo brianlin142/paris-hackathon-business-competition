@@ -26,6 +26,19 @@
 
 ## 紀錄（新的在上）
 
+### 2026-11-28 正式網站切換完成；知識庫用真資料建置
+- **push 到 GitHub**（`26d4379`），Brian 的 Vercel 專案自動部署成功。Brian 在 Vercel 加了環境變數（Redis、`AUTH_SECRET`、Gemini、Groq、團隊密碼）與 Vercel Blob（Public、勾選 read-write token），Redeploy 後 `tools/check_deploy.mjs`：帳號資料庫 ✓、AI ✓（gemini → groq）、團隊密碼 ✓、版本 ✓。**Brian 確認聊天室同步正常，看得到過去（Aaron 網址）的聊天紀錄**。`/api/agent` 線上可用（4 個 skill、11 個工具）。
+- Vercel 新版的 Blob 建立畫面預設 Private、預設不產生 `BLOB_READ_WRITE_TOKEN` → `部署說明.md` 補上要選 Public、要勾 read-write token、不要按「Revoke Token」。
+- **爬蟲**：上一個工作階段結束時被中斷，除了總經指標都抓完（富邦條款出錯）；補跑 `--parse`：條文 10,574 條、商品 265 張、新聞與法規分類 132 筆、0 失敗。
+- **知識庫第一次用真資料建置**（`kb/.venv/bin/python -m kb.build --no-cards`）：382 份文件（條款 257、法規 100、新聞 18、其他 7）、11,998 段；新聞全文 18／18。
+- 真資料發現並修正：
+  - 保發中心的法規頁是 **Big5**，當 UTF-8 讀會亂碼，50 則全部抽不到正文 → 依網頁宣告的 charset 解碼；內文放在 `<pre>` 裡 → 抽取改成精準模式抽不到再放寬、簡易抽取也讀 `<pre>`。50 則全部抽到。重建時只重做這 50 則（增量建置正常）。
+  - `--stats` 在知識庫虛擬環境的新版 SQLite 出錯（`full` 是保留字）→ 改欄位別名。
+  - 查「解約費用」前 8 名都被很長的附表占走、而且只有兩三家 → 檢索加多樣性：同一份文件最多 2 段、同一家公司最多 ⌈k/3⌉ 段（Python 與 Node 一致）；條款的公司改存代碼（`PIPELINE` 升到 `kb-v2`，全部重建）。
+  - 爬蟲把條款最後一條之後的附表全部併成一段、用第一個附表的標題命名（例如費用表被標成「完全失能表」）：內容是對的、出處標題不準。爬蟲 repo 不改（README 明確不做），記在待辦。
+- 實測：38／38 個商品全名查詢第一名就是那張商品；「解約費用」找得到台灣、國泰、法巴的條款與頁碼（k=12 時四家都有；指定凱基時找得到它的「第 15 條 契約的終止」）。
+- 還沒做：知識卡（約 150 份，每份一次 AI；等額度）、向量（本機沒有 Ollama）。
+
 ### 2026-11-27 市場快報、競品比較、法規影響 skill（F47、F48）；免費額度不夠
 - 新增 skill `agent/skills/brief`（市場快報／週報）、`compare`（競品比較報告）、`reg_impact`（法規影響評估）與輸出格式（`api/_agent/outputs.js`）；新工具 `reg_impact_products`（依法規的險種用程式比對法巴與競品的商品數）。
 - 畫面由程式渲染（`views-ai.js` 的 `outputMD()`、`dataHTML()`）：週報分段＋建議行動表；比較表直接用 `compare_products` 的結果（不同的欄位標底色、缺資料寫「資料缺」不當 0）；法規影響顯示程式算的受影響商品數與可點的編號。三種都能匯出 Excel。
@@ -229,5 +242,7 @@
 - [ ] `scripts/check_architecture.py` 只看 git 追蹤的檔案，新檔案要先 `git add` 才會被檢查到。
 - [ ] `.gitignore` 有重複的 `.env` 規則（不影響功能）。
 - [ ] `package.json` 的 `engines` 寫 Node ≥20，但 `npm run dev` 的 `--env-file-if-exists` 要 Node ≥22.9，F41 的 `node:sqlite` 要 ≥22.13（推論，依 Node 版本紀錄）；做 F41 時一起改。
-- [ ] **F36 之後要 Brian 準備**：`.env` 的金鑰（Gemini、Groq）、爬蟲的 `intel.db`（填 `CRAWLER_DB_PATH`）、本機 Ollama＋`bge-m3`。
+- [ ] 本機 Ollama＋`bge-m3` 還沒裝（知識庫的向量檢索要用）；`.env` 金鑰與爬蟲資料已經有了（2026-11-28）。
+- [ ] 爬蟲的條款解析把附表併成一段、用第一個附表的標題命名，知識庫的出處標題因此不準（例如費用表標成「完全失能表」）；要改的話在爬蟲 repo 的 `parsers/clause_pdf.py`（README 明確不做：不改爬蟲 repo，要做先跟 Brian 確認）。
+- [ ] 富邦的條款這次沒抓到（爬蟲 `company_fubon_products` 出錯），知識庫沒有富邦條款。
 - [x] 根目錄的 `初始化指令_市場數據整合系統 (1).md` 是重複副本：2026-11-27 已刪除。

@@ -5,6 +5,7 @@ import { existsSync } from "node:fs";
 import { resolve } from "node:path";
 
 export const RRF_K = 60, TOP_EACH = 50, DEFAULT_K = 8, MAX_K = 30;
+export const PER_DOC = 2, PER_COMPANY_MIN = 2; // 同一份文件最多 2 段、同一家公司最多 max(2, ⌈k/3⌉) 段（工程預設，跟 kb/index.py 一樣）
 const env = (k, d) => String(process.env[k] || "").trim() || d;
 export const dbPath = () => resolve(process.cwd(), env("KB_DB_PATH", "kb/data/kb.db"));
 export const onVercel = () => process.env.VERCEL === "1";
@@ -93,10 +94,17 @@ export async function search(q, { k = DEFAULT_K, source, company, line, since, e
   }
   const get = db.prepare("SELECT * FROM chunks WHERE id = ?");
   const n = Math.max(1, Math.min(MAX_K, Number(k) || DEFAULT_K));
-  const results = rrf([kw, vec]).slice(0, n).map(([id, s]) => {
+  const results = [], perDoc = {}, perCo = {};
+  const coCap = company ? null : Math.max(PER_COMPANY_MIN, Math.ceil(n / 3)); // 沒指定公司時，同一家公司最多 ⌈k/3⌉ 段（跟 kb/index.py 一樣）
+  for (const [id, s] of rrf([kw, vec])) {
+    if (results.length >= n) break;
     const r = get.get(id);
-    return { id, doc: r.doc_key, path: r.path, text: r.text, site_id: r.site_id, url: r.url, date: r.date, page: r.page, kind: r.kind, score: Math.round(s * 1e6) / 1e6 };
-  });
+    if ((perDoc[r.doc_key] || 0) >= PER_DOC) continue;
+    if (coCap && r.company && (perCo[r.company] || 0) >= coCap) continue;
+    perDoc[r.doc_key] = (perDoc[r.doc_key] || 0) + 1;
+    if (r.company) perCo[r.company] = (perCo[r.company] || 0) + 1;
+    results.push({ id, doc: r.doc_key, path: r.path, text: r.text, site_id: r.site_id, url: r.url, date: r.date, page: r.page, kind: r.kind, score: Math.round(s * 1e6) / 1e6 });
+  }
   return { ok: true, mode, ...(mode === "keyword" && hasVec ? { note: "向量服務（Ollama）沒開，只用關鍵字檢索" } : !hasVec ? { note: "知識庫還沒有向量，只用關鍵字檢索" } : {}), results };
 }
 

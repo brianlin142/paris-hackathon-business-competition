@@ -13,9 +13,11 @@ import re
 import sqlite3
 from datetime import datetime, timezone
 
-PIPELINE = "kb-v1"   # 管線版本：切段、知識卡規則改了就加 1，下次建置全部重做
+PIPELINE = "kb-v2"   # 管線版本：切段、知識卡規則改了就加 1，下次建置全部重做（v2 2026-11-28：條款的公司一律存代碼）
 RRF_K = 60           # 工程預設
 TOP_EACH = 50        # 關鍵字、向量各取前 50（工程預設）
+PER_DOC = 2          # 同一份文件最多回幾段（2026-11-28 真資料：條款附表很長，會把前幾名都占走；工程預設）
+PER_COMPANY_MIN = 2  # 沒指定公司時，同一家公司最多 max(2, ⌈k/3⌉) 段，讓「各家」都排得上（工程預設）
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT);
@@ -175,17 +177,27 @@ def search(db, q, k=8, embed=None, model=None, **f):
                 mode = "hybrid"
         except Exception as e:  # 向量服務不能用 → 只用關鍵字
             mode = "keyword"
-    merged = rrf(kw, vec)[:k]
     out = []
-    for cid, s in merged:
+    per_doc, per_co = {}, {}
+    co_cap = None if f.get("company") else max(PER_COMPANY_MIN, -(-k // 3))   # 沒指定公司時，同一家公司最多 ⌈k/3⌉ 段
+    for cid, s in rrf(kw, vec):
+        if len(out) >= k:
+            break
         r = db.execute("SELECT * FROM chunks WHERE id=?", (cid,)).fetchone()
+        if per_doc.get(r["doc_key"], 0) >= PER_DOC:
+            continue
+        if co_cap and r["company"] and per_co.get(r["company"], 0) >= co_cap:
+            continue
+        per_doc[r["doc_key"]] = per_doc.get(r["doc_key"], 0) + 1
+        if r["company"]:
+            per_co[r["company"]] = per_co.get(r["company"], 0) + 1
         out.append({"id": cid, "doc": r["doc_key"], "path": r["path"], "text": r["text"], "site_id": r["site_id"], "url": r["url"],
                     "date": r["date"], "page": r["page"], "kind": r["kind"], "score": round(s, 6)})
     return {"mode": mode, "results": out}
 
 
 def stats(db):
-    rows = db.execute("""SELECT kind, source, COUNT(*) n, SUM(text_source='fulltext') full, SUM(fetch_status='failed') failed
+    rows = db.execute("""SELECT kind, source, COUNT(*) n, SUM(text_source='fulltext') n_full, SUM(fetch_status='failed') n_failed
                          FROM docs GROUP BY kind, source ORDER BY kind, source""").fetchall()
     chunks = dict(db.execute("SELECT d.source, COUNT(*) FROM chunks c JOIN docs d ON d.key=c.doc_key GROUP BY d.source").fetchall())
     return rows, chunks

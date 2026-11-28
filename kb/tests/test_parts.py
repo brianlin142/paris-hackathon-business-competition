@@ -181,5 +181,30 @@ class Fetch(unittest.TestCase):
             self.assertEqual(len(calls), n, "第二次用快取，不再請求")
 
 
+class RealDataRegressions(unittest.TestCase):
+    """2026-11-28 用真資料建置時發現的問題。"""
+
+    def test_big5_page_is_decoded(self):
+        from kb.sources import decode_html
+        html = '<html><head><meta http-equiv="Content-Type" content="text/html; charset=big5"></head><body><pre>主旨：保險商品</pre></body></html>'
+        self.assertIn("主旨：保險商品", decode_html(html.encode("cp950")))
+        self.assertIn("主旨", decode_html("<html><body>主旨</body></html>".encode("utf-8")), "沒宣告 charset 時用 UTF-8")
+
+    def test_pre_block_text_is_extracted(self):
+        from kb.extract import simple
+        html = "<html><body><div class=content><table><tr><td><pre>發文機關：金融監督管理委員會\n主　旨：修正保險商品銷售前程序作業準則第二十五條，請查照。\n說　明：依據相關法令辦理，相關業者應於四十五個工作日內完成修正。</pre></td></tr></table></div></body></html>"
+        t = simple(html)
+        self.assertIn("發文機關：金融監督管理委員會", t)
+        self.assertIn("\n", t, "<pre> 保留換行")
+
+    def test_stats_query_runs(self):
+        with tempfile.TemporaryDirectory() as d:
+            db = index.connect(Path(d) / "kb.db")
+            index.replace_doc(db, {"key": "x", "kind": "news", "source": "s", "content_hash": "h", "text_source": "fulltext"}, [{"ord": 0, "path": "p", "text": "t"}])
+            rows, chunks = index.stats(db)
+            self.assertEqual(rows[0]["n_full"], 1)
+            db.close()
+
+
 if __name__ == "__main__":
     unittest.main()

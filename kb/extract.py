@@ -31,16 +31,16 @@ class _P(HTMLParser):
             self.skip += 1
         elif tag == "article":
             self.in_article += 1
-        elif tag == "p":
-            self.in_p, self.buf = True, ""
+        elif tag in ("p", "pre"):   # 保發中心的法規內文放在 <pre>
+            self.in_p, self.buf, self.tag = True, "", tag
 
     def handle_endtag(self, tag):
         if tag in self.SKIP and self.skip:
             self.skip -= 1
         elif tag == "article" and self.in_article:
             self.in_article -= 1
-        elif tag == "p" and self.in_p:
-            t = re.sub(r"\s+", " ", self.buf).strip()
+        elif tag in ("p", "pre") and self.in_p:
+            t = "\n".join(re.sub(r"[ \t\u3000]+", " ", l).strip() for l in self.buf.splitlines() if l.strip()) if tag == "pre" else re.sub(r"\s+", " ", self.buf).strip()
             if t:
                 self.paras.append((self.in_article > 0, t))
             self.in_p = False
@@ -66,12 +66,14 @@ def extract(html, url=None):
     if not html:
         return "", "none"
     if HAVE_TRAFILATURA:
-        try:
-            t = trafilatura.extract(html, url=url, include_comments=False, include_tables=False, favor_precision=True) or ""
-            if len(t) >= MIN_TEXT:
-                return t, "trafilatura"
-        except Exception:
-            pass
+        # 先求精準；抽不到再放寬（表格裡的內文，例如保發中心法規頁）
+        for opts in ({"include_tables": False, "favor_precision": True}, {"include_tables": True, "favor_recall": True}):
+            try:
+                t = trafilatura.extract(html, url=url, include_comments=False, **opts) or ""
+                if len(t) >= MIN_TEXT:
+                    return t, "trafilatura"
+            except Exception:
+                pass
     t = simple(html)
     return (t, "simple") if len(t) >= MIN_TEXT else ("", "simple")
 

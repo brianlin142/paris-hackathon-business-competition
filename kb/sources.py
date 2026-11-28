@@ -47,8 +47,11 @@ def site_index(site):
                 by_url.setdefault(norm_url(x["url"]), x["id"])
     products = {norm_name(p["name"]): p for p in site.get("products", [])}
     companies = {p["co"] for p in site.get("products", [])}
+    # 公司名稱 → 代碼（爬蟲的條款用中文名稱，網站用代碼）：宣告利率表的名稱＋常見的五家
+    co_code = {d["name"]: d["co"] for d in (site.get("rates") or {}).get("dist", []) if d.get("name")}
+    co_code.update({"法商法國巴黎人壽": "cardif", "國泰人壽": "cathay", "富邦人壽": "fubon", "台灣人壽": "taiwanlife", "凱基人壽": "kgi"})
     categories = sorted({n.get("cat") for n in site.get("news", []) if n.get("cat")} | {"法規監理"})
-    return {"by_url": by_url, "products": products, "companies": companies, "categories": categories}
+    return {"by_url": by_url, "products": products, "companies": companies, "categories": categories, "co_code": co_code}
 
 
 def _flat(v):
@@ -106,12 +109,26 @@ def _leads(db):
         return {}
 
 
+CHARSET = re.compile(rb"""charset\s*=\s*["']?([A-Za-z0-9_-]+)""", re.I)
+CODEC = {"big5": "cp950", "big5-hkscs": "big5hkscs", "gb2312": "gbk"}   # 台灣舊網站常見 Big5；cp950 相容性比較好
+
+
+def decode_html(raw):
+    """原始 HTML 位元組 → 文字：依網頁宣告的 charset（例如保發中心是 Big5），沒宣告就用 UTF-8。"""
+    m = CHARSET.search(raw[:4096])
+    enc = m.group(1).decode("ascii").lower() if m else "utf-8"
+    try:
+        return raw.decode(CODEC.get(enc, enc), errors="replace")
+    except LookupError:
+        return raw.decode("utf-8", errors="replace")
+
+
 def _raw_text(base, row):
     p = base / row["raw_path"]
     if not p.exists():
         return ""
     if row["doc_type"] == "html":
-        t, _ = extract(p.read_text(encoding="utf-8", errors="replace"), row["url"])
+        t, _ = extract(decode_html(p.read_bytes()), row["url"])
         return t
     if row["doc_type"] in ("rss_item", "list_row"):
         try:
@@ -168,7 +185,7 @@ def clause_docs(path, idx):
             continue
         p = idx["products"].get(norm_name(t["name"]))
         out.append({"key": "clause:%s" % t["clause_raw_doc_id"], "kind": "clause", "source": "%s 條款" % t["company"], "site_id": p["id"] if p else None,
-                    "title": t["name"], "product": t["name"], "company": p["co"] if p else t["company"], "company_name": t["company"],
+                    "title": t["name"], "product": t["name"], "company": p["co"] if p else idx.get("co_code", {}).get(t["company"], t["company"]), "company_name": t["company"],
                     "line": p.get("line") if p else None, "date": None, "url": t["clause_url"], "content_hash": t["content_hash"],
                     "articles": arts, "text_source": "clause", "needs_fetch": False})
     db.close()

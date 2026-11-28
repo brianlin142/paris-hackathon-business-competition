@@ -182,7 +182,7 @@ def print_stats(out=say):
     out("知識庫：%s" % p)
     out("%-8s %-22s %6s %6s %8s %6s" % ("類別", "來源", "文件", "段落", "全文", "失敗"))
     for r in rows:
-        out("%-8s %-22s %6d %6d %8s %6d" % (r["kind"], (r["source"] or "")[:22], r["n"], chunks.get(r["source"], 0), "%d" % (r["full"] or 0), r["failed"] or 0))
+        out("%-8s %-22s %6d %6d %8s %6d" % (r["kind"], (r["source"] or "")[:22], r["n"], chunks.get(r["source"], 0), "%d" % (r["n_full"] or 0), r["n_failed"] or 0))
     news = db.execute("SELECT COUNT(*) n, SUM(text_source='fulltext') f FROM docs WHERE kind='news'").fetchone()
     if news["n"]:
         out("新聞全文比例：%d／%d（%.0f%%；目標 80%%，工程預設）" % (news["f"] or 0, news["n"], 100.0 * (news["f"] or 0) / news["n"]))

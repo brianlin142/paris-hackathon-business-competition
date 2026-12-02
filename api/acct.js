@@ -7,7 +7,7 @@
 import { createHmac, randomBytes, scrypt, timingSafeEqual } from "node:crypto";
 import { promisify } from "node:util";
 import * as kv from "./_acct/store.js";
-import { version } from "./_acct/version.js";
+import { version, deploy } from "./_acct/version.js";
 
 const scryptAsync = promisify(scrypt);
 const DEFAULT_PW = "cardif2026";
@@ -175,7 +175,7 @@ async function adminReset(admin, id) {
 
 async function route(req) {
   const url = new URL(req.url), seg = (url.searchParams.get("p") || "").split("/").filter(Boolean), m = req.method, p = seg.join("/");
-  if (p === "auth/status" && m === "GET") return ok({ enabled: enabled(), version: version() });   // version：這個部署的程式版本（F33）
+  if (p === "auth/status" && m === "GET") return ok({ enabled: enabled(), version: version(), deploy: deploy() });   // version：程式版本（F33）；deploy：vercel／server／dev（F56）
   if (!enabled()) fail(503, "not_configured", "帳號系統還沒設定資料庫。");
   await ensureSeed();
   if (p === "auth/login" && m === "POST") return login(req);

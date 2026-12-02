@@ -13,7 +13,7 @@
 
 ```bash
 python3 scripts/check_architecture.py
-node tools/test_api.js && node tools/test_acct.mjs && node tools/test_sync.mjs && node tools/test_files.mjs && node tools/test_deploy.mjs && node tools/test_env.mjs && node tools/test_agent.mjs && node tools/test_kb.mjs
+node tools/test_api.js && node tools/test_acct.mjs && node tools/test_sync.mjs && node tools/test_files.mjs && node tools/test_deploy.mjs && node tools/test_env.mjs && node tools/test_agent.mjs && node tools/test_kb.mjs && node tools/test_server.mjs
 python3 -m unittest discover -s kb/tests -t .
 ```
 

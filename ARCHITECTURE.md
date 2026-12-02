@@ -3,7 +3,7 @@
 原生 JS 單頁網站＋6 支 Vercel Function（AI 代理、AI agent、帳號、團隊共享、檔案、知識庫），資料來自另一個 repo 的爬蟲匯出的靜態檔 `real-data.js`。
 
 - 最後更新：2026-12-02
-- 對應 commit：`ee222ac`（知識庫用真資料建置的修正）之後的「整理檔案」這個 commit：處理完的變更文件搬到 `docs/changes/`；本文件第 2 節的逐檔地圖拆到 `docs/architecture/files-*.md`、第 3 節搬到 `docs/architecture/data.md`
+- 對應 commit：`f3c1eb3`（整理檔案：變更文件搬到 `docs/changes/`、本文件細節拆到 `docs/architecture/`）之後的「網站加部署到 ballast-server」（F52–F57）這個 commit
 - 更新規則見文末。產品規格看 [README.md](README.md)，進度看 [PROGRESS.md](PROGRESS.md)。
 - 目標：只讀 README、PROGRESS、ARCHITECTURE 就能知道程式的最新狀況。
 
@@ -34,7 +34,8 @@
 | 資料庫存取 | Upstash Redis REST（沒設定時可用記憶體 `ACCT_MEMORY=1`） | `api/_acct/store.js` | GET／SET／HASH／INCR 的薄包裝 |
 | 檔案 API | Vercel Function | `api/files.js` | 檔案上傳權杖（10MB 上限）、刪「檔案」頁上傳、記憶體模式的上傳與下載 |
 | 檔案儲存 | Vercel Blob（`@vercel/blob` 2.9.0；`access: public`）；沒設定時可用記憶體 `ACCT_MEMORY=1` | `api/_files/blob.js`、`js/files.js` | 聊天附件與「檔案」頁上傳的檔案本體 |
-| 本機開發伺服器 | Node.js `http` | `dev-server.js` | 提供靜態檔、模擬 Vercel 路由、沒有金鑰時把 AI 轉給正式站 |
+| 網站伺服器（F52） | Node.js `http`；路由在 `server/app.js`（唯一的清單） | `dev-server.js`（`npm run dev`）、`server/start.js`（`npm start`，伺服器版） | 提供靜態檔、照 `vercel.json` 的路由轉給 `api/*.js`、`/healthz`；開發模式沒有金鑰時把 AI 轉給正式站；伺服器版信任 tailscale serve 的代理標頭 |
+| 伺服器版的容器（F53） | Docker（`node:24-bookworm-slim`，amd64）＋compose | `Dockerfile`、`deploy/server/compose.yml`、`scripts/server_update.sh` | 在 ballast-server 跑同一份網站，主機只綁 `127.0.0.1:3200`，對外經 `tailscale serve --https=9443` |
 | 模擬資料產生器 | Python 3 標準函式庫（固定 seed） | `mock_data/` | 銀行銷量與客群 CSV、`mock/mock-db.js`、「檔案」頁的模擬檔案 |
 | 資料翻譯工具 | Node.js 腳本 | `tools/translate-data.mjs` | 把 `real-data.js` 新進的中文送 AI 翻成英文 |
 | 文件檢查 | Python 3 標準函式庫 | `scripts/check_architecture.py` | 檢查本文件跟 repo 一致；`.env`、`kb/data/` 沒被 git 追蹤 |
@@ -47,7 +48,7 @@
 
 | 文件 | 範圍 |
 |---|---|
-| [`docs/architecture/files-root.md`](docs/architecture/files-root.md) | 根目錄的檔案（頁面、共用程式、設定、文件）、`.claude/`、`.vscode/`、`assets/`、`docs/`、`mock/`、`mock_data/`、`scripts/` |
+| [`docs/architecture/files-root.md`](docs/architecture/files-root.md) | 根目錄的檔案（頁面、共用程式、設定、文件、`Dockerfile`）、`.claude/`、`.vscode/`、`assets/`、`docs/`、`mock/`、`mock_data/`、`scripts/`、`server/`（網站的 Node 伺服器）、`deploy/`（ballast-server 的 compose） |
 | [`docs/architecture/files-api-agent.md`](docs/architecture/files-api-agent.md) | `api/`（Vercel Function 與共用模組）、`agent/`（工具註冊表與 skills） |
 | [`docs/architecture/files-js.md`](docs/architecture/files-js.md) | `js/`（新版頁面、共用元件、資料層、i18n、同步） |
 | [`docs/architecture/files-kb-tools.md`](docs/architecture/files-kb-tools.md) | `kb/`（知識庫）、`tools/`（測試與工具） |
@@ -71,11 +72,13 @@
 ├── assets/           靜態檔
 │   ├── brand/        Logo
 │   └── library/      「檔案」頁的模擬內部檔案
+├── deploy/           server/：ballast-server 的 compose（F53）
 ├── docs/             計畫（plan-*.md）、後端交接規格、changes/（處理完的變更文件）、architecture/（本文件的細節）
 ├── js/               新版頁面、共用元件、資料層、i18n、同步
 ├── mock/             前端資料層的表（MOCK_DB）
 ├── mock_data/        模擬資料 CSV 與產生腳本
 ├── scripts/          文件檢查
+├── server/           網站的 Node 伺服器（本機開發與伺服器版共用，F52）
 ├── kb/               知識庫（Python；只在 Brian 的電腦建置，資料在 kb/data/，不進 git）
 └── tools/            測試與資料翻譯工具
 ```
@@ -195,7 +198,9 @@
 
 **C5 部署** — Brian push 到 GitHub `main` → Brian 的 Vercel 專案 `product-intel-radar` 自動部署（Hobby 方案只自動部署 Brian 本人的 commit；隊友的 commit 等 Brian 下次 push 或按 Redeploy）→ Vercel 提供 `VERCEL_GIT_COMMIT_SHA`，`api/_acct/version.js` 回報版本 → `node tools/check_deploy.mjs` 檢查。第一次有人打開時 `api/acct.js` `ensureSeed()` 建立 6 個示範帳號（兩個專案共用同一個 Redis，已建立過就不會再建）。備份網址（Aaron 的專案）不再部署新版。
 
-**C6 本機開發** — `npm run dev` → `dev-server.js`：靜態檔、`/api/v1/*` 交給 `api/acct.js`／`api/sync.js`／`api/files.js`、`/api/ai` 交給 `api/ai.js` 或轉發；`ACCT_MEMORY=1 npm run dev` 測伺服器帳號模式（資料庫與檔案儲存都用記憶體）。
+**C12 伺服器版部署與更新（F52–F56，ballast-server）** — Brian 的電腦 `ssh brianlin142@ballast-server` → `~/product-intel-radar/scripts/server_update.sh`：`git pull --ff-only`（唯讀 deploy key，Host 別名 `github-product-intel-radar`）→ `GIT_COMMIT_SHA` → `docker compose -f deploy/server/compose.yml build`（`Dockerfile`；失敗時舊容器照常跑）→ `up -d` → 容器跑 `server/start.js`（`createApp({ mode: "prod", trustProxy })`，讀 `~/product-intel-radar/.env`）→ 等 `/healthz` healthy → 確認 `/api/ai` 的 `version` 等於這次的 commit。對外：`tailscale serve --https=9443` → `127.0.0.1:3200` → 容器 3000；`X-Forwarded-Proto`／`-Host` 由 `server/app.js` `publicUrl()` 採用。之後在 Brian 電腦跑 `node tools/check_deploy.mjs` 確認 Vercel 與伺服器版本相同（R19）。資料（Upstash Redis、Vercel Blob）跟 Vercel 共用；`/api/kb/*` 回 `local_only`。
+
+**C6 本機開發** — `npm run dev` → `dev-server.js` → `server/app.js` `createApp({ mode: "dev" })`：靜態檔、`/api/v1/*` 交給 `api/acct.js`／`api/sync.js`／`api/files.js`、`/api/kb/*`、`/api/agent`、`/api/ai` 交給 `api/ai.js` 或轉發；只聽 `127.0.0.1`；`ACCT_MEMORY=1 npm run dev` 測伺服器帳號模式（資料庫與檔案儲存都用記憶體）。
 
 **C7 上傳檔案（伺服器帳號模式）**
 1. `js/collab.js` `putFile()` 或 `js/library.js` `buildUploadRecord()` 呼叫 `R.files.upload(file, { scope, id })`（`js/files.js`）。
@@ -222,6 +227,7 @@
 | `package.json` | Node ≥20、`type: module`、`npm run dev`、相依 `@anthropic-ai/sdk` |
 | `package-lock.json` | 鎖定套件版本 |
 | `tools/package.json` | `tools/` 底下預設 CommonJS（給 `tools/test_api.js`） |
+| `Dockerfile`、`.dockerignore`、`deploy/server/compose.yml` | 伺服器版的映像與 compose（F53） |
 | `vercel.json` | Function 時限（`api/ai.js`、`api/agent.js`）、`api/agent.js` 要一起部署的檔案、`/api/v1`、`/api/kb` rewrites |
 | `.vercelignore` | 不部署的檔案 |
 | `.gitignore` | 不進 git 的檔案 |
@@ -261,19 +267,24 @@
 | `AI_PROXY` | 本機沒有金鑰時 AI 轉發的網址（預設 `https://product-intel-radar.vercel.app`）；`off` 關閉。Brian 的網址接上 AI 前設成備份網址 | `dev-server.js` |
 | `VERCEL_GIT_COMMIT_SHA` | Vercel 自動提供（從 GitHub 部署時）：這次部署的 commit | `api/_acct/version.js` |
 | `VERCEL` | Vercel 自動提供（`1`）：判斷是不是跑在 Vercel 上 | `api/_acct/version.js` |
-| `PORT` | 本機開發伺服器埠號（預設 3000） | `dev-server.js` |
+| `PORT` | 網站伺服器的埠號（預設 3000） | `server/app.js`（`dev-server.js`、`server/start.js`） |
+| `HOST` | 網站伺服器聽的位址（預設 `127.0.0.1`；伺服器版容器由 compose 設 `0.0.0.0`） | `server/app.js` |
+| `TRUST_PROXY` | `1`＝信任 `X-Forwarded-Proto`／`-Host`（只在伺服器版設，F55） | `server/start.js` |
+| `DEPLOY_TARGET` | `server`＝伺服器版（`deploy/server/compose.yml` 設，不用填） | `api/_acct/version.js` |
+| `GIT_COMMIT_SHA` | 伺服器版這次建置的 commit（`scripts/server_update.sh` 傳給 `Dockerfile`，不用填） | `api/_acct/version.js` |
 
 **外部 API**：Google Gemini OpenAI 相容介面 `https://generativelanguage.googleapis.com/v1beta/openai/chat/completions`；Groq `https://api.groq.com/openai/v1/chat/completions`；Ollama Cloud `https://ollama.com/api/chat`；Anthropic Messages API（`claude-opus-5-5`，beta `server-side-fallback-2026-07-01`）；Upstash Redis REST；Vercel Blob（伺服器用 `@vercel/blob`，瀏覽器用 jsdelivr 的 client 直接上傳）；CDN（cdnjs、jsdelivr）；本機 Ollama `/api/embed`、`/api/tags`（知識庫向量，只在本機）；新聞網站（知識庫抓全文，只在本機）。
 
 **部署**：
 
-| | 正式 | 備份 |
-|---|---|---|
-| Vercel 專案 | Brian 的 `product-intel-radar` | jousinliaaron1224 的 `product-intel-radar` |
-| 網址 | <https://product-intel-radar.vercel.app> | <https://product-intel-radar-taupe.vercel.app> |
-| 怎麼部署 | 連 GitHub `main`，Brian push 就自動部署 | 不再部署新版（2026-10-09 – 11-27 曾用 `npx vercel deploy --prod` 從本機部署） |
-| 環境變數 | 從 Aaron 的專案複製原值（切換步驟見 [部署說明.md](部署說明.md)「切換到 Brian 的 Vercel 專案」）；Vercel Blob 加在這裡 | Upstash Redis、`AUTH_SECRET`、`OLLAMA_API_KEY`、`ACCESS_CODE` 等 |
-| 資料庫 | 同一個 Upstash Redis（共用 `AUTH_SECRET`，登入互通） | 同左 |
+| | 正式（Vercel） | 伺服器版（ballast-server，F52–F57） | 備份 |
+|---|---|---|---|
+| 在哪裡 | Brian 的 Vercel 專案 `product-intel-radar` | Brian 家裡的舊 iMac（Ubuntu、Docker），`~/product-intel-radar` | jousinliaaron1224 的 Vercel 專案 `product-intel-radar` |
+| 網址 | <https://product-intel-radar.vercel.app> | <https://ballast-server.tail28c525.ts.net:9443>（只在 tailnet 內） | <https://product-intel-radar-taupe.vercel.app> |
+| 怎麼部署 | 連 GitHub `main`，Brian push 就自動部署 | `scripts/server_update.sh`（C12；任何人的 commit 都能上線） | 不再部署新版（2026-10-09 – 11-27 曾用 `npx vercel deploy --prod` 從本機部署） |
+| 環境變數 | Vercel 控制台（2026-11-28 加好：Redis、`AUTH_SECRET`、Blob、Gemini、Groq、團隊密碼） | `~/product-intel-radar/.env`（跟正式一樣的值，加 `TRUST_PROXY=1`；Brian 自己填） | Upstash Redis、`AUTH_SECRET`、`OLLAMA_API_KEY`、`ACCESS_CODE` 等 |
+| 資料庫與檔案 | 同一個 Upstash Redis（共用 `AUTH_SECRET`，帳號互通）、Vercel Blob | 同左（R19：跟正式部署同一個 commit） | 同一個 Redis |
+| 知識庫 | 沒有（`local_only`） | 沒有（第一階段） | 沒有 |
 
 2026-11-27 切換前實測（`tools/check_deploy.mjs`）：正式網址的資料庫、AI 都沒接、跑的是舊程式；切換要 Brian 在控制台做。
 
@@ -298,6 +309,9 @@
 | R13 數字與出處由程式查證 | `api/_agent/verify.js`（`runAgent()` 最後一定跑，送 `verify` 事件；不過的句子標出原因、不刪）；`kb/cards.py` 的 `validate()`（知識卡的數字要在原文） | `tools/test_agent.mjs` AG05、`kb/tests` KB02 |
 | R14 agent 的工具預設唯讀 | `agent/tools/` 第一批全部 `readOnly:true`；`api/_agent/loop.js` 遇到 `readOnly:false` 只記成 `drafts`、不執行；工具結果包在資料區；只能呼叫註冊表裡、目前 skill 允許的工具 | `tools/test_agent.mjs` AG01、AG03 |
 | R15 Claude Code 不讀 `.env` | `.claude/settings.json` 的 `permissions.deny`；CLAUDE.md 第 7 條；`tools/check_env.mjs` 只印已填／未填 | `tools/test_env.mjs`（EN01 deny 規則在、EN02 輸出不含值） |
+| R17 伺服器版只經 Tailscale 對外 | `deploy/server/compose.yml` 的 port 只綁 `127.0.0.1:3200`；`server/app.js` `listen()` 預設 `127.0.0.1`；對外只用 `tailscale serve`（`部署說明.md`） | `tools/test_server.mjs` SV02、SV05 |
+| R18 不碰 ballast | `deploy/server/compose.yml` 的專案名 `product-intel-radar`、沒有 volume；伺服器上放在 `~/product-intel-radar`、port 3200／9443 | `tools/test_server.mjs` SV05（沒有 `ballast` 字樣、沒有 volume） |
+| R19 Vercel 和伺服器部署同一個 commit | `scripts/server_update.sh` 確認網站回報的版本；`tools/check_deploy.mjs` `crossCheck()` | `tools/test_deploy.mjs`；線上用 `node tools/check_deploy.mjs` |
 | R16 知識庫資料不進 git | `.gitignore` 的 `kb/data/`、`kb/.venv/`；`scripts/check_architecture.py` | `tools/test_env.mjs`（EN01） |
 | 部署：正式網站接上資料庫與 AI、跑最新版 | `api/_acct/version.js`、`api/ai.js` `GET`、`api/acct.js` `auth/status` 回報狀態與版本 | `tools/test_deploy.mjs`（DP01–DP03）；線上用 `node tools/check_deploy.mjs` |
 | 文件規則：每個檔案與資料表都寫進本文件 | — | `scripts/check_architecture.py` |
@@ -312,12 +326,13 @@
 | `node tools/test_acct.mjs` | `api/acct.js`＋記憶體資料庫：登入、鎖定、token、個人資料欄位檢查、改密碼規則、管理員權限、重設密碼、稽核、錯誤碼，共 62 項 |
 | `node tools/test_sync.mjs` | `api/sync.js`＋記憶體資料庫：沒 token 401、不能冒名、私訊與任務的可見範圍、已讀只給本人、後寫的贏、增量拉取、格式錯誤 400、太大 413、未知路徑 404，共 27 項 |
 | `node tools/test_files.mjs` | 聊天與檔案同步（README變更_20261127 第 5 節）：用 `vm` 載入真的 `js/files.js`、`js/collab.js`、`js/sync.js`，`fetch` 接到真的 `api/acct.js`、`api/sync.js`、`api/files.js`（記憶體資料庫與 Blob），localStorage 是有容量上限的假實作。CS01 訊息寫入伺服器與「未送出」、CS02 清空本機後歷史仍在、CS03 另一個帳號拉得到與私訊範圍、CS04 回應不含檔案內容、CS05 1,200 則分批、CS06 10MB 上限、CS07 檔案權限、CS08 503／離線後重試不重複與狀態顯示、CS09 舊資料搬移，加上 localStorage 塞滿的回歸測試，共 45 項 |
-| `node tools/test_deploy.mjs` | 版本與部署檢查（README變更第二份第 5 節）：DP01 `GET /api/ai` 帶 `version`（有 `VERCEL_GIT_COMMIT_SHA` 時前 7 碼、沒有時 `dev`、原有欄位不變）、DP02 `auth/status` 同上（另測 CLI 部署回 `cli`）、DP03 用假的 fetch 檢查 `check_deploy.mjs` 的判讀（全部接上、全部沒接、連不上、版本不是最新、沒設團隊密碼），共 14 項，不需要網路 |
+| `node tools/test_deploy.mjs` | 版本與部署檢查（README變更第二份第 5 節）：DP01 `GET /api/ai` 帶 `version`（有 `VERCEL_GIT_COMMIT_SHA` 時前 7 碼、沒有時 `dev`、原有欄位不變）、DP02 `auth/status` 同上（另測 CLI 部署回 `cli`）、DP03 用假的 fetch 檢查 `check_deploy.mjs` 的判讀（全部接上、全部沒接、連不上、版本不是最新、沒設團隊密碼）、DP04 伺服器版（預設清單、連不到不算問題、部署位置、正式與伺服器版本比對），共 20 項，不需要網路 |
 | `node tools/check_deploy.mjs` | 線上兩個網址的實際狀態（要網路；只讀） |
 | `node tools/test_agent.mjs` | agent（F43–F45）：每個工具的單元測試（回傳帶網站編號）、AG01 未註冊工具與參數不合 schema 不執行、AG02 預算上限（12 次、6 萬 token、同一輪超過的不執行、最後一輪不給工具）、AG03 資料區與寫入工具只存草稿、AG05 查證（不存在的編號、找不到的數字、有數字沒出處；跑完 agent 會送 `verify` 事件）、SK01 skill 載入驗證（未註冊工具、缺欄位、輸出格式不存在、repo 裡的 SKILL.md 全部通過）、SK02 按需載入（初始只有名稱與描述、`use_skill` 後才有全文、工具範圍縮小、使用者直接選 skill）、中途換供應商（跳過 Gemini、沿用上一輪的供應商、已查到資料後失敗改交目前結果）、`api/agent.js` 的 `GET` 與 NDJSON 串流、400／401／503；全形出處統一、標題不查證；F47、F48（`reg_impact_products`、`final.data` 附比較表、`brief` 查證所有文字欄位、新 skill 都通過驗證、系統提示有日期）；429 等一下再試（`retryAfterOf`、≤20 秒才等）。模型出口（README變更第三份第 6 節）：供應商順序（只有 Ollama 金鑰時跟改版前一樣、`AI_PROVIDERS`、沒金鑰跳過）；AG04 429、金鑰錯、503／500、連不上、逾時都換下一家，全部失敗回第一家的代碼，已送出文字後不換；模型選擇（短任務、使用者選的那家先試、舊的 Ollama id、有圖片跳過 Groq）；工具呼叫（分段參數、Gemini thought_signature 帶回、Ollama 原生格式、要工具時跳過 Claude）；`api/ai.js` 的 `GET` 欄位與不含金鑰、`POST` 串流格式不變與最後一行的供應商資訊、400／401／503 照舊。共 96 項，用假的模型與假的 fetch |
 | `node tools/test_kb.mjs` | 知識庫檢索 API（F41）：用 `python3` 的 `kb.index` 建小型 `kb.db`，檢查 Node 端 `api/_kb/search.js` 跟 Python 端的結果一致（5 個查詢＋篩選）、KB05 RRF、KB04 商品全名第一、條款頁碼、沒有向量時只用關鍵字並標示；`api/kb.js` 的 `search`、`doc`、404、400、團隊密碼、在 Vercel 上與沒有知識庫時回 `local_only`。共 18 項 |
 | `python3 -m unittest discover -s kb/tests -t .` | 知識庫（README變更第三份第 6 節）：KB01 假 `intel.db` 建兩次第二次 0 筆、改一筆只重做那一筆、來源對照（網址相同帶網站編號、不重複收、非保險業不收、舊新聞照網址抓全文、條款對到網站商品）、抓不到全文退回摘要並記原因、沒有模型時下次補知識卡；KB02 知識卡驗證（原文沒有的數字、不在清單的公司／戰場／類別丟掉、長度上限、資料區）；KB03 切段（段落上限、出處路徑、條款依條文帶頁碼、太長分部分）；KB04 混合檢索（商品全名第一、條款頁碼、向量服務關閉時只用關鍵字、假向量的混合排序）；KB05 RRF 跟手算一致；抓網頁（robots.txt、同網域間隔 3 秒、快取）；真資料發現的問題（Big5 網頁解碼、`<pre>` 內文、`stats()` 在新版 SQLite）。共 25 項，不需要網路、模型、Ollama |
 | `node --env-file=.env tools/probe_ai.mjs` | 實際呼叫各家模型（要網路、花額度；只印結果） |
+| `node tools/test_server.mjs` | 伺服器版（README變更 2026-12-02 第 7.1 節）：SV01 `api/` 每個處理函式都有路由、`npm run dev` 與 `npm start` 都用 `server/app.js`、`vercel.json` 的 rewrite 都有對應；SV02 沒設 `HOST` 綁 127.0.0.1；SV03 `/healthz`；經伺服器版的 `/api/ai`、`auth/status` 格式與 `/api/kb` 的 `local_only`；靜態檔不送出 `.env`、`.git`、`api/`、`server/`、`kb/data/`、`node_modules`、跳出資料夾；SV04 `TRUST_PROXY` 時處理函式看到 https 對外網址、沒設時不信任、登入回應沒有 `Set-Cookie`（token 在回應內容）；SV05 compose（名稱、port 只綁 127.0.0.1、沒有 ballast、沒有 volume、restart、記憶體上限、healthcheck）；SV06 `.dockerignore` 與 `Dockerfile`；SV07 `version`／`deploy`（伺服器、Vercel、本機）；F54 更新腳本的靜態檢查。共 31 項，用真的 `server/app.js`、不需要網路與 Docker |
 | `node tools/test_env.mjs` | 秘密設定檔（README變更第三份第 6 節）：EN01 git 沒追蹤 `.env` 與 `kb/data/`、`.gitignore` 有排除、沒排除 `.env.example`、`.claude/settings.json` 有 `Read(./.env)` deny；`.env.example` 名稱不重複、都有說明、值都空、F35 與 F36 的名稱都在；EN02 用暫存的假 `.env`（6 種寫法的值）跑 `check_env.mjs`，輸出不含任何值、已填／未填／缺少判斷正確、檔案不存在時代碼 1。共 18 項，不讀真正的 `.env` |
 | `node tools/check_env.mjs` | 本機 `.env` 哪些名稱已填（只印名稱與已填／未填） |
 | `python3 scripts/check_architecture.py` | 本文件第 2 節列出每個 git 追蹤的檔案與資料夾、列出的路徑都存在、`[整批]` 資料夾沒有程式碼、第 3 節寫到所有資料表與資料鍵 |

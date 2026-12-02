@@ -1,0 +1,26 @@
+# 伺服器版（ballast-server）的 compose（F53）。照 ballast 的伺服器文件：專案名不用 ballast 開頭、port 只綁 127.0.0.1、對外只經 tailscale serve（R17、R18）。
+# 用法：scripts/server_update.sh（git pull → 建置 → 等 healthy）。資料都在 Upstash Redis 與 Vercel Blob，不宣告 volume。
+name: product-intel-radar
+services:
+  web:
+    build:
+      context: ../..
+      dockerfile: Dockerfile
+      args:
+        GIT_COMMIT_SHA: ${GIT_COMMIT_SHA:-}
+    image: product-intel-radar-web
+    env_file: ../../.env
+    environment:
+      HOST: 0.0.0.0
+      PORT: "3000"
+      DEPLOY_TARGET: server
+    ports:
+      - "127.0.0.1:3200:3000"
+    restart: unless-stopped
+    mem_limit: 512m
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/healthz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 10s

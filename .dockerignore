@@ -1,0 +1,14 @@
+# 不進伺服器版映像的檔案（F53、SV06）：秘密、套件、知識庫資料、git、測試與文件
+.env
+.env.*
+!.env.example
+node_modules/
+kb/data/
+kb/.venv/
+.git/
+.claude/
+.vscode/
+.vercel/
+**/__pycache__/
+tools/screenshots/
+**/.DS_Store

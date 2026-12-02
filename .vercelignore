@@ -4,3 +4,9 @@ dev-server.js
 部署說明.md
 .DS_Store
 商品情報雷達_後端交接/
+
+# 伺服器版（ballast-server）用的檔案，Vercel 不需要
+server/
+deploy/
+Dockerfile
+.dockerignore

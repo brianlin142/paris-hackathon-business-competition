@@ -1,4 +1,4 @@
-# 目錄地圖：根目錄、`.claude/`、`.vscode/`、`assets/`、`docs/`、`mock/`、`mock_data/`、`scripts/`
+# 目錄地圖：根目錄、`.claude/`、`.vscode/`、`assets/`、`docs/`、`mock/`、`mock_data/`、`scripts/`、`server/`、`deploy/`
 
 > [ARCHITECTURE.md](../../ARCHITECTURE.md) 第 2 節「目錄地圖」的一部分。每個資料夾一張表，第一欄是完整路徑（資料夾以 `/` 結尾），`scripts/check_architecture.py` 靠這欄比對 git 追蹤的每個檔案；只放資料的資料夾寫一列並標 `[整批]`，程式碼不能用 `[整批]`。小節編號沿用原本的 2.x。
 
@@ -23,13 +23,15 @@
 | `views-system.js` | 追蹤與通知 `#watch`、後台 `#admin`、AI 可信度 `#trust`、Demo 導覽 | `R.ROUTES.watch`、`R.ROUTES.admin`（頁首顯示目前版本 `R.AI.version`；分頁 N1 資料來源、N2 公司與戰場、N3 使用者與權限、N4（含「各供應商」表：次數、token、自動切換次數） AI 用量、N5 操作紀錄、N6 分類與標籤；限管理員）、`R.ROUTES.trust`、`R.tour`（5 步）；檔頭寫的「M 團隊協作」已搬到 `js/collab.js` |
 | `data-live.js` | **停用**：舊版爬蟲匯出 `window.RADAR_LIVE` | 由 Market-Insight-Platform `web/export_radar.py` 產生（2026-10-05）；`index.html` 沒有載入 |
 | `live.js` | **停用**：把 `RADAR_LIVE` 併進資料 | `index.html` 沒有載入 |
-| `dev-server.js` | 本機開發伺服器 | `npm run dev`；`/api/v1/shared/*` → `api/sync.js`、`/api/v1/files/*` → `api/files.js`、`/api/v1/*` → `api/acct.js`（查詢參數會一起轉過去）、`/api/kb/*` → `api/kb.js`（`p=` 加上查詢參數）、`/api/agent` → `api/agent.js`（串流）、`/api/ai` → `api/ai.js`（任一家 AI 有金鑰時，啟動時印出供應商順序）或轉發到 `AI_PROXY`（都沒有金鑰時；預設正式網址 `https://product-intel-radar.vercel.app`）；擋 `.env` 與 `node_modules`；不部署（`.vercelignore`） |
-| `package.json` | Node 套件設定 | 名稱 `product-intel-radar`、`type: module`、`scripts.dev`、Node ≥20、相依 `@anthropic-ai/sdk`、`@vercel/blob`（2.9.0）；沒有 `test` 指令 |
+| `dev-server.js` | 本機開發伺服器 | `npm run dev`；路由與處理在 `server/app.js`（跟伺服器版共用，F52），這裡只決定開發設定：任一家 AI 有金鑰時直接呼叫（啟動時印出供應商順序），都沒有時把 `/api/ai` 轉發到 `AI_PROXY`（預設正式網址 `https://product-intel-radar.vercel.app`）；`ACCT_MEMORY=1` 可用；預設只聽 `127.0.0.1`（2026-12-02 起，原本聽所有介面）；不部署（`.vercelignore`） |
+| `package.json` | Node 套件設定 | 名稱 `product-intel-radar`、`type: module`、`scripts.dev`、Node ≥20、相依 `@anthropic-ai/sdk`、`@vercel/blob`（2.9.0）；沒有 `test` 指令；`scripts.start`：`node --env-file-if-exists=.env server/start.js`（伺服器版，F52） |
 | `package-lock.json` | 套件鎖定檔 | npm 產生 |
 | `vercel.json` | Vercel 設定 | `api/ai.js` 最長 300 秒；`api/agent.js` 最長 300 秒、`includeFiles` 帶上 `real-data.js` 與 `agent/**`；rewrites（順序有關係）：`/api/kb/:path*` → `/api/kb?p=`、`/api/v1/shared/:path*` → `/api/sync?p=`、`/api/v1/files/:path*` → `/api/files?p=`、`/api/v1/:path*` → `/api/acct?p=` |
-| `.env.example` | 環境變數範本 | 27 個名稱分 6 組（AI 供應商、帳號與團隊共享、檔案儲存、知識庫、本機開發），每個名稱上面一行寫用途與申請位置，不寫值（同第 5 節）；`.env` 名稱跟它一樣；`tools/check_env.mjs` 從這裡讀名稱、分組與說明 |
+| `.env.example` | 環境變數範本 | 29 個名稱分 7 組（AI 供應商、帳號與團隊共享、檔案儲存、知識庫、本機開發、伺服器版），每個名稱上面一行寫用途與申請位置，不寫值（同第 5 節）；`.env` 名稱跟它一樣；`tools/check_env.mjs` 從這裡讀名稱、分組與說明 |
 | `.gitignore` | git 排除 | `node_modules/`、`.env*`（保留 `.env.example`）、`.vercel`、`__pycache__/`、`tools/screenshots/`、`kb/data/`（R16）、`kb/.venv/`（知識庫的 Python 虛擬環境） |
-| `.vercelignore` | 部署排除 | `.env*`、`dev-server.js`、`部署說明.md`、`.DS_Store`、`商品情報雷達_後端交接/` |
+| `Dockerfile` | 伺服器版（ballast-server）的映像（F53） | `node:24-bookworm-slim`（官方 LTS，多架構）；`npm ci --omit=dev`；`ARG GIT_COMMIT_SHA` → `ENV`（F56）；`HOST=0.0.0.0`、`PORT=3000`；`USER node`；`CMD node server/start.js` |
+| `.dockerignore` | 不進映像的檔案（F53、SV06） | `.env`、`.env.*`（保留 `.env.example`）、`node_modules/`、`kb/data/`、`kb/.venv/`、`.git/`、`.claude/`、`.vscode/`、`.vercel/`、`__pycache__/`、`tools/screenshots/` |
+| `.vercelignore` | 部署排除 | `.env*`、`dev-server.js`、`部署說明.md`、`.DS_Store`、`商品情報雷達_後端交接/`；`server/`、`deploy/`、`Dockerfile`、`.dockerignore`（伺服器版用的檔案） |
 | `README.md` | 產品規格 | 見文件分工 |
 | `PROGRESS.md` | 進度、整合時的判斷、待辦 | 見文件分工 |
 | `ARCHITECTURE.md` | 程式現在長怎樣（總覽、流程、設定、規則、測試） | 逐檔地圖與資料細節拆在 `docs/architecture/`；由 `scripts/check_architecture.py` 一起檢查 |
@@ -70,9 +72,10 @@
 | `docs/plan-聊天與檔案同步.md` | F28–F32 的計畫：重現結果、做法、工程預設、限制 | 2026-11-27 |
 | `docs/plan-部署改回Brian.md` | F33–F35 的計畫：程式、文件、要 Brian 在控制台做的事、限制 | 2026-11-27 |
 | `docs/plan-知識庫與Agent.md` | F36–F51 的計畫：進度、已驗證的前提、各階段要新增的檔案、測試、工程預設、要 Brian 做的事 | 2026-11-27；F36 已完成 |
+| `docs/plan-部署到ballast-server.md` | F52–F57 的計畫：進度、已確認的前提（ballast 伺服器文件、登入不用 cookie、上傳沒有回呼、本機 Docker 實測）、做法、第一次部署 | 2026-12-02 |
 | `docs/changes/` | 處理完的 README 變更文件與初始化指令 [整批] | 整合進 README 後從根目錄搬來（CLAUDE.md 第 1 條）；檔名不改；內容是當時的紀錄，不再修改 |
 | `docs/architecture/` | ARCHITECTURE.md 拆出來的細節 | 由 `scripts/check_architecture.py` 一起檢查 |
-| `docs/architecture/files-root.md` | 目錄地圖：根目錄、`.claude/`、`.vscode/`、`assets/`、`docs/`、`mock/`、`mock_data/`、`scripts/`、`deploy/` | ARCHITECTURE 第 2 節的一部分 |
+| `docs/architecture/files-root.md` | 目錄地圖：根目錄、`.claude/`、`.vscode/`、`assets/`、`docs/`、`mock/`、`mock_data/`、`scripts/`、`server/`、`deploy/` | ARCHITECTURE 第 2 節的一部分 |
 | `docs/architecture/files-api-agent.md` | 目錄地圖：`api/`、`agent/` | ARCHITECTURE 第 2 節的一部分 |
 | `docs/architecture/files-js.md` | 目錄地圖：`js/` | ARCHITECTURE 第 2 節的一部分 |
 | `docs/architecture/files-kb-tools.md` | 目錄地圖：`kb/`、`tools/` | ARCHITECTURE 第 2 節的一部分 |
@@ -103,5 +106,22 @@
 
 | 路徑 | 用途 | 重點 |
 |---|---|---|
-| `scripts/` | 文件檢查 | |
+| `scripts/` | 文件檢查、伺服器版的更新腳本 | |
+| `scripts/server_update.sh` | 伺服器版的更新（F54）：`scripts/server_update.sh [--no-pull]` | 在伺服器的 `~/product-intel-radar` 執行：等 Docker → `git pull --ff-only`（`--no-pull` 跳過）→ `export GIT_COMMIT_SHA` → `docker compose -f deploy/server/compose.yml build`（失敗時舊容器照常跑）→ `up -d` → 等 `running healthy`（`HEALTHY_WAIT_SECONDS` 120，工程預設）→ 打 `http://127.0.0.1:3200/api/ai` 確認版本等於這次的 commit；log `/tmp/product-intel-radar-server.log`；不印 `.env` |
 | `scripts/check_architecture.py` | 檢查本文件跟 repo 一致 | 用 `git ls-files -z` 比對第 2 節第一欄；檢查 `[整批]` 資料夾沒有程式碼；檢查第 3 節寫到所有資料表與資料鍵；檢查 `.env`（`.env.example` 以外）與 `kb/data/` 沒被追蹤（EN01、R16）；目錄地圖的列從 ARCHITECTURE.md 第 2 節與 `docs/architecture/files-*.md` 讀，資料名稱在 ARCHITECTURE.md 與 `docs/architecture/*.md` 任一處出現就算（`arch_parts()`） |
+
+### 2.13 `server/`
+
+| 路徑 | 用途 | 重點 |
+|---|---|---|
+| `server/` | 網站的 Node HTTP 伺服器（F52）：本機開發與伺服器版共用 | 不部署到 Vercel（`.vercelignore`）；靜態檔不送出這個資料夾 |
+| `server/app.js` | 路由與處理（唯一的路由清單） | `ROUTES`（`/api/v1/shared/` → `api/sync.js`、`/api/v1/files/` → `api/files.js`、`/api/v1/` → `api/acct.js`、`/api/kb/` → `api/kb.js`（只收 GET）、`/api/ai`、`/api/agent`（串流）；對應 `vercel.json` 的 rewrites）、`MODULES`、`matchRoute()`、`createApp({ mode, root, aiProxy, trustProxy, modules })`（`GET /healthz` 回 `{ok:true}`、不碰外部服務；dev 模式才轉發 AI）、`publicUrl()`（`trustProxy` 時用 `X-Forwarded-Proto`／`-Host` 的第一個值，F55）、`blockedStatic()`（點開頭、`node_modules`、`api/`、`server/`、`kb/data/` 不送出）、`listen()`（`HOST` 預設 `127.0.0.1`、`PORT` 預設 3000） |
+| `server/start.js` | 伺服器版（正式模式）的入口：`npm start` | 刪掉 `ACCT_MEMORY`；`createApp({ mode: "prod", trustProxy: TRUST_PROXY === "1" })`；啟動時印出版本、部署位置、AI 供應商、是否信任代理；SIGTERM／SIGINT 正常關閉 |
+
+### 2.14 `deploy/`
+
+| 路徑 | 用途 | 重點 |
+|---|---|---|
+| `deploy/` | 部署設定 | 不部署到 Vercel（`.vercelignore`） |
+| `deploy/server/` | ballast-server 的設定（F53） | |
+| `deploy/server/compose.yml` | 伺服器版的 compose | `name: product-intel-radar`；服務 `web`：`build`（context `../..`、`args.GIT_COMMIT_SHA`）、`image: product-intel-radar-web`、`env_file: ../../.env`、`environment`（`HOST=0.0.0.0`、`PORT=3000`、`DEPLOY_TARGET=server`）、`ports: 127.0.0.1:3200:3000`、`restart: unless-stopped`、`mem_limit: 512m`、`healthcheck`（`node -e fetch('/healthz')`，15 秒一次）；沒有 volume（資料在 Upstash、Blob）；不含 `ballast`（R18） |

@@ -6,7 +6,7 @@
  * 回傳格式（NDJSON，一行一個 JSON）：{"t":"文字片段"} … 最後 {"done":true,"stop":"end_turn","provider","model","usage","ms","fallback"} 或 {"error":"代碼"}
  */
 import { createHash, timingSafeEqual } from "node:crypto";
-import { version } from "./_acct/version.js";
+import { version, deploy } from "./_acct/version.js";
 import { order, describe, choices, complete } from "./_ai/providers.js";
 
 const LIMITS = { messages: 40, chars: 400000, images: 4, imageB64: 4500000 };
@@ -47,7 +47,7 @@ const checkMessages = (raw, images) => {
 // 健康檢查：前端開啟時呼叫，判斷要用即時 AI 還是示範模式；version 是這個部署的程式版本（F33）；providers 是順序與模型（不含金鑰）
 export function GET(req) {
   return json({ ok: Boolean(provider()), provider: provider(), providers: describe(), needCode: Boolean(process.env.ACCESS_CODE), authorized: authorized(req),
-    models: choices(), version: version() });
+    models: choices(), version: version(), deploy: deploy() });
 }
 
 const NDJSON = { "content-type": "application/x-ndjson; charset=utf-8", "cache-control": "no-store", "x-accel-buffering": "no" };

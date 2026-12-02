@@ -4,27 +4,27 @@
 
 ## 現在
 
-- **現在在做什麼**：
-  - 2026-11-27 完成兩份 README 變更的程式部分，本機測試全過：第一份「聊天紀錄與檔案改成存伺服器」（F28–F32）、第二份「正式網站改回 Brian 的 Vercel」（F33–F35）。等 Brian 在 Vercel 控制台切換，切換後再做線上驗證。
-  - 2026-11-27 開始做第三份「知識庫、AI agent 與 skills」（F36–F51）：已完成 F36 秘密設定檔、F42 模型出口、F37–F41 知識庫程式、F43–F45 agent 執行迴圈與 skill 機制、F46 研究問答 skill、查證。爬蟲第一輪還在跑，跑完用真資料建知識庫；接著做 F47、F48 skill 與 F51 介面（計畫在 `docs/plan-知識庫與Agent.md`）。
+- **現在在做什麼**：2026-12-02 依 `docs/changes/README變更_20261202_部署到ballast-server.md` 把網站多部署一份到 ballast-server（F52–F57）。本機的程式、測試、文件做完；接著上伺服器部署（計畫 `docs/plan-部署到ballast-server.md` 第 4 節），中途要 Brian 在伺服器填 `.env`。
+- **已經完成的大項**：聊天與檔案存伺服器（F28–F32）；正式網站改回 Brian 的 Vercel（F33–F35，2026-11-28 切換完成，聊天同步正常）；秘密設定檔、模型出口、知識庫、agent、Agent 模式介面、三個 skill（F36–F48、F51；知識庫 2026-11-28 用真資料建好）。
 - **下一步**：
-  0. **知識庫要的資料**：爬蟲的 `intel.db`（這台電腦找不到，填 `CRAWLER_DB_PATH`）、本機 Ollama 與 `bge-m3`（還沒裝）。在那之前 Claude Code 先用測試資料做 F37–F41、用結構化工具做 F43–F45。
-     - **建議換一把 Groq 金鑰**：2026-11-27 Brian 在編輯器選取 `.env` 的 `GROQ_API_KEY` 那一行時，選取內容被附進 Claude Code 的對話。
-     - **Ollama Cloud 的帳號回 402（額度用完）**：要用 Ollama 當備援就加值或訂閱；不用的話可以不管（Gemini、Groq 照常）。如果 Aaron 的正式網站用的是同一個帳號，那邊的 AI 現在也會失敗，要確認。
-     - 正式網站要用 Gemini：把 `GEMINI_API_KEY`（和 `GROQ_API_KEY`）加進 Brian 的 Vercel 專案（`部署說明.md` 切換清單第 1 步）。
-  1. **Brian 照 `部署說明.md`「切換到 Brian 的 Vercel 專案」切換**：
-     - 跟 Aaron 私訊要環境變數，加到 Brian 的專案（Production）。
-     - 確認專案連 GitHub `main`，然後 push。
-     - 跑 `node tools/check_deploy.mjs`，正式網址要全部 ✓。
-  2. **Vercel Blob 加在 Brian 的專案**（`部署說明.md`「檔案儲存」），再部署一次。沒開之前文字訊息照常同步，附件與「檔案」頁上傳會顯示「檔案儲存還沒設定」。
-  3. 切換完成前，本機開發在 `.env` 設 `AI_PROXY=https://product-intel-radar-taupe.vercel.app`（`dev-server.js` 的預設已改成 Brian 的網址，那邊還沒接 AI）。
-  4. 部署後在線上跑第一份 README 變更第 5 節的手動 demo 腳本（兩台電腦，`pm@radar.demo`＋`exec@radar.demo`），順便看 Vercel 的 Function log。
-  5. 通知隊友改用 product-intel-radar.vercel.app；爬蟲 repo 的部署設定要改（見待辦）。
-  6. 跟 Brian 討論工程預設的數字（`docs/plan-聊天與檔案同步.md` 第 3 節）。
-  7. Brian 回覆 README 裡的【待確認】（AI agent 的具體任務、複賽 demo 主線、週報要不要放回）。
-  8. 2026-12-05 複賽工作坊（至少半數組員出席）；2026-12-07 – 12-24 複賽收件。
+  1. 上伺服器部署並驗收（`部署說明.md`「ballast-server」）；Brian 填伺服器的 `.env`。
+  2. **AI 額度要決定**（README 待決定）：免費層撐不住 agent（Gemini 免費額度用完、Groq 每分鐘 8,000 token、Ollama 沒額度）。決定後再做知識卡（約 150 份，每份一次 AI）與 F47、F48 的 demo 題。
+  3. 本機裝 Ollama＋`bge-m3`（知識庫向量檢索）；伺服器要不要也跑見 README 待決定。
+  4. 還沒做：F49（製圖、Excel、任務交辦 skill）、F50 評測；README 的【待確認】（demo 主線等）。
+  5. 2026-12-05 複賽工作坊（至少半數組員出席）；2026-12-07 – 12-24 複賽收件。
 
 ## 紀錄（新的在上）
+
+### 2026-12-02 網站加部署到 ballast-server（Vercel 保留）
+- 依 `docs/changes/README變更_20261202_部署到ballast-server.md` 整合進 README（第 0 節現況快照與兩邊的角色表、第 3 節 F52–F57、第 4 節部署列、第 5 節 R17–R19、第 7、8 節），計畫在 `docs/plan-部署到ballast-server.md`，步驟寫進 `部署說明.md`「ballast-server」。整合完的變更文件搬到 `docs/changes/`。
+- 動手前讀了 ballast repo 的 `docs/server.md`（`5840b76`，跟 GitHub 同步）：port（ballast 用 3000／3100／8000／5432 與 443／8443）、唯讀 deploy key、不在伺服器改程式、溫度、記憶體都跟變更文件**沒有衝突**。
+- 程式：
+  - `server/app.js`：路由與處理（唯一的路由清單、`/healthz`、靜態檔不送出點開頭、`api/`、`server/`、`kb/data/`、`node_modules`）；`dev-server.js` 改用它；新增 `server/start.js`（`npm start`，正式模式）。
+  - `api/_acct/version.js`：`GIT_COMMIT_SHA` 與 `deploy()`；`/api/ai`、`auth/status` 多回 `deploy`。
+  - `Dockerfile`、`.dockerignore`、`deploy/server/compose.yml`、`scripts/server_update.sh`；`.vercelignore` 排除這些；`.env.example` 加 `HOST`、`TRUST_PROXY`（本機 `.env` 用 `>>` 只追加名稱）。
+  - `tools/check_deploy.mjs`：加伺服器網址（連不到不算問題）、部署位置、正式與伺服器版本比對（R19）。
+- 測試：新增 `tools/test_server.mjs`（SV01–SV07 等 31 項）全過；既有測試全過。
+- 本機實測：`npm run dev`、`npm start` 都正常（`/healthz`、`auth/status`、`/api/ai`）；Docker 29.10.1 用 `--platform linux/amd64` 建置 13 秒、映像 86 MB、`node` 使用者、沒有 `.env`／`kb/data`／`.git`，容器啟動後 `version` 等於本機 commit、`deploy: server`、閒置記憶體約 80 MB。
 
 ### 2026-12-02 整理檔案
 - Brian 要求：舊的變更做完要整理檔案，並給了另一個專案（ballast）的 ARCHITECTURE 當參考（看完已刪除，沒進 git）。
@@ -200,6 +200,11 @@
 | 2026-11-27 | 初始化指令寫「至少有 `backend-spec.md`、`auth-spec.md`」 | 兩份在 `docs/` | 照實際位置連結 |
 | 2026-11-27 | `Claude協作流程.md` 寫初始化指令在 `claude/` 資料夾 | 在 repo 根目錄，而且有一份內容相同的 `(1)` 副本 | 不移動；Brian 同意後刪掉 `(1)` 副本，其餘一起 commit |
 | 2026-11-27 | `js/roles.js` 檔頭寫「首頁依 `ROLE_CONFIG[role].widgets` 排版」、`js/api.js` 檔頭寫「所有頁面只能呼叫 `window.API`」 | 首頁 `js/home.js` 直接讀 `R.allNews`、`R.collab`，沒有呼叫 `API.getHome`，也沒用 `widgets`；只有 `js/pages.js`、`js/components.js` 經過 `window.API` | 以程式為準：README R8 改成只約束 `js/pages.js`、`js/components.js`；ARCHITECTURE 照實寫；註解沒改，列入待辦 |
+| 2026-12-02 | ballast-server F55：「登入 cookie 在 https 下加 `Secure`；有檢查來源（Origin／CORS）的地方，允許的來源加入伺服器網址（`ALLOWED_ORIGINS`）」 | 登入**不用 cookie**：`auth.js` 把 token 存在 localStorage／sessionStorage、用 `Authorization: Bearer` 帶；程式裡沒有 `Set-Cookie`，也沒有檢查 Origin 的地方 | 不加 `ALLOWED_ORIGINS`（沒有對象）；只做 `TRUST_PROXY=1` 時信任 `X-Forwarded-Proto`／`-Host`（處理函式看到對外的 https 網址）。SV04 改成測「代理標頭的信任與否」與「登入回應沒有 `Set-Cookie`」 |
+| 2026-12-02 | ballast-server F57：「如果依賴 Blob 的上傳完成回呼，改成前端呼叫自己的 API」（推論） | F29 沒有用回呼：瀏覽器拿 `api/files.js` 的權杖直接上傳，中繼資料經同步 API 寫回 | 程式不用改；部署後實測兩邊互傳 |
+| 2026-12-02 | ballast-server 第 6 節第 6 步：伺服器 `.env` 填 `HOST=0.0.0.0` | `deploy/server/compose.yml` 的 `environment` 已經固定 `HOST=0.0.0.0`（優先於 `env_file`） | `.env` 的 `HOST` 可以留空；`部署說明.md` 照這樣寫 |
+| 2026-12-02 | ballast-server F54：「舊容器在新的起來之前不刪」 | 單一容器的 compose 沒辦法「新的 healthy 才關舊的」（要另外的代理或第二個容器） | 先 `build` 再 `up -d`：建置失敗時舊容器照常跑（做好的定義的情境）；建置成功但新容器起不來時網站會停，腳本以代碼 1 結束並說明。記在計畫的限制 |
+| 2026-12-02 | ballast-server F52：`HOST` 預設 `127.0.0.1`（伺服器版） | `npm run dev` 原本聽所有網路介面（同一個區網的人連得到，也連得到本機 `kb/data/`） | 共用 `server/app.js` 後兩邊都預設只聽 `127.0.0.1`；本機要讓別台連時設 `HOST=0.0.0.0` |
 | 2026-12-02 | CLAUDE.md 第 4 條：既有檔名、資料夾名不改名 | Brian 要求整理檔案：處理完的變更文件搬進 `docs/changes/` | 第 4 條是為了不讓編號與引用失效：搬的是處理完的紀錄文件，檔名不改，只換資料夾，引用的路徑一起改；程式、測試、資料鍵不動 |
 | 2026-11-27 | 第三份 F43：「工具結果包在資料區再交給模型」、F45 skill「不能新增工具、不能擴權」 | `use_skill` 載入的是 repo 裡自己寫的 SKILL.md，不是外部內容 | `use_skill` 的結果不包資料區（它是做法說明，要照做）；其他工具結果一律包。載入 skill 後工具範圍縮小到 skill 的 `tools`，也不再提供 `use_skill`（一次執行只用一個 skill） |
 | 2026-11-27 | 第三份 F50：「每個數字要出現在這次的工具結果或原文」 | 條列序號（1. 2. 3.）、「3 家」這類小數量也是數字，全部要求會大量誤報 | 個位數整數不查，百分比一律查（工程預設）；記在 `api/_agent/verify.js` 檔頭，評測（F50）時再看誤報與漏報 |
@@ -248,7 +253,10 @@
 - [ ] `views-system.js` 檔頭還寫「M 團隊協作」，實際在 `js/collab.js`。
 - [ ] `scripts/check_architecture.py` 只看 git 追蹤的檔案，新檔案要先 `git add` 才會被檢查到。
 - [ ] `.gitignore` 有重複的 `.env` 規則（不影響功能）。
-- [ ] `package.json` 的 `engines` 寫 Node ≥20，但 `npm run dev` 的 `--env-file-if-exists` 要 Node ≥22.9，F41 的 `node:sqlite` 要 ≥22.13（推論，依 Node 版本紀錄）；做 F41 時一起改。
+- [ ] `package.json` 的 `engines` 寫 Node ≥20（伺服器版的映像用 Node 24），但 `npm run dev` 的 `--env-file-if-exists` 要 Node ≥22.9，F41 的 `node:sqlite` 要 ≥22.13（推論，依 Node 版本紀錄）；做 F41 時一起改。
+- [ ] **ballast repo 要配合改**（不從這個 repo 改，提醒 Brian）：`docs/server.md` 的已佔用 port 加 `127.0.0.1:3200`（product-intel-radar）與 tailnet HTTPS `9443`；README 第 11 節「其他專案要不要放這台」改成「已決定：可以，2026-12-02 放了 product-intel-radar」。
+- [ ] Tailscale 存取規則：隊友加入 tailnet 時，grants 要加 `tcp:9443`（Brian 在 Tailscale 網站操作）。
+- [ ] ballast-server 重開機測試（Brian 同意時才做）：`sudo reboot` 後網站自己回來。
 - [ ] 本機 Ollama＋`bge-m3` 還沒裝（知識庫的向量檢索要用）；`.env` 金鑰與爬蟲資料已經有了（2026-11-28）。
 - [ ] 爬蟲的條款解析把附表併成一段、用第一個附表的標題命名，知識庫的出處標題因此不準（例如費用表標成「完全失能表」）；要改的話在爬蟲 repo 的 `parsers/clause_pdf.py`（README 明確不做：不改爬蟲 repo，要做先跟 Brian 確認）。
 - [ ] 富邦的條款這次沒抓到（爬蟲 `company_fubon_products` 出錯），知識庫沒有富邦條款。

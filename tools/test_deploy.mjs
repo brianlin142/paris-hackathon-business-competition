@@ -3,7 +3,7 @@
 process.env.ACCT_MEMORY = "1";
 delete process.env.VERCEL; delete process.env.VERCEL_GIT_COMMIT_SHA;
 const ai = await import("../api/ai.js"), acct = await import("../api/acct.js");
-const { inspect, render } = await import("./check_deploy.mjs");
+const { inspect, render, crossCheck, SITES } = await import("./check_deploy.mjs");
 
 let pass = 0, bad = 0;
 const check = (name, cond, extra = "") => { if (cond) { pass++; console.log("✓", name); } else { bad++; console.log("✗", name, extra); } };
@@ -57,6 +57,20 @@ const r4 = await inspect("https://stale.example", good, { expected: "9999999" })
 check("DP03 版本不是本機最新的 commit：標出來", r4.problems === 1 && /不是本機最新的 commit/.test(render([r4], { color: false })));
 const r5 = await inspect("https://nocode.example", fake({ "/api/v1/auth/status": { data: { enabled: true, version: "abc1234" } }, "/api/ai": { ok: true, provider: "ollama", needCode: false, models: [], version: "abc1234" } }));
 check("DP03 沒設團隊密碼：提醒設定 ACCESS_CODE", r5.problems === 1 && /ACCESS_CODE/.test(render([r5], { color: false })));
+
+// ---------- DP04 伺服器版（F56，ballast-server） ----------
+check("DP04 預設清單有正式、伺服器、備份三個網址；伺服器標 tailnet，正式與伺服器要比對版本", SITES.length === 3 && SITES[1][1].includes("ballast-server") && SITES[1][2].tailnet && SITES[0][2].compare && SITES[1][2].compare && !SITES[2][2].compare);
+const r6 = await inspect("https://ballast-server.example:9443", fake({ "/api/v1/auth/status": "down", "/api/ai": "down" }), { tailnet: true });
+check("DP04 伺服器連不到（不在 tailnet）：顯示「連不到（要在 tailnet 裡）」，不算問題", r6.skipped && r6.problems === 0 && /要在 tailnet 裡/.test(render([r6], { color: false })));
+const srv = fake({ "/api/v1/auth/status": { data: { enabled: true, version: "abc1234", deploy: "server" } }, "/api/ai": { ok: true, provider: "gemini", needCode: true, models: [], version: "abc1234", deploy: "server" } });
+const r7 = await inspect("https://ballast-server.example:9443", srv, { tailnet: true });
+check("DP04 列出部署位置（伺服器）", /部署位置：伺服器（ballast-server）/.test(render([r7], { color: false })) && r7.deploy === "server");
+const same = crossCheck([{ label: "正式", compare: true, version: "abc1234" }, { label: "伺服器", compare: true, version: "abc1234" }, { label: "備份", compare: false, version: "0000000" }]);
+const diff = crossCheck([{ label: "正式", compare: true, version: "abc1234" }, { label: "伺服器", compare: true, version: "def5678" }]);
+const skip = crossCheck([{ label: "正式", compare: true, version: "abc1234" }, { label: "伺服器", compare: true, skipped: true, version: null }]);
+check("DP04 正式與伺服器版本相同 → 沒問題；備份不比", same.length === 0);
+check("DP04 兩邊版本不同 → 標出來（R19）", diff.length === 1 && /版本不同/.test(diff[0]) && /def5678/.test(render([], { color: false, cross: diff })));
+check("DP04 伺服器連不到時不比版本", skip.length === 0);
 
 console.log(bad ? `\n${bad} 項失敗、${pass} 項通過` : `\n全部通過（${pass} 項）`);
 process.exit(bad ? 1 : 0);

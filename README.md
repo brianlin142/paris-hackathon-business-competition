@@ -19,7 +19,19 @@
 - 2026-11-27：發現有兩個 Vercel 網站、設定不同（實測 `node tools/check_deploy.mjs`）：
   - Brian 的專案：帳號資料庫沒接（本機模式）、AI 沒接（示範模式）、跑的是舊程式。
   - Aaron 的專案：資料庫與 AI 都接上，但也沒有版本欄位（2026-11-27 才加，F33）。
-  - 決定正式網站改回 Brian 的專案，**切換步驟要 Brian 在 Vercel 控制台做**（`部署說明.md`「切換到 Brian 的 Vercel 專案」）。
+  - 決定正式網站改回 Brian 的專案，**切換步驟要 Brian 在 Vercel 控制台做**（`部署說明.md`「切換到 Brian 的 Vercel 專案」）。2026-11-28 切換完成。
+- 2026-12-02：網站**多部署一份到 ballast-server**（Brian 家裡的舊 iMac，Ubuntu＋Docker，只能經 Tailscale 連）：`https://ballast-server.tail28c525.ts.net:9443`。**Vercel 保留**，兩邊跑同一份程式、連同一個 Upstash Redis 和 Vercel Blob，帳號、聊天、任務、檔案都是同一份資料（F52–F57）。
+
+| | Vercel（`product-intel-radar.vercel.app`） | ballast-server（`…ts.net:9443`） |
+|---|---|---|
+| 誰連得到 | 任何人（評審、沒裝 Tailscale 的隊友） | 只有 tailnet 裡的人（目前只有 Brian；隊友還沒加入） |
+| 角色 | **對外的正式網址**：交件、給評審、給隊友 | **團隊的開發、測試、demo 環境**；之後放 Vercel 跑不了的東西（第 8 節） |
+| 上線方式 | Brian push 後自動部署（Hobby 方案只部署 Brian 本人的 commit） | 在伺服器執行 `scripts/server_update.sh`：任何人的 commit 都能上線 |
+| 限制 | 函式有執行時間上限 | 停電或家裡網路斷就連不到；斷電自動開機還沒測 |
+
+  - 伺服器的 `.env` 用跟 Vercel 正式專案**一樣的值**（Redis、`AUTH_SECRET`、Blob）；帳號兩邊通用，登入狀態存在各自網址的瀏覽器儲存裡，兩邊要各登入一次。
+  - 兩邊部署**同一個 commit**（R19），用 `node tools/check_deploy.mjs` 確認。
+  - 伺服器版沒有知識庫（第一階段）：`/api/kb/*` 跟 Vercel 一樣回「本機版限定」。伺服器規則以 ballast repo 的 `docs/server.md` 為準。
 
 ## 1. 比賽與 demo
 
@@ -112,6 +124,12 @@
 | F49 | **skill：製圖**（叫現有製圖助手，AI 只出圖表規格、數字由程式算）、**skill：Excel 整理**（把查到的表格匯出 xlsx）、**skill：任務交辦**（產出任務草稿，使用者按確認才建立；依賴 F28） | 製圖、Excel P1；任務交辦 P2 | 未完成 | 製圖：說「畫各家美元利變宣告利率中位數的長條圖」能產生圖表；任務交辦：草稿沒按確認不會出現在任務清單 |
 | F50 | **程式查證＋評測**：<br>・查證：最終結果裡每個事實句要有出處編號，而且這個編號真的出現在這次的工具結果裡；每個數字要出現在這次的工具結果或原文。不過的句子標黃並說明原因，**不默默刪掉**；查證結果顯示在畫面上。<br>・評測：`kb/eval/golden.jsonl` 30 題（工程預設；欄位 `q`、`expected_ids`、`expected_behavior`（answer／not_found）、`subset`（新聞、法規、條款、利率數字、跨公司比較、查無資料））。`python -m kb.eval` 量 recall@10、MRR@10、查無資料是否答對；`node tools/eval_agent.mjs` 量出處正確率、數字來源正確率。結果分維度記錄，不壓成一個總分。題目先由 Claude Code 擬，Brian 確認後才算正式題 | P0 | 部分完成（查證 `api/_agent/verify.js` 已做、AG05 通過；評測還沒做） | 跑得出一張分數表；同一組題目可以比較「舊版研究助理」和「agent」 |
 | F51 | **介面**：AI 研究助理頁加「Agent 模式／一般模式」切換（舊版保留，demo 時可以同一題比較）。Agent 模式顯示：使用的 skill、每一步呼叫的工具與摘要（可收合）、最終結果、查證結果、出處（點了跳到網站頁面或原文）。skill 選單可以直接選 skill。介面文字照 R10 | P0 | 已完成（2026-11-27：本機無頭 Chrome 實測「一般模式／Agent 模式」切換、skill 選單、步驟、查證、可點的出處都正常；知識庫段落的原文連結要等真資料建好再驗） | demo 時看得到 agent 一步一步查資料，出處可點 |
+| F52 | **正式模式的 Node 伺服器** `npm start`（`server/start.js`）：用同一批 `api/*.js` 處理函式和靜態檔，不另外複製 API 邏輯；路由清單在 `server/app.js`，`npm run dev`（`dev-server.js`）也用它。讀 `PORT`（預設 3000）、`HOST`（預設 `127.0.0.1`；容器裡設 `0.0.0.0`，靠 compose 只綁主機的 127.0.0.1）。不轉發 AI（不用 `AI_PROXY`）、不用 `ACCT_MEMORY`。`GET /healthz` 回 `{ok:true}`，不碰外部服務 | P0 | 已完成（2026-12-02：SV01–SV03 通過；本機 `npm start` 實測） | `npm start` 後 `curl 127.0.0.1:3000/healthz` 回 ok；`/api/ai`、`/api/v1/auth/status` 的回應格式跟 Vercel 相同 |
+| F53 | **Docker 映像與 compose**：`Dockerfile`（官方 Node LTS 映像，amd64 能跑；只裝執行需要的套件；非 root 使用者）、`.dockerignore`（排除 `.env`、`.env.*`（`.env.example` 除外）、`node_modules/`、`kb/data/`、`.git/`）、`deploy/server/compose.yml`（`name: product-intel-radar`、`ports: ["127.0.0.1:3200:3000"]`、`env_file`、`restart: unless-stopped`、記憶體上限 512 MB、`healthcheck` 打 `/healthz`；不宣告 volume） | P0 | 程式完成（SV05、SV06 通過；本機用 `--platform linux/amd64` 建置與啟動實測：映像 86 MB、`node` 使用者、沒有 `.env`、閒置記憶體約 80 MB）；伺服器上部署待做 | 在伺服器上 `docker compose -f deploy/server/compose.yml up -d --build` 後狀態是 healthy；`docker inspect` 看到 port 只綁 127.0.0.1；映像裡沒有 `.env` |
+| F54 | **更新腳本** `scripts/server_update.sh`（仿 ballast 的同名腳本）：`git pull --ff-only` → 把目前 commit 傳進建置 → **先建置**（失敗時舊容器照常跑）→ 換新容器 → 等 healthy（逾時 120 秒，工程預設）→ 確認網站回報的版本就是這次的 commit。失敗時以非零結束碼結束並說明原因。不印 `.env` 的任何值。支援 `--no-pull` | P0 | 程式完成（靜態檢查通過）；伺服器上實測待做 | 在伺服器上執行一次，結束時印出的版本等於 GitHub `main` 最新的 commit；故意讓建置失敗時，舊版網站還在跑 |
+| F55 | **在 HTTPS 代理後面也能用**：伺服器版放在 `tailscale serve` 後面。`TRUST_PROXY=1`（只在伺服器版）時信任 `X-Forwarded-Proto`、`X-Forwarded-Host`，處理函式看到的是對外的 https 網址。**登入不用 cookie**（token 放在瀏覽器儲存、用 `Authorization` 標頭帶），也沒有檢查 Origin 的地方，所以不需要 `Secure` cookie 與 `ALLOWED_ORIGINS`（見 PROGRESS 整合時的判斷） | P0 | 程式完成（SV04 通過）；伺服器上登入實測待做 | 從 Brian 的電腦打開伺服器網址，用示範帳號登入、重新整理後仍是登入狀態；Vercel 網站的登入不受影響 |
+| F56 | **版本與部署位置**：`version` 在伺服器版讀 `GIT_COMMIT_SHA`（由 F54 在建置時傳入）前 7 碼；`/api/ai` 和 `/api/v1/auth/status` 多回傳 `deploy`：`"vercel"`／`"server"`／`"dev"`。`tools/check_deploy.mjs` 預設清單加入伺服器網址；連不到時顯示「連不到（要在 tailnet 裡）」，不算失敗；正式網站與伺服器版本不同時標紅。只新增欄位 | P0 | 已完成（SV07、DP 測試通過） | 在 Brian 電腦跑 `node tools/check_deploy.mjs`，列出 Vercel 和伺服器兩個網址，各自的資料庫、AI、版本、部署位置；兩邊版本不同時標紅 |
+| F57 | **檔案上傳在伺服器版也能用**：F29 的實作**沒有**用 Vercel Blob 的上傳完成回呼（`onUploadCompleted`）：瀏覽器拿 `api/files.js` 發的短效權杖直接上傳，中繼資料由前端經同步 API 寫回，所以在 tailnet 裡的網址也能用（推論已驗證：程式裡沒有回呼） | P0 | 程式不用改；兩邊互通的實測待做（部署後） | 在伺服器網址上傳一個 PDF → Vercel 網址看得到、能下載；反過來也一樣 |
 
 **F36 `.env` 預留的名稱**（工程預設，可增加；完整清單與每個名稱的用途在 `.env.example`，第二份 F35 的名稱也合在裡面）：
 
@@ -148,7 +166,7 @@
 | 檔案儲存 | Vercel Blob（`@vercel/blob` 2.9.0；瀏覽器用 CDN 載入 client 直接上傳），`api/files.js` 發短效上傳權杖 | 跟 Vercel＋Upstash 同一個控制台，免費額度夠原型用；直接上傳不受 Function 4.5MB 請求上限限制（工程預設，見第 8 節） |
 | 資料蒐集 | 另一個 repo（insurance-intel／Market-Insight-Platform）的 Python 爬蟲＋AI 判讀，本機 launchd 排程，匯出 `real-data.js` | 原型階段不用雲端排程；網站只吃一份靜態檔 |
 | 模擬資料 | `mock_data/*.py`（Python 標準函式庫，固定 seed） | 主辦方不提供內部資料；重跑結果一致 |
-| 部署 | Vercel：正式是 Brian 的專案 `product-intel-radar`（連 GitHub `main`，push 自動部署）；備份是 jousinliaaron1224 的專案（不再部署新版）。兩個專案用同一組環境變數，連同一個 Upstash Redis | 免費方案夠用；之後主要是 Brian 用 Claude Code 改程式，push 就上線，Blob、排程、環境變數也由 Brian 自己在控制台加。Hobby 方案只自動部署擁有者本人的 commit（2026-10-09 – 11-27 曾改用 Aaron 的專案從本機部署） |
+| 部署 | Vercel：正式是 Brian 的專案 `product-intel-radar`（連 GitHub `main`，push 自動部署）；備份是 jousinliaaron1224 的專案（不再部署新版）。兩個專案用同一組環境變數，連同一個 Upstash Redis | 免費方案夠用；之後主要是 Brian 用 Claude Code 改程式，push 就上線，Blob、排程、環境變數也由 Brian 自己在控制台加。Hobby 方案只自動部署擁有者本人的 commit（2026-10-09 – 11-27 曾改用 Aaron 的專案從本機部署）。2026-12-02 起另外部署到 **ballast-server**（Docker＋compose，`scripts/server_update.sh` 更新，經 `tailscale serve` 只在 tailnet 內），角色是團隊的開發、測試、demo 環境 |
 
 ## 5. 規則（架構上不能違反的事）
 
@@ -170,6 +188,9 @@
 - **R14 agent 的工具預設唯讀。** 會寫入的工具（建立任務、發訊息）要使用者按確認才執行；檢索到的外部內容不能直接觸發寫入。
 - **R15 Claude Code 不讀 `.env`。** 只能檢查名稱有沒有值；`.claude/settings.json` 的 deny 規則強制。
 - **R16 知識庫資料不進 git。** `kb/data/` 只在本機；程式照常 commit。
+- **R17 伺服器版只經 Tailscale 對外。** 主機 port 只綁 `127.0.0.1`，對外只用 `tailscale serve`。不用 `tailscale funnel`、不開路由器 port。由 F53 的 compose 檔和 SV05 強制。
+- **R18 不碰 ballast。** 不改 `~/ballast` 裡的任何東西、不動 443／8443 的 serve 設定、不用 `ballast` 開頭的 compose 專案名或 volume、不對任何專案跑 `docker compose down -v`。系統層設定（ufw、SSH、sudoers、自動更新、睡眠）不改，要改先問 Brian。
+- **R19 Vercel 和伺服器部署同一個 commit。** 兩邊共用同一個資料庫；版本不同時以 F56 的檢查指令發現，並在 PROGRESS 記錄。
 
 ## 6. 里程碑
 
@@ -207,6 +228,11 @@
 - 修改爬蟲 repo（Market-Insight-Platform）：`kb/` 只讀它的資料庫。
 - 把知識庫部署到線上網站。
 - 著作權限制：這是比賽原型，新聞全文照用，只存在本機（Brian 2026-11-27 決定）。
+- 關掉或刪除 Vercel 上的網站（ballast-server 是另外一份）。
+- 在伺服器上開本機的 Redis 或資料庫來取代 Upstash（程式用 Upstash 的 REST API，換掉要改很多；兩邊也就不同步了）。
+- `tailscale funnel`、Cloudflare Tunnel 或任何把伺服器公開到網際網路的方式（給評審用 Vercel）。
+- 這次不把知識庫、本機 Ollama、爬蟲搬上伺服器；伺服器不自動定時更新（見第 8 節）。
+- 改 ballast 的任何東西（R18）。
 
 ## 8. 待決定
 
@@ -234,6 +260,11 @@
 - **爬蟲資料**：Brian 決定自己跑一次爬蟲（2026-11-27）：Claude Code 把爬蟲 repo clone 到 `~/Desktop/Market-Insight-Platform`（跟網站 repo 並排，`CRAWLER_DB_PATH` 用預設值），只跑爬蟲與解析，不跑會 push、部署的 `update_radar.py`。RSS 只有最新幾十則，10 月以來的舊新聞爬不回來；知識庫改從 `real-data.js` 取舊新聞的原文網址去抓全文。
 - **`kb/` 程式要不要 push**：工程預設是程式照常 commit、資料不進 git。
 - 評測題目由 Brian 確認後才算正式題；分數門檻跑完第一次再定。
+- **知識庫和 agent 要不要搬上 ballast-server**（第二階段）：好處是 24 小時都在、隊友連得到、沒有 Vercel 的執行時間上限。要確認：伺服器沒有 GPU，伺服器文件寫「不跑本地大模型」，embedding 模型（`bge-m3`，推論約 1–2 GB 記憶體）算不算在內要 Brian 決定（不跑就只用關鍵字檢索）；爬蟲的 `intel.db` 和 `kb.db` 怎麼到伺服器（在伺服器上跑爬蟲，或從 Brian 電腦定期複製）；大量抓新聞、建索引時注意溫度（超過 90°C 要停）。
+- **爬蟲每日更新要不要改到伺服器跑**：可以取代 Aaron 那台 Mac 上的排程。
+- **伺服器自動定時更新**：定時執行 `server_update.sh`，隊友的 commit 就會自動上線；風險是 demo 進行中剛好換版。工程預設：先不開，手動執行。
+- **複賽 demo 用哪個網址錄**：伺服器版（沒有執行時間上限，Brian 電腦不用一直開 `npm run dev`）或 Brian 電腦本機版（有知識庫）。
+- 伺服器的工程預設：port 3200、9443、容器記憶體上限 512 MB、健康檢查逾時 120 秒。
 - 工程預設的數字（AI agent）：新聞全文成功率 80%、每段約 500 字、`EMBED_MODEL` `bge-m3`、檢索關鍵字與向量各取前 50、RRF k=60、回傳 8 段、agent 預算（工具 12 次、6 萬 token、240 秒）、評測 30 題（見 `docs/plan-知識庫與Agent.md`）。
 
 ### 商業價值（初賽版，供簡報引用；基準情境 10 位使用者，單位新台幣／年）

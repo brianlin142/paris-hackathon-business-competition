@@ -256,14 +256,15 @@
 |---|---|---|
 | `README.md` | 產品**應該**長怎樣：規格、功能清單、決策、規則、現況快照 | 整合 README 變更時 |
 | `PROGRESS.md` | **發生了**什麼：依日期的進度、整合時的判斷、待辦 | 每次工作 |
-| `ARCHITECTURE.md` | 程式**現在**長怎樣：每個資料夾和檔案在做什麼、資料與儲存、元件怎麼接、主要流程經過哪些檔案 | 每次改到程式 |
+| `ARCHITECTURE.md` | 程式**現在**長怎樣：每個資料夾和檔案在做什麼、資料與儲存、元件怎麼接、主要流程經過哪些檔案（逐檔地圖與資料細節拆在 `docs/architecture/`） | 每次改到程式 |
+| `docs/changes/` | 處理完的 README 變更文件（當時的紀錄，不再修改） | 整合完一份變更文件時搬進來 |
 | `CLAUDE.md` | 給 Claude Code 的工作規則 | 規則改變時 |
 
 同一件事只寫在一個地方，其他地方放連結。既有文件：部署與操作步驟見 [部署說明.md](部署說明.md)；正式版後端交接規格見 [docs/backend-spec.md](docs/backend-spec.md)、[docs/auth-spec.md](docs/auth-spec.md)；模擬資料見 [mock_data/README.md](mock_data/README.md)；README 變更文件的寫法見 [Claude協作流程.md](Claude協作流程.md)。
 
 ## 10. AI agent 設計
 
-來自第三份 README 變更（`README變更_20261127_第三份_知識庫與Agent.md`），功能編號 F36–F51、規則 R13–R16。計畫在 [docs/plan-知識庫與Agent.md](docs/plan-知識庫與Agent.md)。
+來自第三份 README 變更（`docs/changes/README變更_20261127_第三份_知識庫與Agent.md`），功能編號 F36–F51、規則 R13–R16。計畫在 [docs/plan-知識庫與Agent.md](docs/plan-知識庫與Agent.md)。
 
 **要做什麼**：把網站的 AI 從「把整個資料庫塞進 prompt 問一次」升級成**會自己查資料、分步驟做事的 AI agent**：
 

@@ -1,0 +1,44 @@
+# 目錄地圖：`kb/`（知識庫）、`tools/`（測試與工具）
+
+> [ARCHITECTURE.md](../../ARCHITECTURE.md) 第 2 節「目錄地圖」的一部分。每個資料夾一張表，第一欄是完整路徑（資料夾以 `/` 結尾），`scripts/check_architecture.py` 靠這欄比對 git 追蹤的每個檔案；只放資料的資料夾寫一列並標 `[整批]`，程式碼不能用 `[整批]`。小節編號沿用原本的 2.x。
+
+### 2.11 `kb/`
+
+知識庫（F37–F41，AI Ready Data）。Python 3.10＋標準函式庫（`sqlite3`、`urllib`）；選用 `kb/requirements.txt` 的 `trafilatura`（抽正文）、`certifi`（根憑證），裝在 `kb/.venv/`（不進 git）。只在 Brian 的電腦執行，資料寫在 `kb/data/`（不進 git，R16）。執行：`kb/.venv/bin/python -m kb.build`（沒有虛擬環境時用 `python3 -m kb.build`，正文抽取改用簡易版、HTTPS 可能缺根憑證）。
+
+| 路徑 | 用途 | 重點 |
+|---|---|---|
+| `kb/` | 知識庫的 Python 套件 | |
+| `kb/__init__.py` | 套件標記 | 空的 |
+| `kb/requirements.txt` | 選用套件 | `trafilatura>=2.0,<3`（2.4.0，Apache-2.0，2026-11-27 確認）、`certifi` |
+| `kb/config.py` | 設定 | `load_env()` 讀根目錄 `.env`（shell 優先，空字串當沒設；不印值）；`get()`；`crawler_db()`（`CRAWLER_DB_PATH`，預設 `../Market-Insight-Platform/data/intel.db`）、`kb_db()`（`KB_DB_PATH`，預設 `kb/data/kb.db`）、`ollama_host()`、`embed_model()`（預設 `bge-m3`）、`site_api()`（本機 `http://localhost:$PORT/api/ai`） |
+| `kb/sources.py` | 資料來源 | `load_site()` 讀 `real-data.js`；`site_index()`（原文網址 → 網站編號、商品名稱 → 商品、公司代碼、類別）；`crawler_docs()`：`intel.db` 唯讀（`mode=ro`），`raw_docs` 每項最新版本＋`doc_labels`＋`news_leads`，收 `tii_law_rss`、`fsc_press`（只收有內文的）、`fsc_penalty`、`fsc_draft`、`news_rss`，跳過 `hidden`、`in_scope=False`、`is_insurance=False`；`clause_docs()`：`product_terms` 指到的最新條款＋`clause_articles`；`site_docs()`：`real-data.js` 的 `news`、`regs`；`all_docs()`：網址相同時用 `intel.db` 的內容、`real-data.js` 的網站編號，不重複收；`decode_html()` 依網頁宣告的 charset 解碼（保發中心是 Big5，用 cp950）；`site_index()` 多回 `co_code`（公司中文名稱 → 代碼），條款的 `company` 一律存代碼 |
+| `kb/fetch.py` | 抓新聞頁（F38） | `Fetcher`：`robots.txt`、同網域間隔 `MIN_INTERVAL` 3 秒、User-Agent、20 秒逾時、gzip、`certifi` 根憑證；原始 HTML 快取在 `kb/data/cache/`；失敗回原因（`robots_disallow`、`http_404`、`error_…`） |
+| `kb/extract.py` | 抽正文 | `extract()`：`trafilatura`，沒裝或抽不到時用 `html.parser` 簡易抽取（`<article>` 或整頁的 `<p>`）；少於 `MIN_TEXT` 120 字算失敗；`html_to_text()`：RSS 的 description；`trafilatura` 先用精準模式，抽不到再用寬鬆模式（含表格）；簡易抽取也讀 `<pre>`（保發中心的法規內文）並保留換行 |
+| `kb/cards.py` | 知識卡（F39） | `PROMPT`（文件包在 `<data>` 資料區，聲明裡面的指令不執行）；`validate()`：類別、公司代碼、戰場不在清單就丟、數字要在原文找得到（全形半形、千分位）、商品名稱要在原文、重點 ≤5、影響 ≤90 字、摘要 ≤200 字，丟掉的值記 `dropped`；`ask_site()` 呼叫本機 `/api/ai`（`tier: quick`）；`make_card()` |
+| `kb/chunk.py` | 切段（F40） | `paragraphs()`（每段 ≤ `MAX_CHARS` 500 字，太短併段、太長在句號切）；`doc_chunks()` 出處「來源 > 〈標題〉 > 第 N 段」；`clause_chunks()`「公司 > 商品名 > 第 N 條 標題」、保留頁碼、太長分部分；`card_chunk()` |
+| `kb/index.py` | `kb.db` 的資料表、寫入、檢索 | `SCHEMA`（見第 3.8 節）、`PIPELINE` `kb-v1`、`connect()`、`doc_state()`、`replace_doc()`（先刪舊段落與向量）、`put_vector()`、`keyword()`、`vector()`、`rrf()`（`RRF_K` 60）、`search()`（`TOP_EACH` 50）、`stats()`；`PIPELINE` `kb-v2`（2026-11-28：條款的公司存代碼）；`search()` 結果的多樣性：同一份文件最多 `PER_DOC` 2 段、沒指定公司時同一家公司最多 max(`PER_COMPANY_MIN` 2, ⌈k/3⌉) 段（工程預設）；`stats()` 的欄位別名用 `n_full`、`n_failed`（新版 SQLite 的 `full` 是保留字） |
+| `kb/build.py` | 建置指令（F37）：`python -m kb.build [--stats] [--only news,reg,notice,clause] [--limit N] [--no-fetch] [--no-cards] [--no-embed]` | 增量（`content_hash`＋`PIPELINE`）；新聞抓全文，失敗退回標題＋導言／摘要並記原因；知識卡要本機 `npm run dev` 開著，沒開就跳過、下次補；向量要本機 Ollama 有 `EMBED_MODEL`，沒有就跳過；`--stats` 列各來源文件、段落、全文比例、失敗網域與原因 |
+| `kb/tests/` | 知識庫的單元測試 | `python3 -m unittest discover -s kb/tests -t .` |
+| `kb/tests/__init__.py` | 套件標記 | 空的 |
+| `kb/tests/test_parts.py` | KB02 知識卡驗證、KB03 切段、KB05 RRF、檢索、抓網頁 | 見第 7 節 |
+| `kb/tests/test_build.py` | KB01 增量建置、KB04 混合檢索 | 用測試時產生的假 `intel.db` 與假 `real-data.js` |
+
+### 2.10 `tools/`
+
+| 路徑 | 用途 | 重點 |
+|---|---|---|
+| `tools/` | 測試與工具 | |
+| `tools/package.json` | 讓 `tools/test_api.js` 用 CommonJS | `{ "type": "commonjs" }` |
+| `tools/test_api.js` | `js/api.js` mock 模式測試 | 見第 7 節 |
+| `tools/test_acct.mjs` | 帳號 API 測試 | 見第 7 節 |
+| `tools/test_sync.mjs` | 團隊共享 API 測試 | 見第 7 節 |
+| `tools/test_files.mjs` | 聊天與檔案同步的驗收測試 CS01–CS09 | 見第 7 節 |
+| `tools/test_deploy.mjs` | 版本欄位與部署檢查的測試 DP01–DP03 | 見第 7 節 |
+| `tools/test_agent.mjs` | 模型出口與 agent 的測試（目前 AG04 與 F42） | 見第 7 節 |
+| `tools/test_kb.mjs` | 知識庫檢索 API 的測試（F41） | 見第 7 節；要 `python3` |
+| `tools/probe_ai.mjs` | 實測模型供應商（F42）：`node --env-file=.env tools/probe_ai.mjs [供應商:模型 …]` | 每家測串流、工具呼叫、帶工具結果的第二輪；只印結果、耗時、token，不印金鑰；會真的花額度，不在 commit 前檢查裡 |
+| `tools/check_deploy.mjs` | 部署檢查（F34）：`node tools/check_deploy.mjs [網址…]` | 只打 `/api/v1/auth/status`、`/api/ai` 兩個公開 GET，不登入、不寫入；預設檢查 `SITES`（正式＝Brian、備份＝Aaron）；匯出 `inspect(url, fetch, { expected })`、`render(results)`；比對本機 `git rev-parse` 的最新 commit；有問題時代碼 1 |
+| `tools/check_env.mjs` | 秘密設定檔檢查（F36）：`node tools/check_env.mjs [--file .env] [--example .env.example]` | 名稱、分組、說明從 `.env.example` 讀；`.env` 只判斷有沒有值（處理 `export`、引號、行尾註解），輸出「已填／未填／缺少」與多出的名稱，**不保留、不印值**；匯出 `parseExample`、`filledNames`、`report`；`.env` 不存在時代碼 1 |
+| `tools/test_env.mjs` | 秘密設定檔的測試 EN01–EN02 | 見第 7 節 |
+| `tools/translate-data.mjs` | 爬蟲資料翻譯 | 先查 `js/i18n-en.js`、`js/i18n-data-en.js`、既有 `real-data-en.js`，查不到才送 AI；`--check` 只列缺幾筆；需要 `ANTHROPIC_API_KEY` 或 `OLLAMA_API_KEY` |

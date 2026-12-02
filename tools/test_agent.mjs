@@ -1,5 +1,5 @@
 /* tools/test_agent.mjs — 模型出口與 agent 的測試（不需要網路、不花額度）：node tools/test_agent.mjs
- * 對應 README變更_20261127_第三份_知識庫與Agent.md 第 6 節。目前：AG04 供應商切換＋模型出口（F42）的其他行為。
+ * 對應 docs/changes/README變更_20261127_第三份_知識庫與Agent.md 第 6 節。目前：AG04 供應商切換＋模型出口（F42）的其他行為。
  * AG01–AG03、AG05、SK01、SK02 之後做 F43–F45 時加在這裡。全部用假的 fetch（固定腳本）。 */
 for (const k of ["AI_PROVIDERS", "GEMINI_API_KEY", "GEMINI_MODEL", "GEMINI_MODEL_QUICK", "GROQ_API_KEY", "GROQ_MODEL", "OLLAMA_API_KEY", "OLLAMA_MODEL", "OLLAMA_MODEL_QUICK", "OLLAMA_MODEL_VISION", "OLLAMA_MODELS", "ANTHROPIC_API_KEY", "ACCESS_CODE"]) delete process.env[k];
 const P = await import("../api/_ai/providers.js");

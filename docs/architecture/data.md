@@ -1,0 +1,153 @@
+# 資料與儲存
+
+> [ARCHITECTURE.md](../../ARCHITECTURE.md) 第 3 節的完整內容：每個 Redis 鍵、Blob 路徑、資料檔、瀏覽器儲存、知識庫資料表的欄位與型別，以及寫入與讀取的程式。小節編號沿用原本的 3.x。
+
+儲存方式有四種：**Upstash Redis**（伺服器）、**靜態資料檔**（JS 檔與 CSV，隨網站部署）、**瀏覽器儲存**、**檔案**（`assets/library/`）。沒有關聯式資料庫。型別寫法：`str`、`int`、`num`、`bool`、`[]` 是陣列、`{}` 是物件、`?` 是可能為空。
+
+### 3.1 Upstash Redis（`api/_acct/store.js`）
+
+值全部是 JSON 字串。
+
+| 鍵 | 用途 | 欄位與型別 | 寫入 | 讀取 |
+|---|---|---|---|---|
+| `acct:user:{id}` | 帳號 | `user_id` str、`name` str、`email` str、`contact_email` str、`ext` str、`title` str、`avatar_color` str、`role` str（`pm`／`actuary`／`marketing`／`channel`／`investment`／`exec`／`admin`）、`perm` str（`admin`／`editor`／`viewer`）、`default_role` str、`theme` str（`light`／`dark`／`system`）、`lang` str（`zh`／`en`／空）、`pw` str（`scrypt$鹽$雜湊`）、`pw_changed_at` str?、`updated_at` str、`logins` [{`ts` str、裝置資訊}]（最近 10 筆） | `api/acct.js` | `api/acct.js`、`api/sync.js`（`authed`） |
+| `acct:email:{email}` | Email → 帳號編號 | str | `api/acct.js` | `api/acct.js` |
+| `acct:ids` | 帳號編號清單 | str[] | `api/acct.js` | `api/acct.js` |
+| `acct:audit` | 稽核紀錄（最近 500 筆） | [{`ts` str、`actor` str、`action` str、`target` str、`before` any、`after` any}] | `api/acct.js` | `api/acct.js` |
+| `acct:lock:{email}` | 登入失敗計數 | `n` int、`until` int（ms） | `api/acct.js` | `api/acct.js` |
+| `acct:seeded` | 示範帳號 u1–u6 是否已建立 | bool | `api/acct.js` | `api/acct.js` |
+| `shared:ver` | 團隊共享的遞增版本號 | int | `api/sync.js` | `api/sync.js` |
+| `shared:{集合}` | 每個集合一個 hash，欄位＝項目編號 | `u` int（更新時間 ms）、`ver` int、`by` str（上傳者）、`d` {}（內容，見下表） | `api/sync.js` | `api/sync.js` |
+
+`shared:{集合}` 的集合（`api/sync.js` 的 `COLLS`）。內容 `d` 的格式跟瀏覽器裡的資料相同（3.5），但不含 `_` 開頭的本機欄位與 `b64`。`collab_msgs`、`collab_tasks`、`library_uploads` 不接受 data URL。
+
+| 集合 | 內容 | 誰看得到 | 誰能寫 | 單筆上限 |
+|---|---|---|---|---|
+| `collab_msgs` | 訊息 | 群組 `all` 所有人；私訊 `dm:a\|b` 只有雙方 | `from` 是本人且是對話成員 | 60KB |
+| `collab_tasks` | 任務 | 指派人 `by` 和被指派的人 `assignees` | 同左 | 60KB |
+| `collab_members` | 團隊成員增減（編號 `add:{id}`、`rm:{id}`） | 所有人 | 所有人 | 60KB |
+| `collab_reads` | 聊天已讀位置（編號 `reads:{uid}`） | 只有本人 | 只有本人 | 60KB |
+| `charts` | AI 製圖助手的團隊圖表庫 | 所有人 | 所有人 | 60KB |
+| `chart_uploads` | 製圖助手上傳的資料集 | 所有人 | 所有人 | 700KB |
+| `comments` | 留言（編號 `key\|ts\|u\|hash`） | 所有人 | 所有人 | 60KB |
+| `library_uploads` | 「檔案」頁使用者上傳的檔案紀錄（中繼資料、網址、小預覽；不含檔案內容） | 所有人 | 所有人 | 200KB |
+
+### 3.1a 檔案儲存（Vercel Blob；測試與本機開發用記憶體）
+
+| 路徑 | 內容 | 寫入 | 讀取 |
+|---|---|---|---|
+| `library/{編號}/{檔名}` | 「檔案」頁上傳的檔案本體（編號＝紀錄的 `id`，例如 `up_xxx`） | 瀏覽器（`js/files.js`，用 `api/files.js` 發的權杖） | 任何拿到網址的人（`access: public`）；`api/files.js` 刪除 |
+| `chat/{編號}/{檔名}` | 聊天附件與任務提交的附件（編號＝`f_xxx`） | 同上 | 同上 |
+
+- 單檔上限 10MB（`api/files.js` 的 `MAX_FILE`，權杖也帶這個上限）。路徑固定、可覆蓋，所以重傳同一個檔案不會多一份。
+- 中繼資料存在訊息的 `files[]` 或 `library_uploads` 紀錄：`id` str、`name` str、`type` str、`size` int、`url` str、`path` str（`library_uploads` 另有 `by`、`folder` 等，見 3.5）。
+
+### 3.2 `real-data.js`：`window.REAL_DATA`
+
+寫入：爬蟲 repo `scripts/export_radar.py`。讀取：`real-merge.js`、`real-db.js`、`views-market.js`、`js/chartlab.js`、`tools/translate-data.mjs`（經 `R.REAL`、`D.REAL`）。
+
+| 區塊 | 欄位與型別 |
+|---|---|
+| `meta` | `snapshot_at` str、`today` str、`self_company` str、`counts` {`products` int、`news` int、`regs` int、`shelf` int} |
+| `products`（376 筆） | `id` str、`co` str（公司代碼）、`name` str、`short` str、`line` str（`inv`／`par`／`mort`／`usd`）、`sub` str（險種細類）、`cur` str、`launch` str、`status` str、`channel` str[]、`min` str、`minTwd` num?、`age` str、`pay` str、`term` str、`coverage` str、`fees` {}、`premCharge` num、`surrMax` num、`feeIdx` num?、`guarantee` num?、`declared` num、`predetermined` num?、`riders` str、`funds` num?、`dividend` str、`deathType` str、`minGuar` str、`segment` str、`pros` str[]、`cons` str[]、`conf` {}（欄位信心）、`reviewed` bool、`real` bool、`auto` bool（規則抽取）、`src` str、`versions` []、`articles` int、`missing` str[]、`feat` {}、`banks` str[]、`declaredMonth` str、`rateSrc` str、`rateHist` [{}] |
+| `news`（31 筆） | `id` str、`d` str（日期）、`t` str（標題）、`src` str、`real` bool、`auto` bool、`url` str、`gist` str（一行主旨）、`lines` str[]、`imp` int（1–5）、`why` str、`prods` str[]、`prodCount` int、`srcId` str、`cat` str、`co` str[]、`ch` str、`cur` str、`seg` str、`ev` str?、`en` {}?、`sum` str[]（重點摘要）、`impact` {}（`dir`、說明）、`ai` {}（AI 判讀） |
+| `regs`（67 筆） | `id` str、`d` str、`t` str、`src` str、`real` bool、`auto` bool、`url` str、`gist` str、`lines` str[]、`imp` int、`why` str、`prods` str[]、`prodCount` int、`srcId` str、`topic` str、`status` str、`analysis` str、`design` str[]（商品設計建議）、`affected` str[]（受影響險種）、`ai` {} |
+| `market` | `supply` {`as_of`、`from_12m`、`conclusions`、`companies`、`quarters`、`recent`}；`demand` {`as_of`、`lines`、`conclusions`、`ytd_label`、`ytd_last_label`、`ytd`、`monthly`、`annual`、`investment_ref`、`source`}；`companies` {`period`、`n_companies`、`conclusions`、`indicators`、`growth_trend`、`source`}；`fx_share` {`title`、`press`、`date`、`url`、`pdf`、`points`}；`macro` {`series`、`cbc`、`curve`、`assets`、`spread`、`conclusions`}；`audience` {`mortgage_age`、`mortgage_terms`、`mortgage_stock`、`population`、`conclusions`} |
+| `shelf` | `as_of` str、`banks` [{銀行、上架商品}] |
+| `rates` | `months` str[]、`latest` str、`prev` str、`market` {}、`dist` [{`co`、`n`、`min`、`p25`、`med`、`p75`、`max`}]、`moves` {}、`history` [{}]、`last_change` str、`movers` [{}]、`series` [{}]、`companies` [{}]、`market_trend` [{}] |
+| `sources`（14 筆） | `id` str、`name` str、`type` str、`freq` str、`status` str、`last` str、`items` int |
+
+### 3.3 其他靜態資料檔
+
+| 檔案 | 全域變數 | 欄位與型別 | 寫入 | 讀取 |
+|---|---|---|---|---|
+| `real-data-en.js` | `window.I18N_DATA_EN` | {中文原文 str: 英文 str} | `tools/translate-data.mjs` | `js/i18n.js` |
+| `js/i18n-data-en.js` | `window.I18N_DATA_EN` | 同上（手寫） | 手寫 | `js/i18n.js`、`tools/translate-data.mjs` |
+| `js/i18n-en.js`、`js/i18n-en-legacy.js` | `window.I18N_EN` | {中文介面文字: 英文} | 手寫 | `js/i18n.js`、`tools/translate-data.mjs` |
+| `js/mock-summaries.js` | `window.MOCK_SUMMARY` | `news` {id: str}、`regs` {id: {`line` str、`sum` str}} | 手寫 | `core.js`（`R.newsSummary`、`R.regSummary`） |
+| `js/library-data.js` | `window.LIBRARY_FILES` | [{`id` str、`name` str、`folder` str、`dept` str、`type` str、`size` int、`updated` str、`desc` str、`keywords` str[]、`roles` str[]、`sheets` [{名稱、列}]、`doc` str}] | `mock_data/build_library.py` | `js/library.js`、`js/task-refs.js` |
+| `data.js` | `window.RADAR_DATA` | `TODAY` str、`LINES` {代碼: {`id`、`name`、`en`、`slot`}}、`CATS` str[]、`COMPANIES` [{`id`、`name`、`full`、`self`、`type`、`group`、`channels`、`lines`、`facts`、`strategy`、`kpi`}]、`TEAM` [{`id`、`name`、`role`}]、`SOURCES` [{`id`、`name`、`type`、`freq`、`status`、`last`、`items`、`err`}]、`INBOX`、`REGS`；以及會被換掉的 `PRODUCTS`、`NEWS`、`MARKET`、`RATE_MONTHS`、`RATES`、`FUNDS`、`IDEAS` | 手寫；`real-merge.js` 執行時改寫 | 幾乎所有舊頁面（經 `R.D`） |
+| `data-live.js` | `window.RADAR_LIVE` | `generated` str、`asOf` str、`REGS` [] | 舊版爬蟲 | 停用（沒有被載入） |
+
+### 3.4 `mock/mock-db.js`：`window.MOCK_DB`，以及 `mock_data/*.csv`
+
+寫入：`mock_data/build_mock_db.py`（CSV 由 `mock_data/generate_mock.py` 產生）。執行時 `real-db.js` 改寫。讀取：`js/api.js`（mock 模式）、`tools/test_api.js`。
+
+| 表 | 用途 | 欄位與型別 | `real-db.js` 之後 |
+|---|---|---|---|
+| `meta` | 產生資訊 | `generated_at` str、`note` str | — |
+| `companies` | 公司 | `id` str、`name` str、`short_name` str、`is_self` bool、`group_name` str | 真實資料 |
+| `products` | 商品 | `id` str、`company_id` str、`name` str、`line` str（`investment`／`participating`／`mortgage_term`／`usd_interest`／`annuity`／`health`）、`currency` str、`channels` str[]、`status` str（`on_sale`／`discontinued`／`suspended`）、`launch_date` str、`end_date` str?、`source_url` str?、`is_mock` bool | 真實資料 |
+| `product_versions` | 規格快照 | `id` str、`product_id` str、`captured_at` str、`specs` {}、`doc_url` str?、`is_mock` bool | 真實資料 |
+| `declared_rates` | 宣告利率 | `product_id` str、`month` str、`rate_pct` num、`currency` str | 真實資料 |
+| `premium_samples` | 保費試算樣本 | `product_id` str、`age` int、`gender` str、`pay_years` int、`sum_insured` int、`annual_premium` int | 清空 |
+| `fund_lineups` | 投資標的 | `product_id` str、`fund_code` str、`fund_name` str、`asset_class` str、`first_seen` str、`last_seen` str | 清空 |
+| `events` | 所有情報都是事件 | `id` str、`type` str（`news`／`new_product`／`product_change`／`rate_change`／`regulation`／`sales_alert`／`fund_change`）、`title` str、`summary` str、`impact_text` str、`impact_dir` str（`positive`／`negative`／`neutral`）、`importance` int（1–5）、`lines` str[]、`company_ids` str[]、`product_ids` str[]、`roles` str[]、`sources` [{}]、`detail` {}、`ai_confidence` num、`is_mock` bool、`published_at` str、`created_at` str、`dedup_key` str | 真實資料 |
+| `market_stats` | 市場統計 | `period` str、`metric` str、`dimension` str、`value` num、`unit` str、`source` str、`source_url` str、`is_mock` bool | 真實資料 |
+| `banks` | 銀行 | `id` str、`name` str、`is_mock` bool | 真實資料 |
+| `bank_sales` | 銀行月銷量（模擬） | `bank_id` str、`month` str、`line` str、`product_id` str、`policies` int、`premium_twd` int、`is_mock` bool | 清空 |
+| `customer_segments` | 客群輪廓（模擬，依季） | `bank_id` str、`quarter` str、`line` str、`age_band` str、`gender` str、`policies` int、`avg_premium_twd` int、`is_mock` bool | 清空 |
+| `handoffs` | 跨部門交辦 | `id` str、`event_id` str、`from_role` str、`to_role` str、`created_by` str、`assignee` str、`status` str（`open`／`in_progress`／`done`）、`note` str、`created_at` str、`updated_at` str | 指向真實事件的示範交辦 |
+| `ai_reports` | 週報、比較、battle card | `id` str、`kind` str（`daily_brief`／`weekly`／`compare`／`sales_insight`／`battle_card`）、`role` str、`scope_key` str、`lang` str、`content_md` str、`sources` [{}]、`model` str、`created_at` str、`confidence` num、`is_mock` bool | 依真實事件以規則產生 |
+| `profiles` | 使用者與角色 | `user_id` str、`name` str、`role` str | 示範資料 |
+
+CSV（全部有 `is_mock` bool 欄）：
+
+| 檔案 | 列數 | 欄位與型別 |
+|---|---|---|
+| `mock_data/banks.csv` | 8 | `id` str、`name` str |
+| `mock_data/self_products.csv` | 8 | `id` str、`company_id` str、`name` str、`line` str、`currency` str、`launch_month` str |
+| `mock_data/bank_sales.csv` | 904 | `bank_id` str、`month` str、`line` str、`product_id` str、`policies` int、`premium_twd` int |
+| `mock_data/customer_segments.csv` | 8,624 | `bank_id` str、`month` str、`line` str、`product_id` str、`age_band` str、`gender` str、`policies` int、`avg_premium_twd` int |
+
+### 3.5 瀏覽器儲存
+
+| 鍵 | 種類 | 欄位與型別 | 寫入 | 讀取 |
+|---|---|---|---|---|
+| `radar-state-v1` | localStorage | 全站狀態 `window.S`：`role` str、`lang` str、`watch` {`co` str[]、`line` str[]、`kw` str[]、`prod` str[]}、`rules` [{`id`、`type`、`label`、`on` bool…}]（通知規則）、`freq` str、`email` bool、`read` {id: bool}、`fb` {}、`comments` {key: [{`u` str、`ts` str、`t` str}]}、`assign` []、`folders` []、`reviews` {}、`votes` {}、`audit` []、`ai` {`calls`、`live`、`demo`、`inChars`、`outChars` int、`by` {}、`byProvider` {供應商: {`calls`、`in`、`out`、`fallback` int}}（F42）}、`chats` []、`tables` []、`cmp` str[]（比較清單）、`sourcesOff` {}、`users` [{`id`、`perm`、`pw`?、`profile`?…}]（本機模式帳號）、`tagsExtra` []、`cats`、`budget` int，以及舊功能留下的 `newsExtra`、`productsExtra`、`ideasExtra`、`ingested`、`ideaComments` | `core.js`（`R.save`）、`auth.js`、各頁 | 各頁 |
+| `radar-state-v1:code` | localStorage | 團隊密碼 str | `core.js`（`AI.setCode`） | `core.js` |
+| `radar-state-v1:session` | sessionStorage 或 localStorage（勾「記住我」） | 登入狀態 {`uid`、token…} | `auth.js` | `auth.js` |
+| `radar-state-v1:last`、`radar-state-v1:lock` | localStorage | 上次登入帳號；本機模式的鎖定 | `auth.js` | `auth.js` |
+| `radar-collab-v1` | localStorage（寫不進去時暫存在記憶體） | `tasks` [{`id` str、`batch` str、`title` str、`desc` str、`due` str、`type` str（個人／`group`）、`assignees` str[]、`by` str、`createdAt` str、`status` str（`in_progress`／`submitted`／`done`…）、`submissions` [{`by`、`at`、`text`、`files`（同訊息的 `files`）}]、`history` [{`at`、`by`、`action`、`comment`?}]}]；`msgs` [{`id` str、`conv` str（`all` 或 `dm:a\|b`）、`from` str、`at` str、`text` str、`files` [{`id`、`name`、`type`、`size`、`url` str?、`path` str?}]（伺服器模式有 `url`）、`sys` bool?、`task` str?、`ai` bool?、`_pending` bool?（只在本機：還沒送到伺服器）}]；`reads` {uid: {conv: 時間 str}}；`members` {`added` [{`id`、`name`、`role`…}]、`removed` str[]}；`_cache` {uid: 快取標記 str}（跟 `radar-sync-v1:` 的 `cid` 對不上就從頭重拉） | `js/collab.js`、`js/sync.js`（合併） | `js/collab.js`、`js/home.js`、`js/sync.js` |
+| `radar-charts-v1` | localStorage | [{`id` str、`title` str、`q` str、`plan` {}、`conclusion` str、`by` str、`byName` str、`at` str、`snapshot` str、`live` bool}] | `js/chartlab.js`、`js/sync.js` | `js/chartlab.js`、`js/sync.js` |
+| `radar-chartlab-uploads-v1` | localStorage | [{`id` str、`name` str、`source` str、`desc` str、`rows` [{欄位: 值}]}] | `js/chartlab.js`、`js/sync.js` | `js/chartlab.js`、`js/sync.js` |
+| `radar-library-uploads-v1` | localStorage | [{`id` str、`by` str、`name` str、`folder` str、`dept` str、`desc` str、`updated` str、`size` int、`type` str、`keywords` []、`url` str?、`path` str?（伺服器模式）、`b64` str?（本機模式或還沒搬移的舊檔，不會推上伺服器）、`legacy` bool?（伺服器上的舊紀錄，內容還沒搬到雲端）、`sheets`?（預覽）、`deleted` bool?（墓碑）}] | `js/library.js`、`js/sync.js`、`js/files.js`（搬移） | `js/library.js`、`js/sync.js`、`js/files.js` |
+| `radar-sync-v1:` | localStorage（後面接帳號編號） | `ver` int、`after` str（分批拉到一半的位置）、`cid` str（快取標記）、`h` {集合: {項目: 雜湊}}（上次同步的紀錄） | `js/sync.js` | `js/sync.js` |
+| `radar-task-refs-v3` | localStorage | {任務編號: [{`id`、`why`}]}（AI 挑的相關資料） | `js/collab.js` | `js/collab.js`、`js/task-refs.js` |
+| `radar-ai-model` | localStorage | 使用者選的模型 str（`auto` 或模型編號） | `core.js` | `core.js` |
+| `radar-assistant-mode-v1` | localStorage | AI 研究助理的模式 str（`chat`／`agent`，F51） | `views-ai.js` | `views-ai.js` |
+| `radar-lang` | localStorage | `zh`／`en` | `js/i18n.js` | `js/i18n.js` |
+| `radar-theme` | localStorage | `light`／`dark`／`system` | `auth.js` | `auth.js` |
+| `radar-market-open` | localStorage | 市場數據展開的分類 | `views-market.js` | `views-market.js` |
+| `demo_role` | localStorage | 示範角色 str | `js/roles.js` | `js/roles.js` |
+| `mock_banner_closed` | localStorage | 是否關掉模擬資料橫幅 | `js/components.js` | `js/components.js` |
+| `radar-files` | IndexedDB（store `files`，keyPath `id`） | {`id`、`name`、`type`、`size`、`blob`}，**本機模式**的聊天附件（只在傳送者的電腦）；伺服器模式不再寫入，舊的由搬移上傳後刪掉 | `js/collab.js` | `js/collab.js`（含 `_migrateFiles`） |
+
+### 3.6 外部資料來源（都由爬蟲 repo 抓取）
+
+知識庫另外：唯讀讀爬蟲的 `intel.db`（`CRAWLER_DB_PATH`；2026-11-27 起 clone 在 `~/Desktop/Market-Insight-Platform`，跟網站 repo 並排），並照新聞的原文網址去抓全文（經濟日報、自由時報、中央社等，遵守 robots.txt）。
+
+各壽險公司官網商品條款（法巴、國泰、富邦、凱基、台灣人壽）；兆豐、華南、永豐銀行官網保險商品上架清單；國泰、保誠、凱基、台灣人壽、南山官網宣告利率；金管會新聞稿、法規草案預告、裁罰；保發中心法規異動與函釋；保發中心保費收入（104113）、保險局公司指標（7191）；新聞 RSS（中央社、自由時報、經濟日報）；FRED（美債殖利率等）；行政院主計總處（政府資料開放平臺 6019、9663）；聯徵中心房貸、國發會人口。各來源最後抓取時間在 `REAL_DATA.sources`。
+
+### 3.7 刻意不存的資料
+
+- 法巴或銀行的真實內部資料、真實客戶資料（競賽限制）。
+- 密碼明文：伺服器只存 scrypt 雜湊；本機模式存 SHA-256 雜湊。
+- AI 金鑰：只在 Vercel 環境變數；團隊密碼只存在使用者自己的瀏覽器。
+- 銀行銷量、客群輪廓、保費樣本、投資標的：沒有公開來源，`real-db.js` 清空。
+- 刪除紀錄：同步沒有刪除功能，訊息、任務、圖表不會被同步刪除。
+- 伺服器帳號模式下，檔案內容不進 localStorage、IndexedDB、Redis（README R12）；只存中繼資料與網址。
+- 知識庫（新聞全文、知識卡、索引）不進 git、不部署到線上（README R16、明確不做）；只在 `kb/data/`。
+
+### 3.8 知識庫 `kb/data/kb.db`（SQLite；只在 Brian 的電腦，不進 git）
+
+由 `kb/build.py` 寫入、`kb/index.py` 與 `api/_kb/search.js` 讀取。另有 `kb/data/cache/<sha256 前 32 碼>.html`：新聞頁原始 HTML 快取。
+
+| 表 | 欄位（型別） | 說明 |
+|---|---|---|
+| `meta` | `k` str PK、`v` str | `built_at`：最後建置時間 |
+| `docs` | `key` str PK（`site:N500`、`crawler:<source_id>:<item_key>`、`clause:<raw_doc_id>`）、`kind` str（`news`／`reg`／`notice`／`clause`）、`source`、`site_id`（`N…`／`G…`／`P…`，對不到時空）、`title`、`date`、`url`、`company`（網站公司代碼）、`line`（戰場）、`content_hash`、`pipeline`、`text_source`（`fulltext`／`lead`／`summary`／`clause`）、`fetch_status`（`ok`／`failed`）、`fetch_error`、`text_len` int、`updated_at` | 每份文件一筆；`content_hash`＋`pipeline` 沒變就不重做 |
+| `cards` | `doc_key` str PK、`json` str（知識卡：`category`、`companies`、`lines`、`points`、`numbers`[{`value`、`unit`、`what`、`quote`}]、`products`、`impact`、`summary`）、`model`（`供應商/模型`）、`dropped` str（被驗證丟掉的值）、`created_at` | 新聞與法規才有；條款沒有 |
+| `chunks` | `id` int PK、`doc_key`、`ord` int、`path`（出處路徑）、`text`、`kind`、`site_id`、`url`、`date`、`page` int、`company`、`line`、`is_card` int | 檢索單位 |
+| `chunks_fts` | FTS5（`path`、`text`；`tokenize='trigram'`；外部內容表 `chunks`） | 關鍵字索引 |
+| `vectors` | `chunk_id` int PK、`model` str、`dim` int、`vec` blob（float32） | 本機 Ollama 的 embedding；沒裝 Ollama 時是空的 |

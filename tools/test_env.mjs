@@ -1,5 +1,5 @@
 /* tools/test_env.mjs — 秘密設定檔的測試 EN01–EN02（不需要網路）：node tools/test_env.mjs
- * 對應 README變更_20261127_第三份_知識庫與Agent.md 第 6 節。不讀真正的 .env：EN02 用暫存的假檔案。 */
+ * 對應 docs/changes/README變更_20261127_第三份_知識庫與Agent.md 第 6 節。不讀真正的 .env：EN02 用暫存的假檔案。 */
 import { execFileSync, spawnSync } from "node:child_process";
 import { readFileSync, writeFileSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";

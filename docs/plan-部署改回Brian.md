@@ -1,6 +1,6 @@
 # 計畫：正式網站改回 Brian 的 Vercel 專案
 
-> 來源：`README變更_20261127_第二份_正式網站改回Brian的Vercel.md`（F33–F35、DP01–DP03）。進度記在 [PROGRESS.md](../PROGRESS.md)。
+> 來源：`docs/changes/README變更_20261127_第二份_正式網站改回Brian的Vercel.md`（F33–F35、DP01–DP03）。進度記在 [PROGRESS.md](../PROGRESS.md)。
 
 ## 1. 程式（Claude Code 做）
 

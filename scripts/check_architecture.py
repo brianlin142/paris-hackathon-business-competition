@@ -42,10 +42,22 @@ def section(text, num):
     return m.group(1) if m else ""
 
 
-def map_rows(text):
-    """第 2 節表格每一列的第一欄路徑 → 整列文字。"""
+ARCH_DIR = "docs/architecture"   # ARCHITECTURE.md 拆出去的細節（2026-12-02）：files-*.md 是第 2 節的逐檔地圖，data.md 是第 3 節
+
+
+def arch_parts():
+    """docs/architecture/*.md → {檔名: 內容}。"""
+    d = os.path.join(ROOT, ARCH_DIR)
+    if not os.path.isdir(d):
+        return {}
+    return {n: read(os.path.join(ARCH_DIR, n)) for n in sorted(os.listdir(d)) if n.endswith(".md")}
+
+
+def map_rows(text, parts=None):
+    """第 2 節（含 docs/architecture/files-*.md）表格每一列的第一欄路徑 → 整列文字。"""
     rows = {}
-    for line in section(text, 2).splitlines():
+    src = section(text, 2) + "\n" + "\n".join(v for k, v in (parts or {}).items() if k.startswith("files-"))
+    for line in src.splitlines():
         m = re.match(r"^\|\s*`([^`]+)`\s*\|", line)
         if m:
             rows[m.group(1)] = line
@@ -86,11 +98,12 @@ def main():
         print("找不到 ARCHITECTURE.md")
         return 1
     text = read("ARCHITECTURE.md")
+    arch = arch_parts()
     problems = []
 
-    rows = map_rows(text)
+    rows = map_rows(text, arch)
     if not rows:
-        problems.append("ARCHITECTURE.md 第 2 節找不到 | `路徑` | 用途 | 重點 | 格式的表格")
+        problems.append("ARCHITECTURE.md 第 2 節與 docs/architecture/files-*.md 找不到 | `路徑` | 用途 | 重點 | 格式的表格")
     batch = {p.rstrip("/") + "/" for p, line in rows.items() if p.endswith("/") and BATCH in line}
     in_batch = lambda f: any(f.startswith(b) for b in batch)
 
@@ -112,12 +125,12 @@ def main():
         if f.startswith("kb/data/"):
             problems.append("知識庫資料被 git 追蹤（R16），要 git rm --cached：%s" % f)
     for p in sorted(need - set(rows)):
-        problems.append("沒寫進 ARCHITECTURE.md 第 2 節：`%s`" % p)
+        problems.append("沒寫進目錄地圖（docs/architecture/files-*.md）：`%s`" % p)
     for p in sorted(rows):
         if not os.path.exists(os.path.join(ROOT, p.rstrip("/"))):
             problems.append("ARCHITECTURE.md 第 2 節寫到的路徑不存在：`%s`" % p)
 
-    spans = re.findall(r"`([^`\n]+)`", text)
+    spans = re.findall(r"`([^`\n]+)`", text + "\n" + "\n".join(arch.values()))
     names = data_names()
     for name, where in sorted(names.items()):
         if not any(s == name or s.startswith(name) for s in spans):

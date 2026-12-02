@@ -1,5 +1,5 @@
 /* tools/test_deploy.mjs — 部署版本與檢查指令的測試 DP01–DP03（不需要網路）：node tools/test_deploy.mjs
- * 對應 README變更_20261127_第二份_正式網站改回Brian的Vercel.md 第 5 節。 */
+ * 對應 docs/changes/README變更_20261127_第二份_正式網站改回Brian的Vercel.md 第 5 節。 */
 process.env.ACCT_MEMORY = "1";
 delete process.env.VERCEL; delete process.env.VERCEL_GIT_COMMIT_SHA;
 const ai = await import("../api/ai.js"), acct = await import("../api/acct.js");

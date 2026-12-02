@@ -3,7 +3,7 @@
  * 伺服器：真的 api/acct.js、api/sync.js、api/files.js，資料庫與檔案儲存都用記憶體（ACCT_MEMORY=1）。
  * 瀏覽器：每台「電腦」是一個 vm 環境，載入真的 js/files.js、js/collab.js、js/sync.js；
  *   localStorage 是有容量上限（約 5M 字元，跟瀏覽器一樣）的假實作，fetch 直接接到上面的 API；計時器不會自己跑，同步只在測試呼叫時發生。
- * 對應 README變更_20261127_聊天與檔案同步.md 第 5 節。
+ * 對應 docs/changes/README變更_20261127_聊天與檔案同步.md 第 5 節。
  */
 import { readFileSync } from "node:fs";
 import vm from "node:vm";

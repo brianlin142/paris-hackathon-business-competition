@@ -1,6 +1,6 @@
 # 計畫：聊天紀錄與檔案的跨電腦同步
 
-> 來源：`README變更_20261127_聊天與檔案同步.md`（F28–F32、R11、R12、測試 CS01–CS09）。進度記在 [PROGRESS.md](../PROGRESS.md)。
+> 來源：`docs/changes/README變更_20261127_聊天與檔案同步.md`（F28–F32、R11、R12、測試 CS01–CS09）。進度記在 [PROGRESS.md](../PROGRESS.md)。
 
 ## 1. 重現結果（2026-11-27）
 

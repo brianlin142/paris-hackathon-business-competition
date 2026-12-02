@@ -26,6 +26,12 @@
 
 ## 紀錄（新的在上）
 
+### 2026-12-02 整理檔案
+- Brian 要求：舊的變更做完要整理檔案，並給了另一個專案（ballast）的 ARCHITECTURE 當參考（看完已刪除，沒進 git）。
+- 處理完的變更文件（11-27 的三份）與初始化指令搬到 `docs/changes/`（`git mv`，檔名不改）；其他文件裡的路徑一起改。之後的變更文件整合完也搬進去（CLAUDE.md 第 1 條、`Claude協作流程.md` 第 2 節）。
+- 照參考專案的做法，ARCHITECTURE.md 只留總覽：第 2 節的逐檔地圖拆成 `docs/architecture/files-root.md`、`files-api-agent.md`、`files-js.md`、`files-kb-tools.md`，第 3 節搬到 `docs/architecture/data.md`；小節編號不變，其他文件寫的「ARCHITECTURE 第 5 節」等照樣對得到。ARCHITECTURE.md 從約 10 萬字元降到約 3 萬。
+- `scripts/check_architecture.py` 改成連拆出去的文件一起檢查。
+
 ### 2026-11-28 正式網站切換完成；知識庫用真資料建置
 - **push 到 GitHub**（`26d4379`），Brian 的 Vercel 專案自動部署成功。Brian 在 Vercel 加了環境變數（Redis、`AUTH_SECRET`、Gemini、Groq、團隊密碼）與 Vercel Blob（Public、勾選 read-write token），Redeploy 後 `tools/check_deploy.mjs`：帳號資料庫 ✓、AI ✓（gemini → groq）、團隊密碼 ✓、版本 ✓。**Brian 確認聊天室同步正常，看得到過去（Aaron 網址）的聊天紀錄**。`/api/agent` 線上可用（4 個 skill、11 個工具）。
 - Vercel 新版的 Blob 建立畫面預設 Private、預設不產生 `BLOB_READ_WRITE_TOKEN` → `部署說明.md` 補上要選 Public、要勾 read-write token、不要按「Revoke Token」。
@@ -81,7 +87,7 @@
   - 本機 `npm run dev` 端對端：研究助理式的問題由 Gemini 回答；把 Gemini 金鑰蓋成錯的值，自動換 Groq 並標示切換原因。F42 的做好定義達成。
 
 ### 2026-11-27 開始做知識庫、AI agent 與 skills
-- 依 `README變更_20261127_第三份_知識庫與Agent.md` 整合進 README：F36–F51 加進第 3 節（F25 改成「規格見 F37–F49」、F26 註明 F42 還沒做）、技術選擇加 AI agent 與知識庫兩列、規則 R13–R16、明確不做、待決定；第 2、3 節的設計與驗收測試、demo 腳本、開發順序放進新的第 10 節「AI agent 設計」。計畫在 `docs/plan-知識庫與Agent.md`。
+- 依 `docs/changes/README變更_20261127_第三份_知識庫與Agent.md` 整合進 README：F36–F51 加進第 3 節（F25 改成「規格見 F37–F49」、F26 註明 F42 還沒做）、技術選擇加 AI agent 與知識庫兩列、規則 R13–R16、明確不做、待決定；第 2、3 節的設計與驗收測試、demo 腳本、開發順序放進新的第 10 節「AI agent 設計」。計畫在 `docs/plan-知識庫與Agent.md`。
 - **先確認的前提**：
   - Node 24.14.1 內建 `node:sqlite`（SQLite 3.51.2）與 Python 3.10.7 的 `sqlite3`（SQLite 3.37.2）都能用 FTS5 trigram，實測中文查詢可用 → F41 決定用 `node:sqlite`。
   - 本機 Ollama 沒安裝；爬蟲的 `intel.db` 在這台電腦找不到 → 都列進 README 待決定，請 Brian 準備。
@@ -93,7 +99,7 @@
   - `scripts/check_architecture.py` 多檢查 `.env`、`kb/data/` 沒被追蹤；`.gitignore` 加 `kb/data/`；CLAUDE.md 加第 7 條、第 6 條加 `test_env.mjs`。
 
 ### 2026-11-27 發現有兩個 Vercel 網站；正式網站改回 Brian 的專案
-- 依 `README變更_20261127_第二份_正式網站改回Brian的Vercel.md` 整合進 README（現況快照、技術選擇的部署列、F33–F35、明確不做、待決定），計畫在 `docs/plan-部署改回Brian.md`。
+- 依 `docs/changes/README變更_20261127_第二份_正式網站改回Brian的Vercel.md` 整合進 README（現況快照、技術選擇的部署列、F33–F35、明確不做、待決定），計畫在 `docs/plan-部署改回Brian.md`。
 - **切換前實測**（`node tools/check_deploy.mjs`，只打公開的 GET）：
   - Brian 的網址：帳號資料庫沒接上（本機模式）、AI 沒接上（示範模式）、回應沒有版本欄位（舊程式），共 3 項問題。
   - Aaron 的網址：資料庫與 AI（ollama、6 個模型、要團隊密碼）都正常，只有版本不明（也是 F33 之前的程式）。
@@ -105,7 +111,7 @@
   - `部署說明.md` 的 Vercel Blob 改成加在 Brian 的專案；順便把上一份變更時跑錯位置的「測試：test_sync.mjs」搬回團隊共享一節。
 
 ### 2026-11-27 聊天紀錄與檔案改成存伺服器
-- 依 `README變更_20261127_聊天與檔案同步.md` 整合進 README（F28–F32、R11、R12、明確不做、待決定；F13、F14 狀態），計畫在 `docs/plan-聊天與檔案同步.md`。
+- 依 `docs/changes/README變更_20261127_聊天與檔案同步.md` 整合進 README（F28–F32、R11、R12、明確不做、待決定；F13、F14 狀態），計畫在 `docs/plan-聊天與檔案同步.md`。
 - **查到的實際原因**（本機用真的 `api/sync.js`＋記憶體資料庫模擬；線上的 Function log 沒查到，見整合時的判斷）：
   1. 「檔案」頁的上傳以 data URL 存進 localStorage：3 個 1.4MB 的檔案就用掉 5.87M 字元，超過瀏覽器約 5M 字元的上限 → `js/collab.js` 的 `store()` 寫入失敗只跳 toast，訊息沒存進本機，`js/sync.js` 從 localStorage 讀要上傳的東西，所以也沒送到伺服器。**別人的檔案經同步合併進來時，也會塞滿其他人的 localStorage**，所以一個人上傳大檔，全隊的聊天都會壞。
   2. 新電腦第一次同步（`since=0`）要一次拿全部，回應 5.60MB，超過 Vercel Function 回應上限 4.5MB；`tick()` 把錯誤吞掉，畫面看不出來。
@@ -194,6 +200,7 @@
 | 2026-11-27 | 初始化指令寫「至少有 `backend-spec.md`、`auth-spec.md`」 | 兩份在 `docs/` | 照實際位置連結 |
 | 2026-11-27 | `Claude協作流程.md` 寫初始化指令在 `claude/` 資料夾 | 在 repo 根目錄，而且有一份內容相同的 `(1)` 副本 | 不移動；Brian 同意後刪掉 `(1)` 副本，其餘一起 commit |
 | 2026-11-27 | `js/roles.js` 檔頭寫「首頁依 `ROLE_CONFIG[role].widgets` 排版」、`js/api.js` 檔頭寫「所有頁面只能呼叫 `window.API`」 | 首頁 `js/home.js` 直接讀 `R.allNews`、`R.collab`，沒有呼叫 `API.getHome`，也沒用 `widgets`；只有 `js/pages.js`、`js/components.js` 經過 `window.API` | 以程式為準：README R8 改成只約束 `js/pages.js`、`js/components.js`；ARCHITECTURE 照實寫；註解沒改，列入待辦 |
+| 2026-12-02 | CLAUDE.md 第 4 條：既有檔名、資料夾名不改名 | Brian 要求整理檔案：處理完的變更文件搬進 `docs/changes/` | 第 4 條是為了不讓編號與引用失效：搬的是處理完的紀錄文件，檔名不改，只換資料夾，引用的路徑一起改；程式、測試、資料鍵不動 |
 | 2026-11-27 | 第三份 F43：「工具結果包在資料區再交給模型」、F45 skill「不能新增工具、不能擴權」 | `use_skill` 載入的是 repo 裡自己寫的 SKILL.md，不是外部內容 | `use_skill` 的結果不包資料區（它是做法說明，要照做）；其他工具結果一律包。載入 skill 後工具範圍縮小到 skill 的 `tools`，也不再提供 `use_skill`（一次執行只用一個 skill） |
 | 2026-11-27 | 第三份 F50：「每個數字要出現在這次的工具結果或原文」 | 條列序號（1. 2. 3.）、「3 家」這類小數量也是數字，全部要求會大量誤報 | 個位數整數不查，百分比一律查（工程預設）；記在 `api/_agent/verify.js` 檔頭，評測（F50）時再看誤報與漏報 |
 | 2026-11-27 | 第三份第 3 節：知識庫只讀爬蟲 `intel.db` | 爬蟲 RSS 只有最新幾十則，`intel.db` 沒有 10 月的舊新聞；網站的 `real-data.js` 有 | 知識庫加第二個來源 `real-data.js`（舊新聞照原文網址抓全文）；同一則兩邊都有時用 `intel.db` 的內容、`real-data.js` 的網站編號 |
@@ -208,7 +215,7 @@
 | 2026-11-27 | 第三份 F36：「`kb/` 的 Python 程式讀同一個 `.env`」 | `kb/` 還不存在 | F37 建 `kb/config.py` 時做（自己解析 `.env`，不印值），計畫第 4 節 |
 | 2026-11-27 | 第三份 F41：讀 SQLite 用 `node:sqlite` 或 Python 小服務，由 Claude Code 決定（推論，先確認 FTS5 trigram 可用） | 實測 Node 24.14.1 的 `node:sqlite` 可以建 trigram 表並查中文 | 用 `node:sqlite`，`dev-server.js` 一個程序就好；它在 Node 24 仍是實驗性、會印警告，記在計畫的限制 |
 | 2026-11-27 | 第二份 F33：沒有 `VERCEL_GIT_COMMIT_SHA` 時回 `"dev"` | 用 `npx vercel deploy` 從本機部署（Aaron 的專案）也沒有這個變數，回 `"dev"` 會被誤認成本機開發 | 加一種情況：在 Vercel 上（`VERCEL=1`）但沒有 commit 資訊時回 `"cli"`；本機仍回 `"dev"`，DP01、DP02 照文件的條件測 |
-| 2026-11-27 | 第二份 F35：「README、`部署說明.md`、ARCHITECTURE 的正式網址改成 Brian 的」 | `README變更_20261127_聊天與檔案同步.md` 也寫了 Aaron 的網址 | 變更文件是當時的紀錄，不改；`git grep taupe` 剩下的是備份網址的說明、`.env.example` 的切換提示、`tools/check_deploy.mjs` 的備份網址，以及這份紀錄 |
+| 2026-11-27 | 第二份 F35：「README、`部署說明.md`、ARCHITECTURE 的正式網址改成 Brian 的」 | `docs/changes/README變更_20261127_聊天與檔案同步.md` 也寫了 Aaron 的網址 | 變更文件是當時的紀錄，不改；`git grep taupe` 剩下的是備份網址的說明、`.env.example` 的切換提示、`tools/check_deploy.mjs` 的備份網址，以及這份紀錄 |
 | 2026-11-27 | README 變更第 2 節：先在線上網站重現（兩個瀏覽器、看 Vercel Function log） | 線上登入示範帳號被 Claude Code 的權限擋下，Vercel log 也沒有權限 | 改在本機用真的 `api/sync.js`＋記憶體資料庫重現，原因 1、2 都成立；線上 log 留到部署後驗證（下一步 2） |
 | 2026-11-27 | README 變更第 6 節：前端「可能需要 `@vercel/blob` 的 client upload」 | Vercel Function 的請求上限是 4.5MB，10MB 的檔案不能經過 Function 轉傳 | 瀏覽器用 jsdelivr 的 `@vercel/blob@2.9.0/client/+esm` 直接傳到 Blob，`api/files.js` 只發權杖；維持不需要打包工具。CDN 的 client 只確認過能下載與匯出 `put`，還沒在真的 Blob 上試 |
 | 2026-11-27 | F29：「前端不再把檔案內容寫進 localStorage 或 IndexedDB」 | 本機模式（沒設資料庫）沒有伺服器可以放檔案 | 照 README 變更「本機模式維持原本行為（R5）」：只有伺服器帳號模式改用雲端；本機模式仍用 data URL 與 IndexedDB。R12 加註 |

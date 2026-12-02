@@ -3,7 +3,7 @@
 process.env.ACCT_MEMORY = "1";
 delete process.env.VERCEL; delete process.env.VERCEL_GIT_COMMIT_SHA;
 const ai = await import("../api/ai.js"), acct = await import("../api/acct.js");
-const { inspect, render, crossCheck, SITES } = await import("./check_deploy.mjs");
+const { inspect, render, crossCheck, SITES, RADAR_PUBLIC_URL } = await import("./check_deploy.mjs");
 
 let pass = 0, bad = 0;
 const check = (name, cond, extra = "") => { if (cond) { pass++; console.log("✓", name); } else { bad++; console.log("✗", name, extra); } };
@@ -59,7 +59,7 @@ const r5 = await inspect("https://nocode.example", fake({ "/api/v1/auth/status":
 check("DP03 沒設團隊密碼：提醒設定 ACCESS_CODE", r5.problems === 1 && /ACCESS_CODE/.test(render([r5], { color: false })));
 
 // ---------- DP04 伺服器版（F56，ballast-server） ----------
-check("DP04 預設清單有正式、伺服器、備份三個網址；伺服器標 tailnet，正式與伺服器要比對版本", SITES.length === 3 && SITES[1][1].includes("ballast-server") && SITES[1][2].tailnet && SITES[0][2].compare && SITES[1][2].compare && !SITES[2][2].compare);
+check("DP04 預設清單有正式、伺服器（Tailscale）、備份；伺服器標 tailnet，正式與伺服器要比對版本；隊友網址填了才列入", SITES.length === (RADAR_PUBLIC_URL ? 4 : 3) && SITES[1][1].includes("ballast-server") && SITES[1][2].tailnet && SITES[0][2].compare && SITES[1][2].compare && !SITES.at(-1)[2].compare);
 const r6 = await inspect("https://ballast-server.example:9443", fake({ "/api/v1/auth/status": "down", "/api/ai": "down" }), { tailnet: true });
 check("DP04 伺服器連不到（不在 tailnet）：顯示「連不到（要在 tailnet 裡）」，不算問題", r6.skipped && r6.problems === 0 && /要在 tailnet 裡/.test(render([r6], { color: false })));
 const srv = fake({ "/api/v1/auth/status": { data: { enabled: true, version: "abc1234", deploy: "server" } }, "/api/ai": { ok: true, provider: "gemini", needCode: true, models: [], version: "abc1234", deploy: "server" } });
@@ -71,6 +71,18 @@ const skip = crossCheck([{ label: "正式", compare: true, version: "abc1234" },
 check("DP04 正式與伺服器版本相同 → 沒問題；備份不比", same.length === 0);
 check("DP04 兩邊版本不同 → 標出來（R19）", diff.length === 1 && /版本不同/.test(diff[0]) && /def5678/.test(render([], { color: false, cross: diff })));
 check("DP04 伺服器連不到時不比版本", skip.length === 0);
+
+// ---------- DP05 隊友網址（Cloudflare Access，R17） ----------
+const acc = (status, headers = {}, body = "") => async (url, init) => { if (init && init.redirect !== "manual") throw new Error("要用 redirect: manual"); return new Response(body, { status, headers }); };
+let ra = await inspect("https://radar.example.com", acc(302, { location: "https://team.cloudflareaccess.com/cdn-cgi/access/login/radar.example.com?kid=x" }), { access: true });
+check("DP05 未登入被轉到 *.cloudflareaccess.com → 「有 Access 保護（正常）」", ra.problems === 0 && /有 Access 保護（正常）/.test(render([ra], { color: false })));
+ra = await inspect("https://radar.example.com", acc(200, { "content-type": "text/html" }, "<html>市場數據整合系統</html>"), { access: true });
+check("DP05 未登入就拿到網站內容 → 標紅（沒有 Access 保護）", ra.problems === 1 && /沒有 Access 保護/.test(render([ra], { color: false })));
+ra = await inspect("https://radar.example.com", acc(302, { location: "https://evil.example/login" }), { access: true });
+check("DP05 轉到別的地方 → 看不出來、標紅", ra.problems === 1 && /看不出來/.test(render([ra], { color: false })));
+ra = await inspect("https://radar.example.com", async () => { throw new TypeError("getaddrinfo ENOTFOUND"); }, { access: true });
+check("DP05 連不上（網域或 tunnel 還沒好）→ 標紅", ra.problems === 1 && /連不上/.test(render([ra], { color: false })));
+check("DP05 有 Access 的網址不參加版本比對", crossCheck([{ compare: true, version: "abc1234" }, { compare: false, access: true, version: null }]).length === 0);
 
 console.log(bad ? `\n${bad} 項失敗、${pass} 項通過` : `\n全部通過（${pass} 項）`);
 process.exit(bad ? 1 : 0);

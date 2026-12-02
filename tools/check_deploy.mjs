@@ -6,16 +6,22 @@
  *   /api/ai             → AI 是否接上、供應商、是否需要團隊密碼、可選模型數、版本
  * 每一項列出正常或有問題，有問題時說明要去 Vercel 設定什麼。有本機 git 時，也比對版本是不是本機最新的 commit。
  * 沒給網址時檢查正式網站（Brian 的 Vercel）、伺服器版（ballast-server，只在 tailnet 裡連得到）與備份（Aaron 的專案）。
- * 伺服器版連不到時顯示「連不到（要在 tailnet 裡）」，不算問題；正式網站與伺服器版的版本不同時標紅（R19，F56）。有問題時以代碼 1 結束。
+ * 伺服器版連不到時顯示「連不到（要在 tailnet 裡）」，不算問題；正式網站與伺服器版的版本不同時標紅（R19，F56）。
+ * 隊友網址（RADAR_PUBLIC_URL，Cloudflare Access）只檢查「未登入時有沒有被轉到 Access 登入頁」，直接拿到網站內容標紅（R17）。有問題時以代碼 1 結束。
  * 測試：tools/test_deploy.mjs 匯入 inspect()、render()，用假的 fetch 檢查判讀（不需要網路）。
  */
 import { execFileSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
 
-// [標籤, 網址, 選項]：tailnet＝只在 Tailscale 裡連得到（連不到不算問題）；compare＝要跟其他 compare 的網址部署同一個 commit（R19）
+// 隊友用的公開網址（Cloudflare Tunnel＋Access，tunnel 由 ballast repo 管理）。網域還沒買：買好後填進來，例如 "https://radar.example.com"
+export const RADAR_PUBLIC_URL = "";
+
+// [標籤, 網址, 選項]：tailnet＝只在 Tailscale 裡連得到（連不到不算問題）；compare＝要跟其他 compare 的網址部署同一個 commit（R19）；
+// access＝前面有 Cloudflare Access：未登入時一定要被轉到 Access 登入頁，直接拿到網站內容要標紅（R17）
 export const SITES = [
   ["正式（Brian 的 Vercel）", "https://product-intel-radar.vercel.app", { compare: true }],
-  ["伺服器（ballast-server）", "https://ballast-server.tail28c525.ts.net:9443", { compare: true, tailnet: true }],
+  ["伺服器（ballast-server，Tailscale）", "https://ballast-server.tail28c525.ts.net:9443", { compare: true, tailnet: true }],
+  ...(RADAR_PUBLIC_URL ? [["伺服器（隊友網址，Cloudflare Access）", RADAR_PUBLIC_URL, { access: true }]] : []),
   ["備份（Aaron 的專案）", "https://product-intel-radar-taupe.vercel.app", {}],
 ];
 export const TIMEOUT_MS = 8000;
@@ -29,7 +35,24 @@ async function getJSON(fetchImpl, url) {
 }
 
 /** 檢查一個網址；回傳 { url, rows:[{ item, ok, value, fix }], version, problems } */
-export async function inspect(url, fetchImpl = fetch, { expected, tailnet = false } = {}) {
+/** 有 Cloudflare Access 擋在前面的網址：不帶登入發請求，要被轉到 *.cloudflareaccess.com（F56、R17）。 */
+export async function inspectAccess(url, fetchImpl = fetch) {
+  const base = url.replace(/\/$/, ""), rows = [];
+  const add = (item, ok, value, fix = "") => rows.push({ item, ok, value, fix });
+  let res;
+  try { res = await fetchImpl(base + "/", { redirect: "manual", headers: { accept: "text/html" }, cache: "no-store", signal: AbortSignal.timeout(TIMEOUT_MS) }); }
+  catch (e) { add("連線", false, "連不上", `網址打不開（${e.message || e}）：網域、DNS 或 Cloudflare Tunnel 還沒好？`); return { url: base, rows, version: null, deploy: null, access: true, problems: 1 }; }
+  const loc = (res.headers.get && res.headers.get("location")) || "";
+  let host = "";
+  try { host = loc ? new URL(loc, base).hostname : ""; } catch (e) {}
+  if (res.status >= 300 && res.status < 400 && /(^|\.)cloudflareaccess\.com$/.test(host)) add("Access 保護", true, "有 Access 保護（正常）：未登入會被轉到 Cloudflare 的登入頁");
+  else if (res.status >= 200 && res.status < 300) add("Access 保護", false, "沒有 Access 保護：未登入就拿到網站內容", "立刻到 Cloudflare 網站為這個網址建 Access 應用程式；來不及就請 ballast 那邊先停掉這條路由（R17）");
+  else add("Access 保護", false, `看不出來（HTTP ${res.status}${host ? "，轉到 " + host : ""}）`, "用沒登入的瀏覽器打開確認：應該先看到 Cloudflare 的登入頁");
+  return { url: base, rows, version: null, deploy: null, access: true, problems: rows.filter((r) => !r.ok).length };
+}
+
+export async function inspect(url, fetchImpl = fetch, { expected, tailnet = false, access = false } = {}) {
+  if (access) return inspectAccess(url, fetchImpl);
   const base = url.replace(/\/$/, ""), rows = [];
   const add = (item, ok, value, fix = "") => rows.push({ item, ok, value, fix });
   const st = await getJSON(fetchImpl, base + "/api/v1/auth/status");
@@ -85,7 +108,8 @@ function localHead() {
 if (import.meta.url === pathToFileURL(process.argv[1] || "").href) {
   const args = process.argv.slice(2), targets = args.length ? args.map((u) => ["", u, {}]) : SITES, expected = localHead();
   const results = [];
-  for (const [label, url, opt = {}] of targets) results.push(Object.assign({ label, compare: !!opt.compare }, await inspect(url, fetch, { expected, tailnet: !!opt.tailnet })));
+  for (const [label, url, opt = {}] of targets) results.push(Object.assign({ label, compare: !!opt.compare }, await inspect(url, fetch, { expected, tailnet: !!opt.tailnet, access: !!opt.access })));
+  if (!args.length && !RADAR_PUBLIC_URL) console.log("\n（隊友網址 radar.<網域> 還沒設定：網域買好後填進 tools/check_deploy.mjs 的 RADAR_PUBLIC_URL）");
   const cross = crossCheck(results);
   console.log(render(results, { color: process.stdout.isTTY, cross }));
   if (expected) console.log(`\n（本機最新的 commit：${expected}；GitHub 上的版本以 push 之後為準）`);

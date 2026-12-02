@@ -1,6 +1,6 @@
 # 計畫：網站加部署到 ballast-server（F52–F57、R17–R19）
 
-> 依據 `docs/changes/README變更_20261202_部署到ballast-server.md`（已整合進 README 第 0、3、4、5、7、8 節）。2026-12-02 起草。
+> 依據 `docs/changes/README變更_20261202_部署到ballast-server.md`（已整合進 README 第 0、3、4、5、7、8 節）與同日的修訂 `docs/changes/README變更_20261202_部署到ballast-server_第二版.md`（加隊友網址 `radar.<網域>`：Cloudflare Tunnel＋Access）。2026-12-02 起草。
 > 伺服器的規則以 ballast repo 的 `docs/server.md` 為準（2026-12-02 讀過，commit `5840b76`；跟變更文件沒有衝突）。標「工程預設」的要跟 Brian 討論。
 
 ## 0. 進度
@@ -12,6 +12,7 @@
 | 3 | 伺服器：看現況、建 deploy key、clone | 待做（要 ssh） |
 | 4 | Brian 在伺服器填 `.env` | 待 Brian |
 | 5 | `scripts/server_update.sh --no-pull` → `tailscale serve --https=9443` → 驗收 | 待做 |
+| 6 | （第二版）網域與 tunnel 好了之後：`RADAR_PUBLIC_URL`、Access 檢查、手機實測 | 等 ballast 那邊（網域還沒買） |
 
 ## 1. 已確認的前提
 
@@ -53,7 +54,14 @@
 | 等 healthy 的逾時 | 120 秒 |
 | Node 映像 | `node:24-bookworm-slim`（LTS） |
 
+## 5a. 第二版：隊友網址 `radar.<網域>`（Cloudflare Tunnel＋Access）
+
+- tunnel、路由、Access 名單都由 ballast repo 管理（ballast 的《README 變更 2026-12-02 第二份：Cloudflare 對外網址》），這個 repo 不放 tunnel 設定或 token。
+- 程式：`tools/check_deploy.mjs` 加 `RADAR_PUBLIC_URL`（網域買好後填，空的時候不列）與 `inspectAccess()`：不帶登入、`redirect: "manual"` 打首頁，被轉到 `*.cloudflareaccess.com` → 「有 Access 保護（正常）」；2xx 拿到內容 → 標紅（R17）；其他狀態 → 看不出來、標紅；這個網址不參加版本比對（拿不到版本）。測試 DP05。
+- 推論待驗證（網域好了之後）：Cloudflare Access 對未登入的 GET 回 302 轉到 `<團隊>.cloudflareaccess.com`；Cloudflare Tunnel 帶 `X-Forwarded-Proto: https`、保留公開網址當 Host（`TRUST_PROXY=1` 已涵蓋）。
+- `ALLOWED_ORIGINS`：程式沒有檢查來源網址，不加（同第一版的判斷）。
+
 ## 6. 給別的 repo 的待辦（記在 PROGRESS，不從這裡改）
 
 - ballast repo 的 `docs/server.md`：已佔用 port 加 `127.0.0.1:3200`（product-intel-radar）與 tailnet HTTPS `9443`；README 第 11 節「其他專案要不要放這台」改成「已決定：可以」。
-- Tailscale 存取規則：隊友加入 tailnet 時，grants 加上 `tcp:9443`。
+- 隊友名單：`radar-team` 的 email 由 Brian 在 Cloudflare 網站加。隊友不用加入 Tailscale（第二版）。

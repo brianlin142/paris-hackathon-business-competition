@@ -3,7 +3,7 @@
 原生 JS 單頁網站＋6 支 Vercel Function（AI 代理、AI agent、帳號、團隊共享、檔案、知識庫），資料來自另一個 repo 的爬蟲匯出的靜態檔 `real-data.js`。
 
 - 最後更新：2026-12-02
-- 對應 commit：`f3c1eb3`（整理檔案：變更文件搬到 `docs/changes/`、本文件細節拆到 `docs/architecture/`）之後的「網站加部署到 ballast-server」（F52–F57）這個 commit
+- 對應 commit：`4c9731c`（網站加部署到 ballast-server，F52–F57）之後的「第二版：隊友網址 `radar.<網域>` 的 Access 檢查」這個 commit
 - 更新規則見文末。產品規格看 [README.md](README.md)，進度看 [PROGRESS.md](PROGRESS.md)。
 - 目標：只讀 README、PROGRESS、ARCHITECTURE 就能知道程式的最新狀況。
 
@@ -280,7 +280,7 @@
 | | 正式（Vercel） | 伺服器版（ballast-server，F52–F57） | 備份 |
 |---|---|---|---|
 | 在哪裡 | Brian 的 Vercel 專案 `product-intel-radar` | Brian 家裡的舊 iMac（Ubuntu、Docker），`~/product-intel-radar` | jousinliaaron1224 的 Vercel 專案 `product-intel-radar` |
-| 網址 | <https://product-intel-radar.vercel.app> | <https://ballast-server.tail28c525.ts.net:9443>（只在 tailnet 內） | <https://product-intel-radar-taupe.vercel.app> |
+| 網址 | <https://product-intel-radar.vercel.app> | <https://ballast-server.tail28c525.ts.net:9443>（Tailscale，給 Brian）；隊友 `https://radar.<網域>`（Cloudflare Tunnel＋Access，tunnel 由 ballast repo 管理；網域還沒買） | <https://product-intel-radar-taupe.vercel.app> |
 | 怎麼部署 | 連 GitHub `main`，Brian push 就自動部署 | `scripts/server_update.sh`（C12；任何人的 commit 都能上線） | 不再部署新版（2026-10-09 – 11-27 曾用 `npx vercel deploy --prod` 從本機部署） |
 | 環境變數 | Vercel 控制台（2026-11-28 加好：Redis、`AUTH_SECRET`、Blob、Gemini、Groq、團隊密碼） | `~/product-intel-radar/.env`（跟正式一樣的值，加 `TRUST_PROXY=1`；Brian 自己填） | Upstash Redis、`AUTH_SECRET`、`OLLAMA_API_KEY`、`ACCESS_CODE` 等 |
 | 資料庫與檔案 | 同一個 Upstash Redis（共用 `AUTH_SECRET`，帳號互通）、Vercel Blob | 同左（R19：跟正式部署同一個 commit） | 同一個 Redis |
@@ -309,7 +309,7 @@
 | R13 數字與出處由程式查證 | `api/_agent/verify.js`（`runAgent()` 最後一定跑，送 `verify` 事件；不過的句子標出原因、不刪）；`kb/cards.py` 的 `validate()`（知識卡的數字要在原文） | `tools/test_agent.mjs` AG05、`kb/tests` KB02 |
 | R14 agent 的工具預設唯讀 | `agent/tools/` 第一批全部 `readOnly:true`；`api/_agent/loop.js` 遇到 `readOnly:false` 只記成 `drafts`、不執行；工具結果包在資料區；只能呼叫註冊表裡、目前 skill 允許的工具 | `tools/test_agent.mjs` AG01、AG03 |
 | R15 Claude Code 不讀 `.env` | `.claude/settings.json` 的 `permissions.deny`；CLAUDE.md 第 7 條；`tools/check_env.mjs` 只印已填／未填 | `tools/test_env.mjs`（EN01 deny 規則在、EN02 輸出不含值） |
-| R17 伺服器版只經 Tailscale 對外 | `deploy/server/compose.yml` 的 port 只綁 `127.0.0.1:3200`；`server/app.js` `listen()` 預設 `127.0.0.1`；對外只用 `tailscale serve`（`部署說明.md`） | `tools/test_server.mjs` SV02、SV05 |
+| R17 伺服器版只經 Tailscale 和有 Access 保護的 Cloudflare Tunnel 對外 | `deploy/server/compose.yml` 的 port 只綁 `127.0.0.1:3200`；`server/app.js` `listen()` 預設 `127.0.0.1`；對外只用 `tailscale serve`（9443）與 ballast 管理的 Cloudflare Tunnel（`radar.<網域>`）；`tools/check_deploy.mjs` `inspectAccess()` 檢查隊友網址未登入時被轉到 Access 登入頁 | `tools/test_server.mjs` SV02、SV05；`tools/test_deploy.mjs` DP05；線上用 `node tools/check_deploy.mjs` |
 | R18 不碰 ballast | `deploy/server/compose.yml` 的專案名 `product-intel-radar`、沒有 volume；伺服器上放在 `~/product-intel-radar`、port 3200／9443 | `tools/test_server.mjs` SV05（沒有 `ballast` 字樣、沒有 volume） |
 | R19 Vercel 和伺服器部署同一個 commit | `scripts/server_update.sh` 確認網站回報的版本；`tools/check_deploy.mjs` `crossCheck()` | `tools/test_deploy.mjs`；線上用 `node tools/check_deploy.mjs` |
 | R16 知識庫資料不進 git | `.gitignore` 的 `kb/data/`、`kb/.venv/`；`scripts/check_architecture.py` | `tools/test_env.mjs`（EN01） |
@@ -326,7 +326,7 @@
 | `node tools/test_acct.mjs` | `api/acct.js`＋記憶體資料庫：登入、鎖定、token、個人資料欄位檢查、改密碼規則、管理員權限、重設密碼、稽核、錯誤碼，共 62 項 |
 | `node tools/test_sync.mjs` | `api/sync.js`＋記憶體資料庫：沒 token 401、不能冒名、私訊與任務的可見範圍、已讀只給本人、後寫的贏、增量拉取、格式錯誤 400、太大 413、未知路徑 404，共 27 項 |
 | `node tools/test_files.mjs` | 聊天與檔案同步（README變更_20261127 第 5 節）：用 `vm` 載入真的 `js/files.js`、`js/collab.js`、`js/sync.js`，`fetch` 接到真的 `api/acct.js`、`api/sync.js`、`api/files.js`（記憶體資料庫與 Blob），localStorage 是有容量上限的假實作。CS01 訊息寫入伺服器與「未送出」、CS02 清空本機後歷史仍在、CS03 另一個帳號拉得到與私訊範圍、CS04 回應不含檔案內容、CS05 1,200 則分批、CS06 10MB 上限、CS07 檔案權限、CS08 503／離線後重試不重複與狀態顯示、CS09 舊資料搬移，加上 localStorage 塞滿的回歸測試，共 45 項 |
-| `node tools/test_deploy.mjs` | 版本與部署檢查（README變更第二份第 5 節）：DP01 `GET /api/ai` 帶 `version`（有 `VERCEL_GIT_COMMIT_SHA` 時前 7 碼、沒有時 `dev`、原有欄位不變）、DP02 `auth/status` 同上（另測 CLI 部署回 `cli`）、DP03 用假的 fetch 檢查 `check_deploy.mjs` 的判讀（全部接上、全部沒接、連不上、版本不是最新、沒設團隊密碼）、DP04 伺服器版（預設清單、連不到不算問題、部署位置、正式與伺服器版本比對），共 20 項，不需要網路 |
+| `node tools/test_deploy.mjs` | 版本與部署檢查（README變更第二份第 5 節）：DP01 `GET /api/ai` 帶 `version`（有 `VERCEL_GIT_COMMIT_SHA` 時前 7 碼、沒有時 `dev`、原有欄位不變）、DP02 `auth/status` 同上（另測 CLI 部署回 `cli`）、DP03 用假的 fetch 檢查 `check_deploy.mjs` 的判讀（全部接上、全部沒接、連不上、版本不是最新、沒設團隊密碼）、DP04 伺服器版（預設清單、連不到不算問題、部署位置、正式與伺服器版本比對）、DP05 隊友網址的 Access 保護（轉到 `*.cloudflareaccess.com` 正常、直接拿到內容標紅、轉到別處或連不上標紅、不參加版本比對），共 25 項，不需要網路 |
 | `node tools/check_deploy.mjs` | 線上兩個網址的實際狀態（要網路；只讀） |
 | `node tools/test_agent.mjs` | agent（F43–F45）：每個工具的單元測試（回傳帶網站編號）、AG01 未註冊工具與參數不合 schema 不執行、AG02 預算上限（12 次、6 萬 token、同一輪超過的不執行、最後一輪不給工具）、AG03 資料區與寫入工具只存草稿、AG05 查證（不存在的編號、找不到的數字、有數字沒出處；跑完 agent 會送 `verify` 事件）、SK01 skill 載入驗證（未註冊工具、缺欄位、輸出格式不存在、repo 裡的 SKILL.md 全部通過）、SK02 按需載入（初始只有名稱與描述、`use_skill` 後才有全文、工具範圍縮小、使用者直接選 skill）、中途換供應商（跳過 Gemini、沿用上一輪的供應商、已查到資料後失敗改交目前結果）、`api/agent.js` 的 `GET` 與 NDJSON 串流、400／401／503；全形出處統一、標題不查證；F47、F48（`reg_impact_products`、`final.data` 附比較表、`brief` 查證所有文字欄位、新 skill 都通過驗證、系統提示有日期）；429 等一下再試（`retryAfterOf`、≤20 秒才等）。模型出口（README變更第三份第 6 節）：供應商順序（只有 Ollama 金鑰時跟改版前一樣、`AI_PROVIDERS`、沒金鑰跳過）；AG04 429、金鑰錯、503／500、連不上、逾時都換下一家，全部失敗回第一家的代碼，已送出文字後不換；模型選擇（短任務、使用者選的那家先試、舊的 Ollama id、有圖片跳過 Groq）；工具呼叫（分段參數、Gemini thought_signature 帶回、Ollama 原生格式、要工具時跳過 Claude）；`api/ai.js` 的 `GET` 欄位與不含金鑰、`POST` 串流格式不變與最後一行的供應商資訊、400／401／503 照舊。共 96 項，用假的模型與假的 fetch |
 | `node tools/test_kb.mjs` | 知識庫檢索 API（F41）：用 `python3` 的 `kb.index` 建小型 `kb.db`，檢查 Node 端 `api/_kb/search.js` 跟 Python 端的結果一致（5 個查詢＋篩選）、KB05 RRF、KB04 商品全名第一、條款頁碼、沒有向量時只用關鍵字並標示；`api/kb.js` 的 `search`、`doc`、404、400、團隊密碼、在 Vercel 上與沒有知識庫時回 `local_only`。共 18 項 |

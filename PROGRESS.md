@@ -15,6 +15,11 @@
 
 ## 紀錄（新的在上）
 
+### 2026-12-02 ballast-server 第二版：隊友網址 `radar.<網域>`（Cloudflare Tunnel＋Access）
+- 依 `docs/changes/README變更_20261202_部署到ballast-server_第二版.md` 修正第一版的整合：README 第 0 節的表與說明、F55、F56、R17、明確不做、待決定（評審要不要用伺服器版、網域）；`部署說明.md`「ballast-server」加第 11 步與 Access 的驗收、連不到時的檢查；計畫加 5a 節。網域還沒買，先用 Tailscale 網址做完。
+- 程式：`tools/check_deploy.mjs` 加 `RADAR_PUBLIC_URL` 與 `inspectAccess()`（未登入要被轉到 Cloudflare Access 的登入頁才算正常，拿到網站內容標紅）；測試 DP05，`tools/test_deploy.mjs` 共 25 項全過。tunnel、路由、Access 名單由 ballast repo 管理，這個 repo 不放 tunnel 設定。
+- 兩份變更文件曾放錯 repo：ballast 的工作階段把《Cloudflare 對外網址》放回 ballast；之後兩個 repo 的根目錄各多了一份對方的副本（內容完全相同），Brian 要求移出去重來：刪掉這個 repo 裡的《Cloudflare 對外網址》副本（ballast 有一模一樣的），丟掉做到一半的修改，重新整合第二版。ballast 根目錄還有一份這個 repo 的第二版副本，由 ballast 那邊處理。
+
 ### 2026-12-02 網站加部署到 ballast-server（Vercel 保留）
 - 依 `docs/changes/README變更_20261202_部署到ballast-server.md` 整合進 README（第 0 節現況快照與兩邊的角色表、第 3 節 F52–F57、第 4 節部署列、第 5 節 R17–R19、第 7、8 節），計畫在 `docs/plan-部署到ballast-server.md`，步驟寫進 `部署說明.md`「ballast-server」。整合完的變更文件搬到 `docs/changes/`。
 - 動手前讀了 ballast repo 的 `docs/server.md`（`5840b76`，跟 GitHub 同步）：port（ballast 用 3000／3100／8000／5432 與 443／8443）、唯讀 deploy key、不在伺服器改程式、溫度、記憶體都跟變更文件**沒有衝突**。
@@ -201,6 +206,7 @@
 | 2026-11-27 | `Claude協作流程.md` 寫初始化指令在 `claude/` 資料夾 | 在 repo 根目錄，而且有一份內容相同的 `(1)` 副本 | 不移動；Brian 同意後刪掉 `(1)` 副本，其餘一起 commit |
 | 2026-11-27 | `js/roles.js` 檔頭寫「首頁依 `ROLE_CONFIG[role].widgets` 排版」、`js/api.js` 檔頭寫「所有頁面只能呼叫 `window.API`」 | 首頁 `js/home.js` 直接讀 `R.allNews`、`R.collab`，沒有呼叫 `API.getHome`，也沒用 `widgets`；只有 `js/pages.js`、`js/components.js` 經過 `window.API` | 以程式為準：README R8 改成只約束 `js/pages.js`、`js/components.js`；ARCHITECTURE 照實寫；註解沒改，列入待辦 |
 | 2026-12-02 | ballast-server F55：「登入 cookie 在 https 下加 `Secure`；有檢查來源（Origin／CORS）的地方，允許的來源加入伺服器網址（`ALLOWED_ORIGINS`）」 | 登入**不用 cookie**：`auth.js` 把 token 存在 localStorage／sessionStorage、用 `Authorization: Bearer` 帶；程式裡沒有 `Set-Cookie`，也沒有檢查 Origin 的地方 | 不加 `ALLOWED_ORIGINS`（沒有對象）；只做 `TRUST_PROXY=1` 時信任 `X-Forwarded-Proto`／`-Host`（處理函式看到對外的 https 網址）。SV04 改成測「代理標頭的信任與否」與「登入回應沒有 `Set-Cookie`」 |
+| 2026-12-02 | ballast-server 第二版 F55：`ALLOWED_ORIGINS` 加 `https://radar.<網域>`；第 6 節第 11 步「伺服器 `.env` 的 `ALLOWED_ORIGINS` 加上 radar」 | 程式沒有檢查來源網址的地方（同第一版的判斷） | 不加 `ALLOWED_ORIGINS`、不改伺服器 `.env`；第 11 步改成把網址填進 `tools/check_deploy.mjs` 的 `RADAR_PUBLIC_URL` 並跑 Access 檢查 |
 | 2026-12-02 | ballast-server F57：「如果依賴 Blob 的上傳完成回呼，改成前端呼叫自己的 API」（推論） | F29 沒有用回呼：瀏覽器拿 `api/files.js` 的權杖直接上傳，中繼資料經同步 API 寫回 | 程式不用改；部署後實測兩邊互傳 |
 | 2026-12-02 | ballast-server 第 6 節第 6 步：伺服器 `.env` 填 `HOST=0.0.0.0` | `deploy/server/compose.yml` 的 `environment` 已經固定 `HOST=0.0.0.0`（優先於 `env_file`） | `.env` 的 `HOST` 可以留空；`部署說明.md` 照這樣寫 |
 | 2026-12-02 | ballast-server F54：「舊容器在新的起來之前不刪」 | 單一容器的 compose 沒辦法「新的 healthy 才關舊的」（要另外的代理或第二個容器） | 先 `build` 再 `up -d`：建置失敗時舊容器照常跑（做好的定義的情境）；建置成功但新容器起不來時網站會停，腳本以代碼 1 結束並說明。記在計畫的限制 |
@@ -255,7 +261,7 @@
 - [ ] `.gitignore` 有重複的 `.env` 規則（不影響功能）。
 - [ ] `package.json` 的 `engines` 寫 Node ≥20（伺服器版的映像用 Node 24），但 `npm run dev` 的 `--env-file-if-exists` 要 Node ≥22.9，F41 的 `node:sqlite` 要 ≥22.13（推論，依 Node 版本紀錄）；做 F41 時一起改。
 - [ ] **ballast repo 要配合改**（不從這個 repo 改，提醒 Brian）：`docs/server.md` 的已佔用 port 加 `127.0.0.1:3200`（product-intel-radar）與 tailnet HTTPS `9443`；README 第 11 節「其他專案要不要放這台」改成「已決定：可以，2026-12-02 放了 product-intel-radar」。
-- [ ] Tailscale 存取規則：隊友加入 tailnet 時，grants 要加 `tcp:9443`（Brian 在 Tailscale 網站操作）。
+- [ ] 隊友網址 `radar.<網域>`：等 ballast 那邊買網域、建 tunnel 與 Access（名單 `radar-team` 由 Brian 在 Cloudflare 網站加）；好了之後填 `RADAR_PUBLIC_URL`、跑 `check_deploy.mjs`、手機實測（`部署說明.md`「ballast-server」第 11 步）。隊友不用加入 Tailscale。
 - [ ] ballast-server 重開機測試（Brian 同意時才做）：`sudo reboot` 後網站自己回來。
 - [ ] 本機 Ollama＋`bge-m3` 還沒裝（知識庫的向量檢索要用）；`.env` 金鑰與爬蟲資料已經有了（2026-11-28）。
 - [ ] 爬蟲的條款解析把附表併成一段、用第一個附表的標題命名，知識庫的出處標題因此不準（例如費用表標成「完全失能表」）；要改的話在爬蟲 repo 的 `parsers/clause_pdf.py`（README 明確不做：不改爬蟲 repo，要做先跟 Brian 確認）。

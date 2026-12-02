@@ -2,8 +2,8 @@
 
 原生 JS 單頁網站＋6 支 Vercel Function（AI 代理、AI agent、帳號、團隊共享、檔案、知識庫），資料來自另一個 repo 的爬蟲匯出的靜態檔 `real-data.js`。
 
-- 最後更新：2026-12-02
-- 對應 commit：`4c9731c`（網站加部署到 ballast-server，F52–F57）之後的「第二版：隊友網址 `radar.<網域>` 的 Access 檢查」這個 commit
+- 最後更新：2026-12-03
+- 對應 commit：`e3e3422`（第一次部署到 ballast-server）之後的「隊友網址 `radar.brianbrooks.dev` 上線、填入 `RADAR_PUBLIC_URL`」這個 commit
 - 更新規則見文末。產品規格看 [README.md](README.md)，進度看 [PROGRESS.md](PROGRESS.md)。
 - 目標：只讀 README、PROGRESS、ARCHITECTURE 就能知道程式的最新狀況。
 
@@ -280,7 +280,7 @@
 | | 正式（Vercel） | 伺服器版（ballast-server，F52–F57） | 備份 |
 |---|---|---|---|
 | 在哪裡 | Brian 的 Vercel 專案 `product-intel-radar` | Brian 家裡的舊 iMac（Ubuntu、Docker），`~/product-intel-radar` | jousinliaaron1224 的 Vercel 專案 `product-intel-radar` |
-| 網址 | <https://product-intel-radar.vercel.app> | <https://ballast-server.tail28c525.ts.net:9443>（Tailscale，給 Brian）；隊友 `https://radar.<網域>`（Cloudflare Tunnel＋Access，tunnel 由 ballast repo 管理；網域還沒買） | <https://product-intel-radar-taupe.vercel.app> |
+| 網址 | <https://product-intel-radar.vercel.app> | <https://ballast-server.tail28c525.ts.net:9443>（Tailscale，給 Brian）；隊友 <https://radar.brianbrooks.dev>（Cloudflare Tunnel＋Access，tunnel 由 ballast repo 管理） | <https://product-intel-radar-taupe.vercel.app> |
 | 怎麼部署 | 連 GitHub `main`，Brian push 就自動部署 | `scripts/server_update.sh`（C12；任何人的 commit 都能上線） | 不再部署新版（2026-10-09 – 11-27 曾用 `npx vercel deploy --prod` 從本機部署） |
 | 環境變數 | Vercel 控制台（2026-11-28 加好：Redis、`AUTH_SECRET`、Blob、Gemini、Groq、團隊密碼） | `~/product-intel-radar/.env`（跟正式一樣的值，加 `TRUST_PROXY=1`；Brian 自己填） | Upstash Redis、`AUTH_SECRET`、`OLLAMA_API_KEY`、`ACCESS_CODE` 等 |
 | 資料庫與檔案 | 同一個 Upstash Redis（共用 `AUTH_SECRET`，帳號互通）、Vercel Blob | 同左（R19：跟正式部署同一個 commit） | 同一個 Redis |
@@ -309,7 +309,7 @@
 | R13 數字與出處由程式查證 | `api/_agent/verify.js`（`runAgent()` 最後一定跑，送 `verify` 事件；不過的句子標出原因、不刪）；`kb/cards.py` 的 `validate()`（知識卡的數字要在原文） | `tools/test_agent.mjs` AG05、`kb/tests` KB02 |
 | R14 agent 的工具預設唯讀 | `agent/tools/` 第一批全部 `readOnly:true`；`api/_agent/loop.js` 遇到 `readOnly:false` 只記成 `drafts`、不執行；工具結果包在資料區；只能呼叫註冊表裡、目前 skill 允許的工具 | `tools/test_agent.mjs` AG01、AG03 |
 | R15 Claude Code 不讀 `.env` | `.claude/settings.json` 的 `permissions.deny`；CLAUDE.md 第 7 條；`tools/check_env.mjs` 只印已填／未填 | `tools/test_env.mjs`（EN01 deny 規則在、EN02 輸出不含值） |
-| R17 伺服器版只經 Tailscale 和有 Access 保護的 Cloudflare Tunnel 對外 | `deploy/server/compose.yml` 的 port 只綁 `127.0.0.1:3200`；`server/app.js` `listen()` 預設 `127.0.0.1`；對外只用 `tailscale serve`（9443）與 ballast 管理的 Cloudflare Tunnel（`radar.<網域>`）；`tools/check_deploy.mjs` `inspectAccess()` 檢查隊友網址未登入時被轉到 Access 登入頁 | `tools/test_server.mjs` SV02、SV05；`tools/test_deploy.mjs` DP05；線上用 `node tools/check_deploy.mjs` |
+| R17 伺服器版只經 Tailscale 和有 Access 保護的 Cloudflare Tunnel 對外 | `deploy/server/compose.yml` 的 port 只綁 `127.0.0.1:3200`；`server/app.js` `listen()` 預設 `127.0.0.1`；對外只用 `tailscale serve`（9443）與 ballast 管理的 Cloudflare Tunnel（`https://radar.brianbrooks.dev`）；`tools/check_deploy.mjs` `inspectAccess()` 檢查隊友網址未登入時被轉到 Access 登入頁 | `tools/test_server.mjs` SV02、SV05；`tools/test_deploy.mjs` DP05；線上用 `node tools/check_deploy.mjs` |
 | R18 不碰 ballast | `deploy/server/compose.yml` 的專案名 `product-intel-radar`、沒有 volume；伺服器上放在 `~/product-intel-radar`、port 3200／9443 | `tools/test_server.mjs` SV05（沒有 `ballast` 字樣、沒有 volume） |
 | R19 Vercel 和伺服器部署同一個 commit | `scripts/server_update.sh` 確認網站回報的版本；`tools/check_deploy.mjs` `crossCheck()` | `tools/test_deploy.mjs`；線上用 `node tools/check_deploy.mjs` |
 | R16 知識庫資料不進 git | `.gitignore` 的 `kb/data/`、`kb/.venv/`；`scripts/check_architecture.py` | `tools/test_env.mjs`（EN01） |

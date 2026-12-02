@@ -12,7 +12,7 @@
 | 3 | 伺服器：看現況、建 deploy key、clone | **已完成**（deploy key 用 `gh` 加，唯讀） |
 | 4 | Brian 在伺服器填 `.env` | **已完成**（11 項） |
 | 5 | `scripts/server_update.sh --no-pull` → `tailscale serve --https=9443` → 驗收 | **已上線**（15 秒 healthy、`4c9731c`）；不用登入的驗收全過；要登入的部分等 Brian |
-| 6 | （第二版）網域與 tunnel 好了之後：`RADAR_PUBLIC_URL`、Access 檢查、手機實測 | 等 ballast 那邊（網域還沒買） |
+| 6 | （第二版）網域與 tunnel 好了之後：`RADAR_PUBLIC_URL`、Access 檢查、手機實測 | **網址上線**（`https://radar.brianbrooks.dev`，2026-12-02）；`RADAR_PUBLIC_URL` 已填、Access 檢查通過；手機實測等 Brian |
 
 ## 1. 已確認的前提
 
@@ -58,7 +58,7 @@
 
 - tunnel、路由、Access 名單都由 ballast repo 管理（ballast 的《README 變更 2026-12-02 第二份：Cloudflare 對外網址》），這個 repo 不放 tunnel 設定或 token。
 - 程式：`tools/check_deploy.mjs` 加 `RADAR_PUBLIC_URL`（網域買好後填，空的時候不列）與 `inspectAccess()`：不帶登入、`redirect: "manual"` 打首頁，被轉到 `*.cloudflareaccess.com` → 「有 Access 保護（正常）」；2xx 拿到內容 → 標紅（R17）；其他狀態 → 看不出來、標紅；這個網址不參加版本比對（拿不到版本）。測試 DP05。
-- 推論待驗證（網域好了之後）：Cloudflare Access 對未登入的 GET 回 302 轉到 `<團隊>.cloudflareaccess.com`；Cloudflare Tunnel 帶 `X-Forwarded-Proto: https`、保留公開網址當 Host（`TRUST_PROXY=1` 已涵蓋）。
+- 推論（2026-12-02 ballast 那邊確認 Cloudflare 會帶這些標頭；Access 302 已實測）：Cloudflare Access 對未登入的 GET 回 302 轉到 `<團隊>.cloudflareaccess.com`；Cloudflare Tunnel 帶 `X-Forwarded-Proto: https`、保留公開網址當 Host（`TRUST_PROXY=1` 已涵蓋）。
 - `ALLOWED_ORIGINS`：程式沒有檢查來源網址，不加（同第一版的判斷）。
 
 ## 6. 給別的 repo 的待辦（記在 PROGRESS，不從這裡改）

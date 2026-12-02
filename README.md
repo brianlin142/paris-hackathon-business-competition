@@ -24,7 +24,7 @@
 
 | | Vercel（`product-intel-radar.vercel.app`） | ballast-server（`…ts.net:9443`） |
 |---|---|---|
-| 誰連得到 | 任何人（評審、不用登入） | Brian 經 Tailscale（`…ts.net:9443`）；隊友經 `https://radar.<網域>`，先通過 Cloudflare Access（白名單 email＋一次性驗證碼），**不用裝軟體**（網域還沒買，第二版） |
+| 誰連得到 | 任何人（評審、不用登入） | Brian 經 Tailscale（`…ts.net:9443`）；隊友經 `https://radar.brianbrooks.dev`，先通過 Cloudflare Access（白名單 email＋一次性驗證碼），**不用裝軟體**（2026-12-02 上線） |
 | 角色 | **對外的正式網址**：交件、給評審、給隊友 | **團隊的開發、測試、demo 環境**；之後放 Vercel 跑不了的東西（第 8 節） |
 | 上線方式 | Brian push 後自動部署（Hobby 方案只部署 Brian 本人的 commit） | 在伺服器執行 `scripts/server_update.sh`：任何人的 commit 都能上線 |
 | 限制 | 函式有執行時間上限 | 停電或家裡網路斷就連不到；斷電自動開機還沒測 |
@@ -32,7 +32,7 @@
   - 伺服器的 `.env` 用跟 Vercel 正式專案**一樣的值**（Redis、`AUTH_SECRET`、Blob）；帳號兩邊通用，登入狀態存在各自網址的瀏覽器儲存裡，兩邊要各登入一次。
   - 兩邊部署**同一個 commit**（R19），用 `node tools/check_deploy.mjs` 確認。
   - 伺服器版沒有知識庫（第一階段）：`/api/kb/*` 跟 Vercel 一樣回「本機版限定」。伺服器規則以 ballast repo 的 `docs/server.md` 為準。
-  - 對外有兩條路：Tailscale serve `:9443`（給 Brian）；`https://radar.<網域>`（伺服器共用的 Cloudflare Tunnel，Access 白名單是隊友，tunnel、路由、名單都由 ballast repo 和 Cloudflare 網站管理，**這個 repo 不放 tunnel 設定**）。網域買好之前先用 Tailscale 網址。
+  - 對外有兩條路：Tailscale serve `:9443`（給 Brian）；`https://radar.brianbrooks.dev`（伺服器共用的 Cloudflare Tunnel，Access 白名單是隊友，tunnel、路由、名單都由 ballast repo 和 Cloudflare 網站管理，**這個 repo 不放 tunnel 設定**）。2026-12-02 ballast 那邊建好 tunnel 與 Access。
 
 ## 1. 比賽與 demo
 
@@ -128,8 +128,8 @@
 | F52 | **正式模式的 Node 伺服器** `npm start`（`server/start.js`）：用同一批 `api/*.js` 處理函式和靜態檔，不另外複製 API 邏輯；路由清單在 `server/app.js`，`npm run dev`（`dev-server.js`）也用它。讀 `PORT`（預設 3000）、`HOST`（預設 `127.0.0.1`；容器裡設 `0.0.0.0`，靠 compose 只綁主機的 127.0.0.1）。不轉發 AI（不用 `AI_PROXY`）、不用 `ACCT_MEMORY`。`GET /healthz` 回 `{ok:true}`，不碰外部服務 | P0 | 已完成（2026-12-02：SV01–SV03 通過；本機 `npm start` 實測） | `npm start` 後 `curl 127.0.0.1:3000/healthz` 回 ok；`/api/ai`、`/api/v1/auth/status` 的回應格式跟 Vercel 相同 |
 | F53 | **Docker 映像與 compose**：`Dockerfile`（官方 Node LTS 映像，amd64 能跑；只裝執行需要的套件；非 root 使用者）、`.dockerignore`（排除 `.env`、`.env.*`（`.env.example` 除外）、`node_modules/`、`kb/data/`、`.git/`）、`deploy/server/compose.yml`（`name: product-intel-radar`、`ports: ["127.0.0.1:3200:3000"]`、`env_file`、`restart: unless-stopped`、記憶體上限 512 MB、`healthcheck` 打 `/healthz`；不宣告 volume） | P0 | 已完成（SV05、SV06 通過；2026-12-02 在 ballast-server 部署：healthy、port 只綁 `127.0.0.1:3200`、閒置 29 MB） | 在伺服器上 `docker compose -f deploy/server/compose.yml up -d --build` 後狀態是 healthy；`docker inspect` 看到 port 只綁 127.0.0.1；映像裡沒有 `.env` |
 | F54 | **更新腳本** `scripts/server_update.sh`（仿 ballast 的同名腳本）：`git pull --ff-only` → 把目前 commit 傳進建置 → **先建置**（失敗時舊容器照常跑）→ 換新容器 → 等 healthy（逾時 120 秒，工程預設）→ 確認網站回報的版本就是這次的 commit。失敗時以非零結束碼結束並說明原因。不印 `.env` 的任何值。支援 `--no-pull` | P0 | 已完成（2026-12-02 伺服器上 `--no-pull` 跑一次：15 秒 healthy、印出版本 `4c9731c`；故意讓建置失敗的測試還沒做） | 在伺服器上執行一次，結束時印出的版本等於 GitHub `main` 最新的 commit；故意讓建置失敗時，舊版網站還在跑 |
-| F55 | **在 HTTPS 代理後面也能用**：伺服器版放在 `tailscale serve` 與 Cloudflare Tunnel（`radar.<網域>`）後面。`TRUST_PROXY=1`（只在伺服器版）時信任 `X-Forwarded-Proto`、`X-Forwarded-Host`，處理函式看到的是對外的 https 網址（推論：Cloudflare Tunnel 帶 `X-Forwarded-Proto: https` 並保留公開網址當 Host，網域好了再驗證）。**登入不用 cookie**（token 放在瀏覽器儲存、用 `Authorization` 標頭帶），也沒有檢查 Origin 的地方，所以不需要 `Secure` cookie 與 `ALLOWED_ORIGINS`（第二版要加 `radar.<網域>`，同樣沒有對象；見 PROGRESS 整合時的判斷） | P0 | 程式完成（SV04 通過）；伺服器網址的登入實測等 Brian（2026-12-02 已上線） | 從 Brian 的電腦打開伺服器網址，用示範帳號登入、重新整理後仍是登入狀態；Vercel 網站的登入不受影響 |
-| F56 | **版本與部署位置**：`version` 在伺服器版讀 `GIT_COMMIT_SHA`（由 F54 在建置時傳入）前 7 碼；`/api/ai` 和 `/api/v1/auth/status` 多回傳 `deploy`：`"vercel"`／`"server"`／`"dev"`。`tools/check_deploy.mjs` 預設清單加入伺服器網址；連不到時顯示「連不到（要在 tailnet 裡）」，不算失敗；正式網站與伺服器版本不同時標紅。隊友網址 `radar.<網域>`（`RADAR_PUBLIC_URL`，網域買好後填）未登入時要被轉到 Cloudflare Access 的登入頁：顯示「有 Access 保護（正常）」；**直接拿到網站內容標紅**（代表沒被保護）。只新增欄位 | P0 | 已完成（SV07、DP01–DP05 通過；Access 的判斷要等網域好了實測） | 在 Brian 電腦跑 `node tools/check_deploy.mjs`，列出 Vercel 和伺服器兩個網址，各自的資料庫、AI、版本、部署位置；兩邊版本不同時標紅 |
+| F55 | **在 HTTPS 代理後面也能用**：伺服器版放在 `tailscale serve` 與 Cloudflare Tunnel（`https://radar.brianbrooks.dev`）後面。`TRUST_PROXY=1`（只在伺服器版）時信任 `X-Forwarded-Proto`、`X-Forwarded-Host`，處理函式看到的是對外的 https 網址（推論：Cloudflare Tunnel 帶 `X-Forwarded-Proto: https` 並保留公開網址當 Host，網域好了再驗證）。**登入不用 cookie**（token 放在瀏覽器儲存、用 `Authorization` 標頭帶），也沒有檢查 Origin 的地方，所以不需要 `Secure` cookie 與 `ALLOWED_ORIGINS`（第二版要加 `radar.<網域>`，同樣沒有對象；見 PROGRESS 整合時的判斷） | P0 | 程式完成（SV04 通過）；伺服器網址的登入實測等 Brian（2026-12-02 已上線） | 從 Brian 的電腦打開伺服器網址，用示範帳號登入、重新整理後仍是登入狀態；Vercel 網站的登入不受影響 |
+| F56 | **版本與部署位置**：`version` 在伺服器版讀 `GIT_COMMIT_SHA`（由 F54 在建置時傳入）前 7 碼；`/api/ai` 和 `/api/v1/auth/status` 多回傳 `deploy`：`"vercel"`／`"server"`／`"dev"`。`tools/check_deploy.mjs` 預設清單加入伺服器網址；連不到時顯示「連不到（要在 tailnet 裡）」，不算失敗；正式網站與伺服器版本不同時標紅。隊友網址（`RADAR_PUBLIC_URL` = `https://radar.brianbrooks.dev`）未登入時要被轉到 Cloudflare Access 的登入頁：顯示「有 Access 保護（正常）」；**直接拿到網站內容標紅**（代表沒被保護）。只新增欄位 | P0 | 已完成（SV07、DP01–DP05 通過；2026-12-02 `https://radar.brianbrooks.dev` 實測：未登入被轉到 `brianbrooks.cloudflareaccess.com`，顯示「有 Access 保護（正常）」） | 在 Brian 電腦跑 `node tools/check_deploy.mjs`，列出 Vercel 和伺服器兩個網址，各自的資料庫、AI、版本、部署位置；兩邊版本不同時標紅 |
 | F57 | **檔案上傳在伺服器版也能用**：F29 的實作**沒有**用 Vercel Blob 的上傳完成回呼（`onUploadCompleted`）：瀏覽器拿 `api/files.js` 發的短效權杖直接上傳，中繼資料由前端經同步 API 寫回，所以在 tailnet 裡的網址也能用（推論已驗證：程式裡沒有回呼） | P0 | 程式不用改；兩邊互通的實測等 Brian（2026-12-02 已上線） | 在伺服器網址上傳一個 PDF → Vercel 網址看得到、能下載；反過來也一樣 |
 
 **F36 `.env` 預留的名稱**（工程預設，可增加；完整清單與每個名稱的用途在 `.env.example`，第二份 F35 的名稱也合在裡面）：
@@ -189,7 +189,7 @@
 - **R14 agent 的工具預設唯讀。** 會寫入的工具（建立任務、發訊息）要使用者按確認才執行；檢索到的外部內容不能直接觸發寫入。
 - **R15 Claude Code 不讀 `.env`。** 只能檢查名稱有沒有值；`.claude/settings.json` 的 deny 規則強制。
 - **R16 知識庫資料不進 git。** `kb/data/` 只在本機；程式照常 commit。
-- **R17 伺服器版只經 Tailscale 和有 Access 保護的 Cloudflare Tunnel 對外。** 主機 port 只綁 `127.0.0.1`；對外只用 `tailscale serve`（9443）和 `radar.<網域>`（Access 白名單）。不用 `tailscale funnel`、不開路由器 port。由 F53 的 compose 檔、SV05 和 F56 的檢查強制。
+- **R17 伺服器版只經 Tailscale 和有 Access 保護的 Cloudflare Tunnel 對外。** 主機 port 只綁 `127.0.0.1`；對外只用 `tailscale serve`（9443）和 `https://radar.brianbrooks.dev`（Access 白名單）。不用 `tailscale funnel`、不開路由器 port。由 F53 的 compose 檔、SV05 和 F56 的檢查強制。
 - **R18 不碰 ballast。** 不改 `~/ballast` 裡的任何東西、不動 443／8443 的 serve 設定、不用 `ballast` 開頭的 compose 專案名或 volume、不對任何專案跑 `docker compose down -v`。系統層設定（ufw、SSH、sudoers、自動更新、睡眠）不改，要改先問 Brian。
 - **R19 Vercel 和伺服器部署同一個 commit。** 兩邊共用同一個資料庫；版本不同時以 F56 的檢查指令發現，並在 PROGRESS 記錄。
 
@@ -268,7 +268,7 @@
 - **複賽 demo 用哪個網址錄**：伺服器版（沒有執行時間上限，Brian 電腦不用一直開 `npm run dev`）或 Brian 電腦本機版（有知識庫）。
 - 伺服器的工程預設：port 3200、9443、容器記憶體上限 512 MB、健康檢查逾時 120 秒。
 - **評審要不要也用伺服器版**：可以把評審的 email 加進 `radar-team`，但評審要多一步收驗證碼；工程預設是評審照舊用 Vercel。
-- **網域**：`radar.<網域>` 的網域由 ballast 那邊決定與購買（ballast 的《README 變更 2026-12-02 第二份：Cloudflare 對外網址》）。
+- **網域**：已決定（2026-12-02）：`brianbrooks.dev`，隊友網址 `https://radar.brianbrooks.dev`；網域由 ballast 那邊購買與管理（ballast 的《README 變更 2026-12-02 第二份：Cloudflare 對外網址》）。
 - 工程預設的數字（AI agent）：新聞全文成功率 80%、每段約 500 字、`EMBED_MODEL` `bge-m3`、檢索關鍵字與向量各取前 50、RRF k=60、回傳 8 段、agent 預算（工具 12 次、6 萬 token、240 秒）、評測 30 題（見 `docs/plan-知識庫與Agent.md`）。
 
 ### 商業價值（初賽版，供簡報引用；基準情境 10 位使用者，單位新台幣／年）

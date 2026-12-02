@@ -4,7 +4,7 @@
 
 ## 現在
 
-- **現在在做什麼**：2026-12-02 網站多部署一份到 ballast-server（F52–F57）：**已上線** `https://ballast-server.tail28c525.ts.net:9443`（版本跟 Vercel 相同）；等 Brian 在瀏覽器做要登入的驗收。隊友網址 `radar.<網域>`（第二版）等 ballast 那邊買網域、建 tunnel。
+- **現在在做什麼**：2026-12-02 網站多部署一份到 ballast-server（F52–F57）：**已上線** `https://ballast-server.tail28c525.ts.net:9443`（版本跟 Vercel 相同）；等 Brian 在瀏覽器做要登入的驗收。隊友網址 `https://radar.brianbrooks.dev`（第二版）2026-12-02 上線，Access 檢查通過；手機實測等 Brian。
 - **已經完成的大項**：聊天與檔案存伺服器（F28–F32）；正式網站改回 Brian 的 Vercel（F33–F35，2026-11-28 切換完成，聊天同步正常）；秘密設定檔、模型出口、知識庫、agent、Agent 模式介面、三個 skill（F36–F48、F51；知識庫 2026-11-28 用真資料建好）。
 - **下一步**：
   1. Brian 在瀏覽器驗收伺服器網址（登入、聊天兩邊互通、檔案互傳、Agent 模式）；建議重設 Upstash 的 Redis 密碼（`KV_URL` 曾傳進對話）。
@@ -14,6 +14,12 @@
   5. 2026-12-05 複賽工作坊（至少半數組員出席）；2026-12-07 – 12-24 複賽收件。
 
 ## 紀錄（新的在上）
+
+### 2026-12-02 隊友網址 `https://radar.brianbrooks.dev` 上線
+- ballast 那邊（ballast-db 視窗）建好 Cloudflare Tunnel：`https://radar.brianbrooks.dev` → 伺服器 `127.0.0.1:3200`，前面有 Cloudflare Access（白名單 email＋一次性驗證碼）；他們的 `check_public_exposure.sh` 通過。
+- 這邊檢查 ballast 提的三點：(1) 允許來源：程式沒有檢查 Origin／Host 的地方，不用改（同第一、二版的判斷）；(2) Cloudflare 帶 `X-Forwarded-Proto: https`、保留公開網址當 Host：`TRUST_PROXY=1` 已涵蓋；程式沒有用到使用者 IP（`X-Forwarded-For`／`Cf-Connecting-Ip`），不用改；(3) 服務只綁 `127.0.0.1:3200`，沒變。不用重建。
+- `tools/check_deploy.mjs` 的 `RADAR_PUBLIC_URL` 填入；實測：未登入 302 轉到 `brianbrooks.cloudflareaccess.com`，「有 Access 保護（正常）」。Vercel 與伺服器版本相同（`4c9731c`，R19）；跟本機不同只是因為本機的 commit 還沒 push。
+- 還沒做：手機（不經 Tailscale）實測登入與聊天、不在白名單的 email 進不去。
 
 ### 2026-12-02 ballast-server 第一次部署（Tailscale 網址）
 - 經 `ssh brianlin142@ballast-server.local`（這台電腦只信任區網名稱的主機金鑰，沒有自己加新的）。部署前現況：3200、9443 沒被用；ballast 6 個容器都在跑；Tailscale serve 只有 443、8443；記憶體可用 12 GB；溫度 56°C。
@@ -271,7 +277,7 @@
 - [ ] `.gitignore` 有重複的 `.env` 規則（不影響功能）。
 - [ ] `package.json` 的 `engines` 寫 Node ≥20（伺服器版的映像用 Node 24），但 `npm run dev` 的 `--env-file-if-exists` 要 Node ≥22.9，F41 的 `node:sqlite` 要 ≥22.13（推論，依 Node 版本紀錄）；做 F41 時一起改。
 - [ ] **ballast repo 要配合改**（不從這個 repo 改，提醒 Brian）：`docs/server.md` 的已佔用 port 加 `127.0.0.1:3200`（product-intel-radar）與 tailnet HTTPS `9443`；README 第 11 節「其他專案要不要放這台」改成「已決定：可以，2026-12-02 放了 product-intel-radar」。
-- [ ] 隊友網址 `radar.<網域>`：等 ballast 那邊買網域、建 tunnel 與 Access（名單 `radar-team` 由 Brian 在 Cloudflare 網站加）；好了之後填 `RADAR_PUBLIC_URL`、跑 `check_deploy.mjs`、手機實測（`部署說明.md`「ballast-server」第 11 步）。隊友不用加入 Tailscale。
+- [ ] 隊友網址 `https://radar.brianbrooks.dev`：已上線、`RADAR_PUBLIC_URL` 已填、`check_deploy.mjs` 的 Access 檢查通過；還沒做：用沒裝 Tailscale 的手機（行動網路）實測登入與聊天、不在白名單的 email 進不去（`部署說明.md`「ballast-server」第 11 步）；名單 `radar-team` 由 Brian 在 Cloudflare 網站加。
 - [ ] ballast-server 重開機測試（Brian 同意時才做）：`sudo reboot` 後網站自己回來。
 - [ ] 本機 Ollama＋`bge-m3` 還沒裝（知識庫的向量檢索要用）；`.env` 金鑰與爬蟲資料已經有了（2026-11-28）。
 - [ ] 爬蟲的條款解析把附表併成一段、用第一個附表的標題命名，知識庫的出處標題因此不準（例如費用表標成「完全失能表」）；要改的話在爬蟲 repo 的 `parsers/clause_pdf.py`（README 明確不做：不改爬蟲 repo，要做先跟 Brian 確認）。

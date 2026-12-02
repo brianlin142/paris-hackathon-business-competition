@@ -14,7 +14,7 @@ import { execFileSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
 
 // 隊友用的公開網址（Cloudflare Tunnel＋Access，tunnel 由 ballast repo 管理）。網域還沒買：買好後填進來，例如 "https://radar.example.com"
-export const RADAR_PUBLIC_URL = "";
+export const RADAR_PUBLIC_URL = "https://radar.brianbrooks.dev";
 
 // [標籤, 網址, 選項]：tailnet＝只在 Tailscale 裡連得到（連不到不算問題）；compare＝要跟其他 compare 的網址部署同一個 commit（R19）；
 // access＝前面有 Cloudflare Access：未登入時一定要被轉到 Access 登入頁，直接拿到網站內容要標紅（R17）

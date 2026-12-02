@@ -4,16 +4,26 @@
 
 ## 現在
 
-- **現在在做什麼**：2026-12-02 依 `docs/changes/README變更_20261202_部署到ballast-server.md` 把網站多部署一份到 ballast-server（F52–F57）。本機的程式、測試、文件做完；接著上伺服器部署（計畫 `docs/plan-部署到ballast-server.md` 第 4 節），中途要 Brian 在伺服器填 `.env`。
+- **現在在做什麼**：2026-12-02 網站多部署一份到 ballast-server（F52–F57）：**已上線** `https://ballast-server.tail28c525.ts.net:9443`（版本跟 Vercel 相同）；等 Brian 在瀏覽器做要登入的驗收。隊友網址 `radar.<網域>`（第二版）等 ballast 那邊買網域、建 tunnel。
 - **已經完成的大項**：聊天與檔案存伺服器（F28–F32）；正式網站改回 Brian 的 Vercel（F33–F35，2026-11-28 切換完成，聊天同步正常）；秘密設定檔、模型出口、知識庫、agent、Agent 模式介面、三個 skill（F36–F48、F51；知識庫 2026-11-28 用真資料建好）。
 - **下一步**：
-  1. 上伺服器部署並驗收（`部署說明.md`「ballast-server」）；Brian 填伺服器的 `.env`。
+  1. Brian 在瀏覽器驗收伺服器網址（登入、聊天兩邊互通、檔案互傳、Agent 模式）；建議重設 Upstash 的 Redis 密碼（`KV_URL` 曾傳進對話）。
   2. **AI 額度要決定**（README 待決定）：免費層撐不住 agent（Gemini 免費額度用完、Groq 每分鐘 8,000 token、Ollama 沒額度）。決定後再做知識卡（約 150 份，每份一次 AI）與 F47、F48 的 demo 題。
   3. 本機裝 Ollama＋`bge-m3`（知識庫向量檢索）；伺服器要不要也跑見 README 待決定。
   4. 還沒做：F49（製圖、Excel、任務交辦 skill）、F50 評測；README 的【待確認】（demo 主線等）。
   5. 2026-12-05 複賽工作坊（至少半數組員出席）；2026-12-07 – 12-24 複賽收件。
 
 ## 紀錄（新的在上）
+
+### 2026-12-02 ballast-server 第一次部署（Tailscale 網址）
+- 經 `ssh brianlin142@ballast-server.local`（這台電腦只信任區網名稱的主機金鑰，沒有自己加新的）。部署前現況：3200、9443 沒被用；ballast 6 個容器都在跑；Tailscale serve 只有 443、8443；記憶體可用 12 GB；溫度 56°C。
+- 伺服器產生唯讀 deploy key（`~/.ssh/product-intel-radar_deploy`、`~/.ssh/config` 的 `github-product-intel-radar`）；Brian 讓這台電腦的 `gh` 登入後，用 `gh repo deploy-key add` 加到 repo（`read-only`）；clone 到 `~/product-intel-radar`（`4c9731c`）。
+- `.env`：先建只有名稱的檔案（600），Brian 用 `scp` 複製自己電腦的 `.env`，再補 `TRUST_PROXY=1`、`BLOB_READ_WRITE_TOKEN`；在伺服器上用容器跑 `tools/check_env.mjs` 確認 11 項已填（`AI_PROXY`、`ACCT_MEMORY` 空）。
+- `scripts/server_update.sh --no-pull`：建置與啟動 15 秒 healthy，版本 `4c9731c`。`sudo tailscale serve --bg --https=9443 http://127.0.0.1:3200`：serve 有 443、8443、9443。
+- 驗收（不用登入的部分，從 Brian 電腦經 Tailscale）：`https://ballast-server.tail28c525.ts.net:9443` 首頁 200、`/healthz` ok、`auth/status` `enabled: true`、`deploy: "server"`、`/api/ai` `ok: true`（gemini → groq → ollama，要團隊密碼）；`check_deploy.mjs`：Vercel 與伺服器版本相同（`4c9731c`，R19）；區網直連 `192.168.1.198:3200` 連不上（R17）；網站容器閒置 29 MB／512 MB；ballast 6 個服務照常（5 個 healthy、worker running）；溫度 43°C。
+- 伺服器的 `.env` 從 Brian 電腦複製，所以多了 `OLLAMA_API_KEY`（Vercel 沒設）：伺服器的 AI 順序多一個 Ollama 備援（沒有額度，不影響）。
+- 還沒驗收（要登入，由 Brian 在瀏覽器做）：示範帳號登入、伺服器與 Vercel 聊天互通、檔案上傳兩邊互通（F57）、研究助理與 Agent 模式；重開機測試（Brian 同意時才做）。
+- Brian 貼伺服器 `.env` 的畫面時，`KV_URL`（含 Upstash Redis 密碼）傳進了對話：建議部署完到 Upstash 重設密碼，再更新 Vercel、伺服器、本機的 `.env`。
 
 ### 2026-12-02 ballast-server 第二版：隊友網址 `radar.<網域>`（Cloudflare Tunnel＋Access）
 - 依 `docs/changes/README變更_20261202_部署到ballast-server_第二版.md` 修正第一版的整合：README 第 0 節的表與說明、F55、F56、R17、明確不做、待決定（評審要不要用伺服器版、網域）；`部署說明.md`「ballast-server」加第 11 步與 Access 的驗收、連不到時的檢查；計畫加 5a 節。網域還沒買，先用 Tailscale 網址做完。

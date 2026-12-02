@@ -9,9 +9,9 @@
 |---|---|---|
 | 1 | 本機：F52–F57 程式、SV01–SV07 測試、文件 | **已完成**（2026-12-02） |
 | 2 | push 到 `main`（Vercel 也會部署同一個 commit） | 照變更文件第 6 節第 1 步 |
-| 3 | 伺服器：看現況、建 deploy key、clone | 待做（要 ssh） |
-| 4 | Brian 在伺服器填 `.env` | 待 Brian |
-| 5 | `scripts/server_update.sh --no-pull` → `tailscale serve --https=9443` → 驗收 | 待做 |
+| 3 | 伺服器：看現況、建 deploy key、clone | **已完成**（deploy key 用 `gh` 加，唯讀） |
+| 4 | Brian 在伺服器填 `.env` | **已完成**（11 項） |
+| 5 | `scripts/server_update.sh --no-pull` → `tailscale serve --https=9443` → 驗收 | **已上線**（15 秒 healthy、`4c9731c`）；不用登入的驗收全過；要登入的部分等 Brian |
 | 6 | （第二版）網域與 tunnel 好了之後：`RADAR_PUBLIC_URL`、Access 檢查、手機實測 | 等 ballast 那邊（網域還沒買） |
 
 ## 1. 已確認的前提

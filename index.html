@@ -1180,10 +1180,7 @@ html[data-fs="l"] .cx { --cx-fs: 16px; }
 .cx-flash > * { animation: cxFlash 1.6s ease-out; }
 @keyframes cxFlash { 0%, 30% { box-shadow: inset 0 0 0 999px color-mix(in srgb, var(--accent) 18%, transparent); } 100% { box-shadow: inset 0 0 0 999px transparent; } }
 .cx-yr th { font-weight: 400; color: var(--ink-2); padding-left: 38px; font-size: .92em; }
-.cx-yr td { background: color-mix(in srgb, var(--s2) calc(var(--h) * 42%), var(--surface)); padding-top: 7px; padding-bottom: 7px; }
-.cx-yr.com td { background: color-mix(in srgb, var(--s1) calc(var(--h) * 38%), var(--surface)); }
-.cx-t .cx-yr td.self { background: color-mix(in srgb, var(--s2) calc(var(--h) * 42%), color-mix(in srgb, var(--accent-soft) 70%, var(--surface))); }
-.cx-t .cx-yr.com td.self { background: color-mix(in srgb, var(--s1) calc(var(--h) * 38%), color-mix(in srgb, var(--accent-soft) 70%, var(--surface))); }
+.cx-yr td { padding-top: 7px; padding-bottom: 7px; }
 .cx-yr td .cx-v { font-style: normal !important; color: var(--ink) !important; }
 
 /* 側邊面板（F61） */
@@ -1264,7 +1261,7 @@ html.projecting .cx-mark { font-size: 20px; padding: 8px 18px; }
   html.print-cx .cx-print-h span { font-size: 9pt; color: #444; }
   html.print-cx .cx-print-f { display: block; margin-top: 5mm; font-size: 8pt; color: #444; }
   html.print-cx .cx-t .self { background: #eef5f2 !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-  html.print-cx .cx-heat i, html.print-cx .cx-yr td { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  html.print-cx .cx-heat i { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }
 @media (max-width: 760px) {
   .cx { --rh: 132px; --cw: 132px; }

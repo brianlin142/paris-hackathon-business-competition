@@ -288,8 +288,12 @@
     }
   }
 
-  function drawTable(v) {
+  // anchor：展開／收合的那一列的 key，重畫後讓它留在畫面上原本的位置（不然表格捲動會歸零、整個跳走）
+  function drawTable(v, anchor) {
     const T = st.table, wrap = v.querySelector("#cxWrap"); if (!wrap) return;
+    const old = wrap.querySelector("#cxTable"), keep = old && { top: old.scrollTop, left: old.scrollLeft, win: window.scrollY };
+    const sel = anchor ? `[data-open="${CSS.escape(anchor)}"]` : null;
+    const was = sel && old && old.querySelector(sel), wasY = was ? was.getBoundingClientRect().top : null;
     const ps = T.products, base = T.base_id;
     const pinned = base && ps[0].id === base;
     const markMode = base ? st.mark : "all";
@@ -320,7 +324,7 @@
       const c = r.cells[p.id];
       if (c.missing) return `<td class="cx-c ${cls(p)}"><span class="cx-miss">—</span></td>`;
       const x = c.cells[k];
-      return `<td class="cx-c num ${cls(p)} k-${x.source.kind}" data-cell="${esc(r.key)}|${esc(p.id)}|${k}" tabindex="0" style="--h:${((x.value || 0) / max[r.key]).toFixed(3)}"><span class="cx-v">${esc(x.display)}</span></td>`; }).join("")}</tr>`).join("");
+      return `<td class="cx-c num ${cls(p)} k-${x.source.kind}" data-cell="${esc(r.key)}|${esc(p.id)}|${k}" tabindex="0"><span class="cx-v">${esc(x.display)}</span></td>`; }).join("")}</tr>`).join("");
     let body = "";
     for (const g of T.groups) {
       const rows = g.rows.filter((r) => !st.diff || r.differs);
@@ -335,8 +339,16 @@
     }
     if (!body) body = `<tr><td colspan="${ps.length + 1}"><div class="empty">${t("這幾張的欄位都一樣")}</div></td></tr>`;
     wrap.innerHTML = `<div class="cx" id="cxTable" style="--n:${ps.length}"><table class="cx-t ${ps.length >= 9 ? "dense" : ""}"><thead>${head}</thead><tbody>${body}</tbody></table></div>`;
+    const box = wrap.querySelector("#cxTable");
+    if (keep) { box.scrollTop = keep.top; box.scrollLeft = keep.left; window.scrollTo(window.scrollX, keep.win); }
+    const now = wasY != null && box.querySelector(sel);
+    if (now) {
+      const d = now.getBoundingClientRect().top - wasY; box.scrollTop += d;
+      const rest = now.getBoundingClientRect().top - wasY; if (Math.abs(rest) > 1) window.scrollBy(0, rest);   // 表格捲到底了就讓頁面補
+      now.focus({ preventScroll: true });
+    }
     const mb = wrap.querySelector("#cxMark"); if (mb) mb.onclick = () => { st.mark = st.mark === "base" ? "all" : "base"; drawTable(v); };
-    wrap.querySelectorAll("[data-open]").forEach((b) => (b.onclick = () => { st.open[b.dataset.open] = !st.open[b.dataset.open]; drawTable(v); }));
+    wrap.querySelectorAll("[data-open]").forEach((b) => (b.onclick = () => { st.open[b.dataset.open] = !st.open[b.dataset.open]; drawTable(v, b.dataset.open); }));
     wrap.querySelectorAll("[data-cell]").forEach((td) => {
       const open = () => { const [key, pid, yr] = td.dataset.cell.split("|"); openCell(key, pid, yr == null ? null : +yr); };
       td.onclick = open; td.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); open(); } };

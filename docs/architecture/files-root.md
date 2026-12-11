@@ -73,6 +73,7 @@
 | `docs/plan-部署改回Brian.md` | F33–F35 的計畫：程式、文件、要 Brian 在控制台做的事、限制 | 2026-11-27 |
 | `docs/plan-知識庫與Agent.md` | F36–F51 的計畫：進度、已驗證的前提、各階段要新增的檔案、測試、工程預設、要 Brian 做的事 | 2026-11-27；F36 已完成 |
 | `docs/plan-部署到ballast-server.md` | F52–F57 的計畫：進度、已確認的前提（ballast 伺服器文件、登入不用 cookie、上傳沒有回呼、本機 Docker 實測）、做法、第一次部署 | 2026-12-02 |
+| `docs/plan-比較表.md` | F58–F67 的計畫：步驟與進度、共用核心的資料模型、資料來源與類別、break-even 與取位的工程預設、spec 9 個待確認的工程預設、測試 CP01–CP10、限制 | 2026-12-11 |
 | `docs/功能建議_20261206.md` | Chris 提的三個功能建議：快捷鍵叫出的 agent 小對話框、比較表依業師 Andy 的細節調整、小數位數取法不同的痛點 | 2026-12-06；還不是 README 變更文件，未整合、未實作 |
 | `docs/changes/` | 處理完的 README 變更文件與初始化指令 [整批] | 整合進 README 後從根目錄搬來（CLAUDE.md 第 1 條）；檔名不改；內容是當時的紀錄，不再修改 |
 | `docs/architecture/` | ARCHITECTURE.md 拆出來的細節 | 由 `scripts/check_architecture.py` 一起檢查 |

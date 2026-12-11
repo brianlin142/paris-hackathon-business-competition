@@ -1,0 +1,111 @@
+# 計畫：比較表（F58–F67）
+
+> 來源：`docs/changes/spec-比較表功能.md`（2026-12-09 Chris 的 10 項比較表功能規格草稿，2026-12-11 使用者要求照它實作）。規格本身寫「還不是 README 變更文件」、最後有 9 個待確認；使用者明確要求開始實作，所以待確認的地方先用**工程預設**（第 3 節），全部記進 PROGRESS「整合時的判斷」，之後可以改。
+> 產品規格整合在 README 第 3 節 F58–F67、R20、第 11 節。
+
+## 1. 進度
+
+| 步驟 | 內容 | 狀態 |
+|---|---|---|
+| 0 | 文件：README、PROGRESS、本計畫；spec 搬到 `docs/changes/` | 進行中 |
+| 1 | 共用核心 `js/compare-core.js`（格子物件、取位、來源、逐年費率、break-even、差異、▲▼、相似規則、投資標的）＋ `tools/test_compare.mjs`（CP01–CP10） | |
+| 2 | `js/api.js` 加 `API.compareTable`、`API.similarProducts`、`API.compareRules`；比較頁改版（`js/compare.js`，路由仍是 `#compare`） | |
+| 3 | 點格子的側邊面板（來源、條款原文、取位、資料日期、break-even 圖） | |
+| 4 | 字體四段、投影模式、A3 列印、匯出 Excel／PDF | |
+| 5 | 投資標的比較（模擬資料，`#compare?tab=funds`） | |
+| 6 | 「相似」規則與自訂分類（存瀏覽器、分享連結、團隊同步 `compare_cats`） | |
+| 7 | agent 工具 `compare_table`、`similar_products`、`ui_action`；skill `operate`；執行迴圈把動作放進 `final.actions` | |
+| 8 | 小助手 `js/assistant.js`：⌘K／Ctrl+K、打字與語音、規則解析優先、解析不了才問 agent | |
+| 9 | 無頭 Chrome 實測、文件收尾、commit 並 push | |
+
+## 2. 做法
+
+### 2.1 一個共用函式（spec「實作決策」）
+
+`js/compare-core.js` 不用打包工具：瀏覽器用 `<script>` 載入（`window.CompareCore`），Node 用 `import "../../js/compare-core.js"` 後讀 `globalThis.CompareCore`（檔案沒有 import／export，`type: module` 下照樣執行）。輸入是 `real-data.js` 的原始商品（`REAL_DATA.products`），網頁（經 `js/api.js`）、agent 工具、匯出都呼叫 `CompareCore.build(products, ids, opts)`，三邊數字一樣。
+
+輸出：
+
+```
+{ kind, products:[{id,name,company,company_name,is_self,cur_class,src,as_of,is_mock}],
+  groups:[{id,label,rows:[{key,label,unit,better,yearly?,cells:{[id]:格子},differs,best:[ids],worst:[ids],vs_base:{[id]:"better"|"worse"|"same"}}]}],
+  differing_fields, base_id, similarity_rule, rounding_rules, source_kinds, as_of, years, formulas }
+格子 = { value（原始值）, display, unit, rounding:{method,digits}, source:{kind,label,url,page,as_of}, missing, note? }
+```
+
+- `missing:true` 的格子 `display` 一律「條款未載明」，`value` 是 `null`（不是 0）。
+- 推導出來的值（收取年限、break-even）來源類別取輸入裡最弱的（模擬 > 假設 > 條款）。
+- `differs`：比原始值，缺資料的不算；`best`／`worst`：依欄位的 `better`（low／high；沒有方向的欄位不標）；`vs_base`：跟基準欄（預設第一張法巴商品）比。
+
+### 2.2 資料從哪來（這台電腦沒有爬蟲資料庫與知識庫）
+
+| 欄位 | 來源 | 類別 |
+|---|---|---|
+| 前收費用率 | `premCharge`（條款規則抽取） | 公司條款 |
+| 後收費用率（含每月從帳戶扣的管理費） | `fees.admin`：376 張全部是「—」 | 缺 →「條款未載明」 |
+| 解約費率第 1 年 | `surrMax`（條款載明的最高費率） | 公司條款 |
+| 解約費率第 2–10 年、收取年限、第 N 年起免收 | 以第 1 年為起點、用商品編號當種子模擬（3–8 年遞減） | 模擬 |
+| 佣金率逐年 | 依繳費方式（躉繳／彈性繳、分期繳）的業界假設表 | 假設 |
+| break-even 年度 | 程式算（公式見 2.3） | 跟著輸入：模擬 |
+| 宣告利率 | `declared`（官網宣告利率） | 公司條款（官網公告） |
+| 投資標的（基金、ETF、代操、貨幣帳戶） | 核心內建的 16 筆模擬資料，名稱不用真實品牌 | 模擬 |
+
+條款寫「無」解約費用的（`fees.surrender === "無"`）逐年全 0、收取年限 0，類別是公司條款。
+
+### 2.3 break-even（工程預設，待精算定義）
+
+spec 待確認 5 的候選公式：**第一個「累積解約費率 ≥ 累積佣金率」的保單年度**；10 年內都沒有就顯示「10 年內未達」。公式文字放在 `CompareCore.FORMULAS.break_even`，點格子時顯示。
+
+### 2.4 取位（工程預設，待 Chris 與精算確認）
+
+`CompareCore.ROUNDING`：費率台幣四捨五入到小數第 2 位、外幣第 4 位；金額台幣到元、外幣到分；年度到整數。幣別類：`cur === "TWD"` 是台幣，其他（含多幣別）是外幣。
+
+### 2.5 介面原則
+
+- 不加小字、副標題、說明文字（使用者 2026-12-11 要求）；來源、取位、公式都放在點格子的側邊面板與匯出檔。
+- 模擬／假設的格子：斜體＋「模擬」「假設」標籤（R20），這是標籤不是說明。
+- 法巴欄固定在最左（欄位名稱之後），表頭與這兩欄捲動時固定。
+
+### 2.6 小助手
+
+規則解析（`js/assistant.js` 的 `parse()`）處理常見指令：開比較表（公司、險種、幣別）、加入／移除公司、只看差異、字體、投影、匯出、切換相似規則、問資料庫沒有的事（同業銷量）。解析不了才呼叫 agent（skill `operate`）；沒連 AI 時回覆「這句我還不會」並列出能說的話。agent 的動作工具只回傳動作描述，前端照做，只改網址參數與設定，不改資料（R14）。
+
+## 3. 工程預設（spec 待確認的 9 題）
+
+| # | 題目 | 工程預設 |
+|---|---|---|
+| 1 | 上限 8 或 10 張 | 上限 10（`CompareCore.MAX`），版面以 8 張為一屏設計 |
+| 2 | 各職位的「相似」規則 | 商品 PM：同險種＋細類＋幣別類＋繳費方式；精算：同細類＋幣別類；行銷：同險種＋銷售狀態；通路：同上架銀行＋同險種；投資型：同細類＋幣別類；主管：同險種、每家公司一張 |
+| 3 | 投資標的資料來源 | 模擬（標示），之後換投信投顧公會資料 |
+| 4 | 規格定位留不留 | 保留，移到比較頁的「商品開發」分頁 |
+| 5 | break-even 公式 | 2.3 |
+| 6 | 取位位數 | 2.4 |
+| 7 | 「退佣」指什麼 | 兩個都做：保險商品是佣金率，投資標的是基金公司給保險公司的退佣 |
+| 8 | 快捷鍵 | ⌘K（Mac）／Ctrl+K |
+| 9 | demo 主打 | 不在程式決定；建議主打「會議上馬上比＋每個數字說得出來源」 |
+
+## 4. 測試
+
+`tools/test_compare.mjs`（新編號 CP01–CP10，不需要網路）：
+
+| ID | 測什麼 |
+|---|---|
+| CP01 | 取位：同一個值在台幣與外幣商品下 `display` 不同，`value` 不變 |
+| CP02 | 解約費用：逐年陣列 → 收取年限、第 N 年起免收 |
+| CP03 | break-even：給定逐年佣金率與解約費率，年度正確；10 年內未達 |
+| CP04 | 缺資料標 `missing`、`value` 是 null、顯示「條款未載明」 |
+| CP05 | 每一格都有來源類別；模擬的一定標 `mock` |
+| CP06 | 相似規則：給角色代碼，挑出的商品符合規則；法巴排第一 |
+| CP07 | 2–10 張都能產生；1 張、11 張、不存在的編號回清楚的錯誤 |
+| CP08 | 差異欄位、▲▼、跟基準欄比 |
+| CP09 | 投資標的比較：欄位、來源都是模擬、退佣 |
+| CP10 | agent 工具 `compare_table`、`similar_products`、`ui_action` 與 skill `operate` 通過驗證；執行迴圈把動作放進 `final.actions` |
+
+畫面（熱度格、投影、點格子、快捷鍵）用本機無頭 Chrome 實測。
+
+## 5. 限制
+
+- 逐年解約費率（第 2 年起）與佣金率沒有公開來源，是模擬與假設；有爬蟲資料庫或知識庫的電腦（Brian）之後可以從條款附表抽真值，取代模擬。
+- 後收費用全部「條款未載明」：爬蟲沒有抽管理費。
+- 條款原文段落只有本機版（知識庫）看得到；正式網站只給條款連結。
+- PDF 用瀏覽器列印（A3 橫式），由使用者存成 PDF。

@@ -4,7 +4,7 @@
 
 ## 現在
 
-- **現在在做什麼**：2026-12-02 依 `docs/changes/README變更_20261202_部署到ballast-server.md` 把網站多部署一份到 ballast-server（F52–F57）。本機的程式、測試、文件做完；接著上伺服器部署（計畫 `docs/plan-部署到ballast-server.md` 第 4 節），中途要 Brian 在伺服器填 `.env`。
+- **現在在做什麼**：2026-12-11 依 Chris 的比較表規格（`docs/changes/spec-比較表功能.md`）改版比較表、加小助手（F58–F67），計畫與步驟在 `docs/plan-比較表.md`。之前的 ballast-server 部署（F52–F57）本機部分已完成，伺服器上部署待 Brian。
 - **已經完成的大項**：聊天與檔案存伺服器（F28–F32）；正式網站改回 Brian 的 Vercel（F33–F35，2026-11-28 切換完成，聊天同步正常）；秘密設定檔、模型出口、知識庫、agent、Agent 模式介面、三個 skill（F36–F48、F51；知識庫 2026-11-28 用真資料建好）。
 - **下一步**：
   1. 上伺服器部署並驗收（`部署說明.md`「ballast-server」）；Brian 填伺服器的 `.env`。
@@ -14,6 +14,11 @@
   5. 2026-12-05 複賽工作坊（至少半數組員出席）；2026-12-07 – 12-24 複賽收件。
 
 ## 紀錄（新的在上）
+
+### 2026-12-11 開始做比較表（F58–F67）
+- 使用者要求照 `spec-比較表功能.md`（2026-12-09 Chris 的規格草稿，Aaron 從 GitHub 網頁上傳到根目錄）實作。先把本機 `main` rebase 到 GitHub 上的那個上傳 commit（`519b975`）。
+- 整合進 README：第 0 節現況快照、第 3 節 F58–F67（F06 註明由 F59 改版）、第 5 節 R20、第 7、8 節、新的第 11 節「比較表」。計畫在 `docs/plan-比較表.md`。spec 搬到 `docs/changes/`（檔名不改）。
+- 這台電腦沒有爬蟲資料庫（`~/Desktop/Market-Insight-Platform`）也沒有知識庫（`kb/data/`）：逐年解約費率（第 2 年起）、佣金率沒有真實來源，照 spec 的來源五類用模擬與假設並標示（R20）。
 
 ### 2026-12-02 網站加部署到 ballast-server（Vercel 保留）
 - 依 `docs/changes/README變更_20261202_部署到ballast-server.md` 整合進 README（第 0 節現況快照與兩邊的角色表、第 3 節 F52–F57、第 4 節部署列、第 5 節 R17–R19、第 7、8 節），計畫在 `docs/plan-部署到ballast-server.md`，步驟寫進 `部署說明.md`「ballast-server」。整合完的變更文件搬到 `docs/changes/`。
@@ -191,6 +196,11 @@
 
 | 日期 | 產品背景寫的 | 程式現況 | 處理 |
 |---|---|---|---|
+| 2026-12-11 | spec 開頭：「還不是 README 變更文件，不要照 CLAUDE.md 規則 1 直接整合或實作」，最後有 9 個待確認 | 使用者 2026-12-11 明確要求照 spec 實作 | 照做；9 個待確認用工程預設（`docs/plan-比較表.md` 第 3 節），README 第 8 節列為待決定。spec 檔名不是 `README變更_…` 格式，整合後照樣搬到 `docs/changes/`（檔名不改） |
+| 2026-12-11 | spec：每個數字標來源，含「模擬」「假設」 | README R2「網站只顯示真實資料，沒有真實來源的地方留空」 | 新增 R20：比較表的模擬與假設數字一定要標示（斜體＋標籤，匯出也寫），當成 R2 在比較表的例外；後收費用沒有資料就照 R2 寫「條款未載明」，不模擬 |
+| 2026-12-11 | spec：逐年解約費率、佣金率逐年 | `real-data.js` 只有解約費用上限 `surrMax`、前置費用 `premCharge`；沒有逐年表、沒有佣金、沒有管理費（`fees.admin` 376 張全是「—」） | 第 1 年＝條款的上限（條款），第 2 年起模擬（依商品編號固定種子，3–8 年遞減）；佣金率用依繳費方式的假設表；之後有條款附表的真值時取代 |
+| 2026-12-11 | spec：表頭或頁尾列出取位規則；比較表上看得到相似規則 | 使用者 2026-12-11：介面要美觀，不要加任何小字、副標題、extra notes | 取位規則、來源、公式放在點格子的側邊面板與「取位與來源」面板、匯出檔與列印頁尾；相似規則顯示成工具列上的選單（不是說明文字） |
+| 2026-12-11 | spec 實作決策：產生比較表資料做成一個共用函式，網頁、agent、匯出都呼叫 | 網頁是不打包的 `<script>`，agent 是 Node ESM | `js/compare-core.js` 不用 import／export，掛在 `globalThis.CompareCore`；瀏覽器用 `<script>`、Node 用 side-effect import。頁面經 `js/api.js` 的 `API.compareTable` 呼叫它（R8） |
 | 2026-11-27 | 後端有 Supabase＋FastAPI 規劃，現況【待確認】 | 沒有接：`js/api.js` 是 `USE_MOCK: true`，`FASTAPI_BASE` 等設定是空的；帳號改用 Upstash Redis 實作 | README F27 標「未完成」，列入待決定 |
 | 2026-11-27 | 報告中心（中英週報、匯出 PPT／Excel）、商品機會雷達是主要功能 | 2026-10-25 從介面移除；`R.exportPPTX` 與 `real-db.js` 的週報資料還在，但沒有入口；Excel 匯出仍在市場數據與 AI 研究助理 | README F21、F22 標「已移除」 |
 | 2026-11-27 | 商品與公司數量請從資料檔統計 | `real-data.js`（快照 2026-10-26）：376 張商品、13 家公司（法巴 135 張） | 寫進 README 第 3 節 |

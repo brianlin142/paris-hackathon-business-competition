@@ -32,6 +32,9 @@
   const b64 = { enc: (o) => btoa(unescape(encodeURIComponent(JSON.stringify(o)))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""),
     dec: (s) => JSON.parse(decodeURIComponent(escape(atob(s.replace(/-/g, "+").replace(/_/g, "/"))))) };
 
+  // 團隊同步拉到別人的分類：重畫相似規則下拉
+  window.addEventListener("syncchange", (e) => { if ((e.detail || []).includes("compare_cats") && R.current() === "compare" && st.tab === "ins") { const v = document.getElementById("view"); if (v && v.querySelector("#cxRule")) drawRules(v); } });
+
   // ================= 頁面狀態 =================
   const st = { tab: "ins", ids: [], rule: null, diff: false, mark: "base", open: {}, table: null, catalog: null };
   const role = () => (window.getCurrentRole ? window.getCurrentRole() : "pm");
@@ -51,11 +54,28 @@
     const s = q.toString().replace(/%2C/g, ",").replace(/%3A/g, ":");
     return "#compare" + (s ? "?" + s : "");
   };
-  const go = (o) => { location.hash = hashOf(o).slice(1); };
+  // 換網址；網址沒變（不會觸發 hashchange、不會重畫）時直接通知在等的小助手，免得它空等
+  const nav = (h) => { if (location.hash === h && R.current() === "compare" && !st.loading && st.table) { flushReady(true); return; } location.hash = h.slice(1); };
+  const go = (o) => nav(hashOf(o));
   const replaceUrl = () => { try { history.replaceState(null, "", hashOf()); } catch (e) { /* 舊瀏覽器 */ } };
 
   const catalog = async () => st.catalog || (st.catalog = (await API.compareCatalog()).data);
   const MARK = { base: "跟法巴比", all: "最有利／最不利" };
+  // 格子裡的資料文字：英文模式查資料字典（I18N.d），但「全球」「台灣」這類短字在字典裡是公司名，先用這裡的意思；
+  // 畫面上包 data-i18n-skip，避免全站自動翻譯又換一次
+  const VALUE_EN = { 全球: "Global", 台灣: "Taiwan", 美國: "US", 歐洲: "Europe", 亞洲: "Asia", 股票: "Equity", 債券: "Bond", 平衡: "Balanced", 貨幣: "Money market",
+    共同基金: "Mutual fund", 代操帳戶: "Managed account", 貨幣帳戶: "Money market account", 有: "Yes", 無: "No", 銷售中: "On sale", 停售: "Discontinued" };
+  const tv = (x) => {
+    const v = String(x == null ? "" : x);
+    if (!window.I18N || window.I18N.lang !== "en") return v;
+    if (VALUE_EN[v]) return VALUE_EN[v];
+    let m = v.match(/^第 (\d+) 年起$/); if (m) return `From year ${m[1]}`;
+    if (v === "10 年內未達") return "Not within 10 years";
+    m = v.match(/^第 (\d+) 年$/); if (m) return `Year ${m[1]}`;
+    m = v.match(/^([\d.]+) 年$/); if (m) return `${m[1]} yrs`;
+    return window.I18N.d(v);
+  };
+  const val = (x) => `<span class="cx-v" data-i18n-skip>${esc(tv(x))}</span>`;
   const fmtTag = (k) => (k === "mock" ? `<span class="cx-tag">${t("模擬")}</span>` : k === "assumption" ? `<span class="cx-tag">${t("假設")}</span>` : "");
 
   // ================= 路由 =================
@@ -144,7 +164,6 @@
     v.querySelector("#cxProj").onclick = () => enterProjection();
     const menu = v.querySelector("#cxExp"), mb = menu.querySelector("button"), pop = menu.querySelector(".cx-menu-pop");
     mb.onclick = (e) => { e.stopPropagation(); pop.hidden = !pop.hidden; mb.setAttribute("aria-expanded", String(!pop.hidden)); };
-    document.addEventListener("click", (e) => { if (!menu.contains(e.target)) { pop.hidden = true; mb.setAttribute("aria-expanded", "false"); } });
     pop.querySelectorAll("[data-exp]").forEach((b) => (b.onclick = () => { pop.hidden = true; exportAs(b.dataset.exp); }));
     v.querySelector("#cxInfo").onclick = () => openInfo();
     const ai = v.querySelector("#cxAI"); if (ai) ai.onclick = () => runAI(v, ai);
@@ -184,10 +203,12 @@
     inp.onkeydown = (e) => { if (e.key === "Escape") { e.stopPropagation(); pop.hidden = true; ab.focus(); } };
   }
 
-  // 點外面就收起「加入」：只掛一次，不隨每次重畫累加
+  // 點外面就收起「加入」與「匯出」選單：只掛一次，不隨每次重畫累加
   document.addEventListener("click", (e) => {
-    const add = document.querySelector(".cx-add"), pop = add && add.querySelector(".cx-add-pop");
-    if (pop && !pop.hidden && !add.contains(e.target)) { pop.hidden = true; add.querySelector(".cx-add-b").setAttribute("aria-expanded", "false"); }
+    for (const [box, pp, btn] of [[".cx-add", ".cx-add-pop", ".cx-add-b"], ["#cxExp", ".cx-menu-pop", "button"]]) {
+      const b = document.querySelector(box), pop = b && b.querySelector(pp);
+      if (pop && !pop.hidden && !b.contains(e.target)) { pop.hidden = true; b.querySelector(btn).setAttribute("aria-expanded", "false"); }
+    }
   });
 
   // ---------- 相似規則與自訂分類 ----------
@@ -219,9 +240,9 @@
     const base = custom ? null : st.ids[0] || null;
     try {
       const sim = (await API.similarProducts({ base, rule: r, limit: Math.max(keepCount || 0, 8) })).data;
-      if (sim.ids.length < 2) { R.toast(t("沒有符合這個分類的商品")); return; }
+      if (sim.ids.length < 2) { R.toast(t("沒有符合這個分類的商品")); flushReady(false); return; }
       go({ ids: sim.ids, rule });
-    } catch (e) { R.toast(e.message || String(e)); }
+    } catch (e) { R.toast(e.message || String(e)); flushReady(false); }
   }
   R.compareApplyRule = applyRule;
 
@@ -254,6 +275,7 @@
   // ================= 比較表 =================
   async function loadTable(v) {
     const wrap = v.querySelector("#cxWrap");
+    st.loading = true;
     try {
       const r = st.tab === "funds" ? await API.fundsTable(st.ids) : await API.compareTable(st.ids, { rule: st.rule && ruleObj(st.rule) });
       st.table = r.data;
@@ -262,6 +284,7 @@
     } catch (e) {
       wrap.innerHTML = window.UI.errorHTML(e);
       const b = wrap.querySelector("[data-retry]"); if (b) b.onclick = () => loadTable(v);
+      st.loading = false; flushReady(false);
     }
   }
 
@@ -290,7 +313,7 @@
     const heat = (r, c) => `<span class="cx-heat ${r.key === "commission_schedule" ? "com" : ""}" aria-hidden="true">${c.cells.map((x) => `<i style="--h:${((x.value || 0) / max[r.key]).toFixed(3)}"></i>`).join("")}</span>`;
     const cell = (r, p) => {
       const c = r.cells[p.id], k = c.source.kind;
-      const body = c.missing ? `<span class="cx-miss">${t("條款未載明")}</span>` : r.yearly ? heat(r, c) : `${mark(r, p)}<span class="cx-v">${esc(t(c.display))}</span>`;
+      const body = c.missing ? `<span class="cx-miss">${t("條款未載明")}</span>` : r.yearly ? heat(r, c) : `${mark(r, p)}${val(c.display)}`;
       return `<td class="cx-c ${cls(p)} ${r.unit && !r.yearly ? "num" : ""} k-${k}" data-cell="${esc(r.key)}|${esc(p.id)}" tabindex="0">${body}${c.missing || rk[r.key] ? "" : fmtTag(k)}</td>`;
     };
     const yearRows = (r) => Array.from({ length: T.years }, (_, k) => `<tr class="cx-yr ${r.key === "commission_schedule" ? "com" : ""}"><th scope="row" class="cx-rh"><span>${t("第 {n} 年", { n: k + 1 })}</span></th>${ps.map((p) => {
@@ -307,7 +330,7 @@
         const open = !!st.open[r.key];
         const label = `${esc(t(r.label))}${rk[r.key] && !tableKind ? fmtTag(rk[r.key]) : ""}`;
         body += `<tr class="cx-r ${r.differs ? "diff" : ""} ${r.yearly ? "yearly" : ""}"><th scope="row" class="cx-rh">${r.yearly ? `<button type="button" class="cx-x" data-open="${esc(r.key)}" aria-expanded="${open}">${ICON.caret}<span>${label}</span></button>` : `<span>${label}</span>`}</th>${ps.map((p) => cell(r, p)).join("")}</tr>`;
-        if (r.yearly && open) body += yearRows(r);
+        if (r.yearly && open && ps.some((p) => !r.cells[p.id].missing)) body += yearRows(r);   // 全部缺資料就不展開一排「—」
       }
     }
     if (!body) body = `<tr><td colspan="${ps.length + 1}"><div class="empty">${t("這幾張的欄位都一樣")}</div></td></tr>`;
@@ -319,6 +342,28 @@
       td.onclick = open; td.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); open(); } };
     });
     drawPrintBits();
+    st.loading = false; flushReady();
+  }
+
+  // 給小助手：等比較表畫好（換商品、換規則後要等下一次畫好）
+  const waiters = [];
+  const flushReady = (ok = true) => waiters.splice(0).forEach((f) => f(ok));   // ok=false：動作沒做成（例如換規則找不到商品）
+  const waitDraw = () => new Promise((res) => { waiters.push(res); setTimeout(() => res(false), 12000); });
+  const isReady = () => R.current() === "compare" && !st.loading && !!st.table && !!document.getElementById("cxTable");
+
+  // 跳到某一列（小助手「只看解約費用」）：逐年的列順便展開，捲到表頭下面並閃一下
+  function focusRow(key) {
+    const T = st.table; if (!T) return null;
+    const row = T.groups.flatMap((g) => g.rows).find((r) => r.key === key); if (!row) return null;
+    if (st.diff && !row.differs) setDiff(false);
+    if (row.yearly && !st.open[key] && T.products.some((p) => !row.cells[p.id].missing)) { st.open[key] = true; drawTable(document.getElementById("view")); }
+    const box = document.getElementById("cxTable"), tr = box && box.querySelector(`[data-open="${key}"], [data-cell^="${key}|"]`);
+    const r = tr && tr.closest("tr"); if (!r) return null;
+    const head = box.querySelector("thead");
+    box.scrollTop = Math.max(0, r.offsetTop - (head ? head.offsetHeight : 0) - 8);
+    box.scrollIntoView({ block: "nearest" });
+    r.classList.remove("cx-flash"); void r.offsetWidth; r.classList.add("cx-flash");
+    return row.label;
   }
 
   function setDiff(on) {
@@ -338,7 +383,7 @@
     const title = `${esc(t(row.label))}${yr != null ? `　${t("第 {n} 年", { n: yr + 1 })}` : ""}`;
     const dl = [
       [t("商品"), `${esc(t(p.company_name))}｜${esc(p.name)}`],
-      [t("原始數值"), c.missing ? t("條款未載明") : Array.isArray(c.value) ? c.value.join("、") : c.value == null ? esc(t(c.display)) : esc(String(c.value))],
+      [t("原始數值"), c.missing ? t("條款未載明") : Array.isArray(c.value) ? c.value.join("、") : c.value == null ? val(c.display) : val(c.value)],
       ...(c.unit ? [[t("單位"), esc(t({ "%": "%", "年": "年", TWD: "新台幣（元）" }[c.unit] || c.unit))]] : []),
       ...(c.rounding ? [[t("取位"), esc(t(c.rounding.scope ? `${c.rounding.scope}：` : "")) + esc(t(c.rounding.method === "整數" ? "取整數" : `${c.rounding.method}到小數第 ${c.rounding.digits} 位`))]] : []),
       [t("來源類別"), `<span class="cx-kind k-${k}">${esc(t(s.kind_label))}</span>`],
@@ -349,7 +394,7 @@
     const chart = (key === "break_even" || key === "surrender_schedule" || key === "commission_schedule") && yr == null ? beChart(T, pid) : "";
     const formula = key === "break_even" ? T.formulas.break_even : key === "surrender_schedule" ? T.formulas.surrender : key === "commission_schedule" ? T.formulas.commission : "";
     R.openSheet({ title, cls: "cx-sheet", body: `
-      <div class="cx-big ${k === "mock" || k === "assumption" ? "k-soft" : ""}">${c.missing ? `<span class="cx-miss">${t("條款未載明")}</span>` : esc(t(Array.isArray(c.value) ? c.display.split("／")[0] + " …" : c.display))}${fmtTag(k)}</div>
+      <div class="cx-big ${k === "mock" || k === "assumption" ? "k-soft" : ""}">${c.missing ? `<span class="cx-miss">${t("條款未載明")}</span>` : `<span data-i18n-skip>${esc(tv(Array.isArray(c.value) ? c.display.split("／")[0] + " …" : c.display))}</span>`}${fmtTag(k)}</div>
       <dl class="cx-dl">${dl.map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join("")}</dl>
       ${formula ? `<div class="cx-formula"><h3>${t(key === "break_even" ? "公式" : "怎麼來的")}</h3><p>${esc(t(formula))}</p></div>` : ""}
       ${chart}
@@ -472,8 +517,8 @@
   // ================= 給小助手（js/assistant.js）用的操作介面 =================
   R.compareCtl = {
     state: () => ({ tab: st.tab, ids: st.ids.slice(), rule: st.rule, diff: st.diff, on: R.current() === "compare" }),
-    open: (ids, rule) => { location.hash = hashOf({ tab: "ins", ids: ids.slice(0, CC.MAX), rule: rule || null, diff: false }).slice(1); },
-    openFunds: (ids) => { location.hash = hashOf({ tab: "funds", ids: ids && ids.length >= 2 ? ids : [], rule: null, diff: false }).slice(1); },
+    open: (ids, rule) => nav(hashOf({ tab: "ins", ids: ids.slice(0, CC.MAX), rule: rule || null, diff: false })),
+    openFunds: (ids) => nav(hashOf({ tab: "funds", ids: ids && ids.length >= 2 ? ids : [], rule: null, diff: false })),
     add: (ids) => { const next = st.ids.concat(ids.filter((x) => !st.ids.includes(x))).slice(0, CC.MAX); go({ ids: next }); return next.length - st.ids.length; },
     remove: (ids) => { const next = st.ids.filter((x) => !ids.includes(x)); if (next.length < CC.MIN) return 0; go({ ids: next }); return st.ids.length - next.length; },
     onlyDiff: (on) => { if (R.current() === "compare") setDiff(on); else { st.diff = !!on; } },
@@ -481,5 +526,8 @@
     exportAs: (fmt) => exportAs(fmt),
     setRule: (rule) => applyRule(rule, st.ids.length),
     table: () => st.table,
+    focus: (key) => focusRow(key),
+    ready: () => (isReady() ? Promise.resolve(true) : waitDraw()),
+    next: () => waitDraw(),
   };
 })();

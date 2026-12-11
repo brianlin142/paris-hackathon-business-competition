@@ -181,5 +181,34 @@ else {
   check("CP10 執行迴圈把動作放進 final.actions", Array.isArray(out.actions) && out.actions[0].action === "only_diff" && out.actions[0].value === true && out.result.reply);
 }
 
+// ---------- CP11 小助手的規則解析（F66，js/assistant.js 的 parse()） ----------
+await import("../js/assistant.js");
+const parse = globalThis.AssistantParse;
+const pa = (q, ctx) => parse(q, ctx) || {};
+const o = pa("把我們的美元利變跟國泰、富邦同類的拉出來比");
+check("CP11 「把我們的美元利變跟國泰、富邦同類的拉出來比」→ 開比較表：法巴、國泰、富邦，美元利變，外幣", o.type === "open" && ["cardif", "cathay", "fubon"].every((c) => o.companies.includes(c)) && o.line === "usd" && o.cur === "FX", JSON.stringify(o));
+check("CP11 「只看差異」→ 只看差異開；「顯示全部欄位」→ 關", pa("只看差異").type === "diff" && pa("只看差異").on === true && pa("顯示全部欄位").on === false);
+check("CP11 「只看解約費用」→ 跳到解約費率那一列（不是只看差異）", pa("只看解約費用").type === "focus" && pa("只看解約費用").key === "surrender_schedule");
+check("CP11 「放大字」→ 字體大；「字小一點」→ 小", pa("放大字").value === "l" && pa("字小一點").value === "s");
+check("CP11 「匯出 PDF」→ pdf；「匯出 Excel」→ xlsx", pa("匯出 PDF").format === "pdf" && pa("匯出 Excel").format === "xlsx" && pa("幫我列印").format === "pdf");
+check("CP11 「投影」→ 開；「結束投影」→ 關", pa("投影").on === true && pa("結束投影").on === false);
+check("CP11 「用精算的規則」→ 換相似規則 actuary", pa("用精算的規則").type === "rule" && pa("用精算的規則").rule === "actuary");
+check("CP11 同業銷量 → 資料庫沒有（不交給 AI 亂編）", pa("國泰這張賣了多少").type === "not_found" && pa("同業銷量排名").type === "not_found");
+check("CP11 在比較表上「加入安聯」→ 加入；不在比較表時當成開新的比較表", pa("加入安聯", { onCompare: true }).type === "add" && pa("加入安聯", { onCompare: true }).companies[0] === "allianz" && pa("加入安聯").type === "open");
+check("CP11 「拿掉凱基」→ 移除凱基", pa("拿掉凱基").type === "remove" && pa("拿掉凱基").companies[0] === "kgi");
+check("CP11 「投資標的」→ 開投資標的比較；「回首頁」→ 換頁", pa("比一下投資標的").type === "funds" && pa("回首頁").type === "go" && pa("回首頁").page === "home");
+const oc = { onCompare: true };
+check("CP11 「幫我們把富邦拿掉」只移除富邦（「我們」不是點名法巴）", JSON.stringify(pa("幫我們把富邦拿掉", oc)) === JSON.stringify({ type: "remove", companies: ["fubon"] }), JSON.stringify(pa("幫我們把富邦拿掉", oc)));
+check("CP11 「幫我們加入安聯」只加入安聯", JSON.stringify(pa("幫我們加入安聯", oc).companies) === JSON.stringify(["allianz"]));
+check("CP11 「幫我們看一下解約費用」「我們想看身故保障」→ 跳到那一列，不是換一張表", pa("幫我們看一下解約費用", oc).type === "focus" && pa("我們想看身故保障", oc).key === "death_type");
+check("CP11 「只看國泰的解約費用」→ 跳到解約費率", pa("只看國泰的解約費用", oc).type === "focus" && pa("只看國泰的解約費用", oc).key === "surrender_schedule");
+check("CP11 「看一下國泰的加值」「國泰的加值給付」→ 跳到加值給付，不是加入國泰", pa("看一下國泰的加值", oc).key === "bonus" && pa("國泰的加值給付", oc).key === "bonus");
+check("CP11 「加國泰」「把富邦加進來」→ 加入", pa("加國泰", oc).type === "add" && pa("把富邦加進來", oc).type === "add");
+check("CP11 「把字體大小調小」→ 小、「字體大小改中」→ 中、「字體大小調大」→ 大", pa("把字體大小調小").value === "s" && pa("字體大小改中").value === "m" && pa("字體大小調大").value === "l");
+check("CP11 「不用投影了」「別投影」「不要投影」→ 關投影", ["不用投影了", "別投影", "不要投影"].every((q) => pa(q).type === "projection" && pa(q).on === false));
+check("CP11 「看最低身故保證」→ 最低身故保證那一列", pa("看最低身故保證", oc).key === "min_guarantee");
+check("CP11 「把我們的美元利變跟國泰比解約費用」仍是開比較表（有「比」）", pa("把我們的美元利變跟國泰比解約費用", oc).type === "open" && pa("把我們的美元利變跟國泰比解約費用", oc).companies.includes("cardif"));
+check("CP11 解析不了的回 null（才交給 agent）", parse("今天天氣如何") === null && parse("") === null);
+
 console.log(`\n${pass} 通過，${bad} 失敗`);
 process.exit(bad ? 1 : 0);

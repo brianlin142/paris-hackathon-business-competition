@@ -11,7 +11,7 @@
 import * as kv from "./_acct/store.js";
 import { ApiError, authed, enabled, fail, json, ok } from "./acct.js";
 
-const COLLS = ["collab_msgs", "collab_tasks", "collab_members", "collab_reads", "charts", "chart_uploads", "comments", "library_uploads"];
+const COLLS = ["collab_msgs", "collab_tasks", "collab_members", "collab_reads", "charts", "chart_uploads", "comments", "library_uploads", "compare_cats"];
 const MAX_BYTES = { chart_uploads: 700000, library_uploads: 200000, default: 60000 };
 const MAX_BATCH = 200, MAX_ITEMS_PER_COLL = 20000;
 export const PAGE_ITEMS = 500, PAGE_BYTES = 1000000;   // 單次同步回應：500 筆或 1MB（工程預設）
@@ -31,6 +31,7 @@ function allowed(c, id, d, uid) {
   if (c === "collab_tasks") return d && (d.by === uid || (d.assignees || []).includes(uid));
   if (c === "collab_reads") return id === "reads:" + uid;
   if (c === "comments" || c === "charts" || c === "collab_members") return d && typeof d === "object";
+  if (c === "compare_cats") return d && typeof d === "object" && typeof d.name === "string" && !!d.criteria && typeof d.criteria === "object";   // 比較表的自訂分類（F65）
   return d != null;
 }
 // 回應裡不帶檔案內容：舊版「檔案」頁紀錄的 b64 拿掉

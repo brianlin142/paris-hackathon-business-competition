@@ -1,0 +1,308 @@
+/* js/assistant.js — 小助手（F66）：任何一頁按 ⌘K／Ctrl+K 叫出右下角的小對話框，打字或用講的下指令。
+ *   parse(text, ctx)：先用規則解析常見指令（開比較表、加入／移除公司、只看差異、跳到某一列、字體、投影、匯出、換相似規則、換頁、
+ *                     問資料庫沒有的事）→ 回傳意圖物件；解析不了回 null。純函式，tools/test_compare.mjs CP11 測。
+ *   解析不了才問 agent（skill operate，api/agent.js）：final.actions 由 run() 照做，final.result.reply 顯示在對話框。
+ *   動作只改網址參數與設定，不改資料（R14）。Esc 關閉，畫面停在它打開的頁。
+ *   瀏覽器：靠 window.R、window.API、window.CompareCore、R.compareCtl（js/compare.js）；Node 測試只用 parse()。 */
+(function (root) {
+  "use strict";
+  const CC = () => root.CompareCore;
+
+  // ================= 規則解析 =================
+  const ROLE_WORDS = [["actuary", /精算/], ["marketing", /行銷/], ["channel", /通路/], ["exec", /主管/], ["investment", /投資型/], ["pm", /商品規格|商品部|商品\s*PM|\bPM\b/i]];
+  const ROW_WORDS = [
+    ["surrender_schedule", /解約/], ["commission_schedule", /佣金/], ["break_even", /break[\s-]?even|回本|損益兩平/i],
+    ["front_fee", /前收/], ["back_fee", /後收/], ["front_fee", /費用/], ["min_guarantee", /最低.{0,4}保證/], ["death_type", /身故|保障/], ["declared_rate", /宣告利率/],
+    ["withdrawal", /提領|撤回/], ["bonus", /加值/], ["distribution", /配息|撥回/],
+  ];
+  const PAGE_WORDS = [["home", /首頁/], ["intel", /新聞|情報/], ["regs", /法規/], ["market", /市場數據|市場/], ["products", /商品資料庫|商品清單|商品列表/],
+    ["companies", /競爭公司|公司頁/], ["collab", /協作|任務|聊天/], ["library", /檔案/], ["assistant", /研究助理/], ["chartlab", /製圖/]];
+  const NAV = /去|到|打開|開啟|回|切到|換到|進入/;
+  const SELF_WORDS = /我們|自家|本公司/g;          // 「幫我們…」不是在指法巴這家公司；只有「開比較表」時才當成法巴
+  const REMOVE = /拿掉|移除|刪掉|刪除|去掉|不要|拿走/;
+  const ADD = /加入|加上|再加|多加|放進|加進|也比|也加|加(?![值給])/;   // 「加值給付」是欄位，不是加入
+  const OPEN_VERB = /比較?|拉出來|列出|叫出|打開|開/;
+
+  /** text → 意圖；ctx：{ onCompare bool }。解析不了回 null。 */
+  function parse(text, ctx = {}) {
+    const s = String(text || "").trim();
+    if (!s) return null;
+    const C = CC();
+    // 1. 資料庫沒有的事：同業銷量、業績、市占
+    if (/銷量|銷售量|賣(了)?多少|業績|市占|市佔/.test(s)) return { type: "not_found", topic: "銷量" };
+    // 2. 投影（「不用投影了」「別投影」也是關）
+    if (/(結束|離開|關掉|關閉|退出|取消|停止|不用|不要|別|先不)投影|投影.{0,3}(結束|關掉|關閉|不用|不要)/.test(s)) return { type: "projection", on: false };
+    if (/投影/.test(s)) return { type: "projection", on: true };
+    // 3. 匯出
+    if (/匯出|下載|輸出|存成|列印|印出|印成|export/i.test(s)) return { type: "export", format: /pdf|列印|印/i.test(s) ? "pdf" : "xlsx" };
+    // 4. 只看差異
+    if (/(取消|關掉|關閉|不要)只看差異|(顯示|看)(全部|所有)(欄位)?/.test(s)) return { type: "diff", on: false };
+    if (/只看.{0,2}(差異|不同|不一樣)|差異就好|有差的/.test(s)) return { type: "diff", on: true };
+    // 5. 字體（「字體大小」這個詞本身不算放大；先看小、再看中、最後看大）
+    const f = s.replace(/字(體|型)?(的)?大小/g, "字");
+    if (/縮小|調小|改小|成小|小一點|字小|小字|字太大/.test(f)) return { type: "font", value: "s" };
+    if (/字.{0,6}(中等|中|正常|預設|一般|還原)/.test(f)) return { type: "font", value: "m" };
+    if (/放大|調大|改大|成大|大一點|字大|大字|字太小/.test(f)) return { type: "font", value: "l" };
+    // 6. 換相似規則：「用精算的規則」「從通路的角度」
+    if (/規則|角度|觀點|視角|來挑|的相似/.test(s)) { const r = ROLE_WORDS.find(([, re]) => re.test(s)); if (r) return { type: "rule", rule: r[0] }; }
+    // 7. 投資標的
+    if (/投資標的|基金|ETF|代操|貨幣帳戶/i.test(s)) return { type: "funds" };
+    const companies = C.findCompanies(s);                          // 開比較表用：「我們」＝法巴
+    const named = C.findCompanies(s.replace(SELF_WORDS, ""));      // 加入、移除用：只算真的點名的公司
+    const row = ROW_WORDS.find(([, re]) => re.test(s));
+    const wantsRow = row && (/只看|看一下|看看|跳到|找|看|顯示/.test(s) || (ctx.onCompare && !OPEN_VERB.test(s) && !REMOVE.test(s) && !ADD.test(s)));
+    // 8. 跳到某一列：「只看解約費用」「看一下國泰的加值」（比較表一次比全部，公司名不影響跳到哪一列）
+    if (wantsRow && !(named.length && (REMOVE.test(s) || ADD.test(s)))) return { type: "focus", key: row[0] };
+    // 9. 移除、加入公司
+    if (named.length && REMOVE.test(s)) return { type: "remove", companies: named };
+    if (named.length && ADD.test(s) && ctx.onCompare) return { type: "add", companies: named };
+    // 10. 開比較表：有公司或險種（「加入國泰」不在比較表上時也走這裡）
+    const line = C.findLine(s);
+    const cur = /美元|美金|外幣|USD/i.test(s) ? "FX" : /台幣|新台幣|TWD/i.test(s) ? "TWD" : null;
+    if (companies.length || line) return { type: "open", companies, line, cur };
+    if (/比較表|比較頁/.test(s)) return { type: "open", companies: [], line: null, cur };
+    // 11. 換頁
+    if (NAV.test(s)) { const p = PAGE_WORDS.find(([, re]) => re.test(s)); if (p) return { type: "go", page: p[0] }; }
+    return null;
+  }
+
+  root.AssistantParse = parse;
+  const R = root.R, doc = root.document;
+  if (!R || !doc) return;   // Node 測試只要 parse()
+
+  // ================= 對話框 =================
+  const t = (s, p) => (root.I18N ? root.I18N.t(s, p) : s);
+  const esc = (s) => R.esc(String(s == null ? "" : s));
+  const EXAMPLES = ["把我們的美元利變跟國泰、富邦同類的拉出來比", "只看差異", "只看解約費用", "放大字", "匯出 PDF", "用精算的規則"];
+  const ICON = {
+    spark: `<svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><path d="M11 2.5l1.9 5.1 5.1 1.9-5.1 1.9L11 16.5l-1.9-5.1L4 9.5l5.1-1.9z" fill="currentColor"/><path d="M17.5 14.5l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z" fill="currentColor" opacity=".7"/></svg>`,
+    mic: `<svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><rect x="6.5" y="2" width="5" height="9" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M4 8.5a5 5 0 0 0 10 0M9 13.5V16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>`,
+    send: `<svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M3 9h11M10 4.5 14.5 9 10 13.5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
+    x: `<svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M3.5 3.5l7 7M10.5 3.5l-7 7" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>`,
+    ok: `<svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M3 7.2 5.8 10 11 4.4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
+  };
+  const log = [];   // [{ who: "me"|"bot", text, kind?: "act"|"none"|"err", chips? }]
+  let box = null, busy = null;
+  const Speech = root.SpeechRecognition || root.webkitSpeechRecognition;
+
+  function mount() {
+    if (doc.getElementById("asstFab")) return;
+    (doc.getElementById("app") || doc.body).insertAdjacentHTML("beforeend", `<button type="button" class="asst-fab" id="asstFab" aria-label="${t("小助手")}（⌘K）" title="${t("小助手")}（⌘K）">${ICON.spark}</button>
+      <section class="asst" id="asst" role="dialog" aria-label="${t("小助手")}" hidden>
+        <header class="asst-h"><span class="asst-ic">${ICON.spark}</span><b>${t("小助手")}</b><button type="button" class="asst-x" id="asstX" aria-label="${t("關閉")}">${ICON.x}</button></header>
+        <div class="asst-log" id="asstLog" aria-live="polite"></div>
+        <form class="asst-f" id="asstF" autocomplete="off">
+          <input id="asstIn" type="text" placeholder="${t("想比什麼？")}" aria-label="${t("指令")}">
+          ${Speech ? `<button type="button" class="asst-mic" id="asstMic" aria-label="${t("用講的")}" aria-pressed="false">${ICON.mic}</button>` : ""}
+          <button type="submit" class="asst-go" aria-label="${t("送出")}">${ICON.send}</button>
+        </form>
+      </section>`);
+    box = doc.getElementById("asst");
+    doc.getElementById("asstFab").onclick = () => open();
+    doc.getElementById("asstX").onclick = () => close();
+    doc.getElementById("asstF").onsubmit = (e) => { e.preventDefault(); const i = doc.getElementById("asstIn"); const q = i.value.trim(); if (q) { i.value = ""; ask(q); } };
+    const mic = doc.getElementById("asstMic"); if (mic) mic.onclick = () => listen(mic);
+    box.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.stopPropagation(); close(); } });
+    draw();
+  }
+
+  function draw() {
+    const el = doc.getElementById("asstLog"); if (!el) return;
+    el.innerHTML = log.length ? log.map((m) => m.who === "me"
+      ? `<div class="asst-m me">${esc(m.text)}</div>`
+      : `<div class="asst-m bot ${m.kind || ""}">${m.kind === "act" ? `<span class="asst-ok">${ICON.ok}</span>` : ""}<span>${esc(m.text)}</span></div>${m.chips ? chipsHTML(m.chips) : ""}`).join("")
+      + (busy ? `<div class="asst-m bot wait"><i></i><i></i><i></i></div>` : "")
+      : chipsHTML(EXAMPLES);
+    el.querySelectorAll("[data-ex]").forEach((b) => (b.onclick = () => ask(b.dataset.ex)));
+    el.scrollTop = el.scrollHeight;
+  }
+  const chipsHTML = (list) => `<div class="asst-ex">${list.map((x) => `<button type="button" data-ex="${esc(x)}">${esc(t(x))}</button>`).join("")}</div>`;
+
+  function open() {
+    mount();
+    box.hidden = false; doc.getElementById("asstFab").hidden = true;
+    doc.documentElement.classList.add("asst-open");
+    setTimeout(() => doc.getElementById("asstIn").focus(), 0);
+  }
+  function close() {
+    if (!box) return;
+    if (busy) { busy.abort(); busy = null; }
+    stopRec();
+    box.hidden = true; doc.getElementById("asstFab").hidden = false;
+    doc.documentElement.classList.remove("asst-open");
+  }
+  const toggle = () => (box && !box.hidden ? close() : open());
+
+  // ⌘K／Ctrl+K：任何一頁都能叫出來（輸入框裡也可以）
+  doc.addEventListener("keydown", (e) => {
+    if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && (e.key === "k" || e.key === "K")) {
+      if (!R.session) return;   // 還沒登入
+      e.preventDefault(); toggle();
+    }
+  });
+
+  // ================= 語音（瀏覽器支援時） =================
+  let rec = null;
+  const micOff = () => { const b = doc.getElementById("asstMic"); if (b) { b.setAttribute("aria-pressed", "false"); b.classList.remove("on"); } };
+  // 取消錄音（關對話框）：拿掉回呼，講到一半的話不會被執行
+  function stopRec() {
+    const r = rec; rec = null; micOff();
+    if (!r) return;
+    r.onresult = r.onend = r.onerror = null;
+    try { r.abort(); } catch (e) { /* 已停止 */ }
+  }
+  function listen(btn) {
+    if (rec) { rec.stop(); return; }   // 再按一次：講完了，照講的內容送出（onend）
+    let r;
+    try {
+      r = new Speech();
+      r.lang = root.I18N && root.I18N.lang === "en" ? "en-US" : "zh-TW";   // I18N.lang 是屬性（getter）
+      r.interimResults = true;
+    } catch (e) { return say(t("這個瀏覽器不能用語音"), "err"); }
+    const inp = doc.getElementById("asstIn");
+    let said = "";
+    r.onresult = (e) => { said = Array.from(e.results).map((x) => x[0].transcript).join(""); inp.value = said; };
+    r.onerror = (e) => { if (e.error === "not-allowed") say(t("麥克風沒有權限"), "err"); };
+    r.onend = () => { if (rec !== r) return; rec = null; micOff(); if (said.trim()) { inp.value = ""; ask(said.trim()); } };
+    rec = r; btn.setAttribute("aria-pressed", "true"); btn.classList.add("on");
+    try { r.start(); } catch (e) { rec = null; micOff(); }
+  }
+
+  // ================= 執行 =================
+  const say = (text, kind) => { log.push({ who: "bot", text, kind }); draw(); };
+  const ctl = () => R.compareCtl;
+  const onCompare = () => R.current() === "compare" && ctl() && ctl().state().tab !== "dev";
+  let cat = null;
+  const catalog = async () => cat || (cat = (await root.API.compareCatalog()).data);
+  const names = (ids, list) => ids.map((id) => list.find((p) => p.id === id)).filter(Boolean);
+  const coLabel = (ps) => { const n = {}; ps.forEach((p) => (n[p.company_name] = (n[p.company_name] || 0) + 1)); return Object.entries(n).map(([k, v]) => `${t(k)} ${v}`).join("、"); };
+  async function toCompare() { if (onCompare()) return ctl().ready(); const w = ctl().next(); R.go("compare"); return w; }
+  // 做完動作等比較表畫好；沒做成（找不到商品、載入失敗、逾時）回 false
+  async function doThen(fn) { const w = ctl().next(); fn(); return w; }
+  const FAIL = () => say(t("這一步沒做成，請再說一次"), "err");
+
+  async function ask(q) {
+    log.push({ who: "me", text: q }); draw();
+    const it = parse(q, { onCompare: onCompare() });
+    try {
+      if (it) await run(it);
+      else await askAgent(q);
+    } catch (e) { say(t("這一步沒做成，請再說一次"), "err"); }
+  }
+
+  async function run(it) {
+    const C = CC();
+    if (it.type === "not_found") return say(t("資料庫沒有這項資料"), "none");
+    if (it.type === "font") { R.setFontSize(it.value); return say(t("字體已調成{n}", { n: t({ s: "小", m: "中", l: "大" }[it.value]) }), "act"); }
+    if (it.type === "go") { R.go(it.page); return say(t("已打開「{n}」", { n: t(PAGE_NAME[it.page] || it.page) }), "act"); }
+    if (it.type === "funds") return (await doThen(() => ctl().openFunds())) ? say(t("已打開投資標的比較"), "act") : FAIL();
+    if (it.type === "open") return openCompare(it);
+    if (!(await toCompare())) return FAIL();
+    const st = ctl().state();
+    // 投資標的分頁上說「加入／拿掉某家保險公司」：開那幾家的保險商品比較（不把保險商品塞進投資標的表）
+    if (st.tab === "funds" && (it.type === "add" || it.type === "remove")) {
+      if (it.type === "remove") return say(t("表上沒有這家公司的商品"), "none");
+      return openCompare({ companies: it.companies, line: null, cur: null });
+    }
+    if (it.type === "diff") { ctl().onlyDiff(it.on); return say(t(it.on ? "已切到只看差異" : "已顯示全部欄位"), "act"); }
+    if (it.type === "projection") { if (it.on) close(); ctl().projection(it.on); if (!it.on) say(t("已結束投影"), "act"); return; }
+    if (it.type === "export") { await ctl().exportAs(it.format); return say(t(it.format === "pdf" ? "已開啟列印（PDF）" : "已匯出 Excel"), "act"); }
+    if (it.type === "focus") { const label = ctl().focus(it.key); return label ? say(t("已跳到「{n}」", { n: t(label) }), "act") : say(t("這張表沒有這個欄位"), "none"); }
+    if (it.type === "rule") {
+      if (st.tab !== "ins" && !(await doThen(() => R.go("compare")))) return FAIL();
+      if (!(await doThen(() => ctl().setRule(it.rule)))) return say(t("沒有符合這個分類的商品"), "none");
+      return say(t("已改用「{n}」相似規則，共 {k} 張", { n: t(C.RULES[it.rule].name), k: ctl().state().ids.length }), "act");
+    }
+    if (it.type === "remove") {
+      const list = (await catalog()).products, ids = st.ids.filter((id) => { const p = list.find((x) => x.id === id); return p && it.companies.includes(p.company); });
+      if (!ids.length) return say(t("表上沒有這家公司的商品"), "none");
+      if (st.ids.length - ids.length < C.MIN) return say(t("至少要留 2 張"), "none");
+      let n = 0;
+      if (!(await doThen(() => (n = ctl().remove(ids))))) return FAIL();
+      return say(t("已移除 {n} 張商品", { n }), "act");
+    }
+    if (it.type === "add") {
+      const list = (await catalog()).products, base = st.ids[0];
+      const role = st.rule && C.RULES[st.rule] ? st.rule : "pm";
+      let ids = [];
+      try { ids = (await root.API.similarProducts({ base, rule: role, companies: it.companies, limit: C.MAX })).data.ids; } catch (e) { /* 換下面的條件 */ }
+      let add = ids.filter((id) => !st.ids.includes(id) && it.companies.includes((list.find((p) => p.id === id) || {}).company));
+      if (!add.length) {   // 規則太嚴：改成同險種、指定公司
+        const b = list.find((p) => p.id === base) || {};
+        const r = (await root.API.similarProducts({ rule: { name: "小助手", criteria: { line: b.line || null, company: it.companies } }, companies: it.companies, limit: C.MAX })).data.ids;
+        add = r.filter((id) => !st.ids.includes(id));
+      }
+      // 每家先放一張，再補到上限
+      const per = {}; add = add.filter((id) => { const co = (list.find((p) => p.id === id) || {}).company; per[co] = (per[co] || 0) + 1; return per[co] <= 2; });
+      const room = C.MAX - st.ids.length;
+      if (!add.length) return say(t("找不到這家公司的同類商品"), "none");
+      if (room <= 0) return say(t("已經 10 張了，先移除幾張再加"), "none");
+      add = add.slice(0, room);
+      if (!(await doThen(() => ctl().add(add)))) return FAIL();
+      return say(t("已加入 {n} 張商品：{c}", { n: add.length, c: coLabel(names(add, list)) }), "act");
+    }
+  }
+
+  async function openCompare(it) {
+    const C = CC(), list = (await catalog()).products;
+    if (!it.companies.length && !it.line && !it.cur) return (await doThen(() => R.go("compare"))) ? say(t("已打開比較表"), "act") : FAIL();
+    // 沒說險種：沿用目前比較表的險種，否則投資型（不做跨險種比較）
+    let line = it.line;
+    if (!line && onCompare() && ctl().state().tab === "ins") { const b = list.find((p) => p.id === ctl().state().ids[0]); line = b && b.line; }
+    line = line || "inv";
+    const crit = { line: line || null, cur: it.cur || null, company: it.companies.length ? it.companies : null };
+    const r = (await root.API.similarProducts({ rule: { name: "小助手", criteria: crit }, companies: it.companies, limit: 8 })).data;
+    if (r.ids.length < C.MIN) return say(t("找不到符合的商品"), "none");
+    if (!(await doThen(() => ctl().open(r.ids)))) return FAIL();
+    say(t("已打開比較表：{n} 張（{c}）", { n: r.ids.length, c: coLabel(names(r.ids, list)) }), "act");
+    // 指定的公司沒有這類商品：照實說，不默默略過
+    const got = new Set(names(r.ids, list).map((p) => p.company));
+    const miss = it.companies.filter((c) => !got.has(c));
+    if (miss.length) say(t("{c}沒有這類商品", { c: miss.map((c) => t(C.coName(c))).join("、") }), "none");
+  }
+
+  // ================= 解析不了：問 agent（skill operate） =================
+  async function askAgent(q) {
+    if (busy) busy.abort();   // 上一題還在跑：新的一題取代它
+    const ac = (busy = new AbortController()); draw();
+    let fin = null;
+    try {
+      await root.API.agent({ request: q, skill: "operate", model: R.AI && R.AI.model ? R.AI.model() : undefined }, {
+        accessCode: R.AI && R.AI.code ? R.AI.code() : "", signal: ac.signal,
+        onEvent: (ev) => { if (ev.type === "final") fin = ev; } });
+    } catch (e) { /* 連不上、沒額度、被取消：下面處理 */ }
+    if (busy === ac) busy = null;
+    if (ac.signal.aborted) { draw(); return; }   // 關掉對話框或換了一題：不做任何動作
+    if (!fin) { log.push({ who: "bot", text: t("這句我還不會，可以這樣說："), kind: "none", chips: EXAMPLES.slice(0, 4) }); return draw(); }
+    for (const a of fin.actions || []) { if (ac.signal.aborted) return; try { await apply(a); } catch (e) { /* 一個動作失敗不影響其他 */ } }
+    const res = fin.result || {};
+    say(res.not_found ? t("資料庫沒有這項資料") : res.reply || t("好了"), res.not_found ? "none" : (fin.actions || []).length ? "act" : "");
+  }
+
+  async function apply(a) {
+    const c = ctl();
+    const on = a.value === true || a.value === "on";
+    switch (a.action) {
+      case "open_compare": { const w = c.next(); c.open(a.ids || [], a.rule); return w; }
+      case "open_funds": { const w = c.next(); c.openFunds(a.ids); return w; }
+      case "add_products": { await toCompare(); const w = c.next(); c.add(a.ids || []); return w; }
+      case "remove_products": {
+        await toCompare();
+        let ids = a.ids || [];
+        if (!ids.length && a.company) { const list = (await catalog()).products; ids = c.state().ids.filter((id) => (list.find((p) => p.id === id) || {}).company === a.company); }
+        const w = c.next(); return c.remove(ids) ? w : null;
+      }
+      case "only_diff": await toCompare(); return c.onlyDiff(on);
+      case "font": return a.value === "xl" ? (await toCompare(), close(), c.projection(true)) : R.setFontSize(a.value);
+      case "projection": await toCompare(); if (on) close(); return c.projection(on);
+      case "export": await toCompare(); return c.exportAs(a.format || "xlsx");
+      case "set_rule": { await toCompare(); const w = c.next(); c.setRule(a.rule); return w; }
+      case "go": return R.go(a.page);
+    }
+  }
+
+  const PAGE_NAME = { home: "首頁", intel: "新聞動態", regs: "法規動態", market: "市場數據", products: "商品資料庫", companies: "競爭公司", collab: "團隊協作", library: "檔案", assistant: "AI 研究助理", chartlab: "AI 製圖助手" };
+
+  R.assistant = { open, close, toggle, ask, parse };
+  if (doc.readyState === "loading") doc.addEventListener("DOMContentLoaded", mount); else mount();
+})(typeof window !== "undefined" ? window : globalThis);

@@ -7,16 +7,16 @@
 
 | 步驟 | 內容 | 狀態 |
 |---|---|---|
-| 0 | 文件：README、PROGRESS、本計畫；spec 搬到 `docs/changes/` | 進行中 |
-| 1 | 共用核心 `js/compare-core.js`（格子物件、取位、來源、逐年費率、break-even、差異、▲▼、相似規則、投資標的）＋ `tools/test_compare.mjs`（CP01–CP10） | |
-| 2 | `js/api.js` 加 `API.compareTable`、`API.similarProducts`、`API.compareRules`；比較頁改版（`js/compare.js`，路由仍是 `#compare`） | |
-| 3 | 點格子的側邊面板（來源、條款原文、取位、資料日期、break-even 圖） | |
-| 4 | 字體四段、投影模式、A3 列印、匯出 Excel／PDF | |
-| 5 | 投資標的比較（模擬資料，`#compare?tab=funds`） | |
-| 6 | 「相似」規則與自訂分類（存瀏覽器、分享連結、團隊同步 `compare_cats`） | |
-| 7 | agent 工具 `compare_table`、`similar_products`、`ui_action`；skill `operate`；執行迴圈把動作放進 `final.actions` | |
-| 8 | 小助手 `js/assistant.js`：⌘K／Ctrl+K、打字與語音、規則解析優先、解析不了才問 agent | |
-| 9 | 無頭 Chrome 實測、文件收尾、commit 並 push | |
+| 0 | 文件：README、PROGRESS、本計畫；spec 搬到 `docs/changes/` | 完成（`2bac177`） |
+| 1 | 共用核心 `js/compare-core.js`（格子物件、取位、來源、逐年費率、break-even、差異、▲▼、相似規則、投資標的）＋ `tools/test_compare.mjs`（CP01–CP10） | 完成（`7591517`） |
+| 2 | `js/api.js` 加 `API.compareTable`、`API.fundsTable`、`API.similarProducts`、`API.compareCatalog`、`API.compareExport`（規則直接讀 `CompareCore.RULES`，沒做原本列的 `API.compareRules`）；比較頁改版（`js/compare.js`，路由仍是 `#compare`） | 完成（`7591517`） |
+| 3 | 點格子的側邊面板（來源、條款原文、取位、資料日期、break-even 圖） | 完成（`7591517`） |
+| 4 | 字體四段、投影模式、A3 列印、匯出 Excel／PDF | 完成（`7591517`） |
+| 5 | 投資標的比較（模擬資料，`#compare?tab=funds`） | 完成（`7591517`） |
+| 6 | 「相似」規則與自訂分類（存瀏覽器、分享連結、團隊同步 `compare_cats`） | 完成（分類與分享連結 `7591517`；團隊同步 `compare_cats` 下一個 commit） |
+| 7 | agent 工具 `compare_table`、`similar_products`、`ui_action`；skill `operate`；執行迴圈把動作放進 `final.actions` | 完成（`7591517`） |
+| 8 | 小助手 `js/assistant.js`：⌘K／Ctrl+K、打字與語音、規則解析優先、解析不了才問 agent | 完成 |
+| 9 | 無頭 Chrome 實測、文件收尾、commit 並 push | 完成 |
 
 ## 2. 做法
 
@@ -74,15 +74,15 @@ spec 待確認 5 的候選公式：**第一個「累積解約費率 ≥ 累積�
 
 | # | 題目 | 工程預設 |
 |---|---|---|
-| 1 | 上限 8 或 10 張 | 上限 10（`CompareCore.MAX`），版面以 8 張為一屏設計 |
-| 2 | 各職位的「相似」規則 | 商品 PM：同險種＋細類＋幣別類＋繳費方式；精算：同細類＋幣別類；行銷：同險種＋銷售狀態；通路：同上架銀行＋同險種；投資型：同細類＋幣別類；主管：同險種、每家公司一張 |
-| 3 | 投資標的資料來源 | 模擬（標示），之後換投信投顧公會資料 |
-| 4 | 規格定位留不留 | 保留，移到比較頁的「商品開發」分頁 |
-| 5 | break-even 公式 | 2.3 |
-| 6 | 取位位數 | 2.4 |
-| 7 | 「退佣」指什麼 | 兩個都做：保險商品是佣金率，投資標的是基金公司給保險公司的退佣 |
-| 8 | 快捷鍵 | ⌘K（Mac）／Ctrl+K |
-| 9 | demo 主打 | 不在程式決定；建議主打「會議上馬上比＋每個數字說得出來源」 |
+| 1 | 上限 8 或 10 張 | 完成（`7591517`） |
+| 2 | 各職位的「相似」規則 | 完成（`7591517`） |
+| 3 | 投資標的資料來源 | 完成（`7591517`） |
+| 4 | 規格定位留不留 | 完成（`7591517`） |
+| 5 | break-even 公式 | 完成（`7591517`） |
+| 6 | 取位位數 | 完成（分類與分享連結 `7591517`；團隊同步 `compare_cats` 下一個 commit） |
+| 7 | 「退佣」指什麼 | 完成（`7591517`） |
+| 8 | 快捷鍵 | 完成 |
+| 9 | demo 主打 | 完成 |
 
 ## 4. 測試
 

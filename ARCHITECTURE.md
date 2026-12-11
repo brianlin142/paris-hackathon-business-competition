@@ -3,7 +3,7 @@
 原生 JS 單頁網站＋6 支 Vercel Function（AI 代理、AI agent、帳號、團隊共享、檔案、知識庫），資料來自另一個 repo 的爬蟲匯出的靜態檔 `real-data.js`。
 
 - 最後更新：2026-12-11
-- 對應 commit：`2bac177`（比較表：計畫與文件）之後的「比較表：共用核心、頁面、agent 工具（F58–F65）」這個 commit
+- 對應 commit：`7591517`（比較表：共用核心、頁面、agent 工具）之後的「小助手、自訂分類同步、英文介面（F65、F66）」這個 commit
 - 更新規則見文末。產品規格看 [README.md](README.md)，進度看 [PROGRESS.md](PROGRESS.md)。
 - 目標：只讀 README、PROGRESS、ARCHITECTURE 就能知道程式的最新狀況。
 
@@ -103,7 +103,7 @@
 ### A. 共通
 
 **A1 打開網站**
-1. `index.html` 依序載入：`mock/mock-db.js` → `js/api.js` → `js/roles.js` → `js/i18n.js` → `js/i18n-en.js` → `js/i18n-en-legacy.js` → `js/i18n-data-en.js` → `js/components.js` → `data.js` → `real-data.js` → `real-data-en.js` → `js/compare-core.js` → `real-merge.js` → `real-db.js` → `js/mock-summaries.js` → `core.js` → `charts.js` → `views-intel.js` → `views-product.js` → `views-market.js` → `views-ai.js` → `views-system.js` → `js/home.js` → `js/pages.js` → `js/compare.js` → `js/account.js` → `js/files.js` → `js/library-data.js` → `js/library.js` → `js/task-refs.js` → `js/collab.js` → `js/chartlab.js` → `js/sync.js` → `auth.js` → `boot.js`。
+1. `index.html` 依序載入：`mock/mock-db.js` → `js/api.js` → `js/roles.js` → `js/i18n.js` → `js/i18n-en.js` → `js/i18n-en-legacy.js` → `js/i18n-data-en.js` → `js/components.js` → `data.js` → `real-data.js` → `real-data-en.js` → `js/compare-core.js` → `real-merge.js` → `real-db.js` → `js/mock-summaries.js` → `core.js` → `charts.js` → `views-intel.js` → `views-product.js` → `views-market.js` → `views-ai.js` → `views-system.js` → `js/home.js` → `js/pages.js` → `js/compare.js` → `js/assistant.js` → `js/account.js` → `js/files.js` → `js/library-data.js` → `js/library.js` → `js/task-refs.js` → `js/collab.js` → `js/chartlab.js` → `js/sync.js` → `auth.js` → `boot.js`。
 2. `core.js` 讀 `radar-state-v1` 建 `window.S`；各 `views-*.js`、`js/*.js` 在 `R.ROUTES` 註冊頁面。
 3. `boot.js` 最後呼叫 `R.authBoot()`（`auth.js`）：打 `GET api/v1/auth/status`，`enabled:true` → 伺服器模式；否則本機模式。有登入狀態就直接進站，否則顯示登入畫面。
 4. `boot.js` 接著呼叫 `R.AI.init()`（`core.js`）：打 `GET api/ai` 檢查 AI 狀態，`R.renderAIChip` 顯示「AI 即時連線」或「AI 未登入」。
@@ -181,6 +181,12 @@
 6. 同步狀態：聊天室上方 `syncLine()` 顯示 `R.sync.label()`（本機模式／同步中／已同步 HH:MM／離線，N 則待送出／同步失敗），檔案儲存沒設定時加註；收到 `syncstatus`、`filestatus` 時重畫。
 
 **B17 後台管理 `#admin`** — `views-system.js` `R.ROUTES.admin`：非管理員只看到提示；N1 資料來源（`REAL_DATA.sources`、`S.sourcesOff`）、N2 公司與戰場、N3 使用者與權限（伺服器模式 `admin/users`、`admin/users/{id}`、`reset-password`；本機模式寫 `S.users`）、N4 AI 用量（`S.ai`）、N5 操作紀錄（`S.audit`；伺服器的 `acct:audit`）、N6 分類與標籤。
+
+**B19 小助手（⌘K／Ctrl+K，任何一頁）**（F66）
+1. `js/assistant.js`：熱鍵或右下角按鈕打開小對話框；打字，或按麥克風用瀏覽器的語音辨識（zh-TW）。
+2. `parse()` 先用規則解析 → `run()`：開比較表（`API.compareCatalog`、`API.similarProducts` 用公司、險種、幣別當條件，沒說險種用目前的或投資型）、加入／移除公司、只看差異、跳到某一列（`R.compareCtl.focus`）、字體（`R.setFontSize`）、投影、匯出、換相似規則、換頁；同業銷量直接回「資料庫沒有這項資料」。動作做完等 `R.compareCtl.next()`（表格畫好）再回報「已加入 3 張商品」這類結果；指定的公司沒有這類商品時照實說。
+3. 解析不了 → `API.agent({request, skill: "operate"})`（C11）→ `final.actions` 逐個 `apply()`、顯示 `final.result.reply`；連不上 AI 時回「這句我還不會」並列出能說的話。
+4. Esc 關閉（語音、agent 一起停），畫面停在它打開的頁。
 
 **B18 Demo 導覽** — `views-system.js` `R.tour(i)`：5 步（首頁海報 → 打開最重要的一則情報 → 法巴與同細類競品並排比較 → 團隊協作 → 問 AI），每步 `R.go` 換頁並標出區塊。
 
@@ -312,7 +318,7 @@
 | R12 檔案內容不放 localStorage、Redis | `js/files.js`（上傳到雲端）；`js/sync.js` `clean()` 不推 `b64`；`api/sync.js` `writeItems()` 拒絕 data URL、`slim()` 回應不帶 `b64`、`library_uploads` 單筆 200KB | `tools/test_files.mjs` CS04、CS09 |
 | R10 介面文字用 `I18N.t` | `js/i18n.js`（慣例，沒有強制） | `node tools/translate-data.mjs --check`（只檢查資料文字） |
 | R13 數字與出處由程式查證 | `api/_agent/verify.js`（`runAgent()` 最後一定跑，送 `verify` 事件；不過的句子標出原因、不刪）；`kb/cards.py` 的 `validate()`（知識卡的數字要在原文） | `tools/test_agent.mjs` AG05、`kb/tests` KB02 |
-| R14 agent 的工具預設唯讀 | `agent/tools/` 第一批全部 `readOnly:true`；`api/_agent/loop.js` 遇到 `readOnly:false` 只記成 `drafts`、不執行；工具結果包在資料區；只能呼叫註冊表裡、目前 skill 允許的工具 | `tools/test_agent.mjs` AG01、AG03 |
+| R14 agent 的工具預設唯讀 | `agent/tools/` 全部 `readOnly:true`（`ui_action` 只回傳動作描述，網頁照做、只改網址參數與設定）；`api/_agent/loop.js` 遇到 `readOnly:false` 只記成 `drafts`、不執行；工具結果包在資料區；只能呼叫註冊表裡、目前 skill 允許的工具 | `tools/test_agent.mjs` AG01、AG03 |
 | R15 Claude Code 不讀 `.env` | `.claude/settings.json` 的 `permissions.deny`；CLAUDE.md 第 7 條；`tools/check_env.mjs` 只印已填／未填 | `tools/test_env.mjs`（EN01 deny 規則在、EN02 輸出不含值） |
 | R17 伺服器版只經 Tailscale 對外 | `deploy/server/compose.yml` 的 port 只綁 `127.0.0.1:3200`；`server/app.js` `listen()` 預設 `127.0.0.1`；對外只用 `tailscale serve`（`部署說明.md`） | `tools/test_server.mjs` SV02、SV05 |
 | R18 不碰 ballast | `deploy/server/compose.yml` 的專案名 `product-intel-radar`、沒有 volume；伺服器上放在 `~/product-intel-radar`、port 3200／9443 | `tools/test_server.mjs` SV05（沒有 `ballast` 字樣、沒有 volume） |
@@ -330,12 +336,12 @@
 |---|---|
 | `node tools/test_api.js` | 用 `vm` 載入 `mock/mock-db.js`、`js/api.js`、`js/roles.js`（不載入 `real-db.js`，所以測的是原始模擬資料）：A1 華南投資型占比、A1–A4 警示、安聯版本差異 3 欄、A3 合庫房貸 9 月件數、交辦 PM → 精算、`compare` 錯誤處理等 8 項 |
 | `node tools/test_acct.mjs` | `api/acct.js`＋記憶體資料庫：登入、鎖定、token、個人資料欄位檢查、改密碼規則、管理員權限、重設密碼、稽核、錯誤碼，共 62 項 |
-| `node tools/test_sync.mjs` | `api/sync.js`＋記憶體資料庫：沒 token 401、不能冒名、私訊與任務的可見範圍、已讀只給本人、後寫的贏、增量拉取、格式錯誤 400、太大 413、未知路徑 404，共 27 項 |
+| `node tools/test_sync.mjs` | `api/sync.js`＋記憶體資料庫：沒 token 401、不能冒名、私訊與任務的可見範圍、已讀只給本人、後寫的贏、增量拉取、格式錯誤 400、太大 413、未知路徑 404、比較表自訂分類 `compare_cats` 共享與格式檢查，共 29 項 |
 | `node tools/test_files.mjs` | 聊天與檔案同步（README變更_20261127 第 5 節）：用 `vm` 載入真的 `js/files.js`、`js/collab.js`、`js/sync.js`，`fetch` 接到真的 `api/acct.js`、`api/sync.js`、`api/files.js`（記憶體資料庫與 Blob），localStorage 是有容量上限的假實作。CS01 訊息寫入伺服器與「未送出」、CS02 清空本機後歷史仍在、CS03 另一個帳號拉得到與私訊範圍、CS04 回應不含檔案內容、CS05 1,200 則分批、CS06 10MB 上限、CS07 檔案權限、CS08 503／離線後重試不重複與狀態顯示、CS09 舊資料搬移，加上 localStorage 塞滿的回歸測試，共 45 項 |
 | `node tools/test_deploy.mjs` | 版本與部署檢查（README變更第二份第 5 節）：DP01 `GET /api/ai` 帶 `version`（有 `VERCEL_GIT_COMMIT_SHA` 時前 7 碼、沒有時 `dev`、原有欄位不變）、DP02 `auth/status` 同上（另測 CLI 部署回 `cli`）、DP03 用假的 fetch 檢查 `check_deploy.mjs` 的判讀（全部接上、全部沒接、連不上、版本不是最新、沒設團隊密碼）、DP04 伺服器版（預設清單、連不到不算問題、部署位置、正式與伺服器版本比對），共 20 項，不需要網路 |
 | `node tools/check_deploy.mjs` | 線上兩個網址的實際狀態（要網路；只讀） |
 | `node tools/test_agent.mjs` | agent（F43–F45）：每個工具的單元測試（回傳帶網站編號）、AG01 未註冊工具與參數不合 schema 不執行、AG02 預算上限（12 次、6 萬 token、同一輪超過的不執行、最後一輪不給工具）、AG03 資料區與寫入工具只存草稿、AG05 查證（不存在的編號、找不到的數字、有數字沒出處；跑完 agent 會送 `verify` 事件）、SK01 skill 載入驗證（未註冊工具、缺欄位、輸出格式不存在、repo 裡的 SKILL.md 全部通過）、SK02 按需載入（初始只有名稱與描述、`use_skill` 後才有全文、工具範圍縮小、使用者直接選 skill）、中途換供應商（跳過 Gemini、沿用上一輪的供應商、已查到資料後失敗改交目前結果）、`api/agent.js` 的 `GET` 與 NDJSON 串流、400／401／503；全形出處統一、標題不查證；F47、F48（`reg_impact_products`、`final.data` 附比較表、`brief` 查證所有文字欄位、新 skill 都通過驗證、系統提示有日期）；429 等一下再試（`retryAfterOf`、≤20 秒才等）。模型出口（README變更第三份第 6 節）：供應商順序（只有 Ollama 金鑰時跟改版前一樣、`AI_PROVIDERS`、沒金鑰跳過）；AG04 429、金鑰錯、503／500、連不上、逾時都換下一家，全部失敗回第一家的代碼，已送出文字後不換；模型選擇（短任務、使用者選的那家先試、舊的 Ollama id、有圖片跳過 Groq）；工具呼叫（分段參數、Gemini thought_signature 帶回、Ollama 原生格式、要工具時跳過 Claude）；`api/ai.js` 的 `GET` 欄位與不含金鑰、`POST` 串流格式不變與最後一行的供應商資訊、400／401／503 照舊。共 96 項，用假的模型與假的 fetch |
-| `node tools/test_compare.mjs` | 比較表核心（`js/compare-core.js`、`agent/tools/compare.js`）：CP01 取位（台幣、外幣不同位數、原始值不變、負數與極小極大值）、CP02 逐年解約費率（固定種子、遞減、收取年限一致）、CP03 break-even 與「10 年內未達」、CP04 缺資料不參與 ▲▼、CP05 來源類別（R20）、CP06 相似規則（六個職位、自訂分類、主管每家一張）、CP07 上限 10 張、CP08 差異與最有利最不利、CP09 投資標的、CP10 agent 工具與網頁同一份數字，加上匯出與找公司／險種，共 70 項 |
+| `node tools/test_compare.mjs` | 比較表核心（`js/compare-core.js`、`agent/tools/compare.js`）：CP01 取位（台幣、外幣不同位數、原始值不變、負數與極小極大值）、CP02 逐年解約費率（固定種子、遞減、收取年限一致）、CP03 break-even 與「10 年內未達」、CP04 缺資料不參與 ▲▼、CP05 來源類別（R20）、CP06 相似規則（六個職位、自訂分類、主管每家一張）、CP07 上限 10 張、CP08 差異與最有利最不利、CP09 投資標的、CP10 agent 工具與網頁同一份數字、CP11 小助手的規則解析（`js/assistant.js` 的 `parse()`，含「我們」「加值」「字體大小」等容易誤判的說法），加上匯出與找公司／險種，共 92 項 |
 | `node tools/test_kb.mjs` | 知識庫檢索 API（F41）：用 `python3` 的 `kb.index` 建小型 `kb.db`，檢查 Node 端 `api/_kb/search.js` 跟 Python 端的結果一致（5 個查詢＋篩選）、KB05 RRF、KB04 商品全名第一、條款頁碼、沒有向量時只用關鍵字並標示；`api/kb.js` 的 `search`、`doc`、404、400、團隊密碼、在 Vercel 上與沒有知識庫時回 `local_only`。共 18 項 |
 | `python3 -m unittest discover -s kb/tests -t .` | 知識庫（README變更第三份第 6 節）：KB01 假 `intel.db` 建兩次第二次 0 筆、改一筆只重做那一筆、來源對照（網址相同帶網站編號、不重複收、非保險業不收、舊新聞照網址抓全文、條款對到網站商品）、抓不到全文退回摘要並記原因、沒有模型時下次補知識卡；KB02 知識卡驗證（原文沒有的數字、不在清單的公司／戰場／類別丟掉、長度上限、資料區）；KB03 切段（段落上限、出處路徑、條款依條文帶頁碼、太長分部分）；KB04 混合檢索（商品全名第一、條款頁碼、向量服務關閉時只用關鍵字、假向量的混合排序）；KB05 RRF 跟手算一致；抓網頁（robots.txt、同網域間隔 3 秒、快取）；真資料發現的問題（Big5 網頁解碼、`<pre>` 內文、`stats()` 在新版 SQLite）。共 25 項，不需要網路、模型、Ollama |
 | `node --env-file=.env tools/probe_ai.mjs` | 實際呼叫各家模型（要網路、花額度；只印結果） |

@@ -44,6 +44,11 @@ await push(pm, item("charts", "c1", { id: "c1", title: "利率圖", by: "u1" }),
 const all = (await pull(ac)).data.items;
 check("charts/uploads/comments shared", all.charts?.[0].d.title === "利率圖" && all.chart_uploads?.[0].d.name === "Excel" && all.comments?.[0].d.t === "看一下", JSON.stringify(Object.keys(all)));
 
+// 比較表的自訂分類（F65）：全員可見；沒有名稱或條件的拒絕
+await push(pm, item("compare_cats", "k1", { id: "k1", name: "主打銀行通路的美元商品", criteria: { line: "usd", cur: "FX", banks: "兆豐銀行" }, by: "u1", u: 1 }));
+check("compare_cats shared", (await pull(ac)).data.items.compare_cats?.[0]?.d.name === "主打銀行通路的美元商品");
+check("compare_cats without criteria rejected", (await push(pm, item("compare_cats", "k2", { id: "k2", name: "x" }))).status === 403);
+
 // 已讀位置只給本人
 await push(pm, item("collab_reads", "reads:u1", { all: "2026-10-25T10:00:00Z" }));
 check("reads: only self", (await pull(pm)).data.items.collab_reads?.length === 1 && !(await pull(mk)).data.items.collab_reads);

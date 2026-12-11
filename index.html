@@ -1177,6 +1177,8 @@ html[data-fs="l"] .cx { --cx-fs: 16px; }
 .cx-heat { display: inline-grid; grid-template-columns: repeat(10, 1fr); gap: 2px; width: 100%; max-width: 128px; height: 18px; vertical-align: middle; }
 .cx-heat i { border-radius: 2px; background: color-mix(in srgb, var(--s2) calc(var(--h) * 88%), var(--surface-2)); }
 .cx-heat.com i { background: color-mix(in srgb, var(--s1) calc(var(--h) * 88%), var(--surface-2)); }
+.cx-flash > * { animation: cxFlash 1.6s ease-out; }
+@keyframes cxFlash { 0%, 30% { box-shadow: inset 0 0 0 999px color-mix(in srgb, var(--accent) 18%, transparent); } 100% { box-shadow: inset 0 0 0 999px transparent; } }
 .cx-yr th { font-weight: 400; color: var(--ink-2); padding-left: 38px; font-size: .92em; }
 .cx-yr td { background: color-mix(in srgb, var(--s2) calc(var(--h) * 42%), var(--surface)); padding-top: 7px; padding-bottom: 7px; }
 .cx-yr.com td { background: color-mix(in srgb, var(--s1) calc(var(--h) * 38%), var(--surface)); }
@@ -1243,6 +1245,11 @@ html.projecting .cx-mark { font-size: 20px; padding: 8px 18px; }
 .cx-print-h, .cx-print-f { display: none; }
 @media print {
   @page { size: A3 landscape; margin: 10mm; }
+  /* 紙是白的：深色主題也一律用淺色的顏色印（html:root 的權重高過深色主題的 :root[data-theme]） */
+  html:root.print-cx { --bg: #fff; --surface: #fff; --surface-2: #f2f4f0; --ink: #13201a; --ink-2: #3d4742; --muted: #6b736e; --line: #d6d9d3; --line-strong: #b4b9b1;
+    --accent: #14594a; --accent-soft: #e0ede8; --good-ink: #006300; --crit-ink: #b42323; --warn: #e0a010; --s1: #2a78d6; --s2: #eb6834; color-scheme: light; }
+  html.print-cx body { background: #fff; color: var(--ink); }
+  html.print-cx .cx-g th { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   html.print-cx body * { visibility: hidden; }
   html.print-cx #cxWrap, html.print-cx #cxWrap * { visibility: visible; }
   html.print-cx #cxWrap { position: absolute; left: 0; top: 0; width: 100%; margin: 0; }
@@ -1265,6 +1272,43 @@ html.projecting .cx-mark { font-size: 20px; padding: 8px 18px; }
   .cx-panel { padding: 14px 14px 0; }
   .cx-wrap { margin: 0 -14px; }
 }
+/* ---------- 小助手（F66）：右下角小對話框，不蓋住畫面 ---------- */
+.asst-fab { position: fixed; right: 24px; bottom: 24px; z-index: 60; width: 52px; height: 52px; border-radius: 50%; border: 0; display: grid; place-items: center; cursor: pointer; background: var(--accent); color: var(--accent-ink); box-shadow: 0 6px 20px rgba(0,0,0,.22); transition: transform .15s, box-shadow .15s; }
+.asst-fab:hover { transform: translateY(-2px); box-shadow: 0 10px 26px rgba(0,0,0,.28); }
+.asst-fab:focus-visible { outline: 3px solid color-mix(in srgb, var(--accent) 45%, transparent); outline-offset: 3px; }
+.asst { position: fixed; right: 24px; bottom: 24px; z-index: 61; width: min(400px, calc(100vw - 32px)); max-height: min(560px, calc(100vh - 120px)); display: flex; flex-direction: column; background: var(--surface); border: 1px solid var(--line); border-radius: 18px; box-shadow: 0 18px 48px rgba(0,0,0,.28); overflow: hidden; animation: asstIn .16s ease-out; }
+.asst[hidden] { display: none; }
+@keyframes asstIn { from { opacity: 0; transform: translateY(10px) scale(.98); } to { opacity: 1; transform: none; } }
+.asst-h { display: flex; align-items: center; gap: 10px; padding: 14px 14px 12px 18px; border-bottom: 1px solid var(--line); }
+.asst-h b { font-size: 16px; flex: 1; }
+.asst-ic { color: var(--accent); display: grid; }
+.asst-x { width: 32px; height: 32px; border-radius: 50%; border: 0; background: transparent; color: var(--muted); display: grid; place-items: center; cursor: pointer; }
+.asst-x:hover { background: var(--surface-2); color: var(--ink); }
+.asst-log { flex: 1; overflow: auto; padding: 16px; display: flex; flex-direction: column; gap: 10px; min-height: 120px; }
+.asst-m { max-width: 86%; padding: 10px 14px; border-radius: 14px; font-size: 15px; line-height: 1.5; word-break: break-word; }
+.asst-m.me { align-self: flex-end; background: var(--accent); color: var(--accent-ink); border-bottom-right-radius: 4px; }
+.asst-m.bot { align-self: flex-start; background: var(--surface-2); color: var(--ink); border-bottom-left-radius: 4px; display: flex; gap: 8px; align-items: flex-start; }
+.asst-m.bot.none { background: color-mix(in srgb, var(--warn) 14%, var(--surface-2)); }
+.asst-m.bot.err { background: color-mix(in srgb, var(--crit-ink) 14%, var(--surface-2)); }
+.asst-ok { flex: none; width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; background: color-mix(in srgb, var(--good-ink) 20%, transparent); color: var(--good-ink); margin-top: 1px; }
+.asst-m.wait { gap: 5px; padding: 14px 16px; }
+.asst-m.wait i { width: 7px; height: 7px; border-radius: 50%; background: var(--muted); animation: asstDot 1.1s infinite ease-in-out; }
+.asst-m.wait i:nth-child(2) { animation-delay: .15s; } .asst-m.wait i:nth-child(3) { animation-delay: .3s; }
+@keyframes asstDot { 0%, 80%, 100% { opacity: .25; transform: translateY(0); } 40% { opacity: 1; transform: translateY(-3px); } }
+.asst-ex { display: flex; flex-wrap: wrap; gap: 8px; }
+.asst-ex button { border: 1px solid var(--line-strong); background: var(--surface); color: var(--ink); border-radius: 999px; padding: 7px 13px; font-size: 14px; cursor: pointer; text-align: left; }
+.asst-ex button:hover { border-color: var(--accent); color: var(--accent); }
+.asst-f { display: flex; gap: 8px; align-items: center; padding: 12px; border-top: 1px solid var(--line); }
+.asst-f input { flex: 1; min-width: 0; padding: 11px 14px; font-size: 15px; border-radius: 12px; border: 1px solid var(--line-strong); background: var(--surface); color: var(--ink); }
+.asst-f input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent); }
+.asst-mic, .asst-go { flex: none; width: 42px; height: 42px; border-radius: 12px; border: 1px solid var(--line-strong); background: var(--surface); color: var(--ink-2); display: grid; place-items: center; cursor: pointer; }
+.asst-go { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.asst-mic:hover { border-color: var(--accent); color: var(--accent); }
+.asst-mic.on { background: color-mix(in srgb, var(--crit-ink) 16%, var(--surface)); border-color: var(--crit-ink); color: var(--crit-ink); animation: asstPulse 1.4s infinite; }
+@keyframes asstPulse { 0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--crit-ink) 35%, transparent); } 50% { box-shadow: 0 0 0 6px transparent; } }
+html.projecting .asst, html.print-cx .asst, html.print-cx .asst-fab { display: none !important; }
+@media print { .asst, .asst-fab { display: none !important; } }
+@media (max-width: 560px) { .asst { right: 16px; bottom: 16px; } .asst-fab { right: 16px; bottom: 16px; } }
 </style>
 
 <div class="login" id="login" hidden></div>
@@ -1324,6 +1368,7 @@ html.projecting .cx-mark { font-size: 20px; padding: 8px 18px; }
 <script src="js/home.js"></script>
 <script src="js/pages.js"></script>
 <script src="js/compare.js"></script>
+<script src="js/assistant.js"></script>
 <script src="js/account.js"></script>
 <script src="js/files.js"></script>
 <script src="js/library-data.js"></script>

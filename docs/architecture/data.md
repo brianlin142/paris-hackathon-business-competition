@@ -31,6 +31,7 @@
 | `chart_uploads` | 製圖助手上傳的資料集 | 所有人 | 所有人 | 700KB |
 | `comments` | 留言（編號 `key\|ts\|u\|hash`） | 所有人 | 所有人 | 60KB |
 | `library_uploads` | 「檔案」頁使用者上傳的檔案紀錄（中繼資料、網址、小預覽；不含檔案內容） | 所有人 | 所有人 | 200KB |
+| `compare_cats` | 比較表的自訂分類（F65；`radar-compare-cats-v1` 的每一筆，刪除是墓碑 `deleted:true`） | 所有人 | 所有人（要有 `name` 與 `criteria`） | 60KB |
 
 ### 3.1a 檔案儲存（Vercel Blob；測試與本機開發用記憶體）
 
@@ -117,7 +118,7 @@ CSV（全部有 `is_mock` bool 欄）：
 | `radar-ai-model` | localStorage | 使用者選的模型 str（`auto` 或模型編號） | `core.js` | `core.js` |
 | `radar-assistant-mode-v1` | localStorage | AI 研究助理的模式 str（`chat`／`agent`，F51） | `views-ai.js` | `views-ai.js` |
 | `radar-font-v1` | localStorage | 字級 str（`s`／`m`／`l`，F63；套在 `html[data-fs]`） | `js/compare.js`（`R.setFontSize`） | `js/compare.js` |
-| `radar-compare-cats-v1` | localStorage | 比較表的自訂分類 [{`id` str、`name` str、`criteria` {`line`、`cur`、`pay`、`banks` str 或 null、`company` str[] 或 null}、`by` str?（建立者帳號）、`u` int（更新時間 ms）、`deleted` bool?（墓碑）}]（F62） | `js/compare.js`（`R.compareCats`） | `js/compare.js` |
+| `radar-compare-cats-v1` | localStorage（伺服器帳號模式經團隊同步，集合 `compare_cats`） | 比較表的自訂分類 [{`id` str、`name` str、`criteria` {`line`、`cur`、`pay`、`banks` str 或 null、`company` str[] 或 null}、`by` str?（建立者帳號）、`u` int（更新時間 ms）、`deleted` bool?（墓碑）}]（F62） | `js/compare.js`（`R.compareCats`）、`js/sync.js` | `js/compare.js`、`js/sync.js` |
 | `radar-lang` | localStorage | `zh`／`en` | `js/i18n.js` | `js/i18n.js` |
 | `radar-theme` | localStorage | `light`／`dark`／`system` | `auth.js` | `auth.js` |
 | `radar-market-open` | localStorage | 市場數據展開的分類 | `views-market.js` | `views-market.js` |

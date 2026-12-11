@@ -433,6 +433,28 @@
     return ok({ role, kpis, highlights, widgets });
   }
 
+
+  // ---------------- 比較表（F58–F65：js/compare-core.js 的共用函式，網頁、agent、匯出同一份數字） ----------------
+  // 讀 real-data.js 的原始商品（REAL_DATA.products）；沒有載入時回 mock_missing
+  const core = () => window.CompareCore || fail("core_missing", "找不到 CompareCore，請確認已載入 js/compare-core.js");
+  const realProducts = () => ((window.REAL_DATA || {}).products) || fail("mock_missing", "找不到 REAL_DATA（real-data.js）");
+  const wrapCore = (f) => { try { return f(); } catch (e) { throw { code: e.code || "bad_request", message: e.message }; } };
+  // compareTable(ids, { rule, base }) → 比較表資料（docs/plan-比較表.md 2.1）
+  function mockCompareTable(ids = [], o = {}) { return ok(wrapCore(() => core().build(realProducts(), ids, { meta: (window.REAL_DATA || {}).meta, rule: o.rule, base: o.base }))); }
+  function mockFundsTable(ids = [], o = {}) { return ok(wrapCore(() => core().buildFunds(ids, { base: o.base }))); }
+  // similarProducts({ base, rule, limit, companies }) → { rule, base_id, ids, total }
+  function mockSimilarProducts(o = {}) { return ok(wrapCore(() => core().similar(realProducts(), o))); }
+  // compareExport(table, { title, exported_at }) → R.exportXLSX 用的 sheets（原始數值、逐年、來源、說明）
+  function mockCompareExport(table, o = {}) { return ok(wrapCore(() => core().exportSheets(table, o))); }
+  // compareCatalog() → 比較表挑商品用的清單：{ products:[{id,name,company,company_name,line,line_name,cur,sub,is_self}], funds:[…] }
+  function mockCompareCatalog() {
+    const C = core();
+    return ok({
+      products: realProducts().map((p) => ({ id: p.id, name: p.short && p.auto ? p.short : p.name, company: p.co, company_name: C.coName(p.co), line: p.line, line_name: C.LINES[p.line] || p.line, cur: p.cur, sub: p.sub, is_self: p.co === "cardif" })),
+      funds: C.FUNDS.map((f) => ({ id: f.id, name: f.name, type: f.type, type_name: C.FUND_TYPES[f.type], cur: f.cur, risk: f.risk })),
+    });
+  }
+
   // ---------------- 對外介面 ----------------
   window.API = {
     CONFIG, LINES, ROLES,
@@ -447,6 +469,11 @@
     diffProduct: route("diffProduct", mockDiffProduct,
       (id, from, to) => http("GET", `/products/${id}/diff?from=${from || ""}&to=${to || ""}`)),
     compare: route("compare", mockCompare, (ids) => http("POST", "/compare", { product_ids: ids })),
+    compareTable: route("compareTable", mockCompareTable, null),
+    fundsTable: route("fundsTable", mockFundsTable, null),
+    similarProducts: route("similarProducts", mockSimilarProducts, null),
+    compareCatalog: route("compareCatalog", mockCompareCatalog, null),
+    compareExport: route("compareExport", mockCompareExport, null),
     marketPeers: route("marketPeers", mockMarketPeers,
       (f = {}) => http("GET", `/market/peers?line=${f.line || ""}&product_type=${encodeURIComponent(f.product_type || "")}`)),
     listRates: route("listRates", mockListRates, (f = {}) => http("GET", "/rates?line=" + (f.line || ""))),

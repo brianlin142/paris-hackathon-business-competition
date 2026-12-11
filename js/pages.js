@@ -1,9 +1,9 @@
 /*
  * js/pages.js － 改用 API 的頁面
  *   #event?id=     事件詳細：完整事件卡＋相關商品＋交辦紀錄
- *   #products      商品清單：依公司、險種、已追蹤公司篩選，勾選 2–4 張並排比較
+ *   #products      商品清單：依公司、險種、已追蹤公司篩選，勾選 2–10 張並排比較
  *   #product?id=   商品詳細：規格表、版本紀錄與差異、相關事件
- *   #compare?ids=  並排比較：差異欄位整列標底色＋AI 比較摘要
+ *   #compare 比較表在 js/compare.js；這裡留商品開發用的規格定位與機制矩陣（R.compareDevTools）
  * 資料只透過 window.API 取得。
  */
 (function () {
@@ -18,9 +18,10 @@
   // 有上一頁就回上一頁，直接開網址進來的就回首頁
   document.addEventListener("click", (e) => { if (e.target.closest("[data-back]")) { e.preventDefault(); if (history.length > 1) history.back(); else location.hash = "home"; } });
 
-  // 比較清單（商品清單勾選、商品詳細「加入比較」共用；最多 4 張）
+  // 比較清單（商品清單勾選、商品詳細「加入比較」共用；最多 10 張，F59）
+  const MAXPICK = (window.CompareCore || {}).MAX || 10;
   const picked = [];
-  const pick = (id) => { if (picked.includes(id)) return false; if (picked.length >= 4) picked.shift(); picked.push(id); return true; };
+  const pick = (id) => { if (picked.includes(id)) return false; if (picked.length >= MAXPICK) picked.shift(); picked.push(id); return true; };
   const compareHref = (ids) => `#compare?ids=${ids.map(encodeURIComponent).join(",")}`;
 
   // ================= 事件詳細 =================
@@ -56,7 +57,7 @@
   });
 
   // ================= 商品清單 =================
-  // 篩選：關鍵字（商品名稱）、公司、險種、全部／已追蹤（帳戶 → 追蹤與通知裡追蹤的公司）；每頁 30 筆；勾選 2–4 張可並排比較
+  // 篩選：關鍵字（商品名稱）、公司、險種、全部／已追蹤（帳戶 → 追蹤與通知裡追蹤的公司）；每頁 30 筆；勾選 2–10 張可並排比較
   const pf = { q: "", company: "", line: "", follow: "", page: 1 };
   // 其他頁面帶篩選條件進商品資料庫（例如競爭公司的「看全部」、利率頁的公司列）
   R.productFilter = (o) => Object.assign(pf, { q: "", company: "", line: "", follow: "", page: 1 }, o);
@@ -113,7 +114,7 @@
           <td>${esc(p.company_name)}</td><td><a href="#product?id=${encodeURIComponent(p.id)}">${esc(p.name)}</a></td><td>${esc(U.lineName(p.line))}</td><td>${esc(p.currency)}</td>
           <td>${esc((p.channels || []).map((c) => t(CHANNEL[c] || c)).join("、"))}</td><td class="tnum">${U.fmtDate(p.launch_date)}</td><td>${esc(t(STATUS[p.status] || p.status))}</td></tr>`).join("")}</tbody></table></div>`;
     }, (box) => box.querySelectorAll("[data-pick]").forEach((c) => (c.onchange = () => {
-      if (c.checked) { pick(c.dataset.pick); if (picked.length === 4) box.querySelectorAll("[data-pick]").forEach((x) => (x.checked = picked.includes(x.dataset.pick))); }
+      if (c.checked) { pick(c.dataset.pick); if (picked.length === MAXPICK) box.querySelectorAll("[data-pick]").forEach((x) => (x.checked = picked.includes(x.dataset.pick))); }
       else picked.splice(picked.indexOf(c.dataset.pick), 1);
       updatePicked(v);
     })));
@@ -196,82 +197,7 @@
     }));
   }
 
-  // ================= 並排比較 =================
-  R.ROUTES.compare = (v) => {
-    const fromUrl = (R.param("ids") || "").split(",").map((s) => s.trim()).filter(Boolean);
-    const ids = fromUrl.length ? fromUrl : picked.length >= 2 ? picked.slice() : null;
-    if (!ids) {   // 沒指定商品：預設放法巴一張投資型商品和兩張同險種細類的競品
-      v.innerHTML = U.loadingHTML();
-      API.marketPeers({ line: "investment" }).then((r) => {
-        const self = r.data.find(isSelf);
-        const rest = self ? r.data.filter((p) => !isSelf(p) && p.specs.product_type === self.specs.product_type).slice(0, 2) : r.data.slice(0, 2);
-        location.hash = compareHref([self].concat(rest).filter(Boolean).map((p) => p.id)).slice(1);
-      }).catch((e) => { v.innerHTML = U.errorHTML(e); });
-      return;
-    }
-    v.innerHTML = `<div class="ph"><div><div class="eyebrow">${t("D・競品比較")}</div><h1>${t("並排比較")}</h1><p>${t("選 2–4 張商品，差異欄位整列標底色；可請 AI 做比較分析。下方是給商品開發用的規格定位與機制矩陣。")}</p></div></div>
-      <section class="card"><div class="row" id="cmpPicked"></div></section>
-      <section class="card"><div class="card-h"><h2>${t("規格對照")}</h2><div class="row"><span class="note"><span class="sw" style="background:var(--warn-soft);border:1px solid var(--warn)"></span> ${t("有差異的欄位")}</span><button class="btn sm primary" type="button" id="cmpAI" disabled>${t("AI 比較分析")}</button></div></div><div id="cmpTable"></div><div id="cmpAIOut"></div></section>
-      <section class="card" id="cmpPos"><div class="card-h"><h2>${t("規格定位：草案 vs 市場")}</h2><span class="note">${t("商品開發・調整草案規格，看每個欄位在同險種商品中的位置")}</span></div><div id="posBody"></div></section>
-      <section class="card" id="cmpMx"><div class="card-h"><h2>${t("機制矩陣")}</h2><span class="note">${t("各公司銷售中的同險種商品，有這個機制的張數與比例")}</span></div><div id="mxBody"></div></section>`;
-    const go = (next) => { location.hash = compareHref(next).slice(1); };
-    const table = v.querySelector("#cmpTable");
-    // 已選商品：可移除（至少留 2 張）、可新增（最多 4 張）；比較失敗時也能在這裡調整
-    API.listProducts({}).then((all) => {
-      const box = v.querySelector("#cmpPicked"); if (!box) return;
-      const byId = new Map(all.data.map((x) => [x.id, x]));
-      box.innerHTML = ids.map((id) => { const p = byId.get(id) || { id, name: id, company_name: t("未知商品") };
-        return `<span class="chip ${isSelf(p) ? "on" : ""}">${esc(p.company_name)}｜${esc(p.name)}${ids.length > 2 ? `<button class="chip-x" type="button" data-rm="${esc(id)}" aria-label="${t("移除")} ${esc(p.name)}">✕</button>` : ""}</span>`; }).join("")
-        + (ids.length < 4 ? `<label class="sr" for="cmpAdd">${t("加入商品")}</label><select id="cmpAdd"><option value="">${t("＋ 加入商品")}</option>${all.data.filter((x) => !ids.includes(x.id)).map((x) => `<option value="${esc(x.id)}">${esc(x.company_name)}｜${esc(x.name)}</option>`).join("")}</select>` : "");
-      box.querySelectorAll("[data-rm]").forEach((b) => (b.onclick = () => go(ids.filter((x) => x !== b.dataset.rm))));
-      const add = box.querySelector("#cmpAdd"); if (add) add.onchange = () => add.value && go(ids.concat(add.value));
-    }).catch(() => {});
-    U.loadInto(table, async () => {
-      let r;
-      r = (await API.compare(ids)).data;
-      const ps = r.products;
-      bindCompareAI(v, r);
-      const diff = new Set(r.differing_fields);
-      if (!r.fields.length) return `<div class="empty">${t("這幾張商品都還沒有規格資料")}</div>`;
-      const head = `<tr><th scope="col">${t("欄位")}</th>${ps.map((p) => `<th scope="col" class="${isSelf(p) ? "self-col" : ""}">${prodLink(p)} ${selfTag(p)}</th>`).join("")}</tr>`;
-      const meta = [["公司", (p) => p.company_name], ["險種", (p) => U.lineName(p.line)], ["幣別", (p) => p.currency]]
-        .map(([label, f]) => `<tr><th scope="row">${t(label)}</th>${ps.map((p) => `<td>${esc(f(p))}</td>`).join("")}</tr>`).join("");
-      const rows = r.fields.map((k) => `<tr class="${diff.has(k) ? "diff-row" : ""}"><th scope="row">${esc(t(U.SPEC_LABEL[k] || k))}${diff.has(k) ? `<span class="sr">${t("（有差異）")}</span>` : ""}</th>${ps.map((p) => `<td>${esc(U.specValue((p.latest_specs || {})[k]))}</td>`).join("")}</tr>`).join("");
-      return `<div class="tw"><table class="t cmp-t"><thead>${head}</thead><tbody>${meta}${rows}</tbody></table></div><p class="note" style="margin-top:6px">${t("共 {n} 個欄位，{d} 個有差異", { n: r.fields.length, d: r.differing_fields.length })}</p>`;
-    });
-    devTools(v, ids, go);
-  };
-
-  // AI 比較分析：按了才產生（不在每次開頁時呼叫模型）。給模型的資料＝並排的規格＋同險種細類的市場中位數
-  function bindCompareAI(v, r) {
-    const btn = v.querySelector("#cmpAI"), out = v.querySelector("#cmpAIOut");
-    if (!btn) return;
-    btn.disabled = false;
-    btn.onclick = async () => {
-      btn.disabled = true;
-      out.innerHTML = `<div class="ai-out" style="margin-top:14px"><span class="thinking">${t("AI 分析中，約 10–30 秒…")}</span></div>`;
-      const lab = (k) => U.SPEC_LABEL[k] || k;
-      const rows = r.products.map((p) => `[${p.id}] ${p.company_name}｜${p.name}｜${U.lineName(p.line)}｜${p.currency}｜` +
-        Object.entries(p.latest_specs || {}).map(([k, x]) => `${lab(k)}:${U.specValue(x)}`).join("｜"));
-      let market = "";
-      try {   // 同險種細類的市場中位數，讓 AI 知道「高或低」是相對誰
-        const types = [...new Set(r.products.map((p) => (p.latest_specs || {}).product_type).filter(Boolean))];
-        const peers = (await API.marketPeers({ line: "investment" })).data;
-        market = types.map((ty) => { const ps = peers.filter((p) => p.specs.product_type === ty);
-          const med = (k) => { const xs = ps.map((p) => p.specs[k]).filter((x) => typeof x === "number").sort((a, b) => a - b); return xs.length ? xs[Math.floor(xs.length / 2)] : "—"; };
-          const share = (k) => Math.round((ps.filter((p) => p.specs[k] === "有").length / (ps.length || 1)) * 100);
-          return `${ty}（銷售中 ${ps.length} 張）：前置費用中位數 ${med("fee_front_pct")}%、解約費用上限中位數 ${med("surrender_max_pct")}%、有提解／撥回 ${share("has_distribution")}%、停利 ${share("has_stop_profit")}%、加值給付 ${share("has_bonus")}%、最低身故保證 ${share("has_min_death_guarantee")}%`; }).join("\n");
-      } catch (e) { /* 沒有市場資料也照樣分析 */ }
-      const prompt = `${R.SYS}\n\n請比較下列商品，寫給法巴商品開發團隊看（Markdown，400 字內）：\n## 一句話結論\n## 各商品優勢與劣勢（表格：商品｜優勢｜劣勢）\n## 和市場比\n## 對法巴商品設計的建議（3 點，具體到欄位）\n每個事實後附商品編號，例如 [${r.products[0].id}]。資料只有條款載明的欄位，沒寫的不要推測。\n\n商品：\n${rows.join("\n")}\n\n同險種市場：\n${market || "（無）"}`;
-      try {
-        const res = await R.AI.run({ feature: "D2 比較分析", prompt, cache: false,
-          demo: t("示範模式：目前沒有連上 AI。登入團隊密碼後，這裡會產生 AI 比較分析。"),
-          onText: ({ text }) => (out.innerHTML = `<div class="ai-out md" style="margin-top:14px">${R.md(text)}</div>`) });
-        out.innerHTML = `<div class="ai-out" style="margin-top:14px"><div class="md">${R.md(res.text)}</div>${R.aiMeta(res)}</div>`;
-      } catch (e) { out.innerHTML = `<div class="callout crit" style="margin-top:14px">${esc(e.message || String(e))}</div>`; }
-      btn.disabled = false; btn.textContent = t("重新分析");
-    };
-  }
+  // 並排比較（#compare）在 js/compare.js（F59，2026-12-11 改版）；下面的規格定位、機制矩陣在比較表的「商品開發」分頁用（R.compareDevTools）
 
   // ================= 商品開發：規格定位、機制矩陣 =================
   // 資料是各公司官網條款的規則抽取（投資型）；草案的調整只存在這個瀏覽器分頁，不會寫回資料
@@ -379,4 +305,5 @@
     };
     drawPos(); drawMx();
   }
+  R.compareDevTools = devTools;
 })();

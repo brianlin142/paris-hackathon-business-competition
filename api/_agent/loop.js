@@ -76,7 +76,7 @@ export async function runAgent({ request, skill, complete = defaultComplete, reg
   const allowed = () => (active ? active.tools.filter((n) => registry.has(n)) : [...registry.keys()].filter((n) => n !== "use_skill")).concat(active ? [] : ["use_skill"]);
   const defs = () => allowed().map((n) => registry.get(n)).filter(Boolean).map((t) => ({ name: t.name, description: t.description, schema: t.schema }));
   const messages = [{ role: "system", content: systemPrompt(sk, preset) }, { role: "user", content: request }];
-  const refs = new Set(), evidence = [], steps = [], drafts = [], refInfo = {}, lastResult = {};
+  const refs = new Set(), evidence = [], steps = [], drafts = [], refInfo = {}, lastResult = {}, actions = [];
   let calls = 0, tokens = 0, stop = null, last = null, rounds = 0, prefer = null, roundErrors = [];
   if (preset) emit({ type: "skill", name: preset.name, by: "user" });
 
@@ -116,6 +116,7 @@ export async function runAgent({ request, skill, complete = defaultComplete, reg
         }
       }
       for (const x of (result && result.refs) || []) refs.add(x);
+      if (result && result.ui_action && !result.error) actions.push(result.ui_action); // F67：操作網站的動作交給前端照做（只改畫面，不改資料）
       for (const x of (result && Array.isArray(result.results) && result.results) || []) if (x.ref && /^K/.test(x.ref)) refInfo[x.ref] = { path: x.path, url: x.url || null, date: x.date || null }; // 知識庫段落：前端點了開原文
       if (call.name !== "use_skill") { evidence.push(JSON.stringify(result)); if (result && !result.error) lastResult[call.name] = result; }
       const step = { type: "step", step: calls, tool: call.name, args: call.args, summary: summarize(call.name, result), ms: Date.now() - t1, ...(result && result.error ? { error: result.error } : {}) };
@@ -132,14 +133,14 @@ export async function runAgent({ request, skill, complete = defaultComplete, reg
   }
   const outName = (active || sk.get(DEFAULT_SKILL) || {}).output || "research";
   let result = parseFinal(last && last.text), formatErrors = [];
-  if (!result) { formatErrors = ["模型沒有回 JSON"]; result = { not_found: false, answer: (last && last.text) || "（沒有產生結果）", sources: [], followups: [] }; }
+  if (!result) { formatErrors = ["模型沒有回 JSON"]; result = outName === "operate" ? { reply: (last && last.text) || "（沒有產生結果）" } : { not_found: false, answer: (last && last.text) || "（沒有產生結果）", sources: [], followups: [] }; }
   else formatErrors = validate(OUTPUTS[outName], result);
   normalizeAll(result); // 有的模型寫【M-rates】、［P101］：所有文字欄位統一成 [ ]
   if (incomplete) result.incomplete = incomplete;
   const check = verify(outName === "research" ? result.answer || "" : textOf(result), refs, evidence.join("\n"));
   const table = TABLE_FROM[outName] && lastResult[TABLE_FROM[outName]]; // 程式算的表（比較表、受影響商品），前端直接畫
   const final = { type: "final", skill: active ? active.name : DEFAULT_SKILL, output: outName, result, ...(formatErrors.length ? { format_errors: formatErrors } : {}),
-    ...(table ? { data: table } : {}), ...(drafts.length ? { drafts } : {}), ...(Object.keys(refInfo).length ? { ref_info: refInfo } : {}), tool_calls: calls, rounds, tokens, ms: Date.now() - t0, provider: last && last.provider, model: last && last.model, refs: [...refs] };
+    ...(table ? { data: table } : {}), ...(drafts.length ? { drafts } : {}), ...(actions.length ? { actions } : {}), ...(Object.keys(refInfo).length ? { ref_info: refInfo } : {}), tool_calls: calls, rounds, tokens, ms: Date.now() - t0, provider: last && last.provider, model: last && last.model, refs: [...refs] };
   emit(final);
   emit({ type: "verify", ...check });
   return { ...final, verify: check, steps, messages };

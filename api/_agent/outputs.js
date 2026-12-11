@@ -25,6 +25,10 @@ export const OUTPUTS = {
       suggestions: strs,
     },
   },
+  operate: { // F67 操作網站：動作由 ui_action 工具產生、執行迴圈收進 final.actions；AI 只寫一句回覆
+    type: "object", required: ["reply"],
+    properties: { reply: { type: "string", minLength: 1 }, not_found: { type: "boolean" } },
+  },
   reg_impact: { // F48 法規影響評估（受影響商品由 reg_impact_products 程式比對）
     type: "object", required: ["reg_id", "summary", "impact", "review", "owner", "actions"],
     properties: { reg_id: str, summary: str, impact: str, review: strs, owner: str, actions: strs },

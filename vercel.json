@@ -5,7 +5,7 @@
     },
     "api/agent.js": {
       "maxDuration": 300,
-      "includeFiles": "{real-data.js,agent/**}"
+      "includeFiles": "{real-data.js,agent/**,js/compare-core.js}"
     }
   },
   "rewrites": [

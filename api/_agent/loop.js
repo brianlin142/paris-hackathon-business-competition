@@ -67,9 +67,15 @@ const parseFinal = (t) => {
 };
 
 /** 跑一次 agent。opts：{ request, skill（使用者指定的 skill 名稱）, complete, registry, skills, budget, emit, signal, picked,
- *  ctx（傳給每個工具的範圍，F72）, finish（(result, evidence) → { result, check }：這種產出自己的查證，取代 verify） } */
-export async function runAgent({ request, skill, complete = defaultComplete, registry = DEFAULT_REGISTRY, skills, budget = BUDGET, emit = () => {}, signal, picked, ctx = {}, finish } = {}) {
+ *  backup（主要模型忙碌時用同一家的短任務模型接著跑，F72）, ctx（傳給每個工具的範圍，F72）, finish（(result, evidence) → { result, check }：這種產出自己的查證，取代 verify） } */
+export async function runAgent({ request, skill, complete = defaultComplete, registry = DEFAULT_REGISTRY, skills, budget = BUDGET, emit = () => {}, signal, picked, ctx = {}, finish, backup } = {}) {
   const t0 = Date.now();
+  const avoid = new Set();   // 這次執行裡逾時過的模型不再試，不然每一步都要再等一次
+  const ask = async (o) => {
+    const note = (list) => { for (const a of list || []) if (a.code === "timeout") avoid.add(`${a.provider}:${a.model}`); };
+    try { const r = await complete({ ...o, signal, picked, prefer, ...(backup ? { backup, avoid } : {}) }); if (backup) note(r.attempts); return r; }
+    catch (e) { if (backup) note(e.attempts); throw e; }
+  };
   const sk = skills || loadAll().skills;
   const preset = skill ? sk.get(skill) : null;
   if (skill && !preset) throw Object.assign(new Error("沒有這個 skill：" + skill), { code: "bad_skill" });
@@ -86,7 +92,7 @@ export async function runAgent({ request, skill, complete = defaultComplete, reg
     if (tokens >= budget.tokens) { stop = `token 已達上限 ${budget.tokens}`; break; }
     if (Date.now() - t0 >= budget.ms) { stop = `時間已達上限 ${Math.round(budget.ms / 1000)} 秒`; break; }
     let r;
-    try { r = await complete({ messages, tools: defs(), signal, picked, prefer }); }
+    try { r = await ask({ messages, tools: defs() }); }
     catch (e) {
       if (e.code === "cancelled" || !calls) throw e;          // 還沒查到任何資料就失敗：照常回錯誤
       roundErrors.push(e.code || "upstream_error");
@@ -130,20 +136,29 @@ export async function runAgent({ request, skill, complete = defaultComplete, reg
   if (stop) { // 預算用完：不給工具，請模型用目前的資料交出結果
     incomplete = stop;
     messages.push({ role: "user", content: `（系統）${stop}，不能再呼叫工具。請只根據目前的工具結果交出最終 JSON，並在答案最後說明還沒查到、沒做完的部分。` });
-    try { last = await complete({ messages, signal, picked, prefer }); rounds++; tokens += (last.usage && (last.usage.in + last.usage.out)) || 0; } catch (e) { last = null; }
+    try { last = await ask({ messages }); rounds++; tokens += (last.usage && (last.usage.in + last.usage.out)) || 0; } catch (e) { last = null; }
   }
   const outName = (active || sk.get(DEFAULT_SKILL) || {}).output || "research";
   let result = parseFinal(last && last.text), formatErrors = [];
   if (finish && last && (!result || validate(OUTPUTS[outName], result).length)) {   // 要給畫面用的結構化產出：格式不對時請模型重寫一次
     const why = result ? validate(OUTPUTS[outName], result).slice(0, 5).join("；") : "不是 JSON";
     messages.push({ role: "assistant", content: last.text || "（空白）" }, { role: "user", content: `（系統）輸出格式不對：${why}。請只回一個符合 skill「輸出格式」的 JSON，不要其他文字。` });
-    try { const again = await complete({ messages, signal, picked, prefer }); rounds++; tokens += (again.usage && (again.usage.in + again.usage.out)) || 0; const x = parseFinal(again.text); if (x) { result = x; last = again; } } catch (e) { if (e.code === "cancelled") throw e; }
+    try { const again = await ask({ messages }); rounds++; tokens += (again.usage && (again.usage.in + again.usage.out)) || 0; const x = parseFinal(again.text); if (x) { result = x; last = again; } } catch (e) { if (e.code === "cancelled") throw e; }
   }
   if (!result) { formatErrors = ["模型沒有回 JSON"]; result = outName === "operate" ? { reply: (last && last.text) || "（沒有產生結果）" } : { not_found: false, answer: (last && last.text) || "（沒有產生結果）", sources: [], followups: [] }; }
   else formatErrors = validate(OUTPUTS[outName], result);
   normalizeAll(result); // 有的模型寫【M-rates】、［P101］：所有文字欄位統一成 [ ]
   if (incomplete) result.incomplete = incomplete;
-  const done = finish ? finish(result, evidence.join("\n")) : null;
+  let done = finish ? finish(result, evidence.join("\n")) : null;
+  if (done && !formatErrors.length && !incomplete && done.check.flagged.length && Date.now() - t0 < budget.ms) {   // 查證沒過的列給模型修正一次，再查證一次；修完沒有比較好就用原來的
+    const list = done.check.flagged.slice(0, 20).map((f) => `- ${f.id || ""} ${f.problem}`).join("\n");
+    messages.push({ role: "assistant", content: last.text }, { role: "user", content: `（系統）程式查證後有這些問題：\n${list}\n請從上面工具結果的原文逐字複製連續的一段來修正（不要改字、不要接兩段、不要加「...」）；工具結果裡沒有的就把那一格的 value 與 quote 給 null，不確定的商品拿掉。回完整的 JSON，不要其他文字。` });
+    try {
+      const again = await ask({ messages }); rounds++; tokens += (again.usage && (again.usage.in + again.usage.out)) || 0;
+      const x = parseFinal(again.text);
+      if (x && !validate(OUTPUTS[outName], x).length) { normalizeAll(x); const d2 = finish(x, evidence.join("\n")); if (d2.check.flagged.length < done.check.flagged.length && d2.result.picks.length >= done.result.picks.length) { done = d2; last = again; } }
+    } catch (e) { if (e.code === "cancelled") throw e; }
+  }
   if (done) result = done.result;
   const check = done ? done.check : verify(outName === "research" ? result.answer || "" : textOf(result), refs, evidence.join("\n"));
   const table = TABLE_FROM[outName] && lastResult[TABLE_FROM[outName]]; // 程式算的表（比較表、受影響商品），前端直接畫

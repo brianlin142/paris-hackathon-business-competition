@@ -51,14 +51,16 @@ export const search_clauses = {
 export const read_clause = {
   name: "read_clause", readOnly: true, maxChars: 9000,
   description: "讀一張商品的條款原文。只給 id：回條文目錄（條號、標題、頁碼）；給 article（條號「二十」或標題關鍵字「保單借款」）：回那一條全文；給 page：回那一頁起的全文（pages 1–3 頁，附表常在最後幾頁）。",
-  schema: { type: "object", additionalProperties: false, required: ["id"], properties: { id: { type: "string" }, article: { type: "string", minLength: 1, maxLength: 30 }, page: { type: "integer", minimum: 1 }, pages: { type: "integer", minimum: 1, maximum: 3 } } },
+  schema: { type: "object", additionalProperties: false, required: ["id"], properties: { id: { type: "string" }, article: { type: "string", minLength: 1, maxLength: 80 }, page: { type: "integer", minimum: 1 }, pages: { type: "integer", minimum: 1, maximum: 3 } } },
   run({ id, article, page, pages = 1 }, ctx) {
     if (!known(ctx, id)) return { error: "不在候選範圍：" + id, refs: [] };
     const d = doc(id), p = site().products.find((x) => x.id === id);
     if (!d) return { error: `${id} 沒有收錄條款全文`, refs: [] };
     const CAP = 7500, n = d.starts.length, cut = (s) => (s.length > CAP ? s.slice(0, CAP) : s);
     if (article) {
-      const k = squash(article).replace(/^第|條$/g, ""), i = d.arts.findIndex((a) => a.no === k || (k.length >= 2 && squash(a.title).includes(k)));
+      const k = squash(article).replace(/^第|條$/g, ""), m = k.match(/^([〇零一二三四五六七八九十百\d]+(?:條之[一二三四五六七八九十\d]+)?)條?(.+)$/);   // 也收整串「二十二 標題」（模型常照目錄抄）
+      let i = d.arts.findIndex((a) => a.no === k || (k.length >= 2 && squash(a.title).includes(k)));
+      if (i < 0 && m) i = d.arts.findIndex((a) => a.no === m[1]);
       if (i < 0) return { error: `找不到「${article}」這一條`, articles: d.arts.map((a) => `第${a.no}條 ${a.title}`), refs: [id] };
       const a = d.arts[i], text = d.raw.slice(a.at, (d.arts[i + 1] || { at: d.raw.length }).at);
       return { ...label(p), article: `第${a.no}條 ${a.title}`, page: a.page, text: cut(text), ...(text.length > CAP ? { truncated: true, note: "這一條太長，後面用 page 讀" } : {}), refs: [id] };

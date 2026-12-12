@@ -20,7 +20,13 @@
 - 核心 `js/compare-core.js` 加 `attrList()`、`sameAs()`、`withExtra()`；拿掉 `RULES`、`FUND_RULES`、`ruleForRole`。新檔 `js/workbench.js`。
 - 條款全文：`tools/clause_text.mjs` → `data/clauses/text.json.br`（248 份，13.1 MB 壓成 215 KB）。在 248 份裡搜一次約 0.2 秒。
 - agent：工具 `list_candidates`、`search_clauses`、`read_clause`，skill `similar`，`api/_agent/similar.js` 準備與查證；執行迴圈加 `ctx`、`finish`、工具自己的 `maxChars`。
-- 驗證：CP06、CP14 改寫，加 CP17（假模型走完整條路）；無頭 Chrome 走過只勾選、打字＋勾選、只打字直接建表、投資標的、英文介面、點原文開 PDF 有螢光底，沒有錯誤。**真的 AI 還沒測**：本機沒有金鑰，正式網站要先部署才有新的 skill。
+- 驗證：CP06、CP14 改寫，加 CP17（假模型走完整條路）；無頭 Chrome 走過只勾選、打字＋勾選、只打字直接建表、投資標的、英文介面、點原文開 PDF 有螢光底，沒有錯誤。
+- 用真的 Gemini 試 5 題（保證身故、撥回＋復效、保單借款、投資標的、失能豁免）與瀏覽器 2 題，都能做出結果；依結果改了：
+  - `api/_ai/providers.js` 的舊 bug：Gemini 一次呼叫多個工具時只有第一個帶簽章，程式誤認成別家的，把 Gemini 排除（所有 agent 都受影響）。
+  - 工作台加 `backup`：`gemini-3.5-flash` 限流或沒回應時，同一步改用 `gemini-3.1-flash-lite`；逾時過的模型這次不再試。
+  - 「條款沒寫」也由程式查證（`rows[].terms` 在全文找不到才算），不然顯示「未能查證」；查證沒過時請模型修正一次。
+  - `read_clause` 收「條號＋標題」整串；skill 要求一次呼叫多個工具、符合的多挑幾張。
+- **待辦**：測試用的 Gemini 金鑰是免費方案，`gemini-3.5-flash` 每分鐘 5 次、每天 20 次，`gemini-3.1-flash-lite` 每分鐘 15 次；工作台一次要 3–8 次。測試大多是 flash-lite 回答的，挑的張數偏少（2–4 張）。金鑰開付費後品質與張數要再看一次。
 
 ### 2026-12-12 更正爬蟲抽錯的值（F73）
 - F71 把原文放到每一格後，發現有的值跟條款不一樣；使用者同意更正。`real-data.js` 不能手改（下次匯出會蓋掉），所以新增 `js/data-fixes.js`，網頁、agent、`tools/extract_clauses.mjs` 讀完資料後套用。

@@ -276,6 +276,14 @@ const foreign = [{ role: "user", content: "q" }, { role: "assistant", content: "
 check("對話裡有別家產生的工具呼叫（沒有 thought_signature）→ 跳過 Gemini", P.plan({ messages: foreign, tools: [TOOL] }).map((x) => x.provider).join() === "groq,ollama");
 const own = JSON.parse(JSON.stringify(foreign)); own[1].tool_calls[0].extra_content = { google: { thought_signature: "S" } };
 check("工具呼叫是 Gemini 自己的 → 照常先用 Gemini", P.plan({ messages: own, tools: [TOOL] })[0].provider === "gemini");
+const par = JSON.parse(JSON.stringify(own)); par[1].tool_calls.push({ id: "y", type: "function", function: { name: "get_rates", arguments: "{}" } });
+check("Gemini 一次呼叫多個工具、只有第一個帶簽章 → 還是 Gemini 的，不跳過", P.plan({ messages: par, tools: [TOOL] })[0].provider === "gemini");
+const bk = (o) => P.plan({ tools: [TOOL], only: "gemini", backup: true, ...o }).map((x) => x.model).join();
+check("backup：同一家的短任務模型當備援；逾時過的（avoid）跳過，全部都逾時過就照常試", bk() === "gemini-3.5-flash,gemini-3.1-flash-lite" && bk({ avoid: new Set(["gemini:gemini-3.5-flash"]) }) === "gemini-3.1-flash-lite" && bk({ avoid: new Set(["gemini:gemini-3.5-flash", "gemini:gemini-3.1-flash-lite"]) }) === "gemini-3.5-flash,gemini-3.1-flash-lite" && P.plan({ tools: [TOOL], only: "gemini" }).length === 1);
+const seenAvoid = [];
+fm = async (o) => { seenAvoid.push([o.backup, [...(o.avoid || [])].join()]); return seenAvoid.length === 1 ? { text: "", toolCalls: [call("get_rates", {})], usage: { in: 1, out: 1 }, provider: "gemini", model: "b", attempts: [{ provider: "gemini", model: "a", ok: false, code: "timeout" }, { provider: "gemini", model: "b", ok: true }] } : { ...finalJSON({ answer: "x" }), toolCalls: [], usage: { in: 1, out: 1 }, provider: "gemini", model: "b" }; };
+await runAgent({ request: "x", complete: fm, backup: true });
+check("agent backup：逾時過的模型下一輪不再試", JSON.stringify(seenAvoid) === JSON.stringify([[true, ""], [true, "gemini:a"]]), JSON.stringify(seenAvoid));
 check("prefer：agent 同一次執行優先沿用上一輪成功的供應商", P.plan({ prefer: "groq", tools: [TOOL] }).map((x) => x.provider).join() === "groq,gemini,ollama");
 const seenPrefer = [];
 fm = async (o) => { seenPrefer.push(o.prefer); return seenPrefer.length === 1 ? { text: "", toolCalls: [call("list_news", { limit: 1 })], usage: { in: 1, out: 1 }, provider: "groq", model: "m" } : { ...finalJSON({ answer: "x" }), toolCalls: [], usage: { in: 1, out: 1 }, provider: "groq", model: "m" }; };

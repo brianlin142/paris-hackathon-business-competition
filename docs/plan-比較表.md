@@ -23,7 +23,7 @@
 | 13 | 後收費用：條款附表的保單管理費、保單行政費（F70，`findAdmin()`、`clauses.json` 的 `admin`、`back_fee` 改逐年、新增 `back_fee_fixed`、CP15） | 完成（2026-12-12） |
 | 14 | 其他條款欄位的原文段落與螢光底（F71，`tools/clause_quotes.mjs`、`data/clauses/quotes.json`、`API.compareQuotes`、CP16） | 完成（2026-12-12） |
 | 15 | 更正爬蟲抽錯的提解／撥回與前收費用率（F73，`js/data-fixes.js`、CP18） | 完成（2026-12-12） |
-| 16 | 相似商品工作台（F72，取代步驟 6、12；計畫見 [plan-相似商品工作台.md](plan-相似商品工作台.md)） | 程式完成（2026-12-12）；真的 AI 待上線後實測 |
+| 16 | 相似商品工作台（F72，取代步驟 6、12；計畫見 [plan-相似商品工作台.md](plan-相似商品工作台.md)） | 完成（2026-12-12） |
 
 ## 2. 做法
 

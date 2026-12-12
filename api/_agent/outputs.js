@@ -34,7 +34,7 @@ export const OUTPUTS = {
     properties: {
       understood: { type: "string", minLength: 1 }, not_found: { type: "boolean" },
       picks: { type: "array", maxItems: 9, items: { type: "object", required: ["id", "reason"], properties: { id: str, reason: str, quote: { type: ["string", "null"] } } } },
-      rows: { type: "array", maxItems: 6, items: { type: "object", required: ["label", "cells"], properties: { label: str,
+      rows: { type: "array", maxItems: 6, items: { type: "object", required: ["label", "cells"], properties: { label: str, terms: { type: ["array", "null"], items: str },
         cells: { type: "array", items: { type: "object", required: ["id"], properties: { id: str, value: { type: ["string", "null"] }, quote: { type: ["string", "null"] } } } } } } },
     },
   },

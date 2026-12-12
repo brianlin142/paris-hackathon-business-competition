@@ -226,10 +226,12 @@ export const assistantMessage = (r) => ({
 /** 工具結果訊息。 */
 export const toolMessage = (call, content) => ({ role: "tool", tool_call_id: call.id, name: call.name, content: typeof content === "string" ? content : JSON.stringify(content) });
 
-const foreignToolCalls = (messages) => (messages || []).some((m) => m.role === "assistant" && (m.tool_calls || []).some((c) => !(c.extra_content && c.extra_content.google)));
+// Gemini 一次呼叫多個工具時只有第一個帶 thought_signature（2026-12-12 實測），所以一則訊息裡有一個帶就算 Gemini 的
+const foreignToolCalls = (messages) => (messages || []).some((m) => m.role === "assistant" && (m.tool_calls || []).length && !m.tool_calls.some((c) => c.extra_content && c.extra_content.google));
 
-/** 這次要試的 [供應商, 模型] 清單。picked 是使用者在介面選的模型 id（choices() 裡的）。 */
-export function plan({ tier, images, picked, tools, only, prefer, messages } = {}) {
+/** 這次要試的 [供應商, 模型] 清單。picked 是使用者在介面選的模型 id（choices() 裡的）。
+ *  backup：同一家的短任務模型排在主要模型後面當備援（Gemini 免費方案每個模型各算每分鐘次數，F72）；avoid：不要再試的「供應商:模型」（全部都在裡面就照常試）。 */
+export function plan({ tier, images, picked, tools, only, prefer, messages, backup, avoid } = {}) {
   const hasImg = Boolean(images && images.length), wantTools = Boolean(tools && tools.length);
   let ids = order().filter((id) => (!hasImg || PROVIDERS[id].vision) && (!wantTools || PROVIDERS[id].tools));
   if (only) ids = ids.filter((id) => [].concat(only).includes(id));
@@ -248,12 +250,14 @@ export function plan({ tier, images, picked, tools, only, prefer, messages } = {
   };
   if (pick && ids.includes(pick.provider)) ids = [pick.provider].concat(ids.filter((id) => id !== pick.provider));
   if (prefer && ids.includes(prefer)) ids = [prefer].concat(ids.filter((id) => id !== prefer)); // agent：同一次執行優先沿用上一輪成功的供應商
-  return ids.map((id) => ({ provider: id, model: modelFor(id) }));
+  const all = ids.flatMap((id) => [...new Set([modelFor(id), ...(backup && !hasImg ? [PROVIDERS[id].quick()] : [])])].map((model) => ({ provider: id, model })));
+  const left = avoid && avoid.size ? all.filter((x) => !avoid.has(`${x.provider}:${x.model}`)) : all;
+  return left.length ? left : all;
 }
 
 /** 呼叫模型；前一家失敗而且還沒送出文字時換下一家。onText(片段) 收到串流文字。 */
-export async function complete({ messages, tier, images, picked, tools, onText, signal, only, route, prefer, firstByteMs = FIRST_BYTE_MS, retried = false } = {}) {
-  const steps = route || plan({ tier, images, picked, tools, only, prefer, messages }); // route：直接指定 [{provider, model}]（tools/probe_ai.mjs 用）
+export async function complete({ messages, tier, images, picked, tools, onText, signal, only, route, prefer, firstByteMs = FIRST_BYTE_MS, retried = false, backup, avoid } = {}) {
+  const steps = route || plan({ tier, images, picked, tools, only, prefer, messages, backup, avoid }); // route：直接指定 [{provider, model}]（tools/probe_ai.mjs 用）
   if (!steps.length) throw Object.assign(fail("no_key", 503, ""), { attempts: [] });
   const attempts = [], t0 = Date.now();
   let first = null;

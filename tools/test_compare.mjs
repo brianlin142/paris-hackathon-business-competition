@@ -291,11 +291,14 @@ else {
   check("CP17 查證原文：換行、空白、全形不影響；改一個字就不算；太短不算", cl.findQuote("P528", "要保人申請部分提領時，按下列方式處理").page > 0 && cl.findQuote("P528", "要保人申請部份提領時，按下列方式辦理") === null && cl.findQuote("P528", "要保人") === null && cl.findQuote("P9999", "要保人申請部分提領時") === null);
   check("CP17 數字查證：國字等於阿拉伯數字", JSON.stringify(sim.numsOf("百分之八十、九十%、2萬元、壹佰元、零點零八")) === JSON.stringify([80, 20000, 90, 100, 0.08]), JSON.stringify(sim.numsOf("百分之八十、九十%、2萬元、壹佰元、零點零八")));
   const q80 = "要保人繳交之保險費依總額 之八十%", r1 = pre.finish({ understood: "保證身故金", picks: [{ id: "P555", reason: "保證保費的 80%", quote: q80 }, { id: "P572", reason: "保證 87.5%", quote: "條款沒有寫這句話喔" }, { id: "P683", reason: "範圍外" }, { id: "P400", reason: "基準" }, { id: "P555", reason: "重複" }],
-    rows: [{ label: "保證身故給付", cells: [{ id: "P400", value: null }, { id: "P555", value: "保費的 80%", quote: q80 }, { id: "P572", value: "保費的 95%", quote: "要保人繳交之保險費總額" }] }, { label: "編的", cells: [{ id: "P555", value: "有", quote: "這是模型自己編出來的條文" }] }] }, "");
+    rows: [{ label: "保證身故給付", terms: ["保證最低|保證身故"], cells: [{ id: "P400", value: null }, { id: "P555", value: "保費的 80%", quote: q80 }, { id: "P572", value: "保費的 95%", quote: "要保人繳交之保險費總額" }] }, { label: "編的", cells: [{ id: "P555", value: "有", quote: "這是模型自己編出來的條文" }] }] }, "");
   check("CP17 範圍外、基準、重複的不收；原文查得到的留下並帶頁碼", r1.result.picks.map((x) => x.id).join() === "P555,P572" && r1.result.picks[0].page === 2 && r1.check.flagged.some((f) => f.id === "P683"), JSON.stringify(r1));
   check("CP17 編的原文拿掉、理由的數字查不到要標出來", !r1.result.picks[1].quote && r1.result.picks[1].number_unverified === true && !r1.result.picks[0].number_unverified);
   const c1 = r1.result.rows[0].cells;
   check("CP17 並排比較：條款沒寫、數字對得上、數字不在原文裡（改成見條款）；整列都查不到的不放", r1.result.rows.length === 1 && c1.P400.status === "absent" && c1.P555.status === "ok" && c1.P572.status === "see" && !c1.P572.value && c1.P572.page > 0, JSON.stringify(c1));
+  const none = (terms, value) => pre.finish({ understood: "x", picks: [{ id: "P555", reason: "x" }], rows: [{ label: "復效", terms, cells: [{ id: "P400", value }, { id: "P555", value: "有", quote: q80 }] }] }, "").result.rows[0].cells.P400.status;
+  check("CP17 「條款沒寫」要查證：全文找得到、或沒給找法 → 未能查證；寫「無」也一樣", none(["復效|恢復"], null) === "unverified" && none(undefined, null) === "unverified" && none(["復效|恢復"], "無") === "unverified" && none(["保證最低"], "無") === "absent");
+  check("CP17 read_clause：條號加標題整串也讀得到", REGISTRY.get("read_clause").run({ id: "P528", article: "第二十一條 申請部分提領的辦法" }).article.startsWith("第二十一條"));
   const b0 = CC.build(X.products, ["P400", "P555", "P572", "P683"], { meta: X.meta, docs }), bx = CC.withExtra(b0, r1.result), g = bx.groups[0], v = g.rows[0].cells;
   check("CP17 比較表多一組「AI 讀條款」：放第一組、來源類別是 AI、點得開原文與頁碼、原本的表不變", g.id === "ai" && v.P555.display === "保費的 80%" && v.P555.source.kind === "ai" && v.P555.source.excerpt === q80 && /#page=2$/.test(v.P555.source.url) && v.P400.display === "條款未載明" && v.P572.display === "見條款" && v.P683.display === "未比對" && b0.groups[0].id !== "ai" && bx.source_kinds.some((k) => k.kind === "ai") && CC.withExtra(b0, null) === b0);
   const ex = CC.exportSheets(bx);
@@ -313,6 +316,11 @@ else {
   check("CP17 模型沒回 JSON：請它重寫一次", o.result.picks.length === 1 && !o.result.failed);
   o = await runAgent({ ...pre, skill: "similar", complete: play([ans("我找到了")]) });
   check("CP17 重寫還是不對：回 failed，不把沒查證的內容交給畫面", o.result.failed === true && !o.result.picks.length);
+  const badq = { ...good, picks: [{ ...good.picks[0], quote: "這是模型自己編出來的條文" }] };
+  seen.length = 0; o = await runAgent({ ...pre, skill: "similar", complete: play([ans(badq), ans(good)]) });
+  check("CP17 查證沒過：告訴模型哪裡不對、修正一次再查證", seen.length === 2 && /引用的原文不在條款裡/.test(seen[1].messages.at(-1).content) && o.result.picks[0].page === 2 && o.verify.ok);
+  seen.length = 0; o = await runAgent({ ...pre, skill: "similar", complete: play([ans(badq)]) });
+  check("CP17 修正後還是沒過：只修一次，沒查到的原文不給畫面", seen.length === 2 && !o.result.picks[0].quote && !o.verify.ok);
   const { POST } = await import("../api/agent.js"); process.env.OLLAMA_API_KEY = "x"; delete process.env.ACCESS_CODE;
   const post = (b) => POST(new Request("http://x/api/agent", { method: "POST", body: JSON.stringify(b) }));
   check("CP17 /api/agent：input 不對回 400", (await post({ skill: "similar", input: { base: "P400" } })).status === 400 && (await post({ skill: "similar" })).status === 400);

@@ -12,7 +12,7 @@
 | 4 | skill `similar`、輸出格式、`api/_agent/similar.js`（準備與查證） | 完成 |
 | 5 | 欄頭兩個按鈕、`js/workbench.js`、投資標的分頁；拿掉「相似」選單、自訂分類、分享、同步 | 完成 |
 | 6 | CP17 測試、無頭 Chrome 走完整流程（中、英文） | 完成 |
-| 7 | 上線後用真的 AI 試幾題，依結果調 `agent/skills/similar/SKILL.md` | 待做（要先部署，本機沒有 AI 金鑰） |
+| 7 | 用真的 AI 試幾題，依結果調 `agent/skills/similar/SKILL.md`、加備援模型與修正一次 | 完成（2026-12-12，7 題；多數由 flash-lite 回答，見 PROGRESS） |
 
 ## 決定與理由
 

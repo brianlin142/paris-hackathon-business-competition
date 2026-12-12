@@ -51,12 +51,12 @@ export function parseStream(s) {
   return { rates: out, used };
 }
 
-/** 橫式表：「保單年度 1 2 3 4 5+」下一兩列「解約費用率 13% 11% 10% 4% 0%」。回傳 { rates[10], end（費率那一列的索引） } 或 null。 */
-export function parseHorizontal(lines) {
+/** 橫式表：「保單年度 1 2 3 4 5+」下一兩列「解約費用率 13% 11% 10% 4% 0%」；min 是最少幾欄（管理費有只分 2 欄的）。回傳 { rates[10], end（費率那一列的索引） } 或 null。 */
+export function parseHorizontal(lines, min = 3) {
   for (let i = 0; i < lines.length; i++) {
     const m = lines[i].match(/(?:保單年度|年度)\s+(.*)$/); if (!m) continue;
     const toks = m[1].trim().split(/\s+/);
-    if (toks.length < 3 || !toks.every((t) => /^(?:第)?\d+(?:年)?(?:\+|\(含\)以後|以後|以上|起)?$/.test(t))) continue;
+    if (toks.length < min || !toks.every((t) => /^(?:第)?\d+(?:年)?(?:\+|\(含\)以後|以後|以上|起)?$/.test(t))) continue;
     const ys = toks.map((t) => +t.match(/\d+/)[0]);
     if (ys[0] !== 1 || ys.some((y, k) => k && y !== ys[k - 1] + 1)) continue;
     const near = lines.slice(i + 1, i + 3), rl = near.find((x) => /解約費用率?/.test(x) && /%/.test(x)) || near.find((x) => /%/.test(x)); if (!rl) continue;
@@ -113,6 +113,98 @@ function findNone(pages) {
       const w = ls.slice(j, j + 4).join("").replace(/\s/g, "");
       if (/^.{0,12}解約費用[:：]?無[。,，]?/.test(w.replace(/^\d+\./, ""))) return { page: i + 1, excerpt: ls.slice(Math.max(0, j - 1), j + 4).map(clean).filter(Boolean).join("\n") };
     }
+  }
+  return null;
+}
+
+// ---------- 後收費用：保單管理費、保單行政費（F70） ----------
+// 附表「相關費用一覽表」裡每月從帳戶扣的費用。國泰叫「保單行政費」，其他公司叫「保單管理費」（法巴再分成保單維護費用＝定額、帳戶管理費用＝費率）。
+const W = (s) => [...s].join("\\s*");   // 標題常被 PDF 換行切開（「1.保單管理\n費」）
+const NUM = "(?:[一二三四五]\\s*、|\\d\\s*[.、])\\s*";
+const INVEST = new RegExp(`(?:^|\\n)\\s*[二三四]\\s*、\\s*${W("投資相關費用")}`, "g");
+const ITEM = new RegExp(`(?:^|\\n)\\s*(?:${NUM})(${["保費費用", "保單行政費", "保單管理費", "保險相關費用", "保險成本", "身故保證費用", "附約保險", "解約費用"].map(W).join("|")})`, "g");
+const CUR = { 新臺幣: "TWD", 新台幣: "TWD", 美元: "USD", 歐元: "EUR", 英鎊: "GBP", 加幣: "CAD", 澳幣: "AUD", 紐幣: "NZD", 港幣: "HKD", 日圓: "JPY", 人民幣: "CNY", 南非幣: "ZAR" };
+const CURS = Object.keys(CUR).join("|");
+const flat = (v, n = YEARS) => Array.from({ length: YEARS }, (_, k) => (k < n ? v : 0));
+const CND = { 零: 0, 一: 1, 二: 2, 三: 3, 四: 4, 五: 5, 六: 6, 七: 7, 八: 8, 九: 9 };
+
+/** 管理費項目的文字 → 每月費率（%）。回傳 { rates[10], tiered } ；條文裡沒有費率回 { rates: null }；有費率但讀不出來回 { unsure: true }。 */
+export function adminRates(text) {
+  const t = text.replace(/(\d)\.\s+(\d)/g, "$1.$2").replace(/以\s*後/g, "以後").replace(/\(含以後\)/g, "(含)以後").replace(/(\d)\s*\(含\)\s*以後/g, "$1(含)以後").replace(/每月\s*(?=\d[\d.]*\s*%)/g, " ");
+  const c = t.replace(/\s/g, "");
+  if (!/%|百分之/.test(c)) return { rates: null, tiered: false };
+  let m;
+  if ((m = c.match(/帳戶價值的百分之零點([零一二三四五六七八九]+)計算/))) return { rates: flat(+("0." + [...m[1]].map((x) => CND[x]).join(""))), tiered: false };
+  // 法巴分級表，字是直的、表頭被切碎：「第1~2保單年度 第3保單年度 第4保單年度(含)以後」，第一級的三個費率在前
+  if ((m = c.match(/第1~2保單年度第3保單年度第4保單年度\(含\)以後.*?(\d\.\d+)%(\d\.\d+)%0%/))) return { rates: [+m[1], +m[1], +m[2], ...Array(YEARS - 3).fill(0)], tiered: true };
+  // 法巴：「於第一保單年度至第四保單年度收取」，費率只有一列、依餘額分兩級
+  if ((m = c.match(/第([一二三四五六七八九十])保單年度至第([一二三四五六七八九十])保單年度收取/)) && m[1] === "一") {
+    const r = c.match(/帳戶管理費用率(\d\.\d+)%(\d\.\d+)?/);
+    return r ? { rates: flat(+r[1], CN[m[2]]), tiered: !!r[2] } : { unsure: true };
+  }
+  // 凱基：「保單年度 第 1 年至第 2 年 … 第 7 年以上」「收取比率 0.35% … 0%」
+  if ((m = c.match(/保單年度((?:第\d+年(?:至第\d+年|以上))+)收取比率((?:[\d.]+%)+)/))) {
+    const ys = [...m[1].matchAll(/第(\d+)年(?:至第(\d+)年|以上)/g)], vs = m[2].split("%").filter(Boolean).map(Number), out = Array(YEARS).fill(null);
+    ys.forEach((y, i) => { for (let k = +y[1]; k <= Math.min(+(y[2] || YEARS), YEARS); k++) out[k - 1] = vs[i]; });
+    return ys.length === vs.length && out.every((v) => v != null) ? { rates: out, tiered: false } : { unsure: true };
+  }
+  const h = parseHorizontal(t.split("\n"), 2);
+  if (h) return { rates: h.rates, tiered: (c.match(/保單年度1234?/g) || []).length > 1 };
+  // 直式表：同一年度並列好幾級時取第一級（餘額最低、費率最高）
+  const multi = /%\s+\d+(?:\.\d+)?\s*%/.test(t), one = t.replace(/%(?:\s+\d+(?:\.\d+)?\s*%)+/g, "%");
+  for (const s of one.matchAll(/(?:第\s*)?(?:1|一)\s*(?=年|保單年度|到|至|~|\s)/g)) { const r = parseStream(one.slice(s.index)); if (r) return { rates: r.rates, tiered: multi }; }
+  return { unsure: true };
+}
+
+/** 管理費項目的文字 → 每月定額。回傳 { amounts: [[幣別, 金額]…], waivable 達門檻免收, tiered, years 只收前幾年（沒限制是 null） } 或 null。 */
+export function adminFixed(text) {
+  const x = fixedAmounts(text); if (!x) return null;
+  const m = text.replace(/\s/g, "").match(/僅於第一至第([一二三四五六七八九十])保單年度收取/);
+  return { ...x, years: m ? CN[m[1]] : null };
+}
+function fixedAmounts(text) {
+  const c = text.replace(/\s/g, "").replace(/壹佰元/g, "100元"), waivable = /免收(?!當月帳戶管理費用)/.test(c);
+  const num = (x) => +x.replace(/,/g, "");
+  let m;
+  // 法巴：「約定外幣幣別 保單維護費用」下面一列一個幣別；台幣商品寫「每月新臺幣 100 元」
+  const part = text.split(/帳戶\s*管理\s*費用\s*[:：]/)[0];
+  if (/保單維護費用/.test(c) && /幣別/.test(part)) {   // 有的分「書面通知」「電子通知」兩欄：取第一欄（較高）
+    const rows = [...part.matchAll(new RegExp(`(?:^|\\n)\\s*(${CURS})\\s+(\\d[\\d,.]*)(?:\\s+(\\d[\\d,.]*))?\\s*(?:元)?\\s*(?=\\n|$)`, "g"))];
+    return rows.length ? { amounts: rows.map((x) => [CUR[x[1]], num(x[2])]), waivable, tiered: rows.some((x) => x[3]) } : null;
+  }
+  // 凱基：「未達 10 萬美元 3 美元」「未達 300 萬 100 元」
+  if ((m = text.match(/未達\s*[\d.]+\s*萬(?:美元)?\s+(\d+(?:\.\d+)?)\s*(美元|元)/))) return { amounts: [[m[2] === "美元" ? "USD" : "TWD", +m[1]]], waivable, tiered: !waivable };
+  if ((m = c.match(new RegExp(`本契約計價貨幣(${CURS})保單管理費\\(外幣/元\\)(\\d+(?:\\.\\d+)?)`)))) return { amounts: [[CUR[m[1]], +m[2]]], waivable, tiered: false };
+  if ((m = c.match(new RegExp(`(?:每月(?:收取|為)?|為下列二者之和[:：]\\(1\\))((?:或?(?:${CURS})\\d+(?:\\.\\d+)?元)+)`)))) return { amounts: [...m[1].matchAll(new RegExp(`(${CURS})(\\d+(?:\\.\\d+)?)元`, "g"))].map((x) => [CUR[x[1]], +x[2]]), waivable, tiered: /折減至/.test(c) };
+  return null;
+}
+
+/** 從附表找管理費。回傳 { kind, page, rates（每月 %）, tiered, fixed, excerpt }；
+ *  kind：table（有逐年月費率）、fixed（只有定額）、none（寫「無」）、unparsed（有收但讀不出來）、absent（費用表裡沒有這一項）；找不到費用表回 null。 */
+export function findAdmin(pages) {
+  const T = pages.join("\n\f"), pageAt = (i) => T.slice(0, i).split("\f").length;
+  const ends = [...T.matchAll(INVEST)].map((m) => m.index);
+  for (const end of ends.reverse()) {
+    const from = Math.max(0, end - 6000), items = [...T.slice(from, end).matchAll(ITEM)].map((m) => ({ name: m[1].replace(/\s/g, ""), at: from + m.index + m[0].search(/\S/) }));
+    if (!items.length) continue;
+    items.forEach((x, i) => (x.text = T.slice(x.at, i + 1 < items.length ? items[i + 1].at : end).replace(/\f/g, "")));
+    const fees = items.filter((x) => x.name === "保單管理費" || x.name === "保單行政費");
+    if (!fees.length) return { kind: "absent", page: pageAt(items[0].at), rates: null, tiered: false, fixed: null, excerpt: null };
+    // 「註 1:本公司得調整…」以後是說明，不當費率讀；段落也到這裡為止
+    const read = fees.map((x) => {
+      const body = x.text.split(/\n\s*註\s*1?\s*[:：]\s*本公司得/)[0], c = body.replace(/\s/g, "").replace(/^(?:[一二三四五]、|\d[.、])/, "");
+      if (/^保單(?:管理|行政)費(?:註\d?)?[:：]?無/.test(c) || /保單維護費用[:：]無.*帳戶管理費用[:：]無/.test(c)) return { body, at: x.at, none: true };
+      if (/第一張保單/.test(c)) return { body, at: x.at, unsure: true };   // 依保單張數、繳費額的組合條件，不猜
+      const r = adminRates(body), fixed = adminFixed(body);
+      return { body, at: x.at, unsure: !!r.unsure || (!r.rates && !fixed), rates: r.rates, tiered: !!r.tiered || !!(fixed && fixed.tiered), fixed };
+    });
+    const on = read.filter((x) => !x.none), main = on[0] || read[0];
+    const cut = (s) => { const ls = s.split("\n").map(clean).filter(Boolean); let o = ""; for (const l of ls) { if (o.length + l.length > 700) break; o += (o ? "\n" : "") + l; } return o; };
+    const base = { page: pageAt(main.at), excerpt: cut(main.body) };
+    if (!on.length) return { ...base, kind: "none", rates: flat(0), tiered: false, fixed: null };
+    if (on.length > 1 || on[0].unsure) return { ...base, kind: "unparsed", rates: null, tiered: false, fixed: null };
+    const { rates, tiered, fixed } = on[0];
+    return { ...base, kind: rates ? "table" : "fixed", rates: rates || flat(0), tiered, fixed: fixed ? { amounts: fixed.amounts, waivable: fixed.waivable, years: fixed.years } : null };
   }
   return null;
 }
@@ -197,6 +289,11 @@ export function extractFile(file) {
   if (s) r.surrender = { kind: "table", page: s.page, rates: s.rates, rule: s.rule, excerpt: s.excerpt.slice(0, 700) };
   else { const n = findNone(raw); if (n) r.surrender = { kind: "none", page: n.page, rates: Array(YEARS).fill(0), rule: null, excerpt: n.excerpt.slice(0, 400) }; }
   if (r.surrender) { const hl = highlightOf(file, r.surrender.page, raw.length, r.surrender.excerpt); if (hl) r.surrender.hl = hl; }
+  const a = findAdmin(raw);
+  if (a) {
+    r.admin = a;
+    if (a.excerpt) { const hl = highlightOf(file, a.page, raw.length, a.excerpt); if (hl) a.hl = hl; } else delete a.excerpt;
+  }
   r.pageOf = articlePages(raw);
   if (r.surrender) for (const k of ["surrender_years", "surrender_free_from", "surrender_schedule", "break_even"]) r.pageOf[k] = r.surrender.page;
   return { ...r, status: "ok" };

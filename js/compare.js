@@ -65,7 +65,8 @@
   // 格子裡的資料文字：英文模式查資料字典（I18N.d），但「全球」「台灣」這類短字在字典裡是公司名，先用這裡的意思；
   // 畫面上包 data-i18n-skip，避免全站自動翻譯又換一次
   const VALUE_EN = { 全球: "Global", 台灣: "Taiwan", 美國: "US", 歐洲: "Europe", 亞洲: "Asia", 股票: "Equity", 債券: "Bond", 平衡: "Balanced", 貨幣: "Money market",
-    共同基金: "Mutual fund", 代操帳戶: "Managed account", 貨幣帳戶: "Money market account", 有: "Yes", 無: "No", 銷售中: "On sale", 停售: "Discontinued" };
+    共同基金: "Mutual fund", 代操帳戶: "Managed account", 貨幣帳戶: "Money market account", 有: "Yes", 無: "No", 不收: "None", 銷售中: "On sale", 停售: "Discontinued" };
+  const CUR_EN = { 元: "TWD", 美元: "USD", 歐元: "EUR", 英鎊: "GBP", 加幣: "CAD", 澳幣: "AUD", 紐幣: "NZD", 港幣: "HKD", 日圓: "JPY", 人民幣: "CNY", 南非幣: "ZAR" };
   const tv = (x) => {
     const v = String(x == null ? "" : x);
     if (!window.I18N || window.I18N.lang !== "en") return v;
@@ -74,6 +75,8 @@
     if (v === "10 年內未達") return "Not within 10 years";
     m = v.match(/^第 (\d+) 年$/); if (m) return `Year ${m[1]}`;
     m = v.match(/^([\d.]+) 年$/); if (m) return `${m[1]} yrs`;
+    m = v.match(/^([\d.]+) (\S+?)(?:（(?:前 (\d+) 年)?、?(達標免收)?）)?$/);   // 後收定額（F70）：「3 美元（達標免收）」
+    if (m && CUR_EN[m[2]]) return `${CUR_EN[m[2]]} ${m[1]}${m[3] || m[4] ? ` (${[m[3] && `first ${m[3]} yrs`, m[4] && "waived above threshold"].filter(Boolean).join(", ")})` : ""}`;
     return window.I18N.d(v);
   };
   const val = (x) => `<span class="cx-v" data-i18n-skip>${esc(tv(x))}</span>`;
@@ -336,7 +339,7 @@
     const heat = (r, c) => `<span class="cx-heat" aria-hidden="true">${c.cells.map((x) => `<i class="${x.value ? "on" : ""}"></i>`).join("")}</span>`;
     const cell = (r, p) => {
       const c = r.cells[p.id], k = c.source.kind;
-      const body = c.missing ? `<span class="cx-miss">${t("條款未載明")}</span>` : r.yearly ? heat(r, c) : `${mark(r, p)}${val(c.display)}`;
+      const body = c.missing ? `<span class="cx-miss">${esc(t(c.display))}</span>` : r.yearly ? heat(r, c) : `${mark(r, p)}${val(c.display)}`;
       return `<td class="cx-c ${cls(p)} ${r.unit && !r.yearly ? "num" : ""} k-${k}" data-cell="${esc(r.key)}|${esc(p.id)}" tabindex="0">${body}${c.missing || rk[r.key] ? "" : fmtTag(k)}</td>`;
     };
     const yearRows = (r) => Array.from({ length: T.years }, (_, k) => `<tr class="cx-yr ${r.key === "commission_schedule" ? "com" : ""}"><th scope="row" class="cx-rh"><span>${t("第 {n} 年", { n: k + 1 })}</span></th>${ps.map((p) => {
@@ -414,11 +417,11 @@
     const title = `${esc(t(row.label))}${yr != null ? `　${t("第 {n} 年", { n: yr + 1 })}` : ""}`;
     const dl = [
       [t("商品"), `${esc(t(p.company_name))}｜${esc(p.name)}`],
-      [t("原始數值"), c.missing ? t("條款未載明") : Array.isArray(c.value) ? c.value.join("、") : c.value == null ? val(c.display) : val(c.value)],
+      [t("原始數值"), c.missing ? esc(t(c.display)) : Array.isArray(c.value) ? c.value.join("、") : c.value == null ? val(c.display) : val(c.value)],
       ...(c.unit ? [[t("單位"), esc(t({ "%": "%", "年": "年", TWD: "新台幣（元）" }[c.unit] || c.unit))]] : []),
       ...(c.rounding ? [[t("取位"), esc(t(c.rounding.scope ? `${c.rounding.scope}：` : "")) + esc(t(c.rounding.method === "整數" ? "取整數" : `${c.rounding.method}到小數第 ${c.rounding.digits} 位`))]] : []),
       [t("來源類別"), `<span class="cx-kind k-${k}">${esc(t(s.kind_label))}</span>`],
-      [t("來源"), esc(t(s.label))],
+      [t("來源"), esc(s.label.split(/(?=（有分級)/).map((x) => t(x)).join(""))],
       ...(s.page != null ? [[t("頁碼"), esc(String(s.page))]] : []),
       ...(s.as_of ? [[t("資料日期"), `<span class="tnum">${esc(s.as_of)}</span>`]] : []),
     ];
@@ -429,7 +432,7 @@
     const excerpt = s.excerpt ? `<div class="cx-kb"><h3>${t("條款原文")}</h3><blockquote class="cx-ex-go" role="button" tabindex="0" id="cxExGo"><div class="cx-kb-p">${esc(t(docName))}${s.page ? `　p.${esc(String(s.page))}` : ""}${ICON.doc}</div><p class="cx-ex" data-i18n-skip>${esc(s.excerpt)}</p></blockquote></div>` : "";
     const pdfArgs = { pid, doc: s.doc || "clause", page: s.page, url: s.url, name: `${t(docName)}｜${p.name}` };
     R.openSheet({ title, cls: "cx-sheet", body: `
-      <div class="cx-big ${k === "mock" || k === "assumption" ? "k-soft" : ""}">${c.missing ? `<span class="cx-miss">${t("條款未載明")}</span>` : `<span data-i18n-skip>${esc(tv(Array.isArray(c.value) ? c.display.split("／")[0] + " …" : c.display))}</span>`}${fmtTag(k)}</div>
+      <div class="cx-big ${k === "mock" || k === "assumption" ? "k-soft" : ""}">${c.missing ? `<span class="cx-miss">${esc(t(c.display))}</span>` : `<span data-i18n-skip>${esc(tv(Array.isArray(c.value) ? c.display.split("／")[0] + " …" : c.display))}</span>`}${fmtTag(k)}</div>
       <dl class="cx-dl">${dl.map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join("")}</dl>
       ${formula ? `<div class="cx-formula"><h3>${t(key === "break_even" ? "公式" : "怎麼來的")}</h3><p>${esc(t(formula))}</p></div>` : ""}
       ${chart}
@@ -507,7 +510,7 @@
   }
 
   // 本機版有知識庫時，附上條款原文的相關段落（F41）；正式網站回 local_only，什麼都不顯示
-  const KB_Q = { surrender_schedule: "解約費用", surrender_years: "解約費用", surrender_free_from: "解約費用", front_fee: "保費費用", back_fee: "管理費", death_type: "身故保險金", min_guarantee: "最低身故", coverage: "給付", distribution: "撥回", bonus: "加值給付", withdrawal: "部分提領" };
+  const KB_Q = { surrender_schedule: "解約費用", surrender_years: "解約費用", surrender_free_from: "解約費用", front_fee: "保費費用", back_fee: "管理費", back_fee_fixed: "管理費", death_type: "身故保險金", min_guarantee: "最低身故", coverage: "給付", distribution: "撥回", bonus: "加值給付", withdrawal: "部分提領" };
   async function kbSnippet(el, p, row) {
     if (!el || st.tab !== "ins" || !KB_Q[row.key]) return;
     try {

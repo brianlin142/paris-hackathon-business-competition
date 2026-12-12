@@ -1,4 +1,4 @@
-/* tools/test_compare.mjs — 比較表共用核心（F58–F67）的測試 CP01–CP14（不需要網路、不需要模型）：node tools/test_compare.mjs
+/* tools/test_compare.mjs — 比較表共用核心（F58–F67）的測試 CP01–CP15（不需要網路、不需要模型）：node tools/test_compare.mjs
  * 對應 docs/plan-比較表.md 第 4 節。只測對外看得到的行為：給一批商品編號，比較表資料長怎樣。用小的假商品，另外用真的 real-data.js 跑一次。 */
 import { readFileSync } from "node:fs";
 import { resolve, dirname } from "node:path";
@@ -139,10 +139,10 @@ const sheets = CC.exportSheets(t, { exported_at: "2026-12-11 10:00" });
 const main = sheets.find((s) => s.name === "比較表").rows, frow = main.find((r) => r[1] === "前收費用率");
 check("匯出：比較表工作表寫原始數值（2.345，不是 2.35%）", frow[4] === 2.345 && frow[5] === 2.345 && typeof frow[4] === "number");
 check("匯出：每列附單位與取位規則", frow[2] === "%" && /第 2 位/.test(frow[3]) && /第 4 位/.test(frow[3]));
-check("匯出：逐年工作表 10 年×2 列、來源工作表有模擬與假設、說明工作表有相似規則與 break-even 公式",
-  sheets.find((s) => s.name === "逐年").rows.length === 21 && sheets.find((s) => s.name === "來源").rows.some((r) => r[2] === "模擬") && sheets.find((s) => s.name === "來源").rows.some((r) => r[2] === "假設")
+check("匯出：逐年工作表 10 年×3 列（後收費用率、解約費率、佣金率）、來源工作表有模擬與假設、說明工作表有相似規則與 break-even 公式",
+  sheets.find((s) => s.name === "逐年").rows.length === 31 && sheets.find((s) => s.name === "來源").rows.some((r) => r[2] === "模擬") && sheets.find((s) => s.name === "來源").rows.some((r) => r[2] === "假設")
   && sheets.find((s) => s.name === "說明").rows.some((r) => r[0] === "相似規則" && /商品規格/.test(r[1])) && sheets.find((s) => s.name === "說明").rows.some((r) => /break-even/.test(r[0])));
-check("匯出：缺資料寫「條款未載明」", main.find((r) => r[1] === "後收費用率")[4] === "條款未載明");
+check("匯出：缺資料寫「條款未載明」", main.find((r) => r[1] === "後收費用率（每月）")[4] === "條款未載明");
 
 // ---------- 小助手與 agent 共用：從一句話找公司與險種 ----------
 check("找公司：我們／國泰／富邦", JSON.stringify(CC.findCompanies("把我們的美元利變跟國泰、富邦同類的拉出來比").sort()) === JSON.stringify(["cardif", "cathay", "fubon"]));
@@ -303,6 +303,45 @@ else {
   check("CP13 /api/pdf 不收奇怪的編號或文件種類", ["../x", "P400.pdf", "", null, "P1/../2"].every((id) => PDF.target(id, "clause") === null) && PDF.target("P400", "other") === null && PDF.target("P99999", "clause") === null);
   const r404 = await PDF.GET(new Request("http://x/api/pdf?id=../etc&doc=clause"));
   check("CP13 /api/pdf 不在清單上回 404", r404.status === 404);
+}
+
+// ---------- CP15 後收費用：條款附表的保單管理費、保單行政費（F70，spec 13） ----------
+{
+  const J = JSON.stringify, TAIL = "\n三、投資相關費用\n1.投資標的申購費 無", fa = (s) => XC.findAdmin(["前文\n一、保費費用 無\n" + s + TAIL]);
+  const c1 = fa("二、保險相關費用\n1.保單管理\n費\n註 1\n(1)保單維護費用:每月收取如下表,但符合「高保費優惠」者,免收當月保單維護費用:\n約定外幣幣別 保單維護費用\n美元 3\n歐元 2.5\n(2)帳戶管理費用:每月按當時保單帳戶價值乘上帳戶管理費用率收取\n保單年度 帳戶管理費用率\n1 0.1083%\n2 0. 1083%\n第 3 年(含)以\n後 0%\n註 1:本公司得調整保單管理費,5%");
+  check("CP15 法巴：標題與「以後」被換行切開照樣解析，定額與費率分開", c1.kind === "table" && J(c1.rates.slice(0, 4)) === J([0.1083, 0.1083, 0, 0]) && J(c1.fixed.amounts) === J([["USD", 3], ["EUR", 2.5]]) && c1.fixed.waivable === true && !/本公司得調整/.test(c1.excerpt), J(c1));
+  const c2 = fa("二、保單行政費\n第一到第二保單年度 每月 0.1%\n第三到第四保單年度 每月 0.08%\n第五保單年度及之後 每月 0%\n三、保單管理費:無");
+  check("CP15 國泰：「保單行政費」也算，旁邊的「保單管理費:無」不會蓋掉它", c2.kind === "table" && J(c2.rates) === J([0.1, 0.1, 0.08, 0.08, 0, 0, 0, 0, 0, 0]), J(c2));
+  const c3 = fa("二、保單行政費率如下:\n未達 100,000 100,000(含)以上\n第 1 年 每月 0.14% 每月 0.10%\n第 2 年 每月 0.07% 每月 0.05%\n第 3 年及以後 每月 0%");
+  check("CP15 依餘額分級：列最高一級並標 tiered", J(c3.rates.slice(0, 3)) === J([0.14, 0.07, 0]) && c3.tiered === true, J(c3));
+  const c4 = fa("二、保單管理費\n每月收取當時保單帳戶價值乘以下表所列每月費用率:\n保單年度 1 2(含)以後\n每月費用率 0.084% 0%"), c5 = fa("二、保單管理費 每保單週月日以保單帳戶價值的百分之零點零八計算。");
+  check("CP15 橫式兩欄、國字「百分之零點零八」", J(c4.rates.slice(0, 2)) === J([0.084, 0]) && c5.rates.every((v) => v === 0.08));
+  const c6 = fa("二、保單管理費\n(1)保單維護費用:每月為新臺幣壹佰元,僅於第一至第四保單年度收取此費用。\n(2)帳戶管理費用:無。");
+  check("CP15 只有定額：新臺幣壹佰元、只收前 4 年", c6.kind === "fixed" && J(c6.fixed) === J({ amounts: [["TWD", 100]], waivable: false, years: 4 }), J(c6));
+  check("CP15 寫「無」是 none；費用表沒列這一項是 absent；找不到費用表是 null；條件太複雜或讀不出來是 unparsed", fa("二、保單管理費:無").kind === "none" && fa("二、保險成本 詳附表").kind === "absent" && XC.findAdmin(["沒有費用表"]) === null
+    && fa("二、保單管理費\n(a)第一張保單:每月為美元3元").kind === "unparsed" && fa("二、保單管理費\n保單年度 1 3\n費率 0.2% 0.1%").kind === "unparsed");
+
+  const A = (admin) => ({ status: "ok", pageOf: {}, admin });
+  const R10 = [0.0167, 0.0167, 0, 0, 0, 0, 0, 0, 0, 0];
+  const docs = { clauses: { A1: A({ kind: "table", page: 6, rates: R10, tiered: true, fixed: { amounts: [["TWD", 100]], waivable: true, years: null }, excerpt: "保單管理費", hl: [{ page: 6, rects: [[0.1, 0.1, 0.2, 0.2]] }] }),
+    A2: A({ kind: "unparsed", page: 9, rates: null, tiered: false, fixed: null, excerpt: "第一張保單" }), A3: A({ kind: "none", page: 5, rates: Array(10).fill(0), tiered: false, fixed: null, excerpt: "保單管理費:無" }), A4: A({ kind: "absent", page: 5, rates: null, tiered: false, fixed: null }) } };
+  const tb = CC.build(P, ["A1", "A2", "A3", "A4"], { meta: META, docs }), b = row(tb, "back_fee").cells, x = row(tb, "back_fee_fixed").cells;
+  check("CP15 每月費率台幣也取 4 位（0.0167% 不會變 0.02%），原始值不變、來源是條款", b.A1.cells[0].display === "0.0167%" && J(b.A1.value) === J(R10) && b.A1.cells.every((c) => c.source.kind === "clause") && b.A1.cells[0].rounding.digits === 4);
+  check("CP15 點格子有頁碼、原文、螢光底；分級的在來源標明", b.A1.source.page === 6 && /#page=6$/.test(b.A1.source.url) && b.A1.source.excerpt === "保單管理費" && b.A1.cells[0].source.hl.length === 1 && /有分級，列最高一級/.test(b.A1.source.label) && !/分級/.test(b.A3.source.label));
+  check("CP15 有收但條件太複雜：顯示「見條款」並連到那一頁，不猜數字", b.A2.missing && b.A2.value === null && b.A2.display === "見條款" && b.A2.source.page === 9 && x.A2.display === "見條款");
+  check("CP15 條款寫「無」是 0；費用表沒列的是「條款未載明」，不是 0", J(b.A3.value) === J(Array(10).fill(0)) && x.A3.display === "不收" && b.A4.missing && b.A4.display === "條款未載明" && x.A4.display === "條款未載明");
+  check("CP15 每月定額寫幣別與條件；後收不混進前收", x.A1.display === "100 元（達標免收）" && row(tb, "front_fee").cells.A1.value === 2.345);
+  const ex = CC.exportSheets(tb), yr = ex.find((s) => s.name === "逐年").rows.filter((r) => r[0] === "後收費用率（每月）");
+  check("CP15 匯出：逐年工作表有每月費率原始值，讀不成數字的寫「見條款」", yr.length === 10 && yr[0].includes(0.0167) && yr[0].includes("見條款"));
+  check("CP15 agent 的精簡版標明分級", /最高一級/.test(CC.compact(tb).rows.find((r) => r.field === "後收費用率（每月）").values.A1) && !/最高一級/.test(CC.compact(tb).rows.find((r) => r.field === "後收費用率（每月）").values.A3));
+  check("CP15 小助手：「看管理費」→ 後收費用率那一列", pa("看管理費", oc).key === "back_fee" && pa("看後收費用", oc).key === "back_fee");
+  if (CL) {
+    const ad = Object.entries(CL).filter(([k, v]) => k !== "_meta" && v.admin), by = (k) => ad.filter(([, v]) => v.admin.kind === k);
+    check("CP15 clauses.json：每張表 10 年都有數字、每月不超過 0.5%、不會愈收愈高、有原文與螢光底", by("table").length > 120 && by("table").every(([, { admin: a }]) => a.rates.length === 10 && a.rates.every((v, i) => v >= 0 && v <= 0.5 && (!i || v <= a.rates[i - 1])) && a.rates[0] > 0 && a.excerpt && a.hl.length), String(by("table").length));
+    check("CP15 clauses.json：只有定額的都有金額；讀不出來的不到 5%", by("fixed").every(([, { admin: a }]) => a.fixed.amounts.length && a.fixed.amounts.every(([c, n]) => c && n > 0)) && by("unparsed").length < ad.length * 0.05);
+    const tr = CC.build(X.products, ["P412", "P528", "P657"], { meta: X.meta, docs: { clauses: CL } }), q = row(tr, "back_fee").cells;
+    check("CP15 真資料：法巴 P412 每月 0.1% 收 4 年、國泰 P528 保單行政費 0.1%／0.08%、台灣人壽 P657 分級取最高一級", J(q.P412.value.slice(0, 5)) === J([0.1, 0.1, 0.1, 0.1, 0]) && J(q.P528.value.slice(0, 5)) === J([0.1, 0.1, 0.08, 0.08, 0]) && q.P657.value[0] === 0.216 && /分級/.test(q.P657.source.label));
+  }
 }
 
 console.log(`\n${pass} 通過，${bad} 失敗`);

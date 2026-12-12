@@ -12,7 +12,7 @@
   const ROLE_WORDS = [["actuary", /精算/], ["marketing", /行銷/], ["channel", /通路/], ["exec", /主管/], ["investment", /投資型/], ["pm", /商品規格|商品部|商品\s*PM|\bPM\b/i]];
   const ROW_WORDS = [
     ["surrender_schedule", /解約/], ["commission_schedule", /佣金/], ["break_even", /break[\s-]?even|回本|損益兩平/i],
-    ["front_fee", /前收/], ["back_fee", /後收/], ["front_fee", /費用/], ["min_guarantee", /最低.{0,4}保證/], ["death_type", /身故|保障/], ["declared_rate", /宣告利率/],
+    ["front_fee", /前收/], ["back_fee", /後收|管理費|行政費/], ["front_fee", /費用/], ["min_guarantee", /最低.{0,4}保證/], ["death_type", /身故|保障/], ["declared_rate", /宣告利率/],
     ["withdrawal", /提領|撤回/], ["bonus", /加值/], ["distribution", /配息|撥回/],
   ];
   const PAGE_WORDS = [["home", /首頁/], ["intel", /新聞|情報/], ["regs", /法規/], ["market", /市場數據|市場/], ["products", /商品資料庫|商品清單|商品列表/],

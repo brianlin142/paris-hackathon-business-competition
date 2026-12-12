@@ -14,7 +14,7 @@ const err = (e) => ({ error: e.message || String(e), refs: [] });
 
 export const compare_table = {
   name: "compare_table", readOnly: true,
-  description: "產生比較表（2–10 張，程式算的；跟網頁上的比較表同一份數字）：費用（前收、後收）、解約費用收取年限與逐年費率、佣金率、break-even、保障、機制。kind=funds 時比投資標的（T01…，模擬資料）。每格附來源類別（條款、模擬、假設）。",
+  description: "產生比較表（2–10 張，程式算的；跟網頁上的比較表同一份數字）：費用（前收、後收每月費率逐年、後收每月定額；「見條款」是條件太複雜、沒有單一數字）、解約費用收取年限與逐年費率、佣金率、break-even、保障、機制。kind=funds 時比投資標的（T01…，模擬資料）。每格附來源類別（條款、模擬、假設）。",
   schema: { type: "object", additionalProperties: false, required: ["ids"], properties: {
     ids: { type: "array", minItems: 2, maxItems: CC.MAX, items: { type: "string" } }, kind: { type: "string", enum: ["insurance", "funds"] }, rule: { type: "string", enum: ROLES } } },
   run({ ids, kind = "insurance", rule }) {

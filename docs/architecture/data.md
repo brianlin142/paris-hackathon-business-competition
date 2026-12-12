@@ -176,11 +176,13 @@ CSV（全部有 `is_mock` bool 欄）：
   "P400": { url（條款網址）, status: "ok"|"not_pdf"|"no_text", note?, pages,
             surrender: { kind: "table"|"none"|"unparsed", page, rates[10]|null, rule: "vertical"|"horizontal"|null, excerpt, note?,
                          hl?: [{ page, rects: [[x0, y0, x1, y1]] }] } | null,
+            admin?: { kind: "table"|"fixed"|"none"|"absent"|"unparsed", page, rates[10]|null, tiered, fixed, excerpt?, hl? },
             pageOf: { 比較表欄位 key: 條款頁碼 } } }
 ```
 
 - `surrender.kind`：`table` 解析出逐年費率（第 1–10 年都有數字）；`none` 條款寫「解約費用 無」（逐年 0）；`unparsed` 找到段落但不採用（第 1 年跟爬蟲的上限不同、或爬蟲有上限但條款寫無），比較表照舊模擬。
 - 不解析的表（只給頁碼與段落，或什麼都不給）：超額保費帳戶、依繳費次數收、A／B 型分開列。
 - `hl`（F69）：原文段落在 PDF 上的螢光底，每頁一組方框，座標是頁寬、頁高的 0–1 比例（左上角起算），頁是 `page` 或下一頁（表跨頁）；段落找不到六成以上就不給。數字陣列寫在同一列。
+- `admin`（F70）：後收費用 `{kind, page, rates[10]|null, tiered, fixed|null, excerpt?, hl?}`。`rates` 是每月費率（%）；`fixed` 是 `{amounts: [[幣別, 金額]…], waivable（達門檻免收）, years（只收前幾年，沒限制是 null）}`；`tiered` 是有分級，`rates`、`fixed` 列最高一級。`kind`：`table` 有逐年費率；`fixed` 只有定額（`rates` 全 0）；`none` 條款寫「無」；`absent` 費用表沒列這一項（沒有 `excerpt`）；`unparsed` 有收但條件太複雜，不猜。找不到費用表就沒有 `admin`。
 - `pageOf`：條文標題（`第 N 條`）對到的欄位：`withdrawal`、`death_type`、`min_guarantee`、`coverage`、`distribution`、`bonus`、`pay`；有附表時 `surrender_years`、`surrender_free_from`、`surrender_schedule`、`break_even` 是附表那頁。
 - 2026-12-12：268 個有條款網址的商品，248 份是 PDF（富邦 20 個網址是網頁）；205 張逐年表＋30 個「無」，另由 8 個 agent 逐頁對過 PDF 原文（235 個正確、1 個 A／B 型改成不解析）。

@@ -1212,7 +1212,7 @@ html[data-fs="l"] .cx { --cx-fs: 16px; }
 .cx-kind.k-clause, .cx-kind.k-gov, .cx-kind.k-assoc { border-color: color-mix(in srgb, var(--good) 60%, transparent); color: var(--good-ink); background: var(--good-soft); }
 .cx-kind.k-mock, .cx-kind.k-assumption { border-style: dashed; font-style: italic; color: var(--ink-2); }
 .cx-kinds { display: flex; gap: 8px; flex-wrap: wrap; }
-.cx-formula h3, .cx-kb h3, .cx-info h3 { font-size: 15px; margin-bottom: 6px; }
+.cx-formula h3, .cx-info h3 { font-size: 15px; margin-bottom: 6px; }
 .cx-formula p, .cx-info p { font-size: 15px; color: var(--ink); }
 .cx-info { display: flex; flex-direction: column; gap: 4px; padding-bottom: 14px; border-bottom: 1px solid var(--line); }
 .cx-info:last-child { border-bottom: 0; }
@@ -1242,14 +1242,10 @@ html[data-fs="l"] .cx { --cx-fs: 16px; }
 .cx-all-cos > summary { cursor: pointer; font-size: 14px; font-weight: 500; color: var(--accent); padding: 6px 0; user-select: none; }
 .cx-all-cos > summary:hover { text-decoration: underline; }
 .cx-all-cos[open] > summary { margin-bottom: 8px; }
-.cx-kb blockquote { margin: 8px 0 0; padding: 10px 14px; border-left: 3px solid var(--accent); background: var(--surface-2); border-radius: 0 8px 8px 0; }
-.cx-kb .cx-kb-p { font-weight: 500; color: var(--ink-2); margin-bottom: 4px; }
-.cx-kb .cx-ex { white-space: pre-line; font-size: 15px; line-height: 1.7; color: var(--ink); }
-/* 條款原文可以點：開網站裡的 PDF 檢視器、畫螢光底（F69） */
-.cx-kb .cx-ex-go { cursor: pointer; transition: background .15s, box-shadow .15s; }
-.cx-kb .cx-ex-go:hover, .cx-kb .cx-ex-go:focus-visible { background: color-mix(in srgb, var(--accent) 8%, var(--surface-2)); box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 30%, transparent); outline: none; }
-.cx-kb .cx-ex-go .cx-kb-p { display: flex; align-items: center; gap: 6px; }
-.cx-kb .cx-ex-go .cx-kb-p svg { margin-left: auto; color: var(--accent); }
+/* 「條款原文」「說明書原文」連結：開網站裡的 PDF 檢視器、畫螢光底（F69） */
+.cx-src:empty { display: none; }
+.cx-src-a { align-self: flex-start; font-size: 16px; font-weight: 600; text-decoration: underline; text-underline-offset: 4px; }
+.cx-src-a:hover { text-decoration-thickness: 2px; }
 .modal.cx-pdf { width: min(980px, calc(100% - 32px)); height: calc(100% - 48px); max-height: none; }
 .modal.cx-pdf .sheet-b { padding: 0; gap: 0; overflow: hidden; flex: 1; min-height: 0; }
 .cx-pdf-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 16px; border-bottom: 1px solid var(--line); }
@@ -1299,9 +1295,6 @@ html[data-fs="l"] .cx { --cx-fs: 16px; }
 .wb-why[aria-expanded="true"] .cx-caret { transform: rotate(90deg); }
 .wb-x { grid-column: 1 / -1; padding: 2px 16px 14px 44px; display: flex; flex-direction: column; gap: 10px; font-size: 15px; line-height: 1.6; }
 .wb-x p { margin: 0; color: var(--ink); }
-.wb-q { display: flex; gap: 12px; align-items: flex-end; justify-content: space-between; text-align: left; border: 0; border-left: 3px solid var(--accent); border-radius: 0 8px 8px 0; background: var(--surface-2); padding: 10px 12px; font: inherit; color: var(--ink-2); cursor: pointer; }
-.wb-q em { flex: none; font-style: normal; display: inline-flex; gap: 6px; align-items: center; color: var(--accent); }
-.wb-q:hover { background: color-mix(in srgb, var(--accent) 8%, var(--surface-2)); }
 .wb-msg { padding: 48px 12px; display: flex; flex-direction: column; align-items: center; gap: 16px; color: var(--ink-2); font-size: 15px; text-align: center; }
 .wb-msg .thinking { font-size: 15px; }
 .wb-ft { padding: 14px 28px 20px; display: flex; justify-content: flex-end; border-top: 1px solid var(--line); }

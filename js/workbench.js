@@ -1,7 +1,7 @@
 /* js/workbench.js — 相似商品工作台（F72）：比較表欄頭「尋找相似商品」打開的浮動視窗。
  *   R.openWorkbench({ kind:"insurance"|"funds", base 基準編號, text? })
  *   左邊：打字說需求（agent 讀條款判斷，skill similar）＋勾選要跟基準相同的屬性（程式篩，馬上有結果）；兩個可以只用一個，也可以一起用（先勾選縮小範圍，agent 在範圍內找）。
- *   右邊：符合的商品，可以取消勾選；基準固定在第一張，含基準最多 10 張。agent 挑的點開看理由與條款原文，點原文開 PDF 到那一頁。
+ *   右邊：符合的商品，可以取消勾選；基準固定在第一張，含基準最多 10 張。agent 挑的點開看理由，點「條款原文」連結開 PDF 到那一頁。
  *   「建立比較表」：打了字還沒找過時，先找再直接建表。這次的條件與 agent 讀條款比出來的欄位存在瀏覽器（radar-compare-wb-v1，最近 20 次），
  *   網址帶 wb=<編號>；R.workbenchSaved(id) 給 js/compare.js 把那些欄位加進比較表（CompareCore.withExtra）。
  *   資料只經 window.API：compareCatalog、similarAttrs、similarSame、agent。 */
@@ -14,7 +14,6 @@
 
   const I = {
     caret: `<svg class="cx-caret" width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M4.5 2.5 8 6l-3.5 3.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
-    doc: `<svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 1.8h5.2L12.5 5v9.2H4z M9 1.8V5h3.5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg>`,
   };
   const AI_ERR = { unauthorized: "AI 還沒連上", no_key: "AI 還沒連上", rate_limited: "AI 請求太頻繁或已達用量上限，請稍後再試。", bad_request: "AI 看不懂這個需求，換個說法試試" };
 
@@ -45,7 +44,7 @@
           const p = byId.get(id) || { id, name: id, company_name: "" }, on = o.base || S.sel.has(id), full = !on && S.sel.size >= MAX - 1, pick = S.hit && S.hit.ai && S.hit.ai.picks.find((x) => x.id === id), open = S.open.has(id);
           return `<div class="wb-row ${o.base ? "base" : ""} ${on ? "on" : ""}"><label><input type="checkbox" data-id="${esc(id)}" ${on ? "checked" : ""} ${o.base || full ? "disabled" : ""}><b>${esc(t(p.company_name))}</b><span data-i18n-skip title="${esc(p.name)}">${esc(p.name)}</span></label>
             ${pick ? `<button type="button" class="wb-why" data-why="${esc(id)}" aria-expanded="${open}" aria-label="${t("為什麼相似")}">${I.caret}</button>` : ""}
-            ${pick && open ? `<div class="wb-x" data-i18n-skip><p>${esc(pick.reason)}${pick.number_unverified ? `<span class="cx-tag">${t("數字未查證")}</span>` : ""}</p>${pick.quote ? `<button type="button" class="wb-q" data-q="${esc(id)}"><span>${esc(pick.quote)}</span><em>p.${pick.page}${I.doc}</em></button>` : ""}</div>` : ""}</div>`;
+            ${pick && open ? `<div class="wb-x" data-i18n-skip><p>${esc(pick.reason)}${pick.number_unverified ? `<span class="cx-tag">${t("數字未查證")}</span>` : ""}</p>${pick.quote ? `<button type="button" class="linklike cx-src-a" data-q="${esc(id)}">${t("條款原文")}</button>` : ""}</div>` : ""}</div>`;
         };
         const draw = () => {
           if (!alive()) return;

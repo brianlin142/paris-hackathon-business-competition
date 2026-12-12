@@ -357,6 +357,7 @@
 
   // ================= 點格子：側邊面板（F61） =================
   let openSeq = 0, quotesP = null;
+  const srcLink = (label) => `<button type="button" class="linklike cx-src-a">${t(label)}</button>`;
   const quotes = () => (quotesP = quotesP || API.compareQuotes().then((r) => r.data, () => { quotesP = null; return {}; }));   // 整份只讀一次；讀失敗下次再試
   async function openCell(key, pid, subId) {
     const T = st.table, row = T.groups.flatMap((g) => g.rows).find((r) => r.key === key), p = T.products.find((x) => x.id === pid);
@@ -409,17 +410,17 @@
       ] : []),
     ];
     const docName = s.doc === "prospectus" ? "說明書" : "條款";
-    // 側邊面板不放「打開 PDF」按鈕（使用者 2026-12-12 要拿掉）；有原文段落時，點段落在網站裡的檢視器開到那一頁並畫螢光底（F69）
-    const excerpt = s.excerpt ? `<div class="cx-kb"><h3>${t(s.doc === "prospectus" ? "說明書原文" : "條款原文")}</h3><blockquote class="cx-ex-go" role="button" tabindex="0" id="cxExGo"><div class="cx-kb-p">${esc(t(docName))}${s.page ? `　p.${esc(String(s.page))}` : ""}${ICON.doc}</div><p class="cx-ex" data-i18n-skip>${esc(s.excerpt)}</p></blockquote></div>` : "";
+    // 側邊面板不放「打開 PDF」按鈕，也不印原文段落（使用者 2026-12-12 要求）：有原文的只放一個連結，點了在網站裡的檢視器開到那一頁並畫螢光底（F69）
+    const link = s.excerpt ? srcLink(s.doc === "prospectus" ? "說明書原文" : "條款原文") : "";
     const pdfArgs = { pid, doc: s.doc || "clause", page: s.page, url: s.url, name: `${t(docName)}｜${p.name}` };
     R.openSheet({ title, cls: "cx-sheet", body: `
       <div class="cx-big ${String(c.display).length > 14 ? "long" : ""} ${k === "mock" || k === "assumption" ? "k-soft" : ""}">${has ? `<span data-i18n-skip>${esc(tv(c.display))}</span>${c.tag ? `<span class="cx-tag cx-sc">${esc(c.tag)}</span>` : ""}` : `<span class="cx-miss">${esc(t(c.display))}</span>`}${fmtTag(k)}</div>
       <dl class="cx-dl">${dl.map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join("")}</dl>
-      ${excerpt || `<div class="cx-kb" id="cxKb"></div>`}` ,
+      <div class="cx-src" id="cxSrc">${link}</div>`,
       mount: (el) => {
-        if (!excerpt) kbSnippet(el.querySelector("#cxKb"), p, row);
-        const ex = el.querySelector("#cxExGo");
-        if (ex) { const go = () => openPdf(Object.assign({}, pdfArgs, { hl: s.hl, find: k === "ai" ? s.excerpt : null })); ex.addEventListener("click", go); ex.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); go(); } }); }
+        const box = el.querySelector("#cxSrc");
+        if (link) box.firstElementChild.onclick = () => openPdf(Object.assign({}, pdfArgs, { hl: s.hl, find: k === "ai" ? s.excerpt : null }));
+        else kbLink(box, p, row);
       } });
   }
 
@@ -488,18 +489,20 @@
       return [[x0 / vp.width, y0 / vp.height, x1 / vp.width, y1 / vp.height]]; });
   }
 
-  // 本機版有知識庫時，附上條款原文的相關段落（F41）；正式網站回 local_only，什麼都不顯示
+  // 本機版有知識庫時，找這張商品條款裡的相關段落，放同樣的「條款原文」連結（F41）；正式網站回 local_only，什麼都不顯示
   const KB_Q = { surrender_schedule: "解約費用", front_fee: "保費費用", account_fee: "帳戶管理費", maint_fee: "保單維護費", death_type: "身故保險金", min_guarantee: "最低身故", coverage: "給付", payout: "撥回", bonus: "加值給付", withdrawal: "部分提領" };
-  async function kbSnippet(el, p, row) {
-    if (!el || st.tab !== "ins" || !KB_Q[row.key]) return;
+  async function kbLink(el, p, row) {
+    const url = p.docs && p.docs.clause;
+    if (!url || st.tab !== "ins" || !KB_Q[row.key]) return;
     try {
       const r = await fetch(`api/kb/search?q=${encodeURIComponent(p.full_name + " " + KB_Q[row.key])}&k=2&company=${encodeURIComponent(p.company || "")}`, { headers: { "x-access-code": (R.AI && R.AI.code && R.AI.code()) || "" } });
       if (!r.ok) return;
       const j = await r.json();
-      const hits = (j.results || []).slice(0, 2);
-      if (!el.isConnected || !hits.length) return;
-      el.innerHTML = `<h3>${t("條款原文")}</h3>${hits.map((h) => `<blockquote><div class="cx-kb-p">${esc(h.path || "")}${h.page != null ? `　p.${esc(String(h.page))}` : ""}</div><p>${esc(String(h.text || "").slice(0, 360))}</p></blockquote>`).join("")}`;
-    } catch (e) { /* 沒有知識庫：只顯示連結 */ }
+      const h = (j.results || []).find((x) => x.site_id === p.id && x.page != null);   // 別張商品的段落不算
+      if (!el.isConnected || !h) return;
+      el.innerHTML = srcLink("條款原文");
+      el.firstElementChild.onclick = () => openPdf({ pid: p.id, doc: "clause", page: h.page, url: `${url.replace(/#.*$/, "")}#page=${h.page}`, name: `${t("條款")}｜${p.name}`, find: h.text });
+    } catch (e) { /* 沒有知識庫：不放連結 */ }
   }
 
   // ================= 取位與來源（不常駐在畫面上） =================

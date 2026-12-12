@@ -445,9 +445,9 @@
   const getJSON = (u) => fetch(u, { cache: "no-cache" }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
   const compareDocs = () => (docsP = docsP || Promise.all([getJSON("data/clauses/clauses.json"), getJSON("data/prospectus/prospectus.json")]).then(([clauses, prospectus]) => ({ clauses, prospectus })));
   async function mockCompareTable(ids = [], o = {}) { const docs = await compareDocs(); return ok(wrapCore(() => core().build(realProducts(), ids, { meta: (window.REAL_DATA || {}).meta, rule: o.rule, base: o.base, docs }))); }
-  function mockFundsTable(ids = [], o = {}) { return ok(wrapCore(() => core().buildFunds(ids, { base: o.base }))); }
-  // similarProducts({ base, rule, limit, companies }) → { rule, base_id, ids, total }
-  function mockSimilarProducts(o = {}) { return ok(wrapCore(() => core().similar(realProducts(), o))); }
+  function mockFundsTable(ids = [], o = {}) { return ok(wrapCore(() => core().buildFunds(ids, { base: o.base, rule: o.rule }))); }
+  // similarProducts({ base, rule, limit, companies, kind }) → { rule, base_id, ids, total }；kind "funds" 找相似的投資標的（base 必填）
+  function mockSimilarProducts(o = {}) { return ok(wrapCore(() => (o.kind === "funds" ? core().similarFunds(o) : core().similar(realProducts(), o)))); }
   // compareExport(table, { title, exported_at }) → R.exportXLSX 用的 sheets（原始數值、逐年、來源、說明）
   function mockCompareExport(table, o = {}) { return ok(wrapCore(() => core().exportSheets(table, o))); }
   // compareCatalog() → 比較表挑商品用的清單：{ products:[{id,name,company,company_name,line,line_name,cur,sub,is_self}], funds:[…] }

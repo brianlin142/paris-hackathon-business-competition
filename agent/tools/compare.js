@@ -1,6 +1,6 @@
 /* agent/tools/compare.js — 比較表與操作網站的工具（F67，全部唯讀）。
  *   compare_table：呼叫共用核心 js/compare-core.js（F58），跟網頁、匯出同一份數字；2–10 張。
- *   similar_products：依「相似」規則（F65）找商品。
+ *   similar_products：依「相似」規則（F65）找商品；投資標的用 CompareCore.similarFunds（spec 47）。
  *   ui_action：操作網站的動作（開比較表、加入／移除、只看差異、字體、投影、匯出、換規則、換頁）。只回傳動作描述（ui_action 欄位），
  *              執行迴圈收進 final.actions，由前端照做；只改網址參數與設定，不改資料（R14），所以算唯讀。 */
 import "../../js/compare-core.js";
@@ -27,12 +27,18 @@ export const compare_table = {
 
 export const similar_products = {
   name: "similar_products", readOnly: true,
-  description: "找「相似」的商品放進比較表。給 base（基準商品編號，通常是法巴的那張）就用角色的相似規則（pm 商品規格、actuary 精算、marketing 行銷、channel 通路、investment 投資型、exec 主管每家一張）；沒有 base 時用 line（inv、par、mort、usd）、currency（TWD 或 FX 外幣）、companies（公司代碼）篩選。回傳商品編號（法巴排第一）。",
+  description: "找「相似」的商品放進比較表。給 base（基準商品編號，通常是法巴的那張）就用角色的相似規則（pm 商品規格、actuary 精算、marketing 行銷、channel 通路、investment 投資型、exec 主管每家一張）；沒有 base 時用 line（inv、par、mort、usd）、currency（TWD 或 FX 外幣）、companies（公司代碼）篩選。回傳商品編號（法巴排第一）。投資標的（kind=funds 或 base 是 T 開頭）：fund_rule 是 f:ar 同資產類別＋同風險等級（預設）、f:asset、f:risk、f:type，base 必填。",
   schema: { type: "object", additionalProperties: false, properties: {
     base: { type: "string" }, rule: { type: "string", enum: ROLES }, line: { type: "string", enum: Object.keys(CC.LINES) }, currency: { type: "string", enum: ["TWD", "FX"] },
-    companies: { type: "array", items: { type: "string" } }, limit: { type: "integer", minimum: 2, maximum: CC.MAX } } },
-  run({ base, rule, line, currency, companies, limit }) {
+    companies: { type: "array", items: { type: "string" } }, limit: { type: "integer", minimum: 2, maximum: CC.MAX },
+    kind: { type: "string", enum: ["insurance", "funds"] }, fund_rule: { type: "string", enum: Object.keys(CC.FUND_RULES) } } },
+  run({ base, rule, line, currency, companies, limit, kind, fund_rule }) {
     try {
+      if (kind === "funds" || /^T\d+$/.test(base || "")) {   // 投資標的（spec 47）：base 必填，預設同資產類別＋同風險等級
+        const r = CC.similarFunds({ base, rule: fund_rule || "f:ar", limit });
+        const rows = r.ids.map((id) => CC.FUNDS.find((f) => f.id === id)).map((f) => ({ id: f.id, name: f.name, type: CC.FUND_TYPES[f.type], asset: f.asset, risk: f.risk, currency: f.cur }));
+        return { rule: r.rule, base_id: r.base_id, total: r.total, ids: r.ids, funds: rows, refs: r.ids.slice() };
+      }
       const custom = !base ? { name: "條件篩選", criteria: { line: line || null, cur: currency || null, company: companies && companies.length ? companies : null } } : null;
       const r = CC.similar(products(), { base, rule: custom || rule || "pm", companies: base ? companies : null, limit });
       const rows = r.ids.map((id) => products().find((p) => p.id === id)).map((p) => ({ id: p.id, company: CC.coName(p.co), name: p.name, line: p.line, currency: p.cur }));

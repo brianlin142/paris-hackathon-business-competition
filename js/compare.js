@@ -41,6 +41,7 @@
   const ruleObj = (id) => {
     if (!id) return CC.ruleForRole(role());
     if (id.startsWith("cat:")) { const c = readCats().find((x) => x.id === id.slice(4)); return c ? { id, name: c.name, criteria: c.criteria } : CC.ruleForRole(role()); }
+    if (id.startsWith("f:")) return CC.FUND_RULES[id] || null;
     return CC.RULES[id] || CC.ruleForRole(role());
   };
   const hashOf = (o = {}) => {
@@ -49,7 +50,7 @@
     if (tab !== "ins") q.set("tab", tab);
     if (ids && ids.length) q.set("ids", ids.join(","));
     const rule = o.rule === undefined ? st.rule : o.rule;
-    if (rule && tab === "ins") q.set("rule", rule);
+    if (rule && (tab === "funds") === rule.startsWith("f:")) q.set("rule", rule);   // 投資標的分頁只帶 f: 開頭的規則（F65、spec 47）
     if ((o.diff === undefined ? st.diff : o.diff)) q.set("diff", "1");
     const s = q.toString().replace(/%2C/g, ",").replace(/%3A/g, ":");
     return "#compare" + (s ? "?" + s : "");
@@ -85,6 +86,7 @@
     st.tab = ["ins", "funds", "dev"].includes(q("tab")) ? q("tab") : "ins";
     st.ids = (q("ids") || "").split(",").map((s) => s.trim()).filter(Boolean);
     st.rule = q("rule") || null;
+    if (st.rule && (st.tab === "funds") !== st.rule.startsWith("f:")) st.rule = null;   // 投資標的的規則不用在保險商品，反之亦然
     st.diff = q("diff") === "1";
     // 分享的自訂分類：#compare?cat=<base64> → 存進自己的分類並套用
     const shared = q("cat");
@@ -131,7 +133,7 @@
     if (st.tab === "dev") return drawDev(v, panel);
     panel.innerHTML = `<div class="cx-pick" id="cxPick"></div>
       <div class="cx-bar">
-        <div class="cx-bar-l">${st.tab === "ins" ? `<label class="cx-rule"><span>${t("相似")}</span><select id="cxRule"></select></label><button class="btn icon-btn ghost" type="button" id="cxShare" aria-label="${t("分享分類")}" title="${t("分享分類")}" hidden>${ICON.share}</button>` : ""}</div>
+        <div class="cx-bar-l"><label class="cx-rule"><span>${t("相似")}</span><select id="cxRule"></select></label>${st.tab === "ins" ? `<button class="btn icon-btn ghost" type="button" id="cxShare" aria-label="${t("分享分類")}" title="${t("分享分類")}" hidden>${ICON.share}</button>` : ""}</div>
         <div class="cx-bar-r">
           <label class="switch cx-sw"><input type="checkbox" id="cxDiff" ${st.diff ? "checked" : ""}><span class="switch-ui"></span>${t("只看差異")}</label>
           <div class="seg cx-fs" role="group" aria-label="${t("字體大小")}">${FS.slice(0, 3).map((k) => `<button type="button" data-fs-set="${k}" aria-pressed="${R.fontSize() === k}">${t(FS_NAME[k])}</button>`).join("")}</div>
@@ -144,7 +146,7 @@
       <div class="cx-wrap" id="cxWrap">${window.UI.loadingHTML()}</div>`;
     bindBar(v);
     drawPick(v);
-    if (st.tab === "ins") drawRules(v);
+    if (st.tab === "ins") drawRules(v); else drawFundRules(v);
     loadTable(v);
   }
 
@@ -247,6 +249,20 @@
   }
   R.compareApplyRule = applyRule;
 
+  // 投資標的的相似規則（spec 47）：以目前第一檔為基準，換一組同資產類別／同風險等級／同類型的標的
+  function drawFundRules(v) {
+    const sel = v.querySelector("#cxRule"), cur = st.rule && CC.FUND_RULES[st.rule] ? st.rule : "";
+    sel.innerHTML = `<option value="" ${!cur ? "selected" : ""}>${t("手動挑選")}</option>${Object.values(CC.FUND_RULES).map((r) => `<option value="${r.id}" ${cur === r.id ? "selected" : ""}>${t(r.name)}${r.role && r.role === role() ? " ●" : ""}</option>`).join("")}`;
+    sel.onchange = async () => {
+      if (!sel.value) return go({ rule: null });
+      try {
+        const sim = (await API.similarProducts({ kind: "funds", base: st.ids[0], rule: sel.value, limit: 8 })).data;
+        if (sim.ids.length < 2) { sel.value = cur; R.toast(t("沒有符合這個分類的商品")); return; }
+        go({ ids: sim.ids, rule: sel.value });
+      } catch (e) { sel.value = cur; R.toast(e.message || String(e)); }
+    };
+  }
+
   function newCategory() {
     const LINE_OPTS = Object.entries(CC.LINES), COS = Object.entries(CC.COMPANIES).filter(([id]) => (st.catalog ? st.catalog.products.some((p) => p.company === id) : true));
     const banks = st.catalog ? [...new Set(((window.REAL_DATA || {}).products || []).flatMap((p) => p.banks || []))].sort() : [];
@@ -278,7 +294,7 @@
     const wrap = v.querySelector("#cxWrap");
     st.loading = true;
     try {
-      const r = st.tab === "funds" ? await API.fundsTable(st.ids) : await API.compareTable(st.ids, { rule: st.rule && ruleObj(st.rule) });
+      const r = st.tab === "funds" ? await API.fundsTable(st.ids, { rule: st.rule && CC.FUND_RULES[st.rule] ? st.rule : null }) : await API.compareTable(st.ids, { rule: st.rule && ruleObj(st.rule) });
       st.table = r.data;
       if (!v.isConnected) return;
       drawTable(v);

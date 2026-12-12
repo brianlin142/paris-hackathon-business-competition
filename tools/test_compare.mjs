@@ -1,4 +1,4 @@
-/* tools/test_compare.mjs — 比較表共用核心（F58–F67）的測試 CP01–CP13（不需要網路、不需要模型）：node tools/test_compare.mjs
+/* tools/test_compare.mjs — 比較表共用核心（F58–F67）的測試 CP01–CP14（不需要網路、不需要模型）：node tools/test_compare.mjs
  * 對應 docs/plan-比較表.md 第 4 節。只測對外看得到的行為：給一批商品編號，比較表資料長怎樣。用小的假商品，另外用真的 real-data.js 跑一次。 */
 import { readFileSync } from "node:fs";
 import { resolve, dirname } from "node:path";
@@ -259,6 +259,22 @@ else {
   if (tools.REGISTRY) { const ag = tools.REGISTRY.get("compare_table").run({ ids: ["P400", "P528"] });
     check("CP12 agent 的 compare_table 也用條款附表（跟網頁同一份數字）", ag.table && ag.table.rows.find((r) => r.field === "解約費用收取年限").values.P400 === "3 年", JSON.stringify(ag.table && ag.table.rows.find((r) => r.field === "解約費用收取年限"))); }
   check("CP12 真資料：法巴 P400 解約費用收 3 年、第 4 年起免收（條款第 6 頁）", row(tr, "surrender_years").cells.P400.value === 3 && row(tr, "surrender_free_from").cells.P400.value === 4 && row(tr, "surrender_years").cells.P400.source.page === 6);
+}
+
+// ---------- CP14 「相似」：通路同客群、投資標的同資產類別＋同風險等級（spec 46、47） ----------
+{
+  const S = [mk({ id: "S1", co: "cardif", name: "高資產", line: "usd", banks: ["兆豐"], segment: "高資產客戶" }), mk({ id: "S2", co: "cathay", name: "同客群", line: "usd", banks: ["兆豐"], segment: "高資產客戶" }),
+    mk({ id: "S3", co: "fubon", name: "沒客群資料", line: "usd", banks: ["兆豐"], segment: "—" }), mk({ id: "S4", co: "kgi", name: "沒有客群的基準", line: "usd", banks: ["兆豐"], segment: "—" })];
+  check("CP14 通路規則：基準有客群時只挑同客群", JSON.stringify(CC.similar(S, { base: "S1", rule: "channel" }).ids) === JSON.stringify(["S1", "S2"]) && /同客群/.test(CC.RULES.channel && CC.similar(S, { base: "S1", rule: "channel" }).rule.text));
+  check("CP14 通路規則：基準沒有客群資料時不比客群", CC.similar(S, { base: "S4", rule: "channel" }).ids.length === 4);
+  const fa = CC.similarFunds({ base: "T06", rule: "f:ar" }), F = new Map(CC.FUNDS.map((f) => [f.id, f]));
+  check("CP14 投資標的：同資產類別＋同風險等級，基準排第一", fa.ids[0] === "T06" && fa.ids.length >= 2 && fa.ids.every((id) => F.get(id).asset === "股票" && F.get(id).risk === 4) && fa.rule.text === "同資產類別、同風險等級", JSON.stringify(fa));
+  check("CP14 投資標的：每個規則挑出來的都符合條件", Object.values(CC.FUND_RULES).every((r) => CC.FUNDS.every((b) => CC.similarFunds({ base: b.id, rule: r.id }).ids.every((id) => Object.keys(r.criteria).every((k) => F.get(id)[k] === b[k])))));
+  check("CP14 投資標的：沒給基準、規則不存在時回清楚的錯誤", throws(() => CC.similarFunds({ rule: "f:ar" })).code === "bad_request" && throws(() => CC.similarFunds({ base: "T01", rule: "nope" })).code === "bad_request" && throws(() => CC.similarFunds({ base: "T99" })).code === "not_found");
+  const ftab = CC.buildFunds(fa.ids, { rule: "f:ar" });
+  check("CP14 投資標的比較表帶用了哪個相似規則", ftab.similarity_rule && ftab.similarity_rule.id === "f:ar");
+  if (tools.REGISTRY) { const ag = tools.REGISTRY.get("similar_products").run({ base: "T06" });
+    check("CP14 agent 的 similar_products 也能找相似的投資標的（跟網頁同一份）", JSON.stringify(ag.ids) === JSON.stringify(fa.ids), JSON.stringify(ag)); }
 }
 
 // ---------- CP13 條款原文在 PDF 上畫螢光底、網站裡開 PDF（F69） ----------

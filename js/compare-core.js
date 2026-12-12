@@ -330,7 +330,7 @@
       }
       return judge({ key: def.key, label: def.label, unit: def.unit || null, better: def.better || null, yearly: !!def.yearly, cells }, ids, cells, baseId);
     }) }));
-    const rule = opts.rule ? (typeof opts.rule === "string" ? RULES[opts.rule] || null : opts.rule) : null;
+    const rule = opts.rule ? (typeof opts.rule === "string" ? (kind === "funds" ? FUND_RULES : RULES)[opts.rule] || null : opts.rule) : null;
     return {
       kind, products: items, groups, base_id: baseId, years: YEARS,
       differing_fields: groups.flatMap((g) => g.rows.filter((r) => r.differs).map((r) => r.key)),
@@ -348,11 +348,11 @@
     pm: { id: "pm", role: "pm", name: "商品規格", criteria: { line: true, sub: true, cur: true, pay: true } },
     actuary: { id: "actuary", role: "actuary", name: "精算", criteria: { line: true, sub: true, cur: true } },
     marketing: { id: "marketing", role: "marketing", name: "行銷", criteria: { line: true, status: true } },
-    channel: { id: "channel", role: "channel", name: "通路", criteria: { line: true, banks: true } },
+    channel: { id: "channel", role: "channel", name: "通路", criteria: { line: true, banks: true, segment: true } },   // spec 46：同銀行上架、同客群（基準沒有客群資料時不比）
     investment: { id: "investment", role: "investment", name: "投資型商品", criteria: { line: true, sub: true, cur: true } },
     exec: { id: "exec", role: "exec", name: "主管", criteria: { line: true, onePerCompany: true } },
   };
-  const CRIT_LABEL = { line: "險種", sub: "險種細類", cur: "幣別", pay: "繳費方式", status: "銷售狀態", banks: "上架銀行", company: "公司", onePerCompany: "每家公司一張" };
+  const CRIT_LABEL = { line: "險種", sub: "險種細類", cur: "幣別", pay: "繳費方式", status: "銷售狀態", banks: "上架銀行", segment: "客群", company: "公司", onePerCompany: "每家公司一張", asset: "資產類別", risk: "風險等級", type: "類型" };
   const CUR_NAME = { TWD: "台幣", FX: "外幣" };
   function ruleDescribe(rule) {
     const c = rule.criteria || {};
@@ -378,6 +378,7 @@
       else if (k === "pay") { if (v === true) { const bt = base ? payTokens(base) : []; if (bt.length && !overlap(payTokens(p), bt)) return false; } else if (!overlap(payTokens(p), [].concat(v).map(payClass))) return false; }
       else if (k === "status") { const want = one(k, v, (b) => b.status); if (want != null && ![].concat(want).includes(p.status)) return false; }
       else if (k === "banks") { const want = v === true ? (base && base.banks && base.banks.length ? base.banks : null) : [].concat(v); if (want != null && !overlap(p.banks || [], want)) return false; }
+      else if (k === "segment") { const bs = v === true ? (base ? tokens(base.segment) : []) : [].concat(v); if (bs.length && !overlap(tokens(p.segment), bs)) return false; }
       else if (k === "company") { if (![].concat(v).includes(p.co)) return false; }
     }
     return true;
@@ -412,6 +413,26 @@
     return { rule: { id: rule.id || "custom", name: rule.name, text: ruleDescribe(rule) }, base_id: base ? base.id : null, ids: out, total };
   }
   const ruleForRole = (role) => RULES[role] || RULES.pm;
+
+  // 投資標的的「相似」（spec 47：同資產類別、同風險等級）。條件值 true＝跟基準相同
+  const FUND_RULES = {
+    "f:ar": { id: "f:ar", role: "investment", name: "同資產類別＋同風險等級", criteria: { asset: true, risk: true } },
+    "f:asset": { id: "f:asset", name: "同資產類別", criteria: { asset: true } },
+    "f:risk": { id: "f:risk", name: "同風險等級", criteria: { risk: true } },
+    "f:type": { id: "f:type", name: "同類型", criteria: { type: true } },
+  };
+  /** 依規則找相似的投資標的。opts：{ base 基準編號（必填）, rule 規則編號或物件, limit（含基準，預設 8） }。回傳 { rule, base_id, ids, total }：基準排第一，其餘依風險等級、費用率、幣別接近的排前面。 */
+  function similarFunds(opts = {}) {
+    const rule = typeof opts.rule === "string" ? FUND_RULES[opts.rule] : opts.rule || FUND_RULES["f:ar"];
+    if (!rule) throw err("bad_request", "沒有這個相似規則：" + opts.rule);
+    const base = FUNDS.find((f) => f.id === opts.base);
+    if (!base) throw err(opts.base ? "not_found" : "bad_request", opts.base ? "找不到投資標的 " + opts.base : "要給基準標的");
+    const limit = Math.max(MIN, Math.min(opts.limit || 8, MAX)), c = rule.criteria || {};
+    const cand = FUNDS.filter((f) => f.id !== base.id && Object.entries(c).every(([k, v]) => !v || (v === true ? f[k] === base[k] : [].concat(v).includes(f[k]))));
+    const d = (f) => Math.abs(f.risk - base.risk) + Math.abs(f.expense - base.expense) + (f.cur === base.cur ? 0 : 0.3) + (f.type === base.type ? 0 : 0.2);
+    const ids = [base.id].concat(cand.sort((a, b) => d(a) - d(b) || a.id.localeCompare(b.id)).slice(0, limit - 1).map((f) => f.id));
+    return { rule: { id: rule.id || "custom", name: rule.name, text: ruleDescribe(rule) }, base_id: base.id, ids, total: cand.length };
+  }
 
   // ---------- 匯出（F64）：原始值、單位、取位規則、來源 ----------
   /** 回傳 R.exportXLSX 用的 sheets：比較表（原始數值）、逐年、來源、說明。opts：{ title, rule, exported_at } */
@@ -467,7 +488,7 @@
 
   root.CompareCore = {
     MAX, MIN, YEARS, MISSING_TEXT, KINDS, COMPANIES, LINES, ROUNDING, FORMULAS, COMMISSION, RULES, FUNDS, FUND_TYPES, CRIT_LABEL,
-    curClass, round, coName, surrenderSchedule, commissionSchedule, breakEven, build, buildFunds, similar, ruleForRole, ruleDescribe, matches,
+    curClass, round, coName, surrenderSchedule, commissionSchedule, breakEven, build, buildFunds, similar, similarFunds, FUND_RULES, ruleForRole, ruleDescribe, matches,
     exportSheets, compact, findCompanies, findLine,
   };
 })(typeof window !== "undefined" ? window : globalThis);

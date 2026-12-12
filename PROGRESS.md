@@ -15,6 +15,13 @@
 
 ## 紀錄（新的在上）
 
+### 2026-12-12 「相似」補上 spec 46、47（F65）
+- 使用者要求處理 spec 裡「相似商品」那一段（`docs/spec-比較表功能.md` 第 45–52 條）。對照後 45、48–52 已經做了（F65），缺兩條：
+  - 46 通路「同一家銀行上架、同客群」：只有同銀行。`CompareCore.RULES.channel` 加 `segment`（客群）；`real-data.js` 376 個商品只有 4 個有客群（「高資產客戶」），基準沒有客群資料時不比，不然一張都挑不到。
+  - 47 標的「同資產類別、同風險等級」：投資標的分頁沒有相似規則。新增 `CompareCore.FUND_RULES`（`f:ar` 同資產類別＋同風險等級、`f:asset`、`f:risk`、`f:type`）與 `similarFunds()`；投資標的分頁也有「相似」下拉，以第一檔為基準換一組；`#compare?tab=funds&rule=f:ar`。投資標的是 16 檔模擬資料，有的組合只剩自己（例如平衡型 RR4），這時跟保險商品一樣提示「沒有符合這個分類的商品」。agent 的 `similar_products` 加 `kind: "funds"`、`fund_rule`。
+- spec 待確認 2（各職位的具體條件）還是工程預設，等 Chris 決定。
+- `tools/test_compare.mjs` 加 CP14（7 項），共 126 項全過。無頭 Chrome 實測：投資標的分頁選「同資產類別＋同風險等級」→ 台灣高股息 ETF、全球 ESG 永續 ETF、美國標普 500 ETF、積極成長代操帳戶（都是股票、RR4）；ⓘ 裡寫出用了哪個規則；切回保險商品不會帶到投資標的的規則。
+
 ### 2026-12-12 條款原文在網站裡開 PDF、畫螢光底（F69）
 - 使用者看完 F68 的 demo：側邊面板的「怎麼來的」拿掉；「條款原文」點一下要直接跳到 PDF 那一頁，並把那一段畫起來。
 - 瀏覽器內建的 PDF 檢視器只吃 `#page=N`，沒辦法畫螢光底，所以改在網站裡用 pdf.js（`R.LIB.pdf`，本來就有）開。保險公司的 PDF 不能跨網域讀，加 `api/pdf.js` 轉送（只送 `clauses.json`、`prospectus.json` 記的檔，不收任意網址）；第 7 支 Vercel Function。

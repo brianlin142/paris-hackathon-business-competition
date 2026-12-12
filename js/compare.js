@@ -149,6 +149,7 @@
   }
 
   const ICON = {
+    doc: `<svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 1.8h5.2L12.5 5v9.2H4z M9 1.8V5h3.5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg>`,
     proj: `<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 3h12v8H2zM8 11v3M5 14h6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>`,
     down: `<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2v8M4.5 6.5 8 10l3.5-3.5M3 13h10" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
     info: `<svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><circle cx="9" cy="9" r="7" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M9 8v5M9 5.2v.1" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>`,
@@ -305,7 +306,7 @@
     allRows.forEach((r) => (rk[r.key] = rowKind(r)));
     const tableKind = allRows.length && allRows.every((r) => rk[r.key] && rk[r.key] === rk[allRows[0].key]) ? rk[allRows[0].key] : null;
     const head = `<tr><th class="cx-corner" scope="col">${base ? `<button type="button" class="cx-mark" id="cxMark" aria-label="${t("標示方式")}">${t(MARK[markMode])}</button>` : tableKind ? fmtTag(tableKind) : ""}</th>${ps.map((p) => `<th scope="col" class="cx-h ${cls(p)}">
-        <span class="cx-co">${esc(t(p.company_name))}</span>${T.kind === "funds" ? `<span class="cx-name">${esc(p.name)}</span>` : `<a class="cx-name" href="#product?id=${encodeURIComponent(p.id)}">${esc(p.name)}</a>`}</th>`).join("")}</tr>`;
+        <span class="cx-co">${esc(t(p.company_name))}</span>${T.kind === "funds" ? `<span class="cx-name">${esc(p.name)}</span>` : `<a class="cx-name" href="#product?id=${encodeURIComponent(p.id)}">${esc(p.name)}</a>${docLinks(p)}`}</th>`).join("")}</tr>`;
     const mark = (r, p) => {
       if (!r.better || r.yearly) return "";
       const up = markMode === "base" ? r.vs_base[p.id] === "better" : r.best.includes(p.id) && r.best.length < ps.length;
@@ -383,6 +384,12 @@
     const v = document.getElementById("view"); if (st.table && v) drawTable(v);
   }
 
+  // 欄頭商品名稱下的「條款」「說明書」（F68，spec 29a）：有網址才能點，沒有的顯示成灰色、滑過去說「尚未收錄」
+  const docLinks = (p) => {
+    const d = p.docs || {}, a = (u, label) => (u ? `<a class="cx-doc" href="${esc(u)}" target="_blank" rel="noopener noreferrer">${ICON.doc}${t(label)}</a>` : `<span class="cx-doc off" title="${t("尚未收錄")}">${ICON.doc}${t(label)}</span>`);
+    return `<span class="cx-docs">${a(d.clause, "條款")}${a(d.prospectus, "說明書")}</span>`;
+  };
+
   // ================= 點格子：側邊面板（F61） =================
   async function openCell(key, pid, yr) {
     const T = st.table, row = T.groups.flatMap((g) => g.rows).find((r) => r.key === key), p = T.products.find((x) => x.id === pid);
@@ -402,15 +409,17 @@
       ...(s.as_of ? [[t("資料日期"), `<span class="tnum">${esc(s.as_of)}</span>`]] : []),
     ];
     const chart = (key === "break_even" || key === "surrender_schedule" || key === "commission_schedule") && yr == null ? beChart(T, pid) : "";
-    const formula = key === "break_even" ? T.formulas.break_even : key === "surrender_schedule" ? T.formulas.surrender : key === "commission_schedule" ? T.formulas.commission : "";
-    R.openSheet({ title, cls: "cx-sheet", body: `
+    const formula = key === "break_even" ? T.formulas.break_even : key === "surrender_schedule" ? (k === "clause" ? T.formulas.surrender : T.formulas.surrender_mock) : key === "commission_schedule" ? T.formulas.commission : "";
+    const docName = s.doc === "prospectus" ? "說明書" : "條款";
+    const openBtn = s.url ? `<div class="cx-acts top"><a class="btn primary lg" href="${esc(s.url)}" target="_blank" rel="noopener noreferrer">${ICON.doc}${s.page ? t("打開{doc} PDF 第 {n} 頁", { doc: t(docName), n: s.page }) : t("打開{doc} PDF", { doc: t(docName) })} ↗</a></div>` : "";
+    const excerpt = s.excerpt ? `<div class="cx-kb"><h3>${t("條款原文")}</h3><blockquote><div class="cx-kb-p">${esc(t(docName))}${s.page ? `　p.${esc(String(s.page))}` : ""}</div><p class="cx-ex" data-i18n-skip>${esc(s.excerpt)}</p></blockquote></div>` : "";
+    R.openSheet({ title, cls: "cx-sheet", body: `${openBtn}
       <div class="cx-big ${k === "mock" || k === "assumption" ? "k-soft" : ""}">${c.missing ? `<span class="cx-miss">${t("條款未載明")}</span>` : `<span data-i18n-skip>${esc(tv(Array.isArray(c.value) ? c.display.split("／")[0] + " …" : c.display))}</span>`}${fmtTag(k)}</div>
       <dl class="cx-dl">${dl.map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join("")}</dl>
       ${formula ? `<div class="cx-formula"><h3>${t(key === "break_even" ? "公式" : "怎麼來的")}</h3><p>${esc(t(formula))}</p></div>` : ""}
       ${chart}
-      <div class="cx-kb" id="cxKb"></div>
-      ${s.url ? `<div class="cx-acts"><a class="btn primary lg" href="${esc(s.url)}" target="_blank" rel="noopener noreferrer">${t("開啟條款原文")} ↗</a></div>` : ""}` ,
-      mount: (el) => kbSnippet(el.querySelector("#cxKb"), p, row) });
+      ${excerpt || `<div class="cx-kb" id="cxKb"></div>`}` ,
+      mount: (el) => { if (!excerpt) kbSnippet(el.querySelector("#cxKb"), p, row); } });
   }
 
   // break-even 圖：逐年累積解約費率 vs 累積佣金率（兩條線交叉的那一年）
@@ -453,7 +462,7 @@
       + (T.similarity_rule ? sec("相似規則", `<p><b>${esc(t(T.similarity_rule.name))}</b>　${esc(t(T.similarity_rule.text))}</p>`) : "")
       + sec("取位規則", `<dl class="cx-dl">${T.rounding_rules.map((r) => `<dt>${esc(t(r.scope))}</dt><dd>${esc(t(r.text))}</dd>`).join("")}</dl>`)
       + sec("來源類別", `<div class="cx-kinds">${T.source_kinds.map((k) => `<span class="cx-kind k-${k.kind}">${esc(t(k.label))}</span>`).join("")}</div>`)
-      + (Object.keys(T.formulas).length ? sec("計算方式", `<dl class="cx-dl">${[["break_even", "break-even"], ["surrender", "解約費率"], ["commission", "佣金率"]].map(([k, l]) => `<dt>${t(l)}</dt><dd>${esc(t(T.formulas[k]))}</dd>`).join("")}</dl>`) : "") });
+      + (Object.keys(T.formulas).length ? sec("計算方式", `<dl class="cx-dl">${[["break_even", "break-even"], ["surrender", "解約費率"], ["surrender_mock", "解約費率（模擬）"], ["commission", "佣金率"]].filter(([k]) => T.formulas[k]).map(([k, l]) => `<dt>${t(l)}</dt><dd>${esc(t(T.formulas[k]))}</dd>`).join("")}</dl>`) : "") });
   }
 
   // ================= 投影模式（F63） =================

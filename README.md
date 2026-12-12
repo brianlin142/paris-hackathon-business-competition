@@ -23,12 +23,13 @@
 - 2026-12-02：網站**多部署一份到 ballast-server**（Brian 家裡的舊 iMac，Ubuntu＋Docker，只能經 Tailscale 連）：`https://ballast-server.tail28c525.ts.net:9443`。**Vercel 保留**，兩邊跑同一份程式、連同一個 Upstash Redis 和 Vercel Blob，帳號、聊天、任務、檔案都是同一份資料（F52–F57）。
 
 - 2026-12-11：依 Chris 的比較表規格（`docs/changes/spec-比較表功能.md`）改版比較表與加小助手（F58–F67，設計見第 11 節）。
+- 2026-12-12：比較表的逐年解約費率改用條款 PDF 附表（205 張表＋30 個「無」，逐頁對過原文），點格子跳到 PDF 那一頁、欄頭有條款與說明書連結（F68）。
 
 | | Vercel（`product-intel-radar.vercel.app`） | ballast-server（`…ts.net:9443`） |
 |---|---|---|
 | 誰連得到 | 任何人（評審、沒裝 Tailscale 的隊友） | 只有 tailnet 裡的人（目前只有 Brian；隊友還沒加入） |
 | 角色 | **對外的正式網址**：交件、給評審、給隊友 | **團隊的開發、測試、demo 環境**；之後放 Vercel 跑不了的東西（第 8 節） |
-| 上線方式 | Brian push 後自動部署（Hobby 方案只部署 Brian 本人的 commit） | 在伺服器執行 `scripts/server_update.sh`：任何人的 commit 都能上線 |
+| 上線方式 | push 到 GitHub `main` 後自動部署（2026-12-11、12 隊友的 commit 也自動上線了） | 在伺服器執行 `scripts/server_update.sh`：任何人的 commit 都能上線 |
 | 限制 | 函式有執行時間上限 | 停電或家裡網路斷就連不到；斷電自動開機還沒測 |
 
   - 伺服器的 `.env` 用跟 Vercel 正式專案**一樣的值**（Redis、`AUTH_SECRET`、Blob）；帳號兩邊通用，登入狀態存在各自網址的瀏覽器儲存裡，兩邊要各登入一次。
@@ -142,6 +143,7 @@
 | F65 | **「相似」規則與自訂分類**：每個角色一組預設規則（第 11 節），依登入的角色自動選、可手動切換；比較表上看得到用了哪個規則；自訂分類（名稱＋條件）存在瀏覽器（`radar-compare-cats-v1`），可以分享：伺服器帳號模式經團隊同步（集合 `compare_cats`），也可以複製連結 | P1 | 完成（2026-12-11） | CP06 通過；存一個自訂分類後，另一個帳號同步後看得到 |
 | F66 | **小助手**：任何一頁按 ⌘K／Ctrl+K 叫出右下角的小對話框（不蓋住畫面）；打字或語音（瀏覽器支援時）下指令；先用規則解析常見指令，解析不了才問 agent；做了什麼顯示在對話框（例如「已加入 3 張商品」）；問資料庫沒有的事直接說沒有；Esc 關閉，畫面停在它打開的頁 | P0 | 完成（2026-12-11） | 說「把我們的美元利變跟國泰、富邦同類的拉出來比」→ 打開比較表；「只看差異」「放大字」「匯出 PDF」都會照做 |
 | F67 | **agent 操作網站**：新工具 `compare_table`（呼叫 F58 核心，2–10 張）、`similar_products`（依相似規則找商品）、`ui_action`（開比較表、加入／移除、只看差異、字體、投影、匯出、換規則；只回傳動作描述，不改資料）；新 skill `operate`；執行迴圈把動作放進最終結果 `actions` 交給前端 | P0 | 完成（2026-12-11） | CP10 通過 |
+| F68 | **條款 PDF：真的逐年解約費率＋跳到那一頁**（spec 29、29a、29b）：`tools/extract_clauses.mjs` 下載每個商品的條款 PDF、抽出解約費用附表（第 1–10 年）與條文頁碼，寫成 `data/clauses/clauses.json`（進 git；PDF 原檔不進）。比較表的收取年限、第 N 年起免收、逐年費率、break-even 用條款附表（來源「公司條款」）；沒有附表或解析不確定的（超額保費帳戶、依繳費次數、A／B 型、富邦網址不是 PDF）照舊模擬並標示（R20）。欄頭商品名稱下「條款」「說明書」連結（說明書讀 `data/prospectus/prospectus.json`，`status` 是 ok 才能點）；點格子的側邊面板最上方「打開條款／說明書 PDF 第 N 頁」（`#page=N`），解約費用的格子附條款附表原文 | P0 | 完成（2026-12-12） | CP12 通過；`#compare?ids=P400,P528` 法巴 P400 解約費用收 3 年、第 4 年起免收（以前模擬是 8 年）；點解約費率看得到「打開條款 PDF 第 6 頁」與附表原文 |
 
 **F36 `.env` 預留的名稱**（工程預設，可增加；完整清單與每個名稱的用途在 `.env.example`，第二份 F35 的名稱也合在裡面）：
 
@@ -178,7 +180,7 @@
 | 檔案儲存 | Vercel Blob（`@vercel/blob` 2.9.0；瀏覽器用 CDN 載入 client 直接上傳），`api/files.js` 發短效上傳權杖 | 跟 Vercel＋Upstash 同一個控制台，免費額度夠原型用；直接上傳不受 Function 4.5MB 請求上限限制（工程預設，見第 8 節） |
 | 資料蒐集 | 另一個 repo（insurance-intel／Market-Insight-Platform）的 Python 爬蟲＋AI 判讀，本機 launchd 排程，匯出 `real-data.js` | 原型階段不用雲端排程；網站只吃一份靜態檔 |
 | 模擬資料 | `mock_data/*.py`（Python 標準函式庫，固定 seed） | 主辦方不提供內部資料；重跑結果一致 |
-| 部署 | Vercel：正式是 Brian 的專案 `product-intel-radar`（連 GitHub `main`，push 自動部署）；備份是 jousinliaaron1224 的專案（不再部署新版）。兩個專案用同一組環境變數，連同一個 Upstash Redis | 免費方案夠用；之後主要是 Brian 用 Claude Code 改程式，push 就上線，Blob、排程、環境變數也由 Brian 自己在控制台加。Hobby 方案只自動部署擁有者本人的 commit（2026-10-09 – 11-27 曾改用 Aaron 的專案從本機部署）。2026-12-02 起另外部署到 **ballast-server**（Docker＋compose，`scripts/server_update.sh` 更新，經 `tailscale serve` 只在 tailnet 內），角色是團隊的開發、測試、demo 環境 |
+| 部署 | Vercel：正式是 Brian 的專案 `product-intel-radar`（連 GitHub `main`，push 自動部署）；備份是 jousinliaaron1224 的專案（不再部署新版）。兩個專案用同一組環境變數，連同一個 Upstash Redis | 免費方案夠用；之後主要是 Brian 用 Claude Code 改程式，push 就上線，Blob、排程、環境變數也由 Brian 自己在控制台加。原本以為 Hobby 方案只自動部署擁有者本人的 commit（2026-10-09 – 11-27 曾改用 Aaron 的專案從本機部署）；2026-12-11、12 隊友（lichiachyi-rd）push 的 `05a503b`、`22ec024`、`fe39bed` 都自動部署成功（GitHub 的 deployment 狀態 success、網站回報的版本相同）。2026-12-02 起另外部署到 **ballast-server**（Docker＋compose，`scripts/server_update.sh` 更新，經 `tailscale serve` 只在 tailnet 內），角色是團隊的開發、測試、demo 環境 |
 
 ## 5. 規則（架構上不能違反的事）
 
@@ -262,7 +264,7 @@
 - **Blob 網址的存取範圍**（推論，需確認）：Vercel Blob 用 `access: public`，網址很難猜，但知道網址就能下載。原型只放模擬資料可以接受；正式版要改成私有儲存＋限時連結。簡報裡要寫進「限制與風險」。
 - 工程預設的數字：單檔上限 10MB、單次同步回應 500 筆或 1MB、上傳權杖 10 分鐘、「檔案」頁紀錄單筆 200KB（預覽最多 5 個工作表 × 200 列 × 30 欄）（見 `docs/plan-聊天與檔案同步.md` 第 3 節）。
 - 伺服器端寫入介面 `writeItems()`（`api/sync.js`）之後 AI agent 也會用（AI 自動開任務、在聊天室發訊息）；AI agent 的規格另外寫。
-- **隊友的 commit 怎麼上線**：Hobby 方案只自動部署 Brian 本人的 commit。工程預設：隊友推到 GitHub，等 Brian 下一次 push 或在控制台按 Redeploy 時一起上線。
+- **隊友的 commit 怎麼上線**：~~Hobby 方案只自動部署 Brian 本人的 commit~~ 2026-12-11、12 實測隊友 push 到 `main` 也會自動部署（原因沒查：可能 Brian 的專案設定或方案改了）。
 - **爬蟲每日更新的 `real-data.js` 怎麼上線**（爬蟲的 commit 也會被擋）。候選做法（推論，還沒驗證）：Brian 的專案開一個 Vercel Deploy Hook，爬蟲 push 完呼叫它觸發部署；或之後 AI agent 需要雲端排程時改用 Vercel Cron，順便取代 Aaron 那台 Mac 上的排程。
 - **Redis 之後要不要換成 Brian 自己的**：比賽期間共用 Aaron 的就好；他如果刪掉，兩個網站都會壞。
 - **Preview 環境要不要也設環境變數**：設了的話，每個分支的預覽網址也會連到正式資料庫。
@@ -389,7 +391,7 @@ F36（秘密設定檔，做完通知 Brian 貼 key）→ F42（模型出口）�
 
 ## 11. 比較表
 
-來自 Chris 的比較表規格（2026-12-09，`docs/changes/spec-比較表功能.md`，含 52 則使用情境），功能編號 F58–F67、規則 R20。計畫與工程預設在 [docs/plan-比較表.md](docs/plan-比較表.md)。
+來自 Chris 的比較表規格（2026-12-09，`docs/changes/spec-比較表功能.md`，含 52 則使用情境），功能編號 F58–F68、規則 R20。計畫與工程預設在 [docs/plan-比較表.md](docs/plan-比較表.md)。
 
 **要解決的問題**：主角是在會議上報告的人（業務、精算）。主管臨時問「我們這張跟國泰那張差在哪」時，(1) 來不及翻條款，(2) 各部門小數取位不同、數字對不上，(3) 只看解約費用上限看不出真實成本。
 
@@ -404,7 +406,7 @@ F36（秘密設定檔，做完通知 Brian 貼 key）→ F42（模型出口）�
 - 相似規則：商品 PM 同險種＋細類＋幣別類＋繳費方式；精算同細類＋幣別類；行銷同險種＋銷售狀態；通路同上架銀行＋同險種；投資型同細類＋幣別類；主管同險種、每家一張。
 - 快捷鍵 ⌘K／Ctrl+K。
 
-**資料限制**：第 2 年起的解約費率是模擬、佣金率是假設、後收費用爬蟲沒抽（全部「條款未載明」）、投資標的是模擬（R20 一律標示）。
+**資料限制**：逐年解約費率用條款附表（F68；有條款網址的 268 個投資型商品裡 235 個），其他商品第 2 年起是模擬；佣金率是假設、後收費用還沒接（全部「條款未載明」；條款附表的保單管理費段落已找到 224 份，下一步）、投資標的是模擬（R20 一律標示）。
 
-**驗收測試**：`tools/test_compare.mjs` CP01–CP10（計畫第 4 節）；畫面用本機無頭 Chrome 實測。
+**驗收測試**：`tools/test_compare.mjs` CP01–CP12（計畫第 4 節）；畫面用本機無頭 Chrome 實測。
 

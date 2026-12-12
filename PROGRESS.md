@@ -15,6 +15,15 @@
 
 ## 紀錄（新的在上）
 
+### 2026-12-12 條款 PDF：真的逐年解約費率、點格子跳到那一頁（F68）
+- 使用者要求先做解約費率，順便做「點一下跳到 PDF」。`tools/extract_clauses.mjs` 下載 268 個有條款網址的商品（248 份是 PDF；富邦 20 個網址回網頁），`pdftotext` 後 NFKC 正規化（凱基的 PDF 用相容字，例如「度」是 U+FA01）。
+- 解析：直式（`1 7.5%`、`第 4 年(含)以後 0%`、`1~2 4%`、中文數字區間）與橫式（`保單年度 1 2 3 4 5+`／`解約費用率 13% …`）、表跨頁、頁尾插進表格；年度要從 1 開始連續、沒歸零又沒寫「以後」就不猜。超額保費帳戶、依繳費次數、A／B 型不解析。結果 205 張逐年表＋30 個「無」；每張表第 1 年都等於爬蟲記的上限。
+- 對抗式檢查：8 個 agent 各自重讀 PDF 那幾頁比對 236 筆，235 筆正確；1 筆（P640 台灣人壽）有 A／B 型兩張表，改成不解析。
+- 跟模擬比：206 張表裡 172 張收取年限跟模擬不同，模擬平均多 1.7 年；法巴的條款平均收 4.3 年，模擬是 5.5 年（例如 P400 條款收 3 年，模擬是 8 年）——模擬讓自家商品看起來比較差。
+- 跳到 PDF 照 `docs/spec-比較表功能.md`「點一下跳到 PDF」（29a、29b，另一個 Claude 工作階段在做說明書資料庫 `data/prospectus/`，兩邊分工：它不改 `js/compare-core.js`、`js/compare.js`，這邊只讀 `prospectus.json`、不動它的檔案，它的文件改動不在這次 commit）：欄頭「條款」「說明書」連結；側邊面板最上方「打開條款／說明書 PDF 第 N 頁」；解約費用格子附附表原文。
+- `tools/test_compare.mjs` 加 CP12（19 項），共 111 項全過。無頭 Chrome 實測：P400 收取年限 3 年、按鈕連到 `#page=6`、附表原文；凱基 P596 部分提領連到說明書第 7 頁；P634（依繳費次數）照舊標「模擬」、沒有按鈕。
+- 另外：2026-12-11、12 這邊 push 的 commit 都自動部署到正式網站，README「隊友的 commit 只有 Brian push 才上線」不對，已改。
+
 ### 2026-12-11 開始做比較表（F58–F67）
 - 使用者回饋（demo 後）：點「解約費率」展開時畫面跳走，展開後的漸層色不要。原因是每次重畫整張表，表格自己的捲動位置歸零（實測按下去那一列往下跳 500px）。改成重畫時保留表格與頁面的捲動位置，並讓按的那一列留在原位；展開後的逐年格子改成一般顏色（法巴欄照樣是法巴的底色），無頭 Chrome 實測：展開、收合前後那一列位置都不變。接著收合時的 10 個小格也不做漸層：一般灰色，有收費（佣金）的年度填滿、沒有的留空。
 - 使用者要求照 `spec-比較表功能.md`（2026-12-09 Chris 的規格草稿，Aaron 從 GitHub 網頁上傳到根目錄）實作。先把本機 `main` rebase 到 GitHub 上的那個上傳 commit（`519b975`）。
@@ -215,6 +224,7 @@
 | 2026-12-11 | 計畫步驟 2：`API.compareRules` | 相似規則的名稱與條件就在 `CompareCore.RULES`，網頁直接讀 | 沒做 `API.compareRules`；另加 `API.fundsTable`、`API.compareCatalog`（挑商品清單）、`API.compareExport`（Excel 工作表） |
 | 2026-12-11 | spec 使用情境 37：「只看解約費用」 | README F66 驗收只寫「只看差異」 | 小助手把「只看〈欄位〉」當成跳到那一列（逐年的順便展開、閃一下），「只看差異」才是切換只看差異；沒有做「只顯示某一組欄位」的篩選 |
 | 2026-12-11 | F66 範例「把我們的美元利變跟國泰、富邦同類的拉出來比」 | `real-data.js` 裡法巴沒有美元利變（險種 `usd`）商品 | 照資料打開國泰、富邦的同類商品，小助手另外說「法巴人壽沒有這類商品」，不硬塞其他險種的法巴商品（README 明確不做跨險種比較） |
+| 2026-12-12 | `docs/spec-比較表功能.md`「點一下跳到 PDF」：條款頁碼從知識庫 `clause_chunks` 的 `page_start` 找 | 這台電腦沒有知識庫（`kb/data/`）；條款 PDF 都在官網公開 | 直接下載條款 PDF 解析（`tools/extract_clauses.mjs`），頁碼與逐年費率預先寫進 `data/clauses/clauses.json`；有知識庫的電腦之後可以改用知識庫，格式不變 |
 | 2026-11-27 | 後端有 Supabase＋FastAPI 規劃，現況【待確認】 | 沒有接：`js/api.js` 是 `USE_MOCK: true`，`FASTAPI_BASE` 等設定是空的；帳號改用 Upstash Redis 實作 | README F27 標「未完成」，列入待決定 |
 | 2026-11-27 | 報告中心（中英週報、匯出 PPT／Excel）、商品機會雷達是主要功能 | 2026-10-25 從介面移除；`R.exportPPTX` 與 `real-db.js` 的週報資料還在，但沒有入口；Excel 匯出仍在市場數據與 AI 研究助理 | README F21、F22 標「已移除」 |
 | 2026-11-27 | 商品與公司數量請從資料檔統計 | `real-data.js`（快照 2026-10-26）：376 張商品、13 家公司（法巴 135 張） | 寫進 README 第 3 節 |
@@ -267,7 +277,7 @@
 - [ ] 檔案網址是公開的（`access: public`），簡報的「限制與風險」要寫；正式版要改私有儲存＋限時連結。
 - [ ] **切換到 Brian 的 Vercel 專案**（要 Brian 在控制台做，清單見 `部署說明.md`）：跟 Aaron 私訊要環境變數的名稱和值。
 - [ ] **爬蟲 repo（jousinliAaron1224/Market-Insight-Platform）要配合改**：每日自動更新現在會 `vercel deploy` 到 Aaron 的專案（`config/sources.yaml` 的 `radar.vercel_deploy: true`），`.env.example` 的 `AI_PROXY_URL` 也指向 Aaron 的網址。切換後要改（做法見 README 待決定「爬蟲每日更新的 `real-data.js` 怎麼上線」）。最後一次自動更新是 2026-10-26，排程可能已經沒在跑。
-- [ ] 隊友的 commit 只有 Brian push 或按 Redeploy 時才會上線（Hobby 方案），要通知隊友。
+- [x] ~~隊友的 commit 只有 Brian push 或按 Redeploy 時才會上線（Hobby 方案）~~ 2026-12-11、12 實測隊友的 commit 也自動部署。
 - [ ] `tools/test_files.mjs` 沒有測 IndexedDB 附件的搬移（Node 沒有 IndexedDB），要在瀏覽器手動測一次。
 - [ ] `api/sync.js` 的 `pull()` 每次仍讀出所有集合（`hgetall`），伺服器上舊的大型 `library_uploads`（含 b64）在搬移前還是會被讀出來再丟掉；資料量變大時要改成依版本號索引。
 - [ ] 模型抽象層：`api/ai.js` 的 Ollama 網址寫死為 `https://ollama.com/api/chat`，要換成地端模型還不行。

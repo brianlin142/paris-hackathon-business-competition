@@ -154,3 +154,19 @@ CSV（全部有 `is_mock` bool 欄）：
 | `chunks` | `id` int PK、`doc_key`、`ord` int、`path`（出處路徑）、`text`、`kind`、`site_id`、`url`、`date`、`page` int、`company`、`line`、`is_card` int | 檢索單位 |
 | `chunks_fts` | FTS5（`path`、`text`；`tokenize='trigram'`；外部內容表 `chunks`） | 關鍵字索引 |
 | `vectors` | `chunk_id` int PK、`model` str、`dim` int、`vec` blob（float32） | 本機 Ollama 的 embedding；沒裝 Ollama 時是空的 |
+
+### 3.10 條款資料 `data/clauses/clauses.json`（進 git；F68）
+
+`tools/extract_clauses.mjs` 從條款 PDF（`data/clauses/pdf/`，不進 git）產生。網頁 `js/api.js` 與 agent `api/_agent/data.js` 讀它，傳給 `CompareCore.build(…, { docs: { clauses, prospectus } })`。
+
+```
+{ "_meta": { generated, tool, products, pdf, tables, none },
+  "P400": { url（條款網址）, status: "ok"|"not_pdf"|"no_text", note?, pages,
+            surrender: { kind: "table"|"none"|"unparsed", page, rates[10]|null, rule: "vertical"|"horizontal"|null, excerpt, note? } | null,
+            pageOf: { 比較表欄位 key: 條款頁碼 } } }
+```
+
+- `surrender.kind`：`table` 解析出逐年費率（第 1–10 年都有數字）；`none` 條款寫「解約費用 無」（逐年 0）；`unparsed` 找到段落但不採用（第 1 年跟爬蟲的上限不同、或爬蟲有上限但條款寫無），比較表照舊模擬。
+- 不解析的表（只給頁碼與段落，或什麼都不給）：超額保費帳戶、依繳費次數收、A／B 型分開列。
+- `pageOf`：條文標題（`第 N 條`）對到的欄位：`withdrawal`、`death_type`、`min_guarantee`、`coverage`、`distribution`、`bonus`、`pay`；有附表時 `surrender_years`、`surrender_free_from`、`surrender_schedule`、`break_even` 是附表那頁。
+- 2026-12-12：268 個有條款網址的商品，248 份是 PDF（富邦 20 個網址是網頁）；205 張逐年表＋30 個「無」，另由 8 個 agent 逐頁對過 PDF 原文（235 個正確、1 個 A／B 型改成不解析）。

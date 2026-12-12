@@ -13,3 +13,6 @@ kb/data/
 
 # 知識庫的 Python 虛擬環境
 kb/.venv/
+
+# 條款 PDF 原檔只在本機（tools/extract_clauses.mjs 下載；只有 data/clauses/clauses.json 進 git）
+data/clauses/pdf/

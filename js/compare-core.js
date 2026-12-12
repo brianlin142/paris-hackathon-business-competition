@@ -5,7 +5,10 @@
  * 每一格是「格子」：{ value 原始值（不先四捨五入）, display 依取位規則的文字, unit, rounding:{method,digits}, source:{kind,kind_label,label,url,page,as_of}, missing }
  *   missing:true → value 是 null、display「條款未載明」（不是 0）。
  *   來源五類：gov 政府、assoc 公會、clause 公司條款／官網、assumption 假設、mock 模擬（R20：模擬與假設在畫面與匯出都要標示）。
- * 資料限制（docs/plan-比較表.md 2.2）：解約費率第 1 年＝條款載明的上限，第 2 年起是模擬；佣金率是假設；投資標的是模擬。
+ * 資料限制（docs/plan-比較表.md 2.2）：解約費率逐年用條款附表（data/clauses/clauses.json，tools/extract_clauses.mjs 產生）；
+ *   沒有附表或解析不確定的商品，第 1 年＝條款載明的上限、第 2 年起是模擬；佣金率是假設；投資標的是模擬。
+ * 跳到 PDF（F68，spec 29a、29b）：opts.docs = { clauses, prospectus }；格子的 source 多帶 doc（"clause"／"prospectus"）、page，
+ *   url 有頁碼時結尾是 #page=N；解約費用相關的格子另帶 excerpt（條款附表原文段落）。
  */
 (function (root) {
   "use strict";
@@ -50,7 +53,8 @@
   const fmtNum = (v, r) => { const [i, f] = round(v, r).toFixed(r.digits).split("."); return group3(i) + (f ? "." + f : ""); };
 
   // ---------- 格子 ----------
-  const source = (kind, label, o = {}) => ({ kind, kind_label: KINDS[kind], label, url: o.url || null, page: o.page == null ? null : o.page, as_of: o.as_of || null });
+  const source = (kind, label, o = {}) => ({ kind, kind_label: KINDS[kind], label, url: o.url || null, page: o.page == null ? null : o.page, as_of: o.as_of || null, doc: o.doc || null });
+  const pageUrl = (url, page) => (url ? (page ? `${String(url).replace(/#.*$/, "")}#page=${page}` : url) : null);
   const missingCell = (unit, src) => ({ value: null, display: MISSING_TEXT, unit: unit || null, rounding: null, source: src, missing: true });
   function numCell(value, type, cc, unit, src) {
     if (value == null || isNaN(value)) return missingCell(unit, src);
@@ -68,10 +72,16 @@
   const rng = (seed) => { let h = seed || 1; return () => (h = (Math.imul(h, 1664525) + 1013904223) >>> 0) / 4294967296; };
   const r2 = (x) => Math.round(x * 100) / 100;
 
-  /** 解約費率逐年（第 1–10 年）：第 1 年＝條款的上限（surrMax），第 2 年起依商品編號固定種子模擬 3–8 年遞減到 0。
-   *  回傳 { rates[10], years 收取年限, free_from 第幾年起免收（10 年內沒有歸零為 null）, kinds[10] } 或 null（條款沒載明）。 */
-  function surrenderSchedule(p) {
+  /** 解約費率逐年（第 1–10 年）：條款附表解析得出來（clause.surrender.kind 是 table 或 none）就用條款；
+   *  否則第 1 年＝條款的上限（surrMax），第 2 年起依商品編號固定種子模擬 3–8 年遞減到 0。
+   *  回傳 { rates[10], years 收取年限, free_from 第幾年起免收（10 年內沒有歸零為 null）, kinds[10], simulated, page?, excerpt? } 或 null（條款沒載明）。 */
+  function surrenderSchedule(p, clause) {
     const fees = p.fees || {};
+    const cs = clause && clause.surrender;
+    if (cs && (cs.kind === "table" || cs.kind === "none") && Array.isArray(cs.rates) && cs.rates.length === YEARS && cs.rates.every((v) => typeof v === "number")) {
+      const rates = cs.rates.slice(), n = rates.map((v) => v > 0).lastIndexOf(true) + 1;
+      return { rates, years: n, free_from: n + 1 <= YEARS ? n + 1 : null, kinds: Array(YEARS).fill("clause"), simulated: false, from_table: true, page: cs.page || null, excerpt: cs.excerpt || null };
+    }
     if (p.surrMax == null) {
       if (fees.surrender === "無") return { rates: Array(YEARS).fill(0), years: 0, free_from: 1, kinds: Array(YEARS).fill("clause"), simulated: false };
       return null;
@@ -107,7 +117,8 @@
 
   const FORMULAS = {
     break_even: "第一個「累積解約費率 ≥ 累積佣金率」的保單年度；10 年內都沒有就是「10 年內未達」（工程預設，待精算定義）",
-    surrender: "第 1 年＝條款載明的解約費用上限；第 2 年起依商品編號固定種子模擬 3–8 年遞減到 0（沒有公開的逐年表）",
+    surrender: "條款附表載明的逐年解約費用率",
+    surrender_mock: "條款沒有逐年表或解析不確定的商品：第 1 年＝條款載明的上限，第 2 年起依商品編號固定種子模擬 3–8 年遞減到 0",
     commission: "依繳費方式的業界假設：單筆型第 1 年 5%、之後每年 0.5%；分期型第 1–3 年 8%、3%、1.5%，之後每年 0.5%",
   };
   /** break-even：第一個累積解約費率 ≥ 累積佣金率的年度（1 起算）；沒有回 null。 */
@@ -172,6 +183,23 @@
       { key: "withdrawal", label: "部分提領", better: "yes", cell: (p, c) => ynCell(p.feat ? p.feat.wd : null, c.base) },
     ] },
   ];
+  /** 格子加上「跳到 PDF」的資訊（spec 29b）：條款（來源是公司條款、條款網址）優先用條款的頁碼；條款沒有頁碼時用說明書的頁碼；
+   *  都沒有頁碼就開條款第 1 頁。模擬、假設的格子不連 PDF（逐年的小格子各自判斷）。source 物件可能共用，一律複製後再改。 */
+  const SURR_KEYS = { surrender_years: 1, surrender_free_from: 1, surrender_schedule: 1, break_even: 1 };
+  function docInfo(key, c) {
+    const cp = c.clause && c.clause.pageOf && c.clause.pageOf[key], pp = c.pros && c.pros.pageOf && c.pros.pageOf[key];
+    if (SURR_KEYS[key] && c.sur && c.sur.from_table) return { doc: "clause", page: c.sur.page, url: pageUrl(c.src, c.sur.page), excerpt: c.sur.excerpt };
+    if (cp && c.src) return { doc: "clause", page: cp, url: pageUrl(c.src, cp) };
+    if (pp) return { doc: "prospectus", page: pp, url: pageUrl(c.pros.url, pp) };
+    return c.src ? { doc: "clause", page: null, url: c.src } : null;
+  }
+  function withDoc(cell, key, c) {
+    const d = c && docInfo(key, c); if (!d) return cell;
+    // 條款的格子才連；break-even（程式計算）只有用了條款附表才連
+    const put = (x) => { if (x.source.kind !== "clause" && !(x.source.label === "程式計算" && d.excerpt)) return x; x.source = Object.assign({}, x.source, d.excerpt ? d : { doc: d.doc, page: d.page, url: d.url }); return x; };
+    if (cell.cells) cell.cells = cell.cells.map((x) => put(Object.assign({}, x)));
+    return put(cell);
+  }
   // 停利機制（has_stop_profit）不在保險商品比較表：移到投資標的比較（spec 第 21 條）；舊的 surrender_max_pct 由逐年費率取代
   function src2(c, kind) { return kind === "clause" ? c.base : source(kind, kind === "mock" ? "模擬（第 1 年取條款上限）" : "假設", { as_of: c.meta && c.meta.today }); }
   function seriesCell(rates, kinds, c, what) {
@@ -269,10 +297,14 @@
     if (opts.pinSelf !== false) ps = ps.filter(isSelf).concat(ps.filter((p) => !isSelf(p)));
     const meta = opts.meta || {};
     const baseId = opts.base && ps.some((p) => p.id === opts.base) ? opts.base : (ps.find(isSelf) || {}).id || null;
-    const ctx = new Map(ps.map((p) => [p.id, { cc: curClass(p.cur), base: baseSrc(p, meta), shelf: shelfSrc(p, meta), sur: surrenderSchedule(p), com: commissionSchedule(p), meta }]));
+    const docs = opts.docs || {}, clauseOf = (id) => (docs.clauses && docs.clauses[id]) || null;
+    const prosOf = (id) => { const x = docs.prospectus && docs.prospectus[id]; return x && x.status === "ok" && x.url ? x : null; };
+    const ctx = new Map(ps.map((p) => [p.id, { cc: curClass(p.cur), base: baseSrc(p, meta), shelf: shelfSrc(p, meta), sur: surrenderSchedule(p, clauseOf(p.id)), com: commissionSchedule(p), meta,
+      clause: clauseOf(p.id), pros: prosOf(p.id), src: p.src || null }]));
     return assemble("insurance", ps.map((p) => ({ id: p.id, name: p.short && p.auto ? p.short : p.name, full_name: p.name, company: p.co, company_name: coName(p.co), line: p.line, line_name: LINES[p.line] || p.line,
-      is_self: isSelf(p), cur_class: curClass(p.cur), src: p.src || null, as_of: lastVer(p) || meta.today || null, is_mock: false })),
-    INS_GROUPS, (row, p) => row.cell(byId.get(p.id), ctx.get(p.id)), baseId, opts, meta);
+      is_self: isSelf(p), cur_class: curClass(p.cur), src: p.src || null, as_of: lastVer(p) || meta.today || null, is_mock: false,
+      docs: { clause: p.src || null, prospectus: (prosOf(p.id) || {}).url || null } })),
+    INS_GROUPS, (row, p) => withDoc(row.cell(byId.get(p.id), ctx.get(p.id)), row.key, ctx.get(p.id)), baseId, opts, meta);
   }
 
   /** 投資標的比較表（模擬資料）。ids：T01…；opts 同 build。 */
@@ -405,7 +437,7 @@
       ["數值", "比較表工作表寫原始數值（沒有四捨五入）；畫面依取位規則顯示"],
       ["來源類別", table.source_kinds.map((k) => k.label).join("、")],
       ...(table.source_kinds.some((k) => k.kind === "mock" || k.kind === "assumption") ? [["模擬與假設", "來源類別是「模擬」「假設」的數字不是真實資料，不能當真實資料引用（R20）"]] : []),
-      ...Object.entries(table.formulas || {}).map(([k, v]) => [{ break_even: "break-even 公式", surrender: "解約費率逐年", commission: "佣金率逐年" }[k] || k, v])];
+      ...Object.entries(table.formulas || {}).map(([k, v]) => [{ break_even: "break-even 公式", surrender: "解約費率逐年", surrender_mock: "解約費率逐年（模擬）", commission: "佣金率逐年" }[k] || k, v])];
     return [{ name: "比較表", rows: main }].concat(table.kind === "insurance" ? [{ name: "逐年", rows: yearly }] : []).concat([{ name: "來源", rows: src }, { name: "說明", rows: note }]);
   }
 

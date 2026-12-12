@@ -1,4 +1,4 @@
-# 目錄地圖：根目錄、`.claude/`、`.vscode/`、`assets/`、`docs/`、`mock/`、`mock_data/`、`scripts/`、`server/`、`deploy/`
+# 目錄地圖：根目錄、`.claude/`、`.vscode/`、`assets/`、`data/`、`docs/`、`mock/`、`mock_data/`、`scripts/`、`server/`、`deploy/`
 
 > [ARCHITECTURE.md](../../ARCHITECTURE.md) 第 2 節「目錄地圖」的一部分。每個資料夾一張表，第一欄是完整路徑（資料夾以 `/` 結尾），`scripts/check_architecture.py` 靠這欄比對 git 追蹤的每個檔案；只放資料的資料夾寫一列並標 `[整批]`，程式碼不能用 `[整批]`。小節編號沿用原本的 2.x。
 
@@ -26,11 +26,11 @@
 | `dev-server.js` | 本機開發伺服器 | `npm run dev`；路由與處理在 `server/app.js`（跟伺服器版共用，F52），這裡只決定開發設定：任一家 AI 有金鑰時直接呼叫（啟動時印出供應商順序），都沒有時把 `/api/ai` 轉發到 `AI_PROXY`（預設正式網址 `https://product-intel-radar.vercel.app`）；`ACCT_MEMORY=1` 可用；預設只聽 `127.0.0.1`（2026-12-02 起，原本聽所有介面）；不部署（`.vercelignore`） |
 | `package.json` | Node 套件設定 | 名稱 `product-intel-radar`、`type: module`、`scripts.dev`、Node ≥20、相依 `@anthropic-ai/sdk`、`@vercel/blob`（2.9.0）；沒有 `test` 指令；`scripts.start`：`node --env-file-if-exists=.env server/start.js`（伺服器版，F52） |
 | `package-lock.json` | 套件鎖定檔 | npm 產生 |
-| `vercel.json` | Vercel 設定 | `api/ai.js` 最長 300 秒；`api/agent.js` 最長 300 秒、`includeFiles` 帶上 `real-data.js`、`agent/**`、`js/compare-core.js`（比較表工具用）；rewrites（順序有關係）：`/api/kb/:path*` → `/api/kb?p=`、`/api/v1/shared/:path*` → `/api/sync?p=`、`/api/v1/files/:path*` → `/api/files?p=`、`/api/v1/:path*` → `/api/acct?p=` |
+| `vercel.json` | Vercel 設定 | `api/ai.js` 最長 300 秒；`api/agent.js` 最長 300 秒、`includeFiles` 帶上 `real-data.js`、`agent/**`、`js/compare-core.js`、`data/clauses/clauses.json`、`data/prospectus/prospectus.json`（比較表工具用）；rewrites（順序有關係）：`/api/kb/:path*` → `/api/kb?p=`、`/api/v1/shared/:path*` → `/api/sync?p=`、`/api/v1/files/:path*` → `/api/files?p=`、`/api/v1/:path*` → `/api/acct?p=` |
 | `.env.example` | 環境變數範本 | 29 個名稱分 7 組（AI 供應商、帳號與團隊共享、檔案儲存、知識庫、本機開發、伺服器版），每個名稱上面一行寫用途與申請位置，不寫值（同第 5 節）；`.env` 名稱跟它一樣；`tools/check_env.mjs` 從這裡讀名稱、分組與說明 |
-| `.gitignore` | git 排除 | `node_modules/`、`.env*`（保留 `.env.example`）、`.vercel`、`__pycache__/`、`tools/screenshots/`、`kb/data/`（R16）、`kb/.venv/`（知識庫的 Python 虛擬環境） |
+| `.gitignore` | git 排除 | `node_modules/`、`.env*`（保留 `.env.example`）、`.vercel`、`__pycache__/`、`tools/screenshots/`、`kb/data/`（R16）、`kb/.venv/`（知識庫的 Python 虛擬環境）、`data/clauses/pdf/`（條款 PDF 原檔只在本機） |
 | `Dockerfile` | 伺服器版（ballast-server）的映像（F53） | `node:24-bookworm-slim`（官方 LTS，多架構）；`npm ci --omit=dev`；`ARG GIT_COMMIT_SHA` → `ENV`（F56）；`HOST=0.0.0.0`、`PORT=3000`；`USER node`；`CMD node server/start.js` |
-| `.dockerignore` | 不進映像的檔案（F53、SV06） | `.env`、`.env.*`（保留 `.env.example`）、`node_modules/`、`kb/data/`、`kb/.venv/`、`.git/`、`.claude/`、`.vscode/`、`.vercel/`、`__pycache__/`、`tools/screenshots/` |
+| `.dockerignore` | 不進映像的檔案（F53、SV06） | `.env`、`.env.*`（保留 `.env.example`）、`node_modules/`、`kb/data/`、`kb/.venv/`、`.git/`、`.claude/`、`.vscode/`、`.vercel/`、`__pycache__/`、`tools/screenshots/`、`data/clauses/pdf/` |
 | `.vercelignore` | 部署排除 | `.env*`、`dev-server.js`、`部署說明.md`、`.DS_Store`、`商品情報雷達_後端交接/`；`server/`、`deploy/`、`Dockerfile`、`.dockerignore`（伺服器版用的檔案） |
 | `README.md` | 產品規格 | 見文件分工 |
 | `PROGRESS.md` | 進度、整合時的判斷、待辦 | 見文件分工 |
@@ -61,6 +61,14 @@
 | `assets/brand/` | 品牌圖檔 | |
 | `assets/brand/logo.svg` | 網站 Logo 與 favicon | 10/19 從 `public/` 搬來，修正整站 404 |
 | `assets/library/` | [整批] 「檔案」頁的 12 個模擬內部檔案（xlsx 8、docx 3、csv 1），例如經營目標與預算、客群輪廓、客訴與解約、銀行通路佣金與月銷量 | 全部是模擬資料，由 `mock_data/build_library.py` 產生；**任何知道網址的人都能下載** |
+
+### 2.4a `data/`
+
+| 路徑 | 用途 | 重點 |
+|---|---|---|
+| `data/` | 本 repo 自己產生的資料 | |
+| `data/clauses/` | 條款 PDF 解析結果（`tools/extract_clauses.mjs` 產生，F68） | `pdf/` 不進 git |
+| `data/clauses/clauses.json` | 給比較表讀的條款資料 `{商品編號: {url, status, pages, surrender, pageOf}}` | 格式見 `data.md` 3.10；網頁（`js/api.js`）與 agent（`api/_agent/data.js`）都讀 |
 
 ### 2.5 `docs/`
 

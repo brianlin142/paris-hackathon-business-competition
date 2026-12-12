@@ -14,4 +14,11 @@ export function site() {
   return _site;
 }
 export const setSite = (s) => { _site = s; };
+// 條款與說明書的頁碼、逐年解約費率（F68）：比較表工具傳給共用核心，跟網頁同一份數字；檔案不在就當沒有
+let _docs = null;
+const readJSON = (rel) => { try { return JSON.parse(readFileSync(resolve(ROOT, rel), "utf8")); } catch { return null; } };
+export function docs() {
+  if (!_docs) _docs = { clauses: readJSON("data/clauses/clauses.json"), prospectus: readJSON("data/prospectus/prospectus.json") };
+  return _docs;
+}
 export const LINES = { inv: "投資型", par: "分紅", mort: "房貸壽險", usd: "美元利變／年金" };

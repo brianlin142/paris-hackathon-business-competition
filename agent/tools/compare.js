@@ -4,7 +4,7 @@
  *   ui_action：操作網站的動作（開比較表、加入／移除、只看差異、字體、投影、匯出、換規則、換頁）。只回傳動作描述（ui_action 欄位），
  *              執行迴圈收進 final.actions，由前端照做；只改網址參數與設定，不改資料（R14），所以算唯讀。 */
 import "../../js/compare-core.js";
-import { site } from "../../api/_agent/data.js";
+import { site, docs } from "../../api/_agent/data.js";
 
 const CC = globalThis.CompareCore;
 const products = () => site().products;
@@ -19,7 +19,7 @@ export const compare_table = {
     ids: { type: "array", minItems: 2, maxItems: CC.MAX, items: { type: "string" } }, kind: { type: "string", enum: ["insurance", "funds"] }, rule: { type: "string", enum: ROLES } } },
   run({ ids, kind = "insurance", rule }) {
     try {
-      const t = kind === "funds" ? CC.buildFunds(ids, { rule }) : CC.build(products(), ids, { meta: site().meta, rule });
+      const t = kind === "funds" ? CC.buildFunds(ids, { rule }) : CC.build(products(), ids, { meta: site().meta, rule, docs: docs() });
       return { table: CC.compact(t), refs: t.products.map((p) => p.id) };
     } catch (e) { return err(e); }
   },

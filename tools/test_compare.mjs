@@ -470,6 +470,9 @@ else {
   const m = await H.upload([{ id: "P635", doc: "clause", key: "P635|clause", file }], put);
   check("CP19 上傳：路徑固定、重跑會覆蓋、記下網址", m["P635|clause"].endsWith("/insurer-pdf/P635-clause.pdf") && calls[0][1].addRandomSuffix === false && calls[0][1].allowOverwrite === true);
   check("CP19 不是 PDF 的檔（例如防護頁）不上傳", await H.upload([{ id: "P1", doc: "clause", key: "P1|clause", file: bad1 }], put).then(() => false, () => calls.length === 1));
+  const it = [{ id: "P635", doc: "clause", key: "P635|clause", file }, { id: "P636", doc: "clause", key: "P636|clause", file }], B = "https://x1.public.blob.vercel-storage.com";
+  const mt = await H.match(it, B + "/insurer-pdf/x", async (u) => (u === B + "/P635-clause.pdf" ? new Response(body) : u.includes("P636") ? new Response("別的內容") : new Response("", { status: 404 })));
+  check("CP19 控制台上傳的：內容跟本機一樣才算，放在最上層或 insurer-pdf/ 都找得到", mt.map["P635|clause"] === B + "/P635-clause.pdf" && mt.bad.join() === "P636|clause", JSON.stringify(mt));
   rmSync(dir, { recursive: true });
   const real = globalThis.fetch, seen = [], clauses = (await import("../api/_agent/data.js")).docs().clauses;
   try {

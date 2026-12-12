@@ -28,7 +28,7 @@
 | `package-lock.json` | 套件鎖定檔 | npm 產生 |
 | `vercel.json` | Vercel 設定 | `api/ai.js` 最長 300 秒；`api/agent.js` 最長 300 秒、`includeFiles` 帶上 `real-data.js`、`agent/**`、`js/decimal-rules.js`、`js/compare-core.js`、`js/data-fixes.js`、`data/compare-fields.json`、`data/clauses/clauses.json`、`data/prospectus/prospectus.json`（比較表與取位規則工具用）、`data/clauses/text.json.br`（條款全文，F72）；`api/pdf.js` 的 `includeFiles` 帶上這兩份 JSON 與 `data/pdf-hosted.json`（F69、F74）；rewrites（順序有關係）：`/api/kb/:path*` → `/api/kb?p=`、`/api/v1/shared/:path*` → `/api/sync?p=`、`/api/v1/files/:path*` → `/api/files?p=`、`/api/v1/:path*` → `/api/acct?p=` |
 | `.env.example` | 環境變數範本 | 29 個名稱分 7 組（AI 供應商、帳號與團隊共享、檔案儲存、知識庫、本機開發、伺服器版），每個名稱上面一行寫用途與申請位置，不寫值（同第 5 節）；`.env` 名稱跟它一樣；`tools/check_env.mjs` 從這裡讀名稱、分組與說明 |
-| `.gitignore` | git 排除 | `node_modules/`、`.env*`（保留 `.env.example`）、`.vercel`、`__pycache__/`、`tools/screenshots/`、`kb/data/`（R16）、`kb/.venv/`（知識庫的 Python 虛擬環境）、`data/prospectus/pdf/`、`data/prospectus/prospectus.db`、`data/prospectus/cache/`（說明書原檔、資料庫、網頁快取只在本機）、`data/clauses/pdf/`（條款 PDF 原檔只在本機） |
+| `.gitignore` | git 排除 | `node_modules/`、`.env*`（保留 `.env.example`）、`.vercel`、`__pycache__/`、`tools/screenshots/`、`kb/data/`（R16）、`kb/.venv/`（知識庫的 Python 虛擬環境）、`data/prospectus/pdf/`、`data/prospectus/prospectus.db`、`data/prospectus/cache/`、`data/prospectus/insinfo/`（說明書與觀測站附件原檔、資料庫、網頁快取只在本機）、`data/clauses/pdf/`（條款 PDF 原檔只在本機） |
 | `Dockerfile` | 伺服器版（ballast-server）的映像（F53） | `node:24-bookworm-slim`（官方 LTS，多架構）；`npm ci --omit=dev`；`ARG GIT_COMMIT_SHA` → `ENV`（F56）；`HOST=0.0.0.0`、`PORT=3000`；`USER node`；`CMD node server/start.js` |
 | `.dockerignore` | 不進映像的檔案（F53、SV06） | `.env`、`.env.*`（保留 `.env.example`）、`node_modules/`、`kb/data/`、`kb/.venv/`、`.git/`、`.claude/`、`.vscode/`、`.vercel/`、`__pycache__/`、`tools/screenshots/`、`data/clauses/pdf/` |
 | `.vercelignore` | 部署排除 | `.env*`、`dev-server.js`、`部署說明.md`、`.DS_Store`、`商品情報雷達_後端交接/`；`server/`、`deploy/`、`Dockerfile`、`.dockerignore`（伺服器版用的檔案） |
@@ -77,6 +77,7 @@
 | `data/prospectus/` | 商品說明書資料庫（`scripts/fetch_prospectus.py` 產生） | `pdf/`、`prospectus.db`、`cache/` 不進 git |
 | `data/prospectus/README.md` | 欄位說明、怎麼重建、每家公司覆蓋率、找不到的原因 | |
 | `data/prospectus/prospectus.json` | 給前端讀的索引 `{商品編號: {url, file, issue, filing, pages, status, note?, pageOf}}` | `status`：`ok`／`not_found`／`error`；`pageOf`：`{比較表欄位key: 說明書頁碼}` |
+| `data/prospectus/insinfo-links.json` | 觀測站商品頁連結 `{商品編號: 網址}`（F77） | `scripts/fetch_insinfo.py` 寫；`js/api.js` `compareDocs` 讀，傳給 `CompareCore.build` 的 `docs.registry` |
 | `data/prospectus/field_keywords.json` | 比較表欄位 → 找頁碼的關鍵字 | 改了執行 `--build-only` 重算 `pageOf` |
 
 ### 2.5 `docs/`
@@ -130,6 +131,7 @@
 | `scripts/` | 文件檢查、伺服器版的更新腳本、商品說明書下載 | |
 | `scripts/server_update.sh` | 伺服器版的更新（F54）：`scripts/server_update.sh [--no-pull]` | 在伺服器的 `~/product-intel-radar` 執行：等 Docker → `git pull --ff-only`（`--no-pull` 跳過）→ `export GIT_COMMIT_SHA` → `docker compose -f deploy/server/compose.yml build`（失敗時舊容器照常跑）→ `up -d` → 等 `running healthy`（`HEALTHY_WAIT_SECONDS` 120，工程預設）→ 打 `http://127.0.0.1:3200/api/ai` 確認版本等於這次的 commit；log `/tmp/product-intel-radar-server.log`；不印 `.env` |
 | `scripts/fetch_prospectus.py` | 商品說明書資料庫：`python3 scripts/fetch_prospectus.py [--co cardif,…] [--refresh] [--reindex] [--build-only]` | 讀 `real-data.js` 的 `products`；各公司 finder（`find_cardif`：a211 系列頁的 `Vie_SPM_{代碼}.pdf`；`find_cathay`：商品頁的 `{代碼}_instruction.pdf`；`find_fubon`：公開資訊清單取商品代號→商品頁「保險商品說明書下載」；`find_kgi`：商品頁「商品說明書」＝`copy-of-copy-of-clause/`；`find_taiwanlife`：API 被防火牆擋，記 blocked）；同網域間隔 2 秒、`robots.txt`、網頁快取 7 天；`pdftotext` 抽每頁文字，用前兩頁核對商品名稱、抽發行年月與文號；寫 `data/prospectus/prospectus.db`、`prospectus.json`（`pageOf` 依 `field_keywords.json` 預先算）；只用標準函式庫＋poppler |
+| `scripts/fetch_insinfo.py` | 保險業公開資訊觀測站：`python3 scripts/fetch_insinfo.py [--co aia,…] [--only-match] [--no-files] [--all-files] [--refresh] [--build-only]` | 共用 `fetch_prospectus.py` 的 `load_products`、`open_db`、`pdf_pages`；用名稱比對找商品代碼（`find_product`，對不到記 `not_found`／`ambiguous`）→ 七個分頁寫進 `prospectus.db` 的 `insinfo_*` 表 → 附件；間隔 1.1 秒，網站拒絕就停；輸出 `insinfo.json`、`insinfo-links.json` |
 | `scripts/check_architecture.py` | 檢查本文件跟 repo 一致 | 用 `git ls-files -z` 比對第 2 節第一欄；檢查 `[整批]` 資料夾沒有程式碼；檢查第 3 節寫到所有資料表與資料鍵；檢查 `.env`（`.env.example` 以外）與 `kb/data/` 沒被追蹤（EN01、R16）；目錄地圖的列從 ARCHITECTURE.md 第 2 節與 `docs/architecture/files-*.md` 讀，資料名稱在 ARCHITECTURE.md 與 `docs/architecture/*.md` 任一處出現就算（`arch_parts()`） |
 
 ### 2.13 `server/`

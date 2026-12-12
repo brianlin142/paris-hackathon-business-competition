@@ -464,6 +464,8 @@
     const baseId = opts.base && ps.some((p) => p.id === opts.base) ? opts.base : (ps.find(isSelf) || {}).id || null;
     const docs = opts.docs || {}, clauseOf = (id) => (docs.clauses && docs.clauses[id]) || null;
     const prosOf = (id) => { const x = docs.prospectus && docs.prospectus[id]; return x && x.status === "ok" && x.url ? x : null; };
+    // 觀測站商品頁（F77）：沒有官網條款網址的，以及台灣人壽（官網條款在正式網站打不開，使用者 2026-12-12 同意改連）；欄頭連結優先用它
+    const registryOf = (p) => ((!p.src || p.co === "taiwanlife") && docs.registry && docs.registry[p.id]) || null;
     const fields = docs.fields || {}, conflicts = (fields._meta && fields._meta.conflicts) || {}, fieldsOf = (id) => (id !== "_meta" && fields[id]) || null;
     const batch = { common: coverCommon(ps) }, { only, groups } = groupsFor(ps);
     const ctx = new Map(ps.map((p) => [p.id, { p, co: p.co, cc: curClass(p.cur), roundingMode, base: baseSrc(p, meta), shelf: shelfSrc(p, meta), sur: surrenderSchedule(p, clauseOf(p.id), fieldsOf(p.id) && fieldsOf(p.id).surrender_schedule),
@@ -475,7 +477,7 @@
     };
     const table = assemble("insurance", ps.map((p) => ({ id: p.id, name: p.short && p.auto ? p.short : p.name, full_name: p.name, company: p.co, company_name: coName(p.co), line: p.line, line_name: LINES[p.line] || p.line,
       layer: layerOf(p), premium_structure: premiumStructure(p, fieldsOf(p.id)), is_self: isSelf(p), cur_class: curClass(p.cur), src: p.src || null, as_of: lastVer(p) || meta.today || null, is_mock: false,
-      docs: { clause: p.src || null, prospectus: (prosOf(p.id) || {}).url || null } })),
+      docs: { clause: p.src || null, registry: registryOf(p), prospectus: (prosOf(p.id) || {}).url || null } })),
     groups, cellOf, baseId, opts, meta, roundingMode);
     return Object.assign(table, { layer: only, layer_name: only ? LAYERS[only] : null });
   }

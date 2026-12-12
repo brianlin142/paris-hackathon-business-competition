@@ -1,4 +1,4 @@
-/* tools/test_compare.mjs — 比較表共用核心（F58–F67）的測試 CP01–CP21（不需要網路、不需要模型）：node tools/test_compare.mjs
+/* tools/test_compare.mjs — 比較表共用核心（F58–F67）的測試 CP01–CP22（不需要網路、不需要模型）：node tools/test_compare.mjs
  * 對應 docs/plan-比較表.md 第 4 節。只測對外看得到的行為：給一批商品編號，比較表資料長怎樣。用小的假商品，另外用真的 real-data.js 跑一次。 */
 import { existsSync, readFileSync } from "node:fs";
 import { resolve, dirname } from "node:path";
@@ -286,6 +286,14 @@ check("CP12 條文頁碼：條款優先，沒有就用說明書（status ok 才�
   && wd.A2.source.url === "https://example.com/A2_instruction.pdf#page=9" && wd.A2.source.doc === "prospectus" && wd.A2.source.page === 9
   && wd.A6.source.url === P[5].src && wd.A6.source.page == null);
 check("CP12 欄頭的條款、說明書網址（說明書 status 不是 ok 就沒有）", td.products.find((p) => p.id === "A2").docs.prospectus === "https://example.com/A2_instruction.pdf" && td.products.find((p) => p.id === "A6").docs.prospectus === null && td.products.find((p) => p.id === "A1").docs.clause === P[0].src);
+{
+  const NS = P.map((p) => (p.id === "A2" ? Object.assign({}, p, { src: null }) : p)), REG = { A1: "https://ins-info.ib.gov.tw/a1", A2: "https://ins-info.ib.gov.tw/a2" };
+  const d = (docs) => Object.fromEntries(CC.build(NS, ["A1", "A2"], { meta: META, docs }).products.map((p) => [p.id, p.docs]));
+  const a = d({ registry: REG }), b = d({});
+  const tw = CC.build(P.map((p) => (p.id === "A1" ? Object.assign({}, p, { co: "taiwanlife" }) : p)), ["A1", "A2"], { meta: META, docs: { registry: REG } }).products.find((p) => p.id === "A1").docs;
+  check("CP22 台灣人壽有官網條款也連到觀測站；官網網址還在（格子跳頁用）", tw.registry === REG.A1 && tw.clause === P[0].src);
+  check("CP22 沒有官網條款的商品連到觀測站；有官網條款的維持官網；觀測站也沒有就是空的", a.A1.clause === P[0].src && a.A1.registry === null && a.A2.clause === null && a.A2.registry === REG.A2 && b.A2.registry === null);
+}
 check("CP12 沒有 docs 時：解約費率是條款未載明（不模擬）", row(CC.build(P, ["A1", "A2"], { meta: META }), "surrender_schedule").cells.A1.missing);
 check("CP12 source 物件不共用：改一格的頁碼不影響別列", row(td, "company").cells.A1.source !== ss.A1.source && row(td, "company").cells.A1.source.page !== 6);
 

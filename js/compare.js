@@ -245,8 +245,13 @@
     const allRows = T.groups.flatMap((g) => g.rows), rk = {};
     allRows.forEach((r) => (rk[r.key] = rowKind(r)));
     const tableKind = allRows.length && allRows.every((r) => rk[r.key] && rk[r.key] === rk[allRows[0].key]) ? rk[allRows[0].key] : null;
-    // 欄頭商品名稱：滑鼠移上去或鍵盤聚焦時出現兩個按鈕（F72，使用者 2026-12-12）；沒有條款網址的「開啟條款原文」不能按
-    const acts = (p) => `<div class="cx-hact">${T.kind === "funds" ? "" : p.docs && p.docs.clause ? `<a class="cx-hb" href="${esc(p.docs.clause)}" target="_blank" rel="noopener noreferrer">${ICON.doc}${t("開啟條款原文")}</a>` : `<button type="button" class="cx-hb" disabled>${ICON.doc}${t("尚未收錄條款原文")}</button>`}
+    // 欄頭商品名稱：滑鼠移上去或鍵盤聚焦時出現兩個按鈕（F72，使用者 2026-12-12）；沒有官網條款的、台灣人壽的開觀測站商品頁（F77），兩個都沒有的不能按
+    const clauseBtn = (p) => {
+      const d = p.docs || {}, url = d.registry || d.clause;
+      return url ? `<a class="cx-hb" href="${esc(url)}" target="_blank" rel="noopener noreferrer" title="${esc(t(d.registry ? "點擊開啟條款原文（金管會保險業公開資訊觀測站）" : "點擊開啟條款原文"))}">${ICON.doc}${t("開啟條款原文")}</a>`
+        : `<button type="button" class="cx-hb" disabled>${ICON.doc}${t("尚未收錄條款原文")}</button>`;
+    };
+    const acts = (p) => `<div class="cx-hact">${T.kind === "funds" ? "" : clauseBtn(p)}
         <button type="button" class="cx-hb" data-similar="${esc(p.id)}">${ICON.find}${t(T.kind === "funds" ? "尋找相似標的" : "尋找相似商品")}</button></div>`;
     const head = `<tr><th class="cx-corner" scope="col">${tableKind ? fmtTag(tableKind) : ""}</th>${ps.map((p) => `<th scope="col" class="cx-h ${cls(p)}">
         <span class="cx-co">${esc(t(p.company_name))}</span><span class="cx-name" tabindex="0">${esc(p.name)}</span>${acts(p)}</th>`).join("")}</tr>`;

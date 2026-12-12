@@ -15,6 +15,12 @@
 
 ## 紀錄（新的在上）
 
+### 2026-12-12 比較表的條款原文連到觀測站（F77）
+- 使用者回報很多商品連不到條款原文。原因：欄頭連結只看 `real-data.js` 的 `src`，376 張有 108 張沒有（傳統型 100、法巴投資型 8）；台灣人壽 41 張有網址但正式網站打不開。
+- 新增 `scripts/fetch_insinfo.py`（觀測站抓取，資料庫部分還在跑）與 `data/prospectus/insinfo-links.json`（360 張的觀測站商品頁）。`js/compare-core.js` 的 `products[].docs` 加 `registry`，`js/compare.js` 優先用它。
+- 108 張補上 93 張，剩 15 張「尚未收錄」：法巴 P436、P437、P446、P447、P514–P517，富邦 P688、P690、P696、P706、P707，安達 P747（都查不到同名），全球 P769（觀測站那張是新台幣版）。
+- 測試：`tools/test_compare.mjs` 加 CP22。
+
 ### 2026-12-12 台灣 17 家壽險公司小數位數規則研究與全站套用
 - **背景與法規／同業查核**：原本 `js/compare-core.js` 的工程預設把外幣商品的所有費率一律補到 4 位小數（例如 `7.5%` → `7.5000%`、`4.35%` → `4.3500%`），且各頁面顯示小數位不一致。實地查核金管會／壽險公會／投信投顧公會規範（`law.lia-roc.org.tw` FL026720／FL040352／FL075254、SITCA 揭露標準）與全站 17 家壽險公司官網、條款與 DM（`life.cardif.com.tw`、`firstlife.com.tw`、`pcalife.com.tw`、`cathaylife.com.tw`、`kgilife.com.tw`、`life.chubb.com`、`178.taiwanlife.com`、`nanshanlife.com.tw`、`transglobe.com.tw`、`fglife.com.tw`、`aia.com.tw`、`my.tcb-life.com.tw`、`ec.yuantalife.com.tw` 等）：
   - 台灣法規並未規定「台幣費率 2 位、外幣費率 4 位」；實務上費率／利率精度取決於**指標類型 × 公司揭露慣例**，幣別主要影響**金額**（台幣四捨五入至整數元、外幣多至小數第 2 位分或依各公司 DM 慣例）。

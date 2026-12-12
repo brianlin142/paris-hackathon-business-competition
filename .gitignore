@@ -17,5 +17,8 @@ data/prospectus/pdf/
 data/prospectus/prospectus.db
 data/prospectus/cache/
 
+# 觀測站附件原檔只在本機（scripts/fetch_insinfo.py 下載；只有 data/prospectus/insinfo.json 進 git）
+data/prospectus/insinfo/
+
 # 條款 PDF 原檔只在本機（tools/extract_clauses.mjs 下載；只有 data/clauses/clauses.json 進 git）
 data/clauses/pdf/

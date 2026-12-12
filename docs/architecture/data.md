@@ -171,6 +171,18 @@ CSV（全部有 `is_mock` bool 欄）：
 | `pages_fts` | FTS5（`text`；`sha256`、`page` 不索引；`tokenize='trigram'`） | 全文搜尋；3 字以上的詞 |
 | `fetches` | `url` PK、`sha256`、`note`、`fetched_at` | 抓過的 PDF 網址，重跑時不重抓 |
 
+觀測站的表（F77；`scripts/fetch_insinfo.py` 產生，來源是保險業公開資訊觀測站，值照網頁印）：
+
+| 資料表 | 欄位 | 重點 |
+|---|---|---|
+| `insinfo_products` | `product_id` PK、`co`、`uid`（公司統一編號）、`proc`（觀測站商品代碼）、`ins_name`、`line_type`（險別）、`first_filing_date`、`first_filing_no`、`last_filing_date`、`last_filing_no`、`status`（`ok`／`not_found`／`ambiguous`／`error`）、`note`、`fetched_at` | 對不到時 `note` 列候選 |
+| `insinfo_sections` | `product_id`＋`section`（1、2、3、5、6、7、8）PK、`text`、`html`、`fetched_at` | 每個分頁的正文與原 HTML 片段 |
+| `insinfo_cv_table` | `product_id`＋`seq` PK、`sum_insured`、`currency`、`sex`、`condition`、`pay_period`、`term`、`pay_pattern`、`basis`（含／不含生存金）、`age`、`policy_year`、`reserve`、`surrender_value`，與 `*_raw` 原字串 | 保單價值準備金與解約金例表 |
+| `insinfo_loading` | `product_id`＋`seq` PK、`age`、`loading_text`、`group_text`、`high_sa_text`、`is_minmax` | 預定附加費用率，原文字不拆 |
+| `insinfo_files` | `product_id`＋`section`＋`link_id` PK、`label`、`file_name`、`sha256`、`local_path`、`bytes`、`status`（`ok`／`pending`／`error`／`skipped_generic`／`skipped_have_clause`）、`note`、`fetched_at` | PDF、Word 全文另存 `docs`、`pages`、`pages_fts`（`docs.title` 開頭「觀測站附件」） |
+
+進 git 的：`data/prospectus/insinfo.json`（索引）、`insinfo-links.json`（`{編號: 商品頁網址}`）、`data/clauses/insinfo.json`（`{編號: "data/clauses/insinfo/P741.pdf"}`，只有沒有官網條款的商品）。
+
 ### 3.10 條款資料 `data/clauses/clauses.json`、`data/clauses/quotes.json`（進 git；F68、F71）
 
 `tools/extract_clauses.mjs` 從條款 PDF（`data/clauses/pdf/`，不進 git）產生。網頁 `js/api.js` 與 agent `api/_agent/data.js` 讀它，傳給 `CompareCore.build(…, { docs: { clauses, prospectus } })`。

@@ -464,8 +464,8 @@
     const baseId = opts.base && ps.some((p) => p.id === opts.base) ? opts.base : (ps.find(isSelf) || {}).id || null;
     const docs = opts.docs || {}, clauseOf = (id) => (docs.clauses && docs.clauses[id]) || null;
     const prosOf = (id) => { const x = docs.prospectus && docs.prospectus[id]; return x && x.status === "ok" && x.url ? x : null; };
-    // 觀測站商品頁（F77）：沒有官網條款網址的，以及台灣人壽（官網條款在正式網站打不開，使用者 2026-12-12 同意改連）；欄頭連結優先用它
-    const registryOf = (p) => ((!p.src || p.co === "taiwanlife") && docs.registry && docs.registry[p.id]) || null;
+    // 沒有官網條款網址的（F77）：開觀測站的條款 PDF（data/clauses/insinfo/，docs.registryPdf），還沒有 PDF 的開觀測站商品頁
+    const registryOf = (p) => (!p.src && ((docs.registryPdf && docs.registryPdf[p.id]) || (docs.registry && docs.registry[p.id]))) || null;
     const fields = docs.fields || {}, conflicts = (fields._meta && fields._meta.conflicts) || {}, fieldsOf = (id) => (id !== "_meta" && fields[id]) || null;
     const batch = { common: coverCommon(ps) }, { only, groups } = groupsFor(ps);
     const ctx = new Map(ps.map((p) => [p.id, { p, co: p.co, cc: curClass(p.cur), roundingMode, base: baseSrc(p, meta), shelf: shelfSrc(p, meta), sur: surrenderSchedule(p, clauseOf(p.id), fieldsOf(p.id) && fieldsOf(p.id).surrender_schedule),

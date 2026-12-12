@@ -290,8 +290,8 @@ check("CP12 欄頭的條款、說明書網址（說明書 status 不是 ok 就�
   const NS = P.map((p) => (p.id === "A2" ? Object.assign({}, p, { src: null }) : p)), REG = { A1: "https://ins-info.ib.gov.tw/a1", A2: "https://ins-info.ib.gov.tw/a2" };
   const d = (docs) => Object.fromEntries(CC.build(NS, ["A1", "A2"], { meta: META, docs }).products.map((p) => [p.id, p.docs]));
   const a = d({ registry: REG }), b = d({});
-  const tw = CC.build(P.map((p) => (p.id === "A1" ? Object.assign({}, p, { co: "taiwanlife" }) : p)), ["A1", "A2"], { meta: META, docs: { registry: REG } }).products.find((p) => p.id === "A1").docs;
-  check("CP22 台灣人壽有官網條款也連到觀測站；官網網址還在（格子跳頁用）", tw.registry === REG.A1 && tw.clause === P[0].src);
+  const pdf = d({ registry: REG, registryPdf: { A1: "data/clauses/insinfo/A1.pdf", A2: "data/clauses/insinfo/A2.pdf" } });
+  check("CP22 有觀測站條款 PDF 就直接開 PDF；有官網條款的不受影響", pdf.A2.registry === "data/clauses/insinfo/A2.pdf" && pdf.A1.registry === null && pdf.A1.clause === P[0].src);
   check("CP22 沒有官網條款的商品連到觀測站；有官網條款的維持官網；觀測站也沒有就是空的", a.A1.clause === P[0].src && a.A1.registry === null && a.A2.clause === null && a.A2.registry === REG.A2 && b.A2.registry === null);
 }
 check("CP12 沒有 docs 時：解約費率是條款未載明（不模擬）", row(CC.build(P, ["A1", "A2"], { meta: META }), "surrender_schedule").cells.A1.missing);

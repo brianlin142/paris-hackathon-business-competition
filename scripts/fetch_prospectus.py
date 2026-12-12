@@ -672,7 +672,8 @@ def run(args):
     manual = {k: v for k, v in manual.items() if not k.startswith("_")}
 
     if args.reindex:
-        for sha, co, url, sp, path, nb in db.execute("SELECT sha256, co, doc_url, source_page, local_path, bytes FROM docs").fetchall():
+        for sha, co, url, sp, path, nb in db.execute("SELECT sha256, co, doc_url, source_page, local_path, bytes FROM docs "
+                                                  "WHERE COALESCE(title, '') NOT LIKE '觀測站附件%'").fetchall():  # 觀測站附件由 fetch_insinfo.py 管
             if os.path.exists(os.path.join(ROOT, path)):
                 index_doc(db, sha, co, url, sp, os.path.join(ROOT, path), nb)
         db.commit()

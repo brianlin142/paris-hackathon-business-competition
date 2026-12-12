@@ -10,6 +10,7 @@
   python3 scripts/fetch_insinfo.py --no-files     # 抓分頁，不下載附件
   python3 scripts/fetch_insinfo.py --all-files    # 補下載預設跳過的附件（公司通用文件、已有官網條款的）
   python3 scripts/fetch_insinfo.py --refresh      # 忽略快取，重新比對、重抓網頁與附件
+  python3 scripts/fetch_insinfo.py --publish-clauses  # 不連網，把沒有官網條款的商品的條款 PDF 放進網站（data/clauses/insinfo/）
   python3 scripts/fetch_insinfo.py --build-only   # 不連網，用快取的網頁重新解析、重寫 insinfo.json
 
 輸出（data/prospectus/）：
@@ -48,6 +49,8 @@ FILE_DIR = os.path.join(OUT, "insinfo")
 CACHE = os.path.join(OUT, "cache", "insinfo")
 JSON_PATH = os.path.join(OUT, "insinfo.json")
 LINKS_PATH = os.path.join(OUT, "insinfo-links.json")
+PUB_DIR = os.path.join(fp.ROOT, "data", "clauses", "insinfo")
+PUB_JSON = PUB_DIR + ".json"
 DELAY = 1.1
 SECTIONS = (1, 2, 3, 5, 6, 7, 8)  # 網址 life5-1-{n}.aspx 的 n（網站沒有 4）
 MAX_LIST_PAGES = 60
@@ -68,7 +71,7 @@ CREATE TABLE IF NOT EXISTS insinfo_sections(
   product_id TEXT, section INT, text TEXT, html TEXT, fetched_at TEXT, PRIMARY KEY(product_id, section));
 CREATE TABLE IF NOT EXISTS insinfo_cv_table(
   product_id TEXT, seq INT, sum_insured TEXT, currency TEXT, sex TEXT, condition TEXT,
-  pay_period TEXT, term TEXT, pay_pattern TEXT, age INT, policy_year INT, reserve NUM, surrender_value NUM,
+  pay_period TEXT, term TEXT, pay_pattern TEXT, basis TEXT, age INT, policy_year INT, reserve NUM, surrender_value NUM,
   age_raw TEXT, policy_year_raw TEXT, reserve_raw TEXT, surrender_value_raw TEXT, PRIMARY KEY(product_id, seq));
 CREATE TABLE IF NOT EXISTS insinfo_loading(
   product_id TEXT, seq INT, age TEXT, loading_text TEXT, group_text TEXT, high_sa_text TEXT, is_minmax INT,
@@ -140,6 +143,7 @@ def hidden(h):
 def clean(s):
     """HTML 片段 → 純文字（保留換行）。"""
     s = re.sub(r"(?s)<!--.*?-->|<(script|style)\b.*?</\1>", "", s)
+    s = re.sub(r"<(?![/!]?[a-zA-Z-])", "&lt;", s)  # 內文寫的「基本保額<12萬」不是標籤
     s = re.sub(r"(?i)</?br\s*/?>|</(p|div|tr|li|h\d|table|td|th)>", "\n", s)
     s = htmlmod.unescape(re.sub(r"<[^>]+>", "", s)).replace("\xa0", " ")
     s = re.sub(r"[ \t\r]+", " ", s)
@@ -342,10 +346,13 @@ def cv_rows(h):
             m = re.match(r"([^\d\s]+)\s*(.*)$", sa)
             sx = re.match(r"(男性|女性)\s*(?:\(\s*(.*?)\s*\))?\s*$", v[1])
             head = {"sa": m.group(2) if m else sa, "cur": m.group(1) if m else None,
-                    "sex": sx.group(1) if sx else v[1], "cond": sx.group(2) if sx else None}
+                    "sex": sx.group(1) if sx else v[1], "cond": sx.group(2) if sx else None, "basis": None}
+        elif len(v) == 7 and head and v[4] == "年度":
+            b = [re.sub(r"\s", "", "".join(re.findall(r"\((.*?)\)", x))) for x in v[5:]]
+            head["basis"] = b[0] if b[0] == b[1] else "／".join(b)  # 欄名括號裡的「含生存金」「不含生存金」，照印
         elif len(v) == 7 and head and re.search(r"\d", v[4]):
             age, yr = re.search(r"\d+", v[3]), re.search(r"\d+", v[4])
-            out.append((head["sa"], head["cur"], head["sex"], head["cond"], v[0], v[1], v[2],
+            out.append((head["sa"], head["cur"], head["sex"], head["cond"], v[0], v[1], v[2], head["basis"],
                         int(age.group()) if age else None, int(yr.group()), num(v[5]), num(v[6]), v[3], v[4], v[5], v[6]))
     return out
 
@@ -398,7 +405,7 @@ def store_pages(db, site, p, r, refresh):
             db.execute(f"DELETE FROM {t} WHERE product_id=?", (pid,))
         for n, h in hs.items():
             db.execute("INSERT INTO insinfo_sections VALUES(?,?,?,?,?)", (pid, n, body_text(h), content(h), at))
-        db.executemany(f"INSERT INTO insinfo_cv_table VALUES({','.join('?' * 17)})", [(pid, i, *x) for i, x in enumerate(cv, 1)])
+        db.executemany(f"INSERT INTO insinfo_cv_table VALUES({','.join('?' * 18)})", [(pid, i, *x) for i, x in enumerate(cv, 1)])
         db.executemany("INSERT INTO insinfo_loading VALUES(?,?,?,?,?,?,?)",
                        [(pid, i, *x) for i, x in enumerate(loading_rows(hs[7]), 1)])
         for n, h in hs.items():
@@ -620,6 +627,36 @@ def build_json(db, products):
         f.write("\n")
 
 
+def publish_clauses(db, products):
+    """沒有官網條款網址的商品：把觀測站的條款 PDF 放到 data/clauses/insinfo/{編號}.pdf（進 git，網站直接開），寫索引。
+    PDF 前三頁要看得到商品名稱才放；看不到的列出來，不放。"""
+    out, bad, total = {}, [], 0
+    os.makedirs(PUB_DIR, exist_ok=True)
+    for p in products:
+        if p.get("src"):
+            continue
+        rows = db.execute("SELECT f.sha256, f.local_path, p.ins_name FROM insinfo_files f JOIN insinfo_products p USING(product_id) "
+                          "WHERE product_id=? AND f.label LIKE '%契約條款%' AND f.status='ok'", (p["id"],)).fetchall()
+        if len(rows) != 1:
+            bad.append(f"{p['id']} 條款檔 {len(rows)} 份")
+            continue
+        sha, path, name = rows[0]
+        text = "".join(r[0] for r in db.execute("SELECT text FROM pages WHERE sha256=? ORDER BY page LIMIT 3", (sha,)))
+        body = open(os.path.join(fp.ROOT, path), "rb").read()
+        if not body.startswith(b"%PDF") or key(p["co"], name) not in re.sub(r"[\W_]+", "", unicodedata.normalize("NFKC", text)).replace("臺", "台"):
+            bad.append(f"{p['id']} {name}：不是 PDF 或前三頁沒有商品名稱（{path}）")
+            continue
+        shutil.copyfile(os.path.join(fp.ROOT, path), os.path.join(PUB_DIR, p["id"] + ".pdf"))
+        out[p["id"]] = f"data/clauses/insinfo/{p['id']}.pdf"
+        total += len(body)
+    with open(PUB_JSON, "w", encoding="utf-8") as f:
+        json.dump(out, f, ensure_ascii=False, indent=0)
+        f.write("\n")
+    fp.log(f"放進網站 {len(out)} 份，{total / 1048576:.1f} MB；沒放 {len(bad)} 張")
+    for b in bad:
+        fp.log("  " + b)
+
+
 def report(db, products):
     q = lambda s, *a: db.execute(s, a).fetchone()[0]  # noqa: E731
     fp.log("公司  對到／總數  例表商品  附件已下載／列出")
@@ -641,4 +678,9 @@ if __name__ == "__main__":
     ap.add_argument("--all-files", action="store_true", help="連公司通用文件和已有官網條款的附件也下載")
     ap.add_argument("--refresh", action="store_true", help="忽略快取，全部重抓")
     ap.add_argument("--build-only", action="store_true", help="不連網，用快取重新解析")
-    run(ap.parse_args())
+    ap.add_argument("--publish-clauses", action="store_true", help="不連網，把沒有官網條款的商品的條款 PDF 放進 data/clauses/insinfo/")
+    a = ap.parse_args()
+    if a.publish_clauses:
+        publish_clauses(fp.open_db(), fp.load_products())
+    else:
+        run(a)

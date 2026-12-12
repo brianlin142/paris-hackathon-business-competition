@@ -86,6 +86,50 @@ python3 scripts/fetch_prospectus.py --build-only    # 不連網：改了 field_k
 - 投資型商品依法一定有說明書，找到 222／276；傳統型（利變、分紅、房貸壽險）官網多半只放條款與 DM，100 張都沒找到。
 - 法巴、國泰、凱基、富邦的投資型幾乎全找到；台灣人壽整家被擋（見上表），其他 8 家 `real-data.js` 只有傳統型、沒有條款網址。
 
+## 保險業公開資訊觀測站（`insinfo_*`，2026-12-12）
+
+來源：[金管會保險局保險業公開資訊觀測站](https://ins-info.ib.gov.tw)，政府資料開放授權條款第 1 版，使用時要註明出處（網站頁尾另寫不得作為商業使用）。只存網站印出來的值。
+
+| 路徑 | 內容 | 進 git？ |
+|---|---|---|
+| `insinfo.json` | `{商品編號: {proc, uid, status, note?, name, url_base, line_type, filing: {first, last}, sections, cv_rows, files}}`；`url_base` 的 `{n}` 換成分頁號 | 是 |
+| `insinfo-links.json` | `{商品編號: 觀測站商品頁}` | 是 |
+| `data/clauses/insinfo/`、`data/clauses/insinfo.json` | 沒有官網條款的 93 張的條款 PDF 與索引，網站直接開（F77） | 是 |
+| `insinfo/{公司代碼}/` | 下載的附件原檔 | 否 |
+| `prospectus.db` 的 `insinfo_products`、`insinfo_sections`、`insinfo_cv_table`、`insinfo_loading`、`insinfo_files` | 欄位見 `docs/architecture/data.md` 3.9；附件全文也在 `docs`、`pages`、`pages_fts`（`title` 開頭是「觀測站附件」） | 否 |
+
+分頁號（沒有 4）：1 基本資訊、2 承保範圍與不保事項、3 保單紅利、5 保單價值準備金與解約金（例表）、6 職業拒保、7 預定附加費用率、8 理賠申請。
+
+```bash
+python3 scripts/fetch_insinfo.py                   # 全部；可重跑，接著沒做完的（分頁約 1 小時、附件約 40 分鐘）
+python3 scripts/fetch_insinfo.py --co kgi,aia      # 只跑這幾家；另有 --only-match、--no-files、--refresh
+python3 scripts/fetch_insinfo.py --all-files       # 補下載預設跳過的附件
+python3 scripts/fetch_insinfo.py --build-only      # 不連網，用快取重新解析
+python3 scripts/fetch_insinfo.py --publish-clauses # 不連網，更新 data/clauses/insinfo/
+```
+
+| 公司 | 對到／總數 | 有例表 | 附件 已下載／列出 |
+|---|---|---|---|
+| 法巴 `cardif` | 127 / 135 | 5 | 144 / 1139 |
+| 國泰 `cathay` | 51 / 51 | 3 | 9 / 222 |
+| 富邦 `fubon` | 39 / 45 | 18 | 114 / 387 |
+| 凱基 `kgi` | 49 / 49 | 10 | 71 / 453 |
+| 台灣人壽 `taiwanlife` | 55 / 55 | 14 | 92 / 518 |
+| 南山 `nanshan` | 8 / 8 | 8 | 24 / 72 |
+| 友邦 `aia` | 4 / 4 | 4 | 39 / 39 |
+| 安達 `chubb` | 3 / 4 | 3 | 10 / 31 |
+| 遠雄 `farglory` | 2 / 2 | 2 | 6 / 20 |
+| 第一金 `firstlife` | 5 / 5 | 0 | 15 / 50 |
+| 新光（台新） `skl` | 8 / 8 | 8 | 27 / 83 |
+| 合庫 `tcblife` | 3 / 3 | 3 | 9 / 30 |
+| 全球 `transglobe` | 6 / 7 | 6 | 18 / 60 |
+| **合計** | **360 / 376** | **84** | **578 / 3104** |
+
+- 附件只下載每張商品自己的（契約條款、成本分析、紅利公式、保價金與解約金公式），不重複 402 份、103.5 MB。公司通用文件記 `skipped_generic`；本機已有官網條款的記 `skipped_have_clause`（沒有核對是不是同一版）。
+- 找不到同名：法巴 P436、P437、P446、P447、P514–P517；富邦 P583、P688、P690、P696、P706、P707；安達 P747。P769 記 `ambiguous`：觀測站的「神力盈多福」條款沒有「美元」，不是同一張。
+- 用例表前要看的：`basis` 有 70 張是「不含生存金」、14 張是「含生存金」；`currency` 照網頁印，P680、P684、P752 名稱是美元或外幣、例表卻印「新台幣」；投資型多半沒有例表，第一金 5 張只給公式檔。
+- `line_type` 空白的是網站沒填（法巴、國泰、凱基、安達、全球等）。
+
 ## 找不到的原因（歸類）
 
 | 原因 | 商品數 |

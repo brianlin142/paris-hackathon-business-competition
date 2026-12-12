@@ -77,6 +77,9 @@
 | `data/prospectus/` | 商品說明書資料庫（`scripts/fetch_prospectus.py` 產生） | `pdf/`、`prospectus.db`、`cache/` 不進 git |
 | `data/prospectus/README.md` | 欄位說明、怎麼重建、每家公司覆蓋率、找不到的原因 | |
 | `data/prospectus/prospectus.json` | 給前端讀的索引 `{商品編號: {url, file, issue, filing, pages, status, note?, pageOf}}` | `status`：`ok`／`not_found`／`error`；`pageOf`：`{比較表欄位key: 說明書頁碼}` |
+| `data/prospectus/insinfo.json` | 觀測站索引：每個商品的代碼、狀態、核准日期、分頁、附件（F77） | `scripts/fetch_insinfo.py` 寫；格式見 `data/prospectus/README.md` |
+| `data/clauses/insinfo.json` | 觀測站條款 PDF 索引 `{商品編號: 路徑}`（F77） | `scripts/fetch_insinfo.py --publish-clauses` 寫；`js/api.js` `compareDocs` 讀，傳給 `docs.registryPdf` |
+| `data/clauses/insinfo/` | [整批] 沒有官網條款的商品的條款 PDF，`{商品編號}.pdf`，來源是保險業公開資訊觀測站（F77） | 網站靜態提供，欄頭「開啟條款原文」直接開 |
 | `data/prospectus/insinfo-links.json` | 觀測站商品頁連結 `{商品編號: 網址}`（F77） | `scripts/fetch_insinfo.py` 寫；`js/api.js` `compareDocs` 讀，傳給 `CompareCore.build` 的 `docs.registry` |
 | `data/prospectus/field_keywords.json` | 比較表欄位 → 找頁碼的關鍵字 | 改了執行 `--build-only` 重算 `pageOf` |
 
@@ -131,7 +134,7 @@
 | `scripts/` | 文件檢查、伺服器版的更新腳本、商品說明書下載 | |
 | `scripts/server_update.sh` | 伺服器版的更新（F54）：`scripts/server_update.sh [--no-pull]` | 在伺服器的 `~/product-intel-radar` 執行：等 Docker → `git pull --ff-only`（`--no-pull` 跳過）→ `export GIT_COMMIT_SHA` → `docker compose -f deploy/server/compose.yml build`（失敗時舊容器照常跑）→ `up -d` → 等 `running healthy`（`HEALTHY_WAIT_SECONDS` 120，工程預設）→ 打 `http://127.0.0.1:3200/api/ai` 確認版本等於這次的 commit；log `/tmp/product-intel-radar-server.log`；不印 `.env` |
 | `scripts/fetch_prospectus.py` | 商品說明書資料庫：`python3 scripts/fetch_prospectus.py [--co cardif,…] [--refresh] [--reindex] [--build-only]` | 讀 `real-data.js` 的 `products`；各公司 finder（`find_cardif`：a211 系列頁的 `Vie_SPM_{代碼}.pdf`；`find_cathay`：商品頁的 `{代碼}_instruction.pdf`；`find_fubon`：公開資訊清單取商品代號→商品頁「保險商品說明書下載」；`find_kgi`：商品頁「商品說明書」＝`copy-of-copy-of-clause/`；`find_taiwanlife`：API 被防火牆擋，記 blocked）；同網域間隔 2 秒、`robots.txt`、網頁快取 7 天；`pdftotext` 抽每頁文字，用前兩頁核對商品名稱、抽發行年月與文號；寫 `data/prospectus/prospectus.db`、`prospectus.json`（`pageOf` 依 `field_keywords.json` 預先算）；只用標準函式庫＋poppler |
-| `scripts/fetch_insinfo.py` | 保險業公開資訊觀測站：`python3 scripts/fetch_insinfo.py [--co aia,…] [--only-match] [--no-files] [--all-files] [--refresh] [--build-only]` | 共用 `fetch_prospectus.py` 的 `load_products`、`open_db`、`pdf_pages`；用名稱比對找商品代碼（`find_product`，對不到記 `not_found`／`ambiguous`）→ 七個分頁寫進 `prospectus.db` 的 `insinfo_*` 表 → 附件；間隔 1.1 秒，網站拒絕就停；輸出 `insinfo.json`、`insinfo-links.json` |
+| `scripts/fetch_insinfo.py` | 保險業公開資訊觀測站：`python3 scripts/fetch_insinfo.py [--co aia,…] [--only-match] [--no-files] [--all-files] [--publish-clauses] [--refresh] [--build-only]` | 共用 `fetch_prospectus.py` 的 `load_products`、`open_db`、`pdf_pages`；用名稱比對找商品代碼（`find_product`，對不到記 `not_found`／`ambiguous`）→ 七個分頁寫進 `prospectus.db` 的 `insinfo_*` 表 → 附件；間隔 1.1 秒，網站拒絕就停；輸出 `insinfo.json`、`insinfo-links.json` |
 | `scripts/check_architecture.py` | 檢查本文件跟 repo 一致 | 用 `git ls-files -z` 比對第 2 節第一欄；檢查 `[整批]` 資料夾沒有程式碼；檢查第 3 節寫到所有資料表與資料鍵；檢查 `.env`（`.env.example` 以外）與 `kb/data/` 沒被追蹤（EN01、R16）；目錄地圖的列從 ARCHITECTURE.md 第 2 節與 `docs/architecture/files-*.md` 讀，資料名稱在 ARCHITECTURE.md 與 `docs/architecture/*.md` 任一處出現就算（`arch_parts()`） |
 
 ### 2.13 `server/`

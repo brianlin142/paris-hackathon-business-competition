@@ -3,7 +3,7 @@
 原生 JS 單頁網站＋7 支 Vercel Function（AI 代理、AI agent、帳號、團隊共享、檔案、知識庫、PDF 轉送），資料來自另一個 repo 的爬蟲匯出的靜態檔 `real-data.js`。
 
 - 最後更新：2026-12-12
-- 對應 commit：`ab65d29`（原文段落的方框改成連結）之後的「比較表一鍵清空後回商品資料庫」這個 commit
+- 對應 commit：`9903fa0`（比較表一鍵清空後回商品資料庫）之後的「條款原文直接開 PDF；觀測站資料索引（F77）」這個 commit
 - 更新規則見文末。產品規格看 [README.md](README.md)，進度看 [PROGRESS.md](PROGRESS.md)。
 - 目標：只讀 README、PROGRESS、ARCHITECTURE 就能知道程式的最新狀況。
 
@@ -153,7 +153,7 @@
 
 **B7 比較表 `#compare?ids=&rule=&tab=&diff=`**（F58–F67，2026-12-11 起取代舊的並排比較）
 1. `js/compare.js` `R.ROUTES.compare`：沒有 `ids` 時以一張法巴投資型商品為基準，挑同險種、細類、幣別的 8 張（`API.similarProducts`）；`wb=` 是這張表用哪一次工作台的條件（見第 4 點）；舊連結的 `rule=`、`cat=` 忽略。一鍵清空：`clearAll()` 連商品資料庫的勾選一起清，回到 `#products`（B5），提示的「復原」回到原本那張表。`#compare?new=1` 的空白畫面 `drawBlank()` 只剩舊連結會到。
-2. 表格：`API.compareTable(ids, {rule, extra, roundingMode})`（`js/api.js` 第一次用到時讀 `data/clauses/clauses.json`、`data/prospectus/prospectus.json`、`data/compare-fields.json`、`data/prospectus/insinfo-links.json`（`registry`，F77）當 `opts.docs` → `js/compare-core.js` `build()`：`layerOf()` 判斷險種 → `groupsFor()` 選出共通層＋專屬層，混險種時共通層＋資金效率與風險（F76）→ 每格只用文件印的值，沒有就是「條款未載明」→ 呼叫 `js/decimal-rules.js` 依各公司標示規則〔預設 `company`〕或統一比較基準〔`unified`〕取位、存 `radar-compare-rounding-v1`、來源、差異與最有利／最不利（畫面不標）、每格的 `source.doc`／`page`／`url#page=N`）→ `drawTable()`（有 `subs` 的列可以展開成逐年或說明書範例的情境×年度；欄頭只有公司與商品名稱；「條款」「說明書」連結 2026-12-12 依使用者要求拿掉，PDF 從側邊面板打開）；投資標的分頁（`API.fundsTable` → `buildFunds()`）全是模擬資料，`SHOW_FUNDS` 關掉（F76）；商品開發分頁呼叫 `R.compareDevTools`（`js/pages.js` 的規格定位、機制矩陣）。
+2. 表格：`API.compareTable(ids, {rule, extra, roundingMode})`（`js/api.js` 第一次用到時讀 `data/clauses/clauses.json`、`data/prospectus/prospectus.json`、`data/compare-fields.json`、`data/prospectus/insinfo-links.json`（`registry`）、`data/clauses/insinfo.json`（`registryPdf`，F77）當 `opts.docs` → `js/compare-core.js` `build()`：`layerOf()` 判斷險種 → `groupsFor()` 選出共通層＋專屬層，混險種時共通層＋資金效率與風險（F76）→ 每格只用文件印的值，沒有就是「條款未載明」→ 呼叫 `js/decimal-rules.js` 依各公司標示規則〔預設 `company`〕或統一比較基準〔`unified`〕取位、存 `radar-compare-rounding-v1`、來源、差異與最有利／最不利（畫面不標）、每格的 `source.doc`／`page`／`url#page=N`）→ `drawTable()`（有 `subs` 的列可以展開成逐年或說明書範例的情境×年度；欄頭只有公司與商品名稱；「條款」「說明書」連結 2026-12-12 依使用者要求拿掉，PDF 從側邊面板打開）；投資標的分頁（`API.fundsTable` → `buildFunds()`）全是模擬資料，`SHOW_FUNDS` 關掉（F76）；商品開發分頁呼叫 `R.compareDevTools`（`js/pages.js` 的規格定位、機制矩陣）。
 3. 點格子 → `openCell()` 側邊面板：原始數值、取位規則與依據標籤、官方出處、計算公式、明細、來源、頁碼；條款未載明的列查過哪些文件、兩份文件矛盾時兩邊的內容；原文從 `API.compareQuotes()`（`data/compare-quotes.json` 優先，沒有的欄位用 `data/clauses/quotes.json`，表格畫完先讀好）取原文、頁碼、螢光底，畫面不印段落，只放底線連結 `srcLink()`「條款原文」，`doc` 是說明書時是「說明書原文」（F71）；都沒有時本機有知識庫才由 `kbLink()` 呼叫 `GET api/kb/search`，找到同一張商品的段落就放連結。點連結 → `openPdf()`（F69）：`R.openTop` 第二層、`R.loadScript(R.LIB.pdf)` → `GET api/pdf?id=&doc=` → 整份一頁接一頁（看到才畫）、捲到那一頁，原文段落照 `source.hl` 畫螢光底；「開原檔 ↗」連 `source.url`。「取位與來源」面板（`openInfo()`）提供雙模式切換、當表公司規則對照表及可展開的全站 17 家壽險公司標示規則。
 4. 相似商品工作台（F72）：欄頭商品名稱 hover／聚焦 → 「尋找相似商品」→ `js/workbench.js` `R.openWorkbench({ kind, base })`。
    - 只勾選：`API.similarSame` → `CompareCore.sameAs()`，馬上列出。

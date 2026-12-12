@@ -322,7 +322,7 @@
     allRows.forEach((r) => (rk[r.key] = rowKind(r)));
     const tableKind = allRows.length && allRows.every((r) => rk[r.key] && rk[r.key] === rk[allRows[0].key]) ? rk[allRows[0].key] : null;
     const head = `<tr><th class="cx-corner" scope="col">${base ? `<button type="button" class="cx-mark" id="cxMark" aria-label="${t("標示方式")}">${t(MARK[markMode])}</button>` : tableKind ? fmtTag(tableKind) : ""}</th>${ps.map((p) => `<th scope="col" class="cx-h ${cls(p)}">
-        <span class="cx-co">${esc(t(p.company_name))}</span>${T.kind === "funds" ? `<span class="cx-name">${esc(p.name)}</span>` : `<a class="cx-name" href="#product?id=${encodeURIComponent(p.id)}">${esc(p.name)}</a>${docLinks(p)}`}</th>`).join("")}</tr>`;
+        <span class="cx-co">${esc(t(p.company_name))}</span>${T.kind === "funds" ? `<span class="cx-name">${esc(p.name)}</span>` : `<a class="cx-name" href="#product?id=${encodeURIComponent(p.id)}">${esc(p.name)}</a>`}</th>`).join("")}</tr>`;
     const mark = (r, p) => {
       if (!r.better || r.yearly) return "";
       const up = markMode === "base" ? r.vs_base[p.id] === "better" : r.best.includes(p.id) && r.best.length < ps.length;
@@ -399,12 +399,6 @@
     replaceUrl();
     const v = document.getElementById("view"); if (st.table && v) drawTable(v);
   }
-
-  // 欄頭商品名稱下的「條款」「說明書」（F68，spec 29a）：有網址才能點，沒有的顯示成灰色、滑過去說「尚未收錄」
-  const docLinks = (p) => {
-    const d = p.docs || {}, a = (u, label) => (u ? `<a class="cx-doc" href="${esc(u)}" target="_blank" rel="noopener noreferrer">${ICON.doc}${t(label)}</a>` : `<span class="cx-doc off" title="${t("尚未收錄")}">${ICON.doc}${t(label)}</span>`);
-    return `<span class="cx-docs">${a(d.clause, "條款")}${a(d.prospectus, "說明書")}</span>`;
-  };
 
   // ================= 點格子：側邊面板（F61） =================
   async function openCell(key, pid, yr) {

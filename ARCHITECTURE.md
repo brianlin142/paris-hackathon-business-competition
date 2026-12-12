@@ -3,7 +3,7 @@
 原生 JS 單頁網站＋7 支 Vercel Function（AI 代理、AI agent、帳號、團隊共享、檔案、知識庫、PDF 轉送），資料來自另一個 repo 的爬蟲匯出的靜態檔 `real-data.js`。
 
 - 最後更新：2026-12-12
-- 對應 commit：`c8ea19d`（條款原文在網站裡開 PDF、畫螢光底，F69）之後的「相似規則：通路同客群、投資標的同資產類別＋同風險等級（spec 46、47）」這個 commit
+- 對應 commit：`d7d3a13`（相似規則：通路同客群、投資標的的相似規則，F65）之後的「比較表：欄頭拿掉「條款」「說明書」按鈕」這個 commit
 - 更新規則見文末。產品規格看 [README.md](README.md)，進度看 [PROGRESS.md](PROGRESS.md)。
 - 目標：只讀 README、PROGRESS、ARCHITECTURE 就能知道程式的最新狀況。
 
@@ -153,7 +153,7 @@
 
 **B7 比較表 `#compare?ids=&rule=&tab=&diff=`**（F58–F67，2026-12-11 起取代舊的並排比較）
 1. `js/compare.js` `R.ROUTES.compare`：沒有 `ids` 時依登入角色的相似規則（`CompareCore.ruleForRole`）以法巴的商品為基準挑 8 張；`cat=` 分享連結先存成自訂分類再套用。
-2. 表格：`API.compareTable(ids, {rule})`（`js/api.js` 第一次用到時讀 `data/clauses/clauses.json` 與 `data/prospectus/prospectus.json` 當 `opts.docs` → `js/compare-core.js` `build()`：取位、來源類別、逐年解約費率（條款附表；沒有附表或解析不確定的才模擬）、假設的佣金率、break-even、差異與 ▲▼、每格的 `source.doc`／`page`／`url#page=N`）→ `drawTable()`（欄頭商品名稱下有「條款」「說明書」連結，沒有網址的灰掉）；投資標的分頁用 `API.fundsTable` → `buildFunds()`；商品開發分頁呼叫 `R.compareDevTools`（`js/pages.js` 的規格定位、機制矩陣）。
+2. 表格：`API.compareTable(ids, {rule})`（`js/api.js` 第一次用到時讀 `data/clauses/clauses.json` 與 `data/prospectus/prospectus.json` 當 `opts.docs` → `js/compare-core.js` `build()`：取位、來源類別、逐年解約費率（條款附表；沒有附表或解析不確定的才模擬）、假設的佣金率、break-even、差異與 ▲▼、每格的 `source.doc`／`page`／`url#page=N`）→ `drawTable()`（欄頭只有公司與商品名稱；「條款」「說明書」連結 2026-12-12 依使用者要求拿掉，PDF 從側邊面板打開）；投資標的分頁用 `API.fundsTable` → `buildFunds()`；商品開發分頁呼叫 `R.compareDevTools`（`js/pages.js` 的規格定位、機制矩陣）。
 3. 點格子 → `openCell()` 側邊面板：最上方「打開條款／說明書 PDF 第 N 頁」；原始數值、取位、來源、頁碼、break-even 的公式與圖；解約費用的格子顯示條款附表原文（`source.excerpt`），其他格子本機有知識庫時 `GET api/kb/search` 找條款段落。按鈕或點原文 → `openPdf()`（F69）：`R.openTop` 第二層、`R.loadScript(R.LIB.pdf)` → `GET api/pdf?id=&doc=` → 整份一頁接一頁（看到才畫）、捲到那一頁，原文段落照 `source.hl` 畫螢光底；「開原檔 ↗」連 `source.url`。
 4. 相似規則下拉 → `applyRule()` → `API.similarProducts` 換一組商品；新增分類存 `radar-compare-cats-v1`、發 `syncdirty`。投資標的分頁 → `drawFundRules()` → `API.similarProducts({ kind: "funds", base: 第一檔, rule: "f:…" })` → `CompareCore.similarFunds()`；網址的 `rule` 只在對的分頁有效（`f:` 開頭的給投資標的）。
 5. 匯出：Excel → `API.compareExport` → A10；PDF → `html.print-cx` → `window.print()`（A3 橫式，頁首頁尾印資料日期、相似規則、取位、來源類別）。AI 分析 → `API.compare` 準備資料＋A7。投影 → 全螢幕＋`html.projecting`（Esc 離開）。字級 → `radar-font-v1`。

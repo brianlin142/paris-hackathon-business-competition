@@ -230,11 +230,16 @@
       const dn = markMode === "base" ? r.vs_base[p.id] === "worse" : r.worst.includes(p.id) && r.worst.length < ps.length;
       return up ? `<i class="cx-up" aria-label="${t("較有利")}">▲</i>` : dn ? `<i class="cx-dn" aria-label="${t("較不利")}">▼</i>` : "";
     };
-    const heat = (r, c) => `<span class="cx-heat" aria-hidden="true">${c.cells.map((x) => `<i class="${x.value ? "on" : ""}"></i>`).join("")}</span>`;
+    // 逐年的列收合時直接寫數字：每年都一樣（含都是 0）只寫一個，不一樣寫「第 1 年 → 最後一年」
+    const span = (c) => {
+      const a = c.cells[0], z = c.cells[c.cells.length - 1];
+      if (c.cells.every((x) => x.value === a.value)) return val(a.display);
+      return `<span class="cx-span" title="${esc(`${t("第 {n} 年", { n: a.year })} → ${t("第 {n} 年", { n: z.year })}`)}">${val(a.display)} → ${val(z.display)}</span>`;
+    };
     const cell = (r, p) => {
       const c = r.cells[p.id], k = c.source.kind;
-      const body = c.missing ? `<span class="cx-miss">${esc(t(c.display))}</span>` : r.yearly ? heat(r, c) : `${mark(r, p)}${val(c.display)}`;
-      return `<td class="cx-c ${cls(p)} ${r.unit && !r.yearly ? "num" : ""} k-${k}" data-cell="${esc(r.key)}|${esc(p.id)}" tabindex="0">${body}${c.missing || rk[r.key] ? "" : fmtTag(k)}</td>`;
+      const body = c.missing ? `<span class="cx-miss">${esc(t(c.display))}</span>` : r.yearly ? span(c) : `${mark(r, p)}${val(c.display)}`;
+      return `<td class="cx-c ${cls(p)} ${r.unit ? "num" : ""} k-${k}" data-cell="${esc(r.key)}|${esc(p.id)}" tabindex="0">${body}${c.missing || rk[r.key] ? "" : fmtTag(k)}</td>`;
     };
     const yearRows = (r) => Array.from({ length: T.years }, (_, k) => `<tr class="cx-yr ${r.key === "commission_schedule" ? "com" : ""}"><th scope="row" class="cx-rh"><span>${t("第 {n} 年", { n: k + 1 })}</span></th>${ps.map((p) => {
       const c = r.cells[p.id];

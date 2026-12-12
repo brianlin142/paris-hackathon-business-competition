@@ -1180,10 +1180,7 @@ html[data-fs="l"] .cx { --cx-fs: 16px; }
 .cx-miss { color: var(--muted); }
 .cx-c.k-mock .cx-v, .cx-c.k-assumption .cx-v { font-style: italic; color: var(--ink-2); }
 .cx-tag { display: inline-block; margin-left: 6px; padding: 0 6px; border-radius: 4px; border: 1px dashed var(--line-strong); color: var(--muted); font-size: 11px; font-style: normal; line-height: 1.6; vertical-align: .1em; white-space: nowrap; }
-/* 逐年熱度格（F60）：解約費率用橘、佣金率用藍 */
-.cx-heat { display: inline-grid; grid-template-columns: repeat(10, 1fr); gap: 2px; width: 100%; max-width: 128px; height: 18px; vertical-align: middle; }
-.cx-heat i { border-radius: 2px; background: var(--surface-2); }
-.cx-heat i.on { background: var(--muted); }
+.cx-span .cx-v { white-space: nowrap; }
 .cx-flash > * { animation: cxFlash 1.6s ease-out; }
 @keyframes cxFlash { 0%, 30% { box-shadow: inset 0 0 0 999px color-mix(in srgb, var(--accent) 18%, transparent); } 100% { box-shadow: inset 0 0 0 999px transparent; } }
 .cx-yr th { font-weight: 400; color: var(--ink-2); padding-left: 38px; font-size: .92em; }
@@ -1293,7 +1290,6 @@ html.projecting .cx-wrap { margin: 0; }
 html.projecting .cx { --rh: 400px; --cw: 300px; --cx-fs: 30px; max-height: 100vh; border-radius: 0; }
 html.projecting .cx-t.dense { --cw: 260px; }
 html.projecting .cx-tag { font-size: 18px; }
-html.projecting .cx-heat { max-width: 240px; height: 30px; }
 .cx-proj-x { position: fixed; right: 24px; bottom: 24px; z-index: 70; display: inline-flex; align-items: center; gap: 8px; font-size: 16px; padding: 11px 18px; border-radius: 999px; background: var(--surface); border: 1px solid var(--line-strong); box-shadow: 0 8px 24px rgba(0,0,0,.28); }
 .cx-proj-x:hover, .cx-proj-x:focus-visible { border-color: var(--accent); color: var(--accent); }
 html.projecting .cx-mark { font-size: 20px; padding: 8px 18px; }
@@ -1321,7 +1317,6 @@ html.projecting .cx-mark { font-size: 20px; padding: 8px 18px; }
   html.print-cx .cx-print-h span { font-size: 9pt; color: #444; }
   html.print-cx .cx-print-f { display: block; margin-top: 5mm; font-size: 8pt; color: #444; }
   html.print-cx .cx-t .self { background: #eef5f2 !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-  html.print-cx .cx-heat i { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }
 @media (max-width: 760px) {
   .cx { --rh: 132px; --cw: 132px; }

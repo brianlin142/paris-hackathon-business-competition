@@ -3,7 +3,7 @@
 原生 JS 單頁網站＋7 支 Vercel Function（AI 代理、AI agent、帳號、團隊共享、檔案、知識庫、PDF 轉送），資料來自另一個 repo 的爬蟲匯出的靜態檔 `real-data.js`。
 
 - 最後更新：2026-12-12
-- 對應 commit：`2b5dda5`（抓不到的保險公司 PDF 改從網站檔案空間讀，F74）之後的「比較表：逐年的列收合時改寫數字」這個 commit
+- 對應 commit：`9a70f96`（比較表：逐年的列收合時改寫數字）之後的「比較表：拿掉紅綠小三角形，欄頭選單移開就收起來」這個 commit
 - 更新規則見文末。產品規格看 [README.md](README.md)，進度看 [PROGRESS.md](PROGRESS.md)。
 - 目標：只讀 README、PROGRESS、ARCHITECTURE 就能知道程式的最新狀況。
 
@@ -153,7 +153,7 @@
 
 **B7 比較表 `#compare?ids=&rule=&tab=&diff=`**（F58–F67，2026-12-11 起取代舊的並排比較）
 1. `js/compare.js` `R.ROUTES.compare`：沒有 `ids` 時以一張法巴投資型商品為基準，挑同險種、細類、幣別的 8 張（`API.similarProducts`）；`wb=` 是這張表用哪一次工作台的條件（見第 4 點）；舊連結的 `rule=`、`cat=` 忽略。
-2. 表格：`API.compareTable(ids, {rule, extra})`（`js/api.js` 第一次用到時讀 `data/clauses/clauses.json` 與 `data/prospectus/prospectus.json` 當 `opts.docs` → `js/compare-core.js` `build()`：取位、來源類別、逐年解約費率（條款附表；沒有附表或解析不確定的才模擬）、假設的佣金率、break-even、差異與 ▲▼、每格的 `source.doc`／`page`／`url#page=N`）→ `drawTable()`（欄頭只有公司與商品名稱；「條款」「說明書」連結 2026-12-12 依使用者要求拿掉，PDF 從側邊面板打開）；投資標的分頁用 `API.fundsTable` → `buildFunds()`；商品開發分頁呼叫 `R.compareDevTools`（`js/pages.js` 的規格定位、機制矩陣）。
+2. 表格：`API.compareTable(ids, {rule, extra})`（`js/api.js` 第一次用到時讀 `data/clauses/clauses.json` 與 `data/prospectus/prospectus.json` 當 `opts.docs` → `js/compare-core.js` `build()`：取位、來源類別、逐年解約費率（條款附表；沒有附表或解析不確定的才模擬）、假設的佣金率、break-even、差異與最有利／最不利（畫面不標）、每格的 `source.doc`／`page`／`url#page=N`）→ `drawTable()`（欄頭只有公司與商品名稱；「條款」「說明書」連結 2026-12-12 依使用者要求拿掉，PDF 從側邊面板打開）；投資標的分頁用 `API.fundsTable` → `buildFunds()`；商品開發分頁呼叫 `R.compareDevTools`（`js/pages.js` 的規格定位、機制矩陣）。
 3. 點格子 → `openCell()` 側邊面板：原始數值、取位、來源、頁碼、break-even 的公式與圖；解約、後收費用的格子顯示條款附表原文（`source.excerpt`），其他條款欄位從 `API.compareQuotes()`（`data/clauses/quotes.json`，表格畫完先讀好）取原文、頁碼、螢光底，`doc` 是說明書時標題是「說明書原文」（F71）；都沒有時本機有知識庫才 `GET api/kb/search` 找條款段落。點原文 → `openPdf()`（F69）：`R.openTop` 第二層、`R.loadScript(R.LIB.pdf)` → `GET api/pdf?id=&doc=` → 整份一頁接一頁（看到才畫）、捲到那一頁，原文段落照 `source.hl` 畫螢光底；「開原檔 ↗」連 `source.url`。
 4. 相似商品工作台（F72）：欄頭商品名稱 hover／聚焦 → 「尋找相似商品」→ `js/workbench.js` `R.openWorkbench({ kind, base })`。
    - 只勾選：`API.similarSame` → `CompareCore.sameAs()`，馬上列出。

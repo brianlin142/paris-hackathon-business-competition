@@ -1146,10 +1146,10 @@ html[data-fs="l"] .cx { --cx-fs: 16px; }
 .cx-h { font-weight: 400; }
 .cx-h .cx-co { display: block; font-size: .82em; font-weight: 700; color: var(--ink-2); letter-spacing: .02em; margin-bottom: 2px; }
 .cx-h .cx-name { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; color: var(--ink); font-weight: 500; text-decoration: none; line-height: 1.4; }
-/* 欄頭：滑鼠移上去或鍵盤聚焦才出現的兩個按鈕（F72） */
+/* 欄頭：滑鼠移上去或鍵盤聚焦才出現的兩個按鈕（F72）；用 :focus-visible，滑鼠點過留下的焦點不算，移開就收起來 */
 .cx-h .cx-name { cursor: default; }
 .cx-hact { position: absolute; left: 6px; right: 6px; top: calc(100% - 8px); z-index: 6; display: flex; flex-direction: column; gap: 2px; padding: 5px; min-width: 156px; background: var(--surface); border: 1px solid var(--line-strong); border-radius: 10px; box-shadow: var(--shadow); opacity: 0; visibility: hidden; transform: translateY(-4px); transition: opacity .12s, transform .12s, visibility 0s .12s; font-size: 14px; }
-.cx-h:hover .cx-hact, .cx-h:focus-within .cx-hact { opacity: 1; visibility: visible; transform: none; transition: opacity .12s .08s, transform .12s .08s, visibility 0s .08s; }
+.cx-h:hover .cx-hact, .cx-h:has(:focus-visible) .cx-hact { opacity: 1; visibility: visible; transform: none; transition: opacity .12s .08s, transform .12s .08s, visibility 0s .08s; }
 .cx-h:last-child .cx-hact { left: auto; }
 .cx-hb { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border: 0; border-radius: 7px; background: none; color: var(--ink); font: inherit; text-align: left; text-decoration: none; white-space: nowrap; cursor: pointer; }
 .cx-hb svg { flex: none; color: var(--ink-2); }
@@ -1160,8 +1160,6 @@ html[data-fs="l"] .cx { --cx-fs: 16px; }
 .cx-t thead th.self { box-shadow: inset 0 3px 0 var(--accent), inset -1px 0 0 var(--line-strong), 6px 0 10px -8px rgba(19,26,23,.25); }
 .cx-t thead th.self .cx-co { color: var(--accent); }
 .cx-corner { vertical-align: bottom; }
-.cx-mark { border: 1px solid var(--line-strong); background: var(--surface); border-radius: 999px; padding: 5px 12px; font-size: 13px; cursor: pointer; color: var(--ink-2); white-space: nowrap; }
-.cx-mark:hover { border-color: var(--accent); color: var(--accent); }
 .cx-g th { width: auto !important; background: var(--surface-2) !important; padding: 9px 14px; border-bottom: 1px solid var(--line); text-align: left; }
 .cx-g th span { position: sticky; left: 14px; font-size: .9em; font-weight: 700; letter-spacing: .06em; color: var(--ink-2); }
 .cx-rh { font-weight: 500; color: var(--ink); }
@@ -1174,9 +1172,6 @@ html[data-fs="l"] .cx { --cx-fs: 16px; }
 .cx-c:hover { background: color-mix(in srgb, var(--accent-soft) 55%, var(--surface)); }
 .cx-c.num { font-variant-numeric: tabular-nums; }
 .cx-c:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: 0; }
-.cx-up, .cx-dn { font-style: normal; font-size: .72em; margin-right: 6px; vertical-align: .12em; }
-.cx-up { color: var(--good-ink); }
-.cx-dn { color: var(--crit-ink); }
 .cx-miss { color: var(--muted); }
 .cx-c.k-mock .cx-v, .cx-c.k-assumption .cx-v { font-style: italic; color: var(--ink-2); }
 .cx-tag { display: inline-block; margin-left: 6px; padding: 0 6px; border-radius: 4px; border: 1px dashed var(--line-strong); color: var(--muted); font-size: 11px; font-style: normal; line-height: 1.6; vertical-align: .1em; white-space: nowrap; }
@@ -1292,7 +1287,6 @@ html.projecting .cx-t.dense { --cw: 260px; }
 html.projecting .cx-tag { font-size: 18px; }
 .cx-proj-x { position: fixed; right: 24px; bottom: 24px; z-index: 70; display: inline-flex; align-items: center; gap: 8px; font-size: 16px; padding: 11px 18px; border-radius: 999px; background: var(--surface); border: 1px solid var(--line-strong); box-shadow: 0 8px 24px rgba(0,0,0,.28); }
 .cx-proj-x:hover, .cx-proj-x:focus-visible { border-color: var(--accent); color: var(--accent); }
-html.projecting .cx-mark { font-size: 20px; padding: 8px 18px; }
 
 /* 列印／PDF（F64）：A3 橫式，只印比較表；表頭與頁尾只在列印時出現 */
 .cx-print-h, .cx-print-f { display: none; }
@@ -1311,7 +1305,6 @@ html.projecting .cx-mark { font-size: 20px; padding: 8px 18px; }
   html.print-cx .cx-t { width: 100%; }
   html.print-cx .cx-t th, html.print-cx .cx-t td { position: static !important; box-shadow: none !important; padding: 5px 7px; }
   html.print-cx .cx-tr, html.print-cx .cx-t tr { break-inside: avoid; }
-  html.print-cx .cx-corner .cx-mark { display: none; }
   html.print-cx .cx-print-h { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 6mm; }
   html.print-cx .cx-print-h h2 { font-size: 18pt; }
   html.print-cx .cx-print-h span { font-size: 9pt; color: #444; }

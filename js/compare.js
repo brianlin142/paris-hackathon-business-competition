@@ -25,7 +25,7 @@
   document.documentElement.dataset.fs = R.fontSize();
 
   // ================= 頁面狀態 =================
-  const st = { tab: "ins", ids: [], wb: null, diff: false, mark: "base", open: {}, table: null, catalog: null };
+  const st = { tab: "ins", ids: [], wb: null, diff: false, open: {}, table: null, catalog: null };
   const hashOf = (o = {}) => {
     const q = new URLSearchParams();
     const tab = o.tab || st.tab, ids = o.ids || st.ids;
@@ -43,7 +43,6 @@
   const replaceUrl = () => { try { history.replaceState(null, "", hashOf()); } catch (e) { /* 舊瀏覽器 */ } };
 
   const catalog = async () => st.catalog || (st.catalog = (await API.compareCatalog()).data);
-  const MARK = { base: "跟法巴比", all: "最有利／最不利" };
   // 格子裡的資料文字：英文模式查資料字典（I18N.d），但「全球」「台灣」這類短字在字典裡是公司名，先用這裡的意思；
   // 畫面上包 data-i18n-skip，避免全站自動翻譯又換一次
   const VALUE_EN = { 全球: "Global", 台灣: "Taiwan", 美國: "US", 歐洲: "Europe", 亞洲: "Asia", 股票: "Equity", 債券: "Bond", 平衡: "Balanced", 貨幣: "Money market",
@@ -211,7 +210,6 @@
     const was = sel && old && old.querySelector(sel), wasY = was ? was.getBoundingClientRect().top : null;
     const ps = T.products, base = T.base_id;
     const pinned = base && ps[0].id === base;
-    const markMode = base ? st.mark : "all";
     const cls = (p) => `${p.is_self ? "self" : ""} ${pinned && p.id === base ? "pin" : ""}`;
     // 模擬／假設標示（R20）：整列同一種就標在列名，整張表都是就標在左上角，不在每格重複
     const weak = (k) => k === "mock" || k === "assumption";
@@ -222,14 +220,8 @@
     // 欄頭商品名稱：滑鼠移上去或鍵盤聚焦時出現兩個按鈕（F72，使用者 2026-12-12）；沒有條款網址的「開啟條款原文」不能按
     const acts = (p) => `<div class="cx-hact">${T.kind === "funds" ? "" : p.docs && p.docs.clause ? `<a class="cx-hb" href="${esc(p.docs.clause)}" target="_blank" rel="noopener noreferrer">${ICON.doc}${t("開啟條款原文")}</a>` : `<button type="button" class="cx-hb" disabled>${ICON.doc}${t("尚未收錄條款原文")}</button>`}
         <button type="button" class="cx-hb" data-similar="${esc(p.id)}">${ICON.find}${t(T.kind === "funds" ? "尋找相似標的" : "尋找相似商品")}</button></div>`;
-    const head = `<tr><th class="cx-corner" scope="col">${base ? `<button type="button" class="cx-mark" id="cxMark" aria-label="${t("標示方式")}">${t(MARK[markMode])}</button>` : tableKind ? fmtTag(tableKind) : ""}</th>${ps.map((p) => `<th scope="col" class="cx-h ${cls(p)}">
+    const head = `<tr><th class="cx-corner" scope="col">${tableKind ? fmtTag(tableKind) : ""}</th>${ps.map((p) => `<th scope="col" class="cx-h ${cls(p)}">
         <span class="cx-co">${esc(t(p.company_name))}</span><span class="cx-name" tabindex="0">${esc(p.name)}</span>${acts(p)}</th>`).join("")}</tr>`;
-    const mark = (r, p) => {
-      if (!r.better || r.yearly) return "";
-      const up = markMode === "base" ? r.vs_base[p.id] === "better" : r.best.includes(p.id) && r.best.length < ps.length;
-      const dn = markMode === "base" ? r.vs_base[p.id] === "worse" : r.worst.includes(p.id) && r.worst.length < ps.length;
-      return up ? `<i class="cx-up" aria-label="${t("較有利")}">▲</i>` : dn ? `<i class="cx-dn" aria-label="${t("較不利")}">▼</i>` : "";
-    };
     // 逐年的列收合時直接寫數字：每年都一樣（含都是 0）只寫一個，不一樣寫「第 1 年 → 最後一年」
     const span = (c) => {
       const a = c.cells[0], z = c.cells[c.cells.length - 1];
@@ -238,7 +230,7 @@
     };
     const cell = (r, p) => {
       const c = r.cells[p.id], k = c.source.kind;
-      const body = c.missing ? `<span class="cx-miss">${esc(t(c.display))}</span>` : r.yearly ? span(c) : `${mark(r, p)}${val(c.display)}`;
+      const body = c.missing ? `<span class="cx-miss">${esc(t(c.display))}</span>` : r.yearly ? span(c) : val(c.display);
       return `<td class="cx-c ${cls(p)} ${r.unit ? "num" : ""} k-${k}" data-cell="${esc(r.key)}|${esc(p.id)}" tabindex="0">${body}${c.missing || rk[r.key] ? "" : fmtTag(k)}</td>`;
     };
     const yearRows = (r) => Array.from({ length: T.years }, (_, k) => `<tr class="cx-yr ${r.key === "commission_schedule" ? "com" : ""}"><th scope="row" class="cx-rh"><span>${t("第 {n} 年", { n: k + 1 })}</span></th>${ps.map((p) => {
@@ -268,7 +260,6 @@
       const rest = now.getBoundingClientRect().top - wasY; if (Math.abs(rest) > 1) window.scrollBy(0, rest);   // 表格捲到底了就讓頁面補
       now.focus({ preventScroll: true });
     }
-    const mb = wrap.querySelector("#cxMark"); if (mb) mb.onclick = () => { st.mark = st.mark === "base" ? "all" : "base"; drawTable(v); };
     wrap.querySelectorAll("[data-similar]").forEach((b) => (b.onclick = () => R.openWorkbench({ kind: T.kind, base: b.dataset.similar })));
     wrap.querySelectorAll("[data-open]").forEach((b) => (b.onclick = () => { st.open[b.dataset.open] = !st.open[b.dataset.open]; drawTable(v, b.dataset.open); }));
     wrap.querySelectorAll("[data-cell]").forEach((td) => {

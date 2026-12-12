@@ -1,6 +1,8 @@
-/* js/compare.js — 比較表頁 #compare（F59–F65）。資料只經 window.API（compareTable、fundsTable、similarProducts、compareCatalog、compareExport），
+/* js/compare.js — 比較表頁 #compare（F59–F72）。資料只經 window.API（compareTable、fundsTable、similarProducts、compareCatalog、compareExport），
  * 數字由 js/compare-core.js 產生（F58），這裡只畫畫面。
- *   網址：#compare?ids=P1,P2&rule=pm|cat:<id>&tab=ins|funds|dev&diff=1
+ *   網址：#compare?ids=P1,P2&wb=<工作台編號>&tab=ins|funds|dev&diff=1（wb：這張表是用哪一次工作台的條件做的，js/workbench.js 的 R.workbenchSaved；
+ *         舊連結的 rule=、cat= 不再使用，會被忽略）
+ *   欄頭商品名稱：滑鼠移上去（或鍵盤聚焦）出現「開啟條款原文」「尋找相似商品」（F72，js/workbench.js）
  *   分頁：保險商品（比較表）、投資標的（模擬資料）、商品開發（js/pages.js 的規格定位與機制矩陣，R.compareDevTools）
  *   法巴欄固定在欄位名稱右邊；點格子開側邊面板（來源、取位、資料日期、break-even 圖）；字體四段與投影；匯出 Excel／PDF（A3 橫式列印）
  *   介面不放說明文字（使用者 2026-12-11）：來源、取位、公式都在點了才開的面板與匯出檔裡。
@@ -9,7 +11,7 @@
   const R = window.R, API = window.API, esc = R.esc;
   const t = (s, vars) => window.I18N.t(s, vars);
   const CC = window.CompareCore;
-  const FS_KEY = "radar-font-v1", CAT_KEY = "radar-compare-cats-v1";
+  const FS_KEY = "radar-font-v1";
   const FS = ["s", "m", "l", "xl"], FS_NAME = { s: "小", m: "中", l: "大", xl: "投影" };
 
   // ================= 字體（全站，F63） =================
@@ -22,35 +24,15 @@
   };
   document.documentElement.dataset.fs = R.fontSize();
 
-  // ================= 自訂分類（F65）：存在瀏覽器；伺服器帳號模式經團隊同步（js/sync.js 的 compare_cats） =================
-  const readCats = () => { try { const x = JSON.parse(localStorage.getItem(CAT_KEY) || "[]"); return Array.isArray(x) ? x.filter((c) => c && c.id && c.name && c.criteria && !c.deleted) : []; } catch (e) { return []; } };
-  const readAllCats = () => { try { const x = JSON.parse(localStorage.getItem(CAT_KEY) || "[]"); return Array.isArray(x) ? x : []; } catch (e) { return []; } };
-  const writeCats = (list) => { try { localStorage.setItem(CAT_KEY, JSON.stringify(list)); } catch (e) { R.toast(t("瀏覽器儲存空間不足")); } window.dispatchEvent(new CustomEvent("syncdirty")); };
-  R.compareCats = { list: readCats, all: readAllCats, write: (list) => { try { localStorage.setItem(CAT_KEY, JSON.stringify(list)); } catch (e) {} }, KEY: CAT_KEY };
-  const saveCat = (cat) => { const all = readAllCats().filter((c) => c.id !== cat.id); all.push(cat); writeCats(all); };
-  const removeCat = (id) => { const all = readAllCats().map((c) => (c.id === id ? Object.assign({}, c, { deleted: true, u: Date.now() }) : c)); writeCats(all); };
-  const b64 = { enc: (o) => btoa(unescape(encodeURIComponent(JSON.stringify(o)))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""),
-    dec: (s) => JSON.parse(decodeURIComponent(escape(atob(s.replace(/-/g, "+").replace(/_/g, "/"))))) };
-
-  // 團隊同步拉到別人的分類：重畫相似規則下拉
-  window.addEventListener("syncchange", (e) => { if ((e.detail || []).includes("compare_cats") && R.current() === "compare" && st.tab === "ins") { const v = document.getElementById("view"); if (v && v.querySelector("#cxRule")) drawRules(v); } });
-
   // ================= 頁面狀態 =================
-  const st = { tab: "ins", ids: [], rule: null, diff: false, mark: "base", open: {}, table: null, catalog: null };
-  const role = () => (window.getCurrentRole ? window.getCurrentRole() : "pm");
-  const ruleObj = (id) => {
-    if (!id) return CC.ruleForRole(role());
-    if (id.startsWith("cat:")) { const c = readCats().find((x) => x.id === id.slice(4)); return c ? { id, name: c.name, criteria: c.criteria } : CC.ruleForRole(role()); }
-    if (id.startsWith("f:")) return CC.FUND_RULES[id] || null;
-    return CC.RULES[id] || CC.ruleForRole(role());
-  };
+  const st = { tab: "ins", ids: [], wb: null, diff: false, mark: "base", open: {}, table: null, catalog: null };
   const hashOf = (o = {}) => {
     const q = new URLSearchParams();
     const tab = o.tab || st.tab, ids = o.ids || st.ids;
     if (tab !== "ins") q.set("tab", tab);
     if (ids && ids.length) q.set("ids", ids.join(","));
-    const rule = o.rule === undefined ? st.rule : o.rule;
-    if (rule && (tab === "funds") === rule.startsWith("f:")) q.set("rule", rule);   // 投資標的分頁只帶 f: 開頭的規則（F65、spec 47）
+    const wb = o.wb === undefined ? (tab === st.tab ? st.wb : null) : o.wb;
+    if (wb && ids && ids.length) q.set("wb", wb);
     if ((o.diff === undefined ? st.diff : o.diff)) q.set("diff", "1");
     const s = q.toString().replace(/%2C/g, ",").replace(/%3A/g, ":");
     return "#compare" + (s ? "?" + s : "");
@@ -88,34 +70,22 @@
     const q = (k) => R.param(k);
     st.tab = ["ins", "funds", "dev"].includes(q("tab")) ? q("tab") : "ins";
     st.ids = (q("ids") || "").split(",").map((s) => s.trim()).filter(Boolean);
-    st.rule = q("rule") || null;
-    if (st.rule && (st.tab === "funds") !== st.rule.startsWith("f:")) st.rule = null;   // 投資標的的規則不用在保險商品，反之亦然
+    st.wb = q("wb") || null;
     st.diff = q("diff") === "1";
-    // 分享的自訂分類：#compare?cat=<base64> → 存進自己的分類並套用
-    const shared = q("cat");
-    if (shared) {
-      try { const c = b64.dec(shared); if (c && c.name && c.criteria) { const id = c.id || R.uid(); if (!readCats().some((x) => x.id === id)) saveCat({ id, name: String(c.name).slice(0, 40), criteria: c.criteria, by: c.by || null, u: Date.now() }); location.replace(hashOf({ ids: [], rule: "cat:" + id })); return; } } catch (e) { R.toast(t("分享連結格式不對")); }
-    }
     if (st.tab === "ins" && st.ids.length < 2) return defaultPick(v);
     if (st.tab === "funds" && st.ids.length < 2) { location.replace(hashOf({ tab: "funds", ids: ["T01", "T02", "T06", "T09", "T10", "T14"] })); return; }
     draw(v);
   };
 
-  // 沒有指定商品：依目前職位的相似規則，以法巴一張投資型商品為基準挑同類（自訂分類沒有基準）
+  // 沒有指定商品：以法巴一張投資型商品為基準，挑同險種、同細類、同幣別的
   async function defaultPick(v) {
     v.innerHTML = window.UI.loadingHTML();
     try {
-      const rule = st.rule || role();
-      const r = ruleObj(rule);
-      let base = null;
-      if (!String(rule).startsWith("cat:")) {
-        const cat = await catalog();
-        const sameLine = cat.products.filter((p) => p.is_self && p.line === "inv");
-        base = (sameLine.find((p) => /變額年金/.test(p.sub || "")) || sameLine[0] || cat.products.find((p) => p.is_self) || {}).id || null;
-      }
-      const sim = (await API.similarProducts({ base, rule: r, limit: 8 })).data;
-      if (sim.ids.length < 2) { v.innerHTML = `<div class="empty">${t("沒有符合這個分類的商品")}</div>`; return; }
-      location.replace(hashOf({ ids: sim.ids, rule }));
+      const cat = await catalog(), sameLine = cat.products.filter((p) => p.is_self && p.line === "inv");
+      const base = (sameLine.find((p) => /變額年金/.test(p.sub || "")) || sameLine[0] || cat.products.find((p) => p.is_self) || {}).id || null;
+      const sim = (await API.similarProducts({ base, limit: 8 })).data;
+      if (sim.ids.length < 2) { v.innerHTML = `<div class="empty">${t("沒有符合的商品")}</div>`; return; }
+      location.replace(hashOf({ ids: sim.ids, wb: null }));
     } catch (e) { v.innerHTML = window.UI.errorHTML(e); }
   }
 
@@ -129,14 +99,13 @@
       <div id="cxOut"></div>`;
     v.querySelectorAll("[data-tab]").forEach((b) => (b.onclick = () => {
       const tab = b.dataset.tab; if (tab === st.tab) return;
-      if (tab === "funds") go({ tab, ids: [], rule: null });
+      if (tab === "funds") go({ tab, ids: [] });
       else go({ tab, ids: st.tab === "funds" ? [] : st.ids });
     }));
     const panel = v.querySelector("#cxPanel");
     if (st.tab === "dev") return drawDev(v, panel);
     panel.innerHTML = `<div class="cx-pick" id="cxPick"></div>
       <div class="cx-bar">
-        <div class="cx-bar-l"><label class="cx-rule"><span>${t("相似")}</span><select id="cxRule"></select></label>${st.tab === "ins" ? `<button class="btn icon-btn ghost" type="button" id="cxShare" aria-label="${t("分享分類")}" title="${t("分享分類")}" hidden>${ICON.share}</button>` : ""}</div>
         <div class="cx-bar-r">
           <label class="switch cx-sw"><input type="checkbox" id="cxDiff" ${st.diff ? "checked" : ""}><span class="switch-ui"></span>${t("只顯示差異")}</label>
           <div class="seg cx-fs" role="group" aria-label="${t("字體大小")}">${FS.slice(0, 3).map((k) => `<button type="button" data-fs-set="${k}" aria-pressed="${R.fontSize() === k}">${t(FS_NAME[k])}</button>`).join("")}</div>
@@ -149,7 +118,6 @@
       <div class="cx-wrap" id="cxWrap">${window.UI.loadingHTML()}</div>`;
     bindBar(v);
     drawPick(v);
-    if (st.tab === "ins") drawRules(v); else drawFundRules(v);
     loadTable(v);
   }
 
@@ -158,7 +126,7 @@
     proj: `<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 3h12v8H2zM8 11v3M5 14h6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>`,
     down: `<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2v8M4.5 6.5 8 10l3.5-3.5M3 13h10" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
     info: `<svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><circle cx="9" cy="9" r="7" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M9 8v5M9 5.2v.1" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>`,
-    share: `<svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><circle cx="13" cy="4" r="2" fill="none" stroke="currentColor" stroke-width="1.5"/><circle cx="5" cy="9" r="2" fill="none" stroke="currentColor" stroke-width="1.5"/><circle cx="13" cy="14" r="2" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="m6.8 8 4.4-2.6M6.8 10l4.4 2.6" stroke="currentColor" stroke-width="1.5"/></svg>`,
+    find: `<svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="m10.5 10.5 3.5 3.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>`,
     x: `<svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 3l6 6M9 3l-6 6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>`,
     plus: `<svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M7 2v10M2 7h10" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>`,
     caret: `<svg class="cx-caret" width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M4.5 2.5 8 6l-3.5 3.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
@@ -187,7 +155,7 @@
       ${canAdd ? `<div class="cx-add"><button class="btn cx-add-b" type="button" aria-expanded="false">${ICON.plus}${t("加入")}</button>
         <div class="cx-add-pop" hidden><input type="search" placeholder="${t(st.tab === "funds" ? "搜尋標的名稱" : "搜尋公司或商品名稱")}" aria-label="${t("搜尋")}"><div class="cx-add-list" role="listbox"></div></div></div>` : ""}</div>
       <span class="cx-count tnum">${st.ids.length}／${CC.MAX}</span>`;
-    box.querySelectorAll("[data-rm]").forEach((b) => (b.onclick = () => go({ ids: st.ids.filter((x) => x !== b.dataset.rm), rule: st.rule && st.rule.startsWith("cat:") ? null : st.rule })));
+    box.querySelectorAll("[data-rm]").forEach((b) => (b.onclick = () => go({ ids: st.ids.filter((x) => x !== b.dataset.rm) })));
     const add = box.querySelector(".cx-add"); if (!add) return;
     const ab = add.querySelector(".cx-add-b"), pop = add.querySelector(".cx-add-pop"), inp = pop.querySelector("input"), lst = pop.querySelector(".cx-add-list");
     const base = byId.get(st.ids[0]) || {};
@@ -217,87 +185,13 @@
     }
   });
 
-  // ---------- 相似規則與自訂分類 ----------
-  function drawRules(v) {
-    const sel = v.querySelector("#cxRule"), share = v.querySelector("#cxShare");
-    const cur = st.rule || "";
-    const cats = readCats();
-    sel.innerHTML = `<option value="" ${!cur ? "selected" : ""}>${t("手動挑選")}</option>
-      <optgroup label="${t("依職位")}">${Object.values(CC.RULES).map((r) => `<option value="${r.id}" ${cur === r.id ? "selected" : ""}>${t(r.name)}${r.id === role() ? " ●" : ""}</option>`).join("")}</optgroup>
-      ${cats.length ? `<optgroup label="${t("自訂分類")}">${cats.map((c) => `<option value="cat:${esc(c.id)}" ${cur === "cat:" + c.id ? "selected" : ""}>${esc(c.name)}</option>`).join("")}</optgroup>` : ""}
-      <option value="__new">${t("＋ 新增分類")}</option>${cur.startsWith("cat:") ? `<option value="__del">${t("刪除這個分類")}</option>` : ""}`;
-    share.hidden = !cur.startsWith("cat:");
-    sel.onchange = async () => {
-      const val = sel.value;
-      if (val === "__new") { sel.value = cur; return newCategory(); }
-      if (val === "__del") { const id = cur.slice(4); removeCat(id); R.toast(t("已刪除分類")); return go({ rule: null }); }
-      if (!val) return go({ rule: null });
-      applyRule(val);
-    };
-    share.onclick = () => {
-      const c = readCats().find((x) => "cat:" + x.id === cur); if (!c) return;
-      const link = `${location.origin}${location.pathname}#compare?cat=${b64.enc({ id: c.id, name: c.name, criteria: c.criteria })}`;
-      const done = () => R.toast(t("已複製分類連結"));
-      try { navigator.clipboard.writeText(link).then(done, () => R.textModal(t("分享分類"), link)); } catch (e) { R.textModal(t("分享分類"), link); }
-    };
-  }
-  async function applyRule(rule, keepCount) {
-    const r = ruleObj(rule), custom = rule.startsWith("cat:");
-    const base = custom ? null : st.ids[0] || null;
-    try {
-      const sim = (await API.similarProducts({ base, rule: r, limit: Math.max(keepCount || 0, 8) })).data;
-      if (sim.ids.length < 2) { R.toast(t("沒有符合這個分類的商品")); flushReady(false); return; }
-      go({ ids: sim.ids, rule });
-    } catch (e) { R.toast(e.message || String(e)); flushReady(false); }
-  }
-  R.compareApplyRule = applyRule;
-
-  // 投資標的的相似規則（spec 47）：以目前第一檔為基準，換一組同資產類別／同風險等級／同類型的標的
-  function drawFundRules(v) {
-    const sel = v.querySelector("#cxRule"), cur = st.rule && CC.FUND_RULES[st.rule] ? st.rule : "";
-    sel.innerHTML = `<option value="" ${!cur ? "selected" : ""}>${t("手動挑選")}</option>${Object.values(CC.FUND_RULES).map((r) => `<option value="${r.id}" ${cur === r.id ? "selected" : ""}>${t(r.name)}${r.role && r.role === role() ? " ●" : ""}</option>`).join("")}`;
-    sel.onchange = async () => {
-      if (!sel.value) return go({ rule: null });
-      try {
-        const sim = (await API.similarProducts({ kind: "funds", base: st.ids[0], rule: sel.value, limit: 8 })).data;
-        if (sim.ids.length < 2) { sel.value = cur; R.toast(t("沒有符合這個分類的商品")); return; }
-        go({ ids: sim.ids, rule: sel.value });
-      } catch (e) { sel.value = cur; R.toast(e.message || String(e)); }
-    };
-  }
-
-  function newCategory() {
-    const LINE_OPTS = Object.entries(CC.LINES), COS = Object.entries(CC.COMPANIES).filter(([id]) => (st.catalog ? st.catalog.products.some((p) => p.company === id) : true));
-    const banks = st.catalog ? [...new Set(((window.REAL_DATA || {}).products || []).flatMap((p) => p.banks || []))].sort() : [];
-    R.openSheet({ title: t("新增分類"), modal: true, body: `<form class="cx-form" id="cxCatF">
-      <label class="cx-f"><span>${t("名稱")}</span><input name="name" required maxlength="40" placeholder="${t("例如：主打銀行通路的美元商品")}"></label>
-      <label class="cx-f"><span>${t("險種")}</span><select name="line"><option value="">${t("不限")}</option>${LINE_OPTS.map(([k, n]) => `<option value="${k}">${esc(t(n))}</option>`).join("")}</select></label>
-      <label class="cx-f"><span>${t("幣別")}</span><select name="cur"><option value="">${t("不限")}</option><option value="TWD">${t("台幣")}</option><option value="FX">${t("外幣")}</option></select></label>
-      <label class="cx-f"><span>${t("繳費方式")}</span><select name="pay"><option value="">${t("不限")}</option><option value="躉繳">${t("躉繳")}</option><option value="彈性">${t("彈性繳")}</option><option value="分期">${t("分期繳")}</option></select></label>
-      ${banks.length ? `<label class="cx-f"><span>${t("上架銀行")}</span><select name="bank"><option value="">${t("不限")}</option>${banks.map((b) => `<option>${esc(b)}</option>`).join("")}</select></label>` : ""}
-      <fieldset class="cx-f cx-cos"><legend>${t("公司")}</legend>${COS.map(([id, [n]]) => `<label class="cx-co"><input type="checkbox" name="co" value="${id}">${esc(t(n))}</label>`).join("")}</fieldset>
-      <div class="cx-form-acts"><button class="btn lg" type="button" data-close>${t("取消")}</button><button class="btn primary lg" type="submit">${t("儲存並套用")}</button></div></form>`,
-      mount: (el) => {
-        el.querySelector("[data-close]").onclick = R.closeLayer;
-        el.querySelector("#cxCatF").onsubmit = (e) => {
-          e.preventDefault();
-          const f = new FormData(e.target), cos = f.getAll("co");
-          const criteria = { line: f.get("line") || null, cur: f.get("cur") || null, pay: f.get("pay") || null, banks: f.get("bank") || null, company: cos.length ? cos : null };
-          const id = R.uid(), name = String(f.get("name") || "").trim();
-          if (!name) return;
-          saveCat({ id, name, criteria, by: R.session ? R.session.uid : null, u: Date.now() });
-          R.closeLayer();
-          applyRule("cat:" + id);
-        };
-      } });
-  }
-
   // ================= 比較表 =================
   async function loadTable(v) {
     const wrap = v.querySelector("#cxWrap");
     st.loading = true;
     try {
-      const r = st.tab === "funds" ? await API.fundsTable(st.ids, { rule: st.rule && CC.FUND_RULES[st.rule] ? st.rule : null }) : await API.compareTable(st.ids, { rule: st.rule && ruleObj(st.rule) });
+      const w = st.wb && R.workbenchSaved ? R.workbenchSaved(st.wb) : null, rule = w ? { id: "wb", name: "相似條件", text: w.text } : null;   // 別人的連結或清掉瀏覽器資料時沒有紀錄：照樣開表，只是沒有 AI 讀條款那一組
+      const r = st.tab === "funds" ? await API.fundsTable(st.ids, { rule }) : await API.compareTable(st.ids, { rule, extra: w && w.rows && w.rows.length ? { rows: w.rows } : null });
       st.table = r.data;
       if (!v.isConnected) return;
       drawTable(v);
@@ -325,12 +219,11 @@
     const allRows = T.groups.flatMap((g) => g.rows), rk = {};
     allRows.forEach((r) => (rk[r.key] = rowKind(r)));
     const tableKind = allRows.length && allRows.every((r) => rk[r.key] && rk[r.key] === rk[allRows[0].key]) ? rk[allRows[0].key] : null;
-    // 欄頭商品名稱：點了在新分頁開條款原文（使用者 2026-12-12 要求）；沒有條款網址就不做成連結
-    const nameCell = (p) => (p.docs && p.docs.clause)
-      ? `<a class="cx-name" href="${esc(p.docs.clause)}" target="_blank" rel="noopener noreferrer" title="${esc(t("點擊開啟條款原文"))}">${esc(p.name)}</a>`
-      : `<span class="cx-name" title="${esc(t("尚未收錄條款原文"))}">${esc(p.name)}</span>`;
+    // 欄頭商品名稱：滑鼠移上去或鍵盤聚焦時出現兩個按鈕（F72，使用者 2026-12-12）；沒有條款網址的「開啟條款原文」不能按
+    const acts = (p) => `<div class="cx-hact">${T.kind === "funds" ? "" : p.docs && p.docs.clause ? `<a class="cx-hb" href="${esc(p.docs.clause)}" target="_blank" rel="noopener noreferrer">${ICON.doc}${t("開啟條款原文")}</a>` : `<button type="button" class="cx-hb" disabled>${ICON.doc}${t("尚未收錄條款原文")}</button>`}
+        <button type="button" class="cx-hb" data-similar="${esc(p.id)}">${ICON.find}${t(T.kind === "funds" ? "尋找相似標的" : "尋找相似商品")}</button></div>`;
     const head = `<tr><th class="cx-corner" scope="col">${base ? `<button type="button" class="cx-mark" id="cxMark" aria-label="${t("標示方式")}">${t(MARK[markMode])}</button>` : tableKind ? fmtTag(tableKind) : ""}</th>${ps.map((p) => `<th scope="col" class="cx-h ${cls(p)}">
-        <span class="cx-co">${esc(t(p.company_name))}</span>${T.kind === "funds" ? `<span class="cx-name">${esc(p.name)}</span>` : nameCell(p)}</th>`).join("")}</tr>`;
+        <span class="cx-co">${esc(t(p.company_name))}</span><span class="cx-name" tabindex="0">${esc(p.name)}</span>${acts(p)}</th>`).join("")}</tr>`;
     const mark = (r, p) => {
       if (!r.better || r.yearly) return "";
       const up = markMode === "base" ? r.vs_base[p.id] === "better" : r.best.includes(p.id) && r.best.length < ps.length;
@@ -371,6 +264,7 @@
       now.focus({ preventScroll: true });
     }
     const mb = wrap.querySelector("#cxMark"); if (mb) mb.onclick = () => { st.mark = st.mark === "base" ? "all" : "base"; drawTable(v); };
+    wrap.querySelectorAll("[data-similar]").forEach((b) => (b.onclick = () => R.openWorkbench({ kind: T.kind, base: b.dataset.similar })));
     wrap.querySelectorAll("[data-open]").forEach((b) => (b.onclick = () => { st.open[b.dataset.open] = !st.open[b.dataset.open]; drawTable(v, b.dataset.open); }));
     wrap.querySelectorAll("[data-cell]").forEach((td) => {
       const open = () => { const [key, pid, yr] = td.dataset.cell.split("|"); openCell(key, pid, yr == null ? null : +yr); };
@@ -380,9 +274,9 @@
     st.loading = false; flushReady();
   }
 
-  // 給小助手：等比較表畫好（換商品、換規則後要等下一次畫好）
+  // 給小助手：等比較表畫好（換商品、做完工作台後要等下一次畫好）
   const waiters = [];
-  const flushReady = (ok = true) => waiters.splice(0).forEach((f) => f(ok));   // ok=false：動作沒做成（例如換規則找不到商品）
+  const flushReady = (ok = true) => waiters.splice(0).forEach((f) => f(ok));   // ok=false：動作沒做成（例如找不到商品）
   const waitDraw = () => new Promise((res) => { waiters.push(res); setTimeout(() => res(false), 12000); });
   const isReady = () => R.current() === "compare" && !st.loading && !!st.table && !!document.getElementById("cxTable");
 
@@ -449,14 +343,14 @@
       mount: (el) => {
         if (!excerpt) kbSnippet(el.querySelector("#cxKb"), p, row);
         const ex = el.querySelector("#cxExGo");
-        if (ex) { const go = () => openPdf(Object.assign({}, pdfArgs, { hl: s.hl })); ex.addEventListener("click", go); ex.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); go(); } }); }
+        if (ex) { const go = () => openPdf(Object.assign({}, pdfArgs, { hl: s.hl, find: k === "ai" ? s.excerpt : null })); ex.addEventListener("click", go); ex.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); go(); } }); }
       } });
   }
 
   // ================= 網站裡的 PDF 檢視器（F69） =================
   // 經 /api/pdf 轉送（pdf.js 不能跨網域讀保險公司的檔），整份一頁接一頁往下捲，開到指定的那一頁；hl 是原文段落的螢光底（0–1 比例座標）。
   // 載入失敗（網站擋、檔太大）時只留「開原檔」。
-  async function openPdf({ pid, doc, page, url, name, hl }) {
+  async function openPdf({ pid, doc, page, url, name, hl, find }) {
     const raw = url ? url.replace(/#.*$/, "") : "";
     const body = R.openTop({ title: `<span data-i18n-skip>${esc(name)}</span>`, cls: "cx-pdf",
       body: `<div class="cx-pdf-bar"><span class="cx-pdf-pg tnum" id="cxPdfPg"></span>${raw ? `<a class="btn ghost" href="${esc(url)}" target="_blank" rel="noopener noreferrer">${t("開原檔")} ↗</a>` : ""}</div><div class="cx-pdf-view" id="cxPdfView"><div class="cx-pdf-msg">${t("載入中…")}</div></div>` });
@@ -474,6 +368,8 @@
     if (!alive()) return;
     const n = pdf.numPages, target = Math.min(Math.max(1, page || 1), n), W = Math.min(view.clientWidth - 32, 900), marks = {};
     (hl || []).forEach((h) => { marks[h.page] = h.rects; });
+    // 沒有事先算好的位置（工作台的引用原文，F72）：在那一頁的文字裡找，畫螢光底
+    if (find && !(hl && hl.length)) { try { const r = await findRects(await pdf.getPage(target), find); if (r.length) marks[target] = r; } catch (e) { /* 找不到就只開到那一頁 */ } if (!alive()) return; }
     view.innerHTML = "";
     const slots = [];
     for (let i = 1; i <= n; i++) {
@@ -499,6 +395,21 @@
     draw(sl);
     view.scrollTop = sl.d.offsetTop + (first ? first[1] * sl.d.offsetHeight - view.clientHeight / 4 : -12);
     show();
+  }
+
+  R.openClausePdf = openPdf;
+  // 在一頁 PDF 的文字裡找一段話（不管空白、全半形），回傳每一小段文字的位置（0–1 比例）；跨頁時找得到的開頭也算
+  const sq = (s) => String(s || "").normalize("NFKC").replace(/\s+/g, "");
+  async function findRects(pp, text) {
+    const vp = pp.getViewport({ scale: 1 }), items = (await pp.getTextContent()).items.filter((x) => x.str && x.str.trim()), want = sq(text.split(/…|\.{3,}/)[0]);
+    let all = ""; const at = items.map((x) => { const a = all.length; all += sq(x.str); return [a, all.length]; });
+    let i = -1, len = want.length;
+    for (; len >= 8; len = Math.floor(len * 0.7)) { i = all.indexOf(want.slice(0, len)); if (i >= 0) break; }
+    if (i < 0) return [];
+    return items.flatMap((x, k) => { const [a, b] = at[k]; if (b <= i || a >= i + len) return [];
+      const n = Math.max(1, b - a), f0 = Math.max(0, i - a) / n, f1 = Math.min(b, i + len), [, , , , tx, ty] = x.transform, h = x.height || Math.abs(x.transform[3]) || 10;
+      const [x0, y0] = vp.convertToViewportPoint(tx + x.width * f0, ty + h * 0.9), [x1, y1] = vp.convertToViewportPoint(tx + x.width * ((f1 - a) / n), ty - h * 0.2);
+      return [[x0 / vp.width, y0 / vp.height, x1 / vp.width, y1 / vp.height]]; });
   }
 
   // break-even 圖：逐年累積解約費率 vs 累積佣金率（兩條線交叉的那一年）
@@ -538,7 +449,7 @@
     const sec = (h, inner) => `<section class="cx-info"><h3>${t(h)}</h3>${inner}</section>`;
     R.openSheet({ title: t("取位與來源"), body:
       sec("資料日期", `<p class="tnum">${esc(T.as_of || "—")}</p>`)
-      + (T.similarity_rule ? sec("相似規則", `<p><b>${esc(t(T.similarity_rule.name))}</b>　${esc(t(T.similarity_rule.text))}</p>`) : "")
+      + (T.similarity_rule ? sec("相似條件", `<p>${esc(T.similarity_rule.text)}</p>`) : "")
       + sec("取位規則", `<dl class="cx-dl">${T.rounding_rules.map((r) => `<dt>${esc(t(r.scope))}</dt><dd>${esc(t(r.text))}</dd>`).join("")}</dl>`)
       + sec("來源類別", `<div class="cx-kinds">${T.source_kinds.map((k) => `<span class="cx-kind k-${k.kind}">${esc(t(k.label))}</span>`).join("")}</div>`)
       + (Object.keys(T.formulas).length ? sec("計算方式", `<dl class="cx-dl">${[["break_even", "break-even"], ["surrender", "解約費率"], ["surrender_mock", "解約費率（模擬）"], ["commission", "佣金率"]].filter(([k]) => T.formulas[k]).map(([k, l]) => `<dt>${t(l)}</dt><dd>${esc(t(T.formulas[k]))}</dd>`).join("")}</dl>`) : "") });
@@ -573,7 +484,7 @@
   function drawPrintBits() {
     const T = st.table, wrap = document.getElementById("cxWrap"); if (!T || !wrap) return;
     const title = T.kind === "funds" ? t("投資標的比較") : t("保險商品比較");
-    wrap.insertAdjacentHTML("afterbegin", `<header class="cx-print-h"><h2>${esc(title)}</h2><span>${t("資料日期")} ${esc(T.as_of || "")}${T.similarity_rule ? `｜${t("相似規則")}：${esc(t(T.similarity_rule.name))}（${esc(t(T.similarity_rule.text))}）` : ""}</span></header>`);
+    wrap.insertAdjacentHTML("afterbegin", `<header class="cx-print-h"><h2>${esc(title)}</h2><span>${t("資料日期")} ${esc(T.as_of || "")}${T.similarity_rule ? `｜${t("相似條件")}：${esc(T.similarity_rule.text)}` : ""}</span></header>`);
     wrap.insertAdjacentHTML("beforeend", `<footer class="cx-print-f">
       <p>${t("取位")}：${T.rounding_rules.map((r) => `${esc(t(r.scope))} ${esc(t(r.text))}`).join("；")}</p>
       <p>${t("來源類別")}：${T.source_kinds.map((k) => esc(t(k.label))).join("、")}${T.source_kinds.some((k) => k.kind === "mock" || k.kind === "assumption") ? `　${t("標「模擬」「假設」的數字不是真實資料")}` : ""}</p>
@@ -614,15 +525,14 @@
 
   // ================= 給小助手（js/assistant.js）用的操作介面 =================
   R.compareCtl = {
-    state: () => ({ tab: st.tab, ids: st.ids.slice(), rule: st.rule, diff: st.diff, on: R.current() === "compare" }),
-    open: (ids, rule) => nav(hashOf({ tab: "ins", ids: ids.slice(0, CC.MAX), rule: rule || null, diff: false })),
-    openFunds: (ids) => nav(hashOf({ tab: "funds", ids: ids && ids.length >= 2 ? ids : [], rule: null, diff: false })),
+    state: () => ({ tab: st.tab, ids: st.ids.slice(), wb: st.wb, diff: st.diff, on: R.current() === "compare" }),
+    open: (ids, o = {}) => nav(hashOf({ tab: o.tab || "ins", ids: ids.slice(0, CC.MAX), wb: o.wb || null, diff: false })),
+    openFunds: (ids) => nav(hashOf({ tab: "funds", ids: ids && ids.length >= 2 ? ids : [], wb: null, diff: false })),
     add: (ids) => { const next = st.ids.concat(ids.filter((x) => !st.ids.includes(x))).slice(0, CC.MAX); go({ ids: next }); return next.length - st.ids.length; },
     remove: (ids) => { const next = st.ids.filter((x) => !ids.includes(x)); if (next.length < CC.MIN) return 0; go({ ids: next }); return st.ids.length - next.length; },
     onlyDiff: (on) => { if (R.current() === "compare") setDiff(on); else { st.diff = !!on; } },
     projection: (on) => (on ? enterProjection() : exitProjection()),
     exportAs: (fmt) => exportAs(fmt),
-    setRule: (rule) => applyRule(rule, st.ids.length),
     table: () => st.table,
     focus: (key) => focusRow(key),
     ready: () => (isReady() ? Promise.resolve(true) : waitDraw()),

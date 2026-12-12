@@ -82,23 +82,18 @@ check("CP02 很小的上限：收取年限跟逐年費率一致", (() => { const
 check("CP05 比較表列出用到的來源類別（含模擬、假設）", ["clause", "mock", "assumption"].every((k) => t.source_kinds.some((x) => x.kind === k)));
 check("CP05 停利機制不在保險商品比較表", !t.groups.flatMap((g) => g.rows).some((r) => /停利/.test(r.label)));
 
-// ---------- CP06 相似規則 ----------
-let sm = CC.similar(P, { base: "U1", rule: "channel" });
-check("CP06 通路規則：同險種＋同上架銀行（兆豐）", JSON.stringify(sm.ids) === JSON.stringify(["U1", "U2", "U4"]), JSON.stringify(sm.ids));
-sm = CC.similar(P, { base: "U1", rule: "pm" });
-check("CP06 商品 PM 規則：同險種、細類、幣別類、繳費方式（台幣的 U4 不算）", sm.ids[0] === "U1" && !sm.ids.includes("U4") && sm.ids.includes("U2") && sm.ids.includes("U3"));
-sm = CC.similar(P, { base: "A1", rule: "exec" });
-check("CP06 主管規則：同險種、每家公司一張", new Set(sm.ids.map((id) => P.find((p) => p.id === id).co)).size === sm.ids.length);
+// ---------- CP06 找同類（依職位的規則 2026-12-12 停用，改成使用者自己勾，見 CP17） ----------
+let sm = CC.similar(P, { base: "U1", rule: { name: "x", criteria: { line: true, banks: true } } });
+check("CP06 同險種＋同上架銀行（兆豐）", JSON.stringify(sm.ids) === JSON.stringify(["U1", "U2", "U4"]), JSON.stringify(sm.ids));
+sm = CC.similar(P, { base: "U1" });
+check("CP06 沒給條件：同險種、細類、幣別類（台幣的 U4 不算）", sm.ids[0] === "U1" && !sm.ids.includes("U4") && sm.ids.includes("U2") && sm.ids.includes("U3") && sm.rule.text === "同險種、同險種細類、同幣別");
 sm = CC.similar(P, { rule: { name: "自訂", criteria: { line: "usd", cur: "FX", company: ["cardif", "fubon"] } } });
-check("CP06 自訂分類（指定值）：沒有基準時法巴排第一", sm.ids[0] === "U1" && sm.ids.every((id) => ["U1", "U3"].includes(id)) && sm.rule.text.includes("美元利變"));
-check("CP06 主管規則在基準是法巴、還有另一張法巴同類商品時，法巴也只有一張", CC.similar(P, { base: "A1", rule: "exec" }).ids.filter((id) => P.find((p) => p.id === id).co === "cardif").length === 1);
-check("CP06 基準沒有上架銀行時，通路規則不會一張都挑不到", CC.similar(P, { base: "A1", rule: "channel" }).ids.length >= 2 && CC.similar(P, { rule: "channel" }).ids.length >= 2);
-check("CP06 基準的繳費方式是「—」時，商品 PM 規則不比繳費方式（不會只剩自己）", CC.similar(P, { base: "A6", rule: "pm" }).ids.length >= 2);
-check("CP06 自訂分類：空陣列＝不限；繳費方式與幣別可以寫資料上的文字（彈性繳、USD）", CC.similar(P, { rule: { name: "x", criteria: { line: "usd", company: [] } } }).ids.length === 4
+check("CP06 指定值：沒有基準時法巴排第一", sm.ids[0] === "U1" && sm.ids.every((id) => ["U1", "U3"].includes(id)) && sm.rule.text.includes("美元利變"));
+check("CP06 空陣列＝不限；繳費方式與幣別可以寫資料上的文字（彈性繳、USD）", CC.similar(P, { rule: { name: "x", criteria: { line: "usd", company: [] } } }).ids.length === 4
   && CC.similar(P, { rule: { name: "x", criteria: { line: "inv", pay: "分期繳" } } }).ids.join() === "A5" && CC.similar(P, { rule: { name: "x", criteria: { line: "usd", cur: "USD" } } }).ids.length === 3);
-check("CP06 每個角色都有規則、依角色取規則", ["pm", "actuary", "marketing", "channel", "investment", "exec"].every((r) => CC.ruleForRole(r).id === r) && CC.ruleForRole("admin").id === "pm");
-t = CC.build(P, ["U2", "U1"], { meta: META, rule: "channel" });
-check("CP06 比較表帶用了哪個相似規則；法巴排最左", t.similarity_rule.id === "channel" && /上架銀行/.test(t.similarity_rule.text) && t.products[0].id === "U1");
+check("CP06 依職位的規則已拿掉", !CC.RULES && !CC.FUND_RULES && !CC.ruleForRole && throws(() => CC.similar(P, { base: "U1", rule: "pm" })).code === "bad_request");
+t = CC.build(P, ["U2", "U1"], { meta: META, rule: { id: "wb", name: "相似條件", text: "同險種；「可以附加醫療險」" } });
+check("CP06 比較表帶用了哪個相似條件；法巴排最左", t.similarity_rule.text === "同險種；「可以附加醫療險」" && t.products[0].id === "U1" && CC.build(P, ["U2", "U1"], { meta: META, rule: "pm" }).similarity_rule === null);
 
 // ---------- CP07 數量 ----------
 const many = Array.from({ length: 11 }, (_, i) => mk({ id: "M" + i, co: i ? "cathay" : "cardif", name: "商品" + i, premCharge: i, surrMax: 5 }));
@@ -135,14 +130,14 @@ e = throws(() => CC.buildFunds(["T01", "P400"]));
 check("CP09 不存在的標的回 not_found", e && e.code === "not_found");
 
 // ---------- 匯出（F64）：原始值 ----------
-t = CC.build(P, ["A1", "A2"], { meta: META, rule: "pm" });
+t = CC.build(P, ["A1", "A2"], { meta: META, rule: { id: "wb", name: "相似條件", text: "同險種" } });
 const sheets = CC.exportSheets(t, { exported_at: "2026-12-11 10:00" });
 const main = sheets.find((s) => s.name === "比較表").rows, frow = main.find((r) => r[1] === "前收費用率");
 check("匯出：比較表工作表寫原始數值（2.345，不是 2.35%）", frow[4] === 2.345 && frow[5] === 2.345 && typeof frow[4] === "number");
 check("匯出：每列附單位與取位規則", frow[2] === "%" && /第 2 位/.test(frow[3]) && /第 4 位/.test(frow[3]));
-check("匯出：逐年工作表 10 年×3 列（後收費用率、解約費率、佣金率）、來源工作表有模擬與假設、說明工作表有相似規則與 break-even 公式",
+check("匯出：逐年工作表 10 年×3 列（後收費用率、解約費率、佣金率）、來源工作表有模擬與假設、說明工作表有相似條件與 break-even 公式",
   sheets.find((s) => s.name === "逐年").rows.length === 31 && sheets.find((s) => s.name === "來源").rows.some((r) => r[2] === "模擬") && sheets.find((s) => s.name === "來源").rows.some((r) => r[2] === "假設")
-  && sheets.find((s) => s.name === "說明").rows.some((r) => r[0] === "相似規則" && /商品規格/.test(r[1])) && sheets.find((s) => s.name === "說明").rows.some((r) => /break-even/.test(r[0])));
+  && sheets.find((s) => s.name === "說明").rows.some((r) => r[0] === "相似條件" && r[1] === "同險種") && sheets.find((s) => s.name === "說明").rows.some((r) => /break-even/.test(r[0])));
 check("匯出：缺資料寫「條款未載明」", main.find((r) => r[1] === "後收費用率（每月）")[4] === "條款未載明");
 
 // ---------- 小助手與 agent 共用：從一句話找公司與險種 ----------
@@ -153,9 +148,9 @@ check("找險種：美元利變 → usd、投資型 → inv", CC.findLine("我�
 const txt = readFileSync(resolve(ROOT, "real-data.js"), "utf8"), X = JSON.parse(txt.slice(txt.indexOf("{"), txt.lastIndexOf("}") + 1)), RAW = JSON.parse(JSON.stringify(X));
 const FIXED = globalThis.DATA_FIXES.apply(X);   // 跟網頁、agent 一樣先更正（F73）
 const self = X.products.find((p) => p.co === "cardif" && p.line === "inv" && p.surrMax != null);
-const sr = CC.similar(X.products, { base: self.id, rule: "pm", limit: 8 });
-check("real-data：法巴投資型商品用商品 PM 規則找到 8 張同類，至少 3 家公司", sr.ids.length === 8 && new Set(sr.ids.map((id) => X.products.find((p) => p.id === id).co)).size >= 3, JSON.stringify(sr.ids));
-const rt = CC.build(X.products, sr.ids, { meta: X.meta, rule: "pm" });
+const sr = CC.similar(X.products, { base: self.id, limit: 8 });
+check("real-data：法巴投資型商品找到 8 張同類，至少 3 家公司", sr.ids.length === 8 && new Set(sr.ids.map((id) => X.products.find((p) => p.id === id).co)).size >= 3, JSON.stringify(sr.ids));
+const rt = CC.build(X.products, sr.ids, { meta: X.meta });
 check("real-data：8 張比較表每格都有來源、法巴在最左", rt.products[0].is_self && rt.groups.every((g) => g.rows.every((r) => rt.products.every((p) => r.cells[p.id] && r.cells[p.id].source))));
 
 // ---------- CP10 agent 工具與 skill（F67） ----------
@@ -167,8 +162,8 @@ else {
   const ct = REGISTRY.get("compare_table").run({ ids: sr.ids });
   check("CP10 compare_table 用共用核心：數字跟網頁一樣", ct.table && ct.table.rows.find((r) => r.field === "前收費用率").values[rt.products[0].id] === row(rt, "front_fee").cells[rt.products[0].id].display && ct.refs.length === 8);
   check("CP10 compare_table 超過 10 張回錯誤", !!REGISTRY.get("compare_table").run({ ids: X.products.slice(0, 11).map((p) => p.id) }).error);
-  const sp = REGISTRY.get("similar_products").run({ base: self.id, rule: "exec" });
-  check("CP10 similar_products 回商品編號與規則", sp.ids && sp.ids[0] === self.id && sp.rule && sp.refs.length === sp.ids.length);
+  const sp = REGISTRY.get("similar_products").run({ base: self.id, same: ["line", "cur"] });
+  check("CP10 similar_products 回商品編號與條件", sp.ids && sp.ids[0] === self.id && sp.criteria === "同險種、同幣別" && sp.refs.length === sp.ids.length);
   const ua = REGISTRY.get("ui_action").run({ action: "open_compare", ids: sr.ids.slice(0, 3) });
   check("CP10 ui_action 只回傳動作描述（ui_action 欄位），不改資料", ua.ui_action && ua.ui_action.action === "open_compare" && ua.ui_action.ids.length === 3);
   check("CP10 ui_action 拒絕不認得的動作與不存在的商品", !!REGISTRY.get("ui_action").run({ action: "open_compare", ids: ["NOPE", "NOPE2"] }).error);
@@ -195,7 +190,7 @@ check("CP11 「只看解約費用」→ 跳到解約費率那一列（不是只�
 check("CP11 「放大字」→ 字體大；「字小一點」→ 小", pa("放大字").value === "l" && pa("字小一點").value === "s");
 check("CP11 「匯出 PDF」→ pdf；「匯出 Excel」→ xlsx", pa("匯出 PDF").format === "pdf" && pa("匯出 Excel").format === "xlsx" && pa("幫我列印").format === "pdf");
 check("CP11 「投影」→ 開；「結束投影」→ 關", pa("投影").on === true && pa("結束投影").on === false);
-check("CP11 「用精算的規則」→ 換相似規則 actuary", pa("用精算的規則").type === "rule" && pa("用精算的規則").rule === "actuary");
+check("CP11 「找相似商品」→ 打開工作台；有說條件就帶進去", pa("找相似商品").type === "workbench" && pa("找相似商品").text === "" && pa("找可以附加醫療險的相似商品").text === "找可以附加醫療險的相似商品" && parse("用精算的規則") === null && pa("跟國泰相似的投資型拉出來比").type === "open");
 check("CP11 同業銷量 → 資料庫沒有（不交給 AI 亂編）", pa("國泰這張賣了多少").type === "not_found" && pa("同業銷量排名").type === "not_found");
 check("CP11 在比較表上「加入安聯」→ 加入；不在比較表時當成開新的比較表", pa("加入安聯", { onCompare: true }).type === "add" && pa("加入安聯", { onCompare: true }).companies[0] === "allianz" && pa("加入安聯").type === "open");
 check("CP11 「拿掉凱基」→ 移除凱基", pa("拿掉凱基").type === "remove" && pa("拿掉凱基").companies[0] === "kgi");
@@ -264,20 +259,66 @@ else {
   check("CP12 真資料：法巴 P400 解約費用收 3 年、第 4 年起免收（條款第 6 頁）", row(tr, "surrender_years").cells.P400.value === 3 && row(tr, "surrender_free_from").cells.P400.value === 4 && row(tr, "surrender_years").cells.P400.source.page === 6);
 }
 
-// ---------- CP14 「相似」：通路同客群、投資標的同資產類別＋同風險等級（spec 46、47） ----------
+// ---------- CP14 投資標的找同類（沒給條件：同資產類別＋同風險等級，spec 47） ----------
 {
-  const S = [mk({ id: "S1", co: "cardif", name: "高資產", line: "usd", banks: ["兆豐"], segment: "高資產客戶" }), mk({ id: "S2", co: "cathay", name: "同客群", line: "usd", banks: ["兆豐"], segment: "高資產客戶" }),
-    mk({ id: "S3", co: "fubon", name: "沒客群資料", line: "usd", banks: ["兆豐"], segment: "—" }), mk({ id: "S4", co: "kgi", name: "沒有客群的基準", line: "usd", banks: ["兆豐"], segment: "—" })];
-  check("CP14 通路規則：基準有客群時只挑同客群", JSON.stringify(CC.similar(S, { base: "S1", rule: "channel" }).ids) === JSON.stringify(["S1", "S2"]) && /同客群/.test(CC.RULES.channel && CC.similar(S, { base: "S1", rule: "channel" }).rule.text));
-  check("CP14 通路規則：基準沒有客群資料時不比客群", CC.similar(S, { base: "S4", rule: "channel" }).ids.length === 4);
-  const fa = CC.similarFunds({ base: "T06", rule: "f:ar" }), F = new Map(CC.FUNDS.map((f) => [f.id, f]));
+  const fa = CC.similarFunds({ base: "T06" }), F = new Map(CC.FUNDS.map((f) => [f.id, f]));
   check("CP14 投資標的：同資產類別＋同風險等級，基準排第一", fa.ids[0] === "T06" && fa.ids.length >= 2 && fa.ids.every((id) => F.get(id).asset === "股票" && F.get(id).risk === 4) && fa.rule.text === "同資產類別、同風險等級", JSON.stringify(fa));
-  check("CP14 投資標的：每個規則挑出來的都符合條件", Object.values(CC.FUND_RULES).every((r) => CC.FUNDS.every((b) => CC.similarFunds({ base: b.id, rule: r.id }).ids.every((id) => Object.keys(r.criteria).every((k) => F.get(id)[k] === b[k])))));
-  check("CP14 投資標的：沒給基準、規則不存在時回清楚的錯誤", throws(() => CC.similarFunds({ rule: "f:ar" })).code === "bad_request" && throws(() => CC.similarFunds({ base: "T01", rule: "nope" })).code === "bad_request" && throws(() => CC.similarFunds({ base: "T99" })).code === "not_found");
-  const ftab = CC.buildFunds(fa.ids, { rule: "f:ar" });
-  check("CP14 投資標的比較表帶用了哪個相似規則", ftab.similarity_rule && ftab.similarity_rule.id === "f:ar");
+  check("CP14 投資標的：沒給基準、基準不存在時回清楚的錯誤", throws(() => CC.similarFunds({})).code === "bad_request" && throws(() => CC.similarFunds({ base: "T99" })).code === "not_found");
   if (tools.REGISTRY) { const ag = tools.REGISTRY.get("similar_products").run({ base: "T06" });
     check("CP14 agent 的 similar_products 也能找相似的投資標的（跟網頁同一份）", JSON.stringify(ag.ids) === JSON.stringify(fa.ids), JSON.stringify(ag)); }
+}
+
+// ---------- CP17 相似商品工作台（F72）：勾屬性、agent 讀條款、程式查證 ----------
+{
+  const docs = { clauses: CL }, A = (id) => CC.attrList(X.products, { base: id, docs }), ids = (o) => CC.sameAs(X.products, { docs, ...o }), by = new Map(X.products.map((p) => [p.id, p]));
+  check("CP17 勾選項目帶基準的值；基準沒資料的不能勾", A("P400").find((a) => a.key === "line").value === "投資型" && A("P400").find((a) => a.key === "banks").available === false);
+  check("CP17 沒有附表的解約費用年限（模擬）不給勾", A("P634").find((a) => a.key === "surrender").available === false);
+  const one = ids({ base: "P400", same: ["line", "cur"] }), two = ids({ base: "P400", same: ["line", "cur", "surrender"] });
+  check("CP17 勾愈多愈少、每一張都符合、不含基準", two.total > 0 && two.total < one.total && two.ids.every((id) => one.ids.includes(id)) && one.ids.every((id) => id !== "P400" && by.get(id).line === "inv" && CC.curClass(by.get(id).cur) === "FX"), `${one.total} ${two.total}`);
+  check("CP17 建議先選的最多 7 張、每家最多 3 張", one.picked.length === 7 && Object.values(one.picked.reduce((o, id) => (o[by.get(id).co] = (o[by.get(id).co] || 0) + 1, o), {})).every((n) => n <= 3));
+  check("CP17 每個能勾的屬性都查得動；不認得的屬性、基準沒資料的屬性回清楚的錯誤", A("P528").filter((a) => a.available).every((a) => ids({ base: "P528", same: [a.key] }).total >= 0) && throws(() => ids({ base: "P400", same: ["nope"] })).code === "bad_request" && throws(() => ids({ base: "P400", same: ["banks"] })).code === "bad_request");
+  const fs = CC.sameAs(null, { kind: "funds", base: "T06", same: ["asset", "risk"] });
+  check("CP17 投資標的也能勾屬性", JSON.stringify(fs.ids) === JSON.stringify(["T08", "T09", "T11"]) && CC.attrList(null, { kind: "funds", base: "T06" }).every((a) => a.available));
+
+  const cl = await import("../api/_agent/clauses.js"), sim = await import("../api/_agent/similar.js"), { REGISTRY } = tools;
+  check("CP17 條款全文：每張解析得出條款的商品都有，頁數跟 clauses.json 一樣", Object.entries(CL).filter(([k, v]) => k !== "_meta" && v.status === "ok").every(([id, v]) => cl.hasText(id) && cl.doc(id).starts.length === v.pages));
+  const art = REGISTRY.get("read_clause").run({ id: "P528", article: "部分提領" });
+  check("CP17 read_clause：條文目錄、用標題關鍵字讀一條、讀一頁", REGISTRY.get("read_clause").run({ id: "P400" }).articles.length === 38 && /申請部分提領/.test(art.text) && art.article.startsWith("第二十一條") && REGISTRY.get("read_clause").run({ id: "P400", page: 6 }).total_pages === 7 && !!REGISTRY.get("read_clause").run({ id: "P400", page: 99 }).error);
+  const pre = sim.prepare({ base: "P400", same: ["line", "cur"], text: "身故時保證拿回所繳保費" }), S = (a) => REGISTRY.get("search_clauses").run(a, pre.ctx);
+  const hit = S({ terms: ["保證最低身故|保證身故"], chars: 300 });
+  check("CP17 search_clauses：只在勾選後的範圍找（加上基準），帶頁碼與條號，PDF 換行切開的詞也找得到", hit.total > 0 && hit.products.every((p) => p.id === "P400" || one.ids.includes(p.id)) && hit.products.every((p) => p.passages[0].page > 0) && !!S({ terms: ["保證"], ids: ["P683"] }).error, JSON.stringify(hit).slice(0, 200));
+  check("CP17 search_clauses：結果不會超過交給模型的上限", JSON.stringify(REGISTRY.get("search_clauses").run({ terms: ["保險費"], per: 4, chars: 600 })).length <= REGISTRY.get("search_clauses").maxChars);
+  check("CP17 查證原文：換行、空白、全形不影響；改一個字就不算；太短不算", cl.findQuote("P528", "要保人申請部分提領時，按下列方式處理").page > 0 && cl.findQuote("P528", "要保人申請部份提領時，按下列方式辦理") === null && cl.findQuote("P528", "要保人") === null && cl.findQuote("P9999", "要保人申請部分提領時") === null);
+  check("CP17 數字查證：國字等於阿拉伯數字", JSON.stringify(sim.numsOf("百分之八十、九十%、2萬元、壹佰元、零點零八")) === JSON.stringify([80, 20000, 90, 100, 0.08]), JSON.stringify(sim.numsOf("百分之八十、九十%、2萬元、壹佰元、零點零八")));
+  const q80 = "要保人繳交之保險費依總額 之八十%", r1 = pre.finish({ understood: "保證身故金", picks: [{ id: "P555", reason: "保證保費的 80%", quote: q80 }, { id: "P572", reason: "保證 87.5%", quote: "條款沒有寫這句話喔" }, { id: "P683", reason: "範圍外" }, { id: "P400", reason: "基準" }, { id: "P555", reason: "重複" }],
+    rows: [{ label: "保證身故給付", cells: [{ id: "P400", value: null }, { id: "P555", value: "保費的 80%", quote: q80 }, { id: "P572", value: "保費的 95%", quote: "要保人繳交之保險費總額" }] }, { label: "編的", cells: [{ id: "P555", value: "有", quote: "這是模型自己編出來的條文" }] }] }, "");
+  check("CP17 範圍外、基準、重複的不收；原文查得到的留下並帶頁碼", r1.result.picks.map((x) => x.id).join() === "P555,P572" && r1.result.picks[0].page === 2 && r1.check.flagged.some((f) => f.id === "P683"), JSON.stringify(r1));
+  check("CP17 編的原文拿掉、理由的數字查不到要標出來", !r1.result.picks[1].quote && r1.result.picks[1].number_unverified === true && !r1.result.picks[0].number_unverified);
+  const c1 = r1.result.rows[0].cells;
+  check("CP17 並排比較：條款沒寫、數字對得上、數字不在原文裡（改成見條款）；整列都查不到的不放", r1.result.rows.length === 1 && c1.P400.status === "absent" && c1.P555.status === "ok" && c1.P572.status === "see" && !c1.P572.value && c1.P572.page > 0, JSON.stringify(c1));
+  const b0 = CC.build(X.products, ["P400", "P555", "P572", "P683"], { meta: X.meta, docs }), bx = CC.withExtra(b0, r1.result), g = bx.groups[0], v = g.rows[0].cells;
+  check("CP17 比較表多一組「AI 讀條款」：放第一組、來源類別是 AI、點得開原文與頁碼、原本的表不變", g.id === "ai" && v.P555.display === "保費的 80%" && v.P555.source.kind === "ai" && v.P555.source.excerpt === q80 && /#page=2$/.test(v.P555.source.url) && v.P400.display === "條款未載明" && v.P572.display === "見條款" && v.P683.display === "未比對" && b0.groups[0].id !== "ai" && bx.source_kinds.some((k) => k.kind === "ai") && CC.withExtra(b0, null) === b0);
+  const ex = CC.exportSheets(bx);
+  check("CP17 匯出帶 AI 讀條款的欄位與原文", ex[0].rows.some((r) => r[1] === "保證身故給付" && r.includes("保費的 80%")) && ex.find((s) => s.name === "來源").rows.some((r) => r[7] === q80) && ex.find((s) => s.name === "說明").rows.some((r) => r[0] === "AI 讀條款"));
+  check("CP17 輸入檢查：沒打字、太長、沒有基準、勾不存在的屬性都擋", [{ base: "P400", text: " " }, { base: "P400", text: "長".repeat(1001) }, { text: "x" }, { base: "P400", same: ["x"], text: "x" }, { base: "P0", text: "x" }].every((i) => throws(() => sim.prepare(i))));
+
+  // 整條路：假模型照 skill 走（搜尋 → 回 JSON），範圍與查證都經過執行迴圈
+  const { runAgent } = await import("../api/_agent/loop.js"), seen = [], ans = (o) => ({ text: typeof o === "string" ? o : JSON.stringify(o), toolCalls: [], usage: { in: 1, out: 1 }, provider: "fake", model: "m" });
+  const good = { understood: "保證身故金", picks: [{ id: "P555", reason: "保證保費的 80%", quote: q80 }], rows: [] };
+  const play = (steps) => { let n = 0; return async (o) => { seen.push(o); return steps[Math.min(n++, steps.length - 1)]; }; };
+  let o = await runAgent({ ...pre, skill: "similar", complete: play([{ text: "", toolCalls: [{ id: "1", name: "search_clauses", args: { terms: ["保證最低身故"] } }, { id: "2", name: "read_clause", args: { id: "P683" } }], usage: { in: 1, out: 1 }, provider: "fake", model: "m" }, ans(good)]) });
+  check("CP17 skill similar 整條路：工具只在範圍內、結果查證過", o.output === "similar" && o.result.picks[0].page === 2 && o.verify.ok && !o.steps[0].error && /不在候選範圍/.test(o.steps[1].error || ""), JSON.stringify(o.steps));
+  check("CP17 第一則訊息有基準、勾選、需求與候選", /P400/.test(seen[0].messages[1].content) && /同險種、同幣別/.test(seen[0].messages[1].content) && /身故時保證拿回所繳保費/.test(seen[0].messages[1].content) && /P555｜/.test(seen[0].messages[1].content));
+  o = await runAgent({ ...pre, skill: "similar", complete: play([ans("我找到了"), ans(good)]) });
+  check("CP17 模型沒回 JSON：請它重寫一次", o.result.picks.length === 1 && !o.result.failed);
+  o = await runAgent({ ...pre, skill: "similar", complete: play([ans("我找到了")]) });
+  check("CP17 重寫還是不對：回 failed，不把沒查證的內容交給畫面", o.result.failed === true && !o.result.picks.length);
+  const { POST } = await import("../api/agent.js"); process.env.OLLAMA_API_KEY = "x"; delete process.env.ACCESS_CODE;
+  const post = (b) => POST(new Request("http://x/api/agent", { method: "POST", body: JSON.stringify(b) }));
+  check("CP17 /api/agent：input 不對回 400", (await post({ skill: "similar", input: { base: "P400" } })).status === 400 && (await post({ skill: "similar" })).status === 400);
+  delete process.env.OLLAMA_API_KEY;
+  const vj = JSON.parse(readFileSync(new URL("../vercel.json", import.meta.url), "utf8"));
+  check("CP17 條款全文隨 api/agent.js 部署", /data\/clauses\/text\.json\.br/.test(vj.functions["api/agent.js"].includeFiles));
 }
 
 // ---------- CP13 條款原文在 PDF 上畫螢光底、網站裡開 PDF（F69） ----------

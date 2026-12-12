@@ -15,6 +15,13 @@
 
 ## 紀錄（新的在上）
 
+### 2026-12-12 相似商品工作台（F72，取代 F65 依職位的相似規則）
+- 使用者要求：不要再依職位分相似商品；欄頭商品名稱滑鼠移上去出現「開啟條款原文」「尋找相似商品」；後者打開工作台，勾選屬性或打字（agent 讀全部條文判斷）都能做出比較表；「相似」選單與分享拿掉；投資標的也要有。計畫 `docs/plan-相似商品工作台.md`，分支 `feature/similar-workbench`。
+- 核心 `js/compare-core.js` 加 `attrList()`、`sameAs()`、`withExtra()`；拿掉 `RULES`、`FUND_RULES`、`ruleForRole`。新檔 `js/workbench.js`。
+- 條款全文：`tools/clause_text.mjs` → `data/clauses/text.json.br`（248 份，13.1 MB 壓成 215 KB）。在 248 份裡搜一次約 0.2 秒。
+- agent：工具 `list_candidates`、`search_clauses`、`read_clause`，skill `similar`，`api/_agent/similar.js` 準備與查證；執行迴圈加 `ctx`、`finish`、工具自己的 `maxChars`。
+- 驗證：CP06、CP14 改寫，加 CP17（假模型走完整條路）；無頭 Chrome 走過只勾選、打字＋勾選、只打字直接建表、投資標的、英文介面、點原文開 PDF 有螢光底，沒有錯誤。**真的 AI 還沒測**：本機沒有金鑰，正式網站要先部署才有新的 skill。
+
 ### 2026-12-12 更正爬蟲抽錯的值（F73）
 - F71 把原文放到每一格後，發現有的值跟條款不一樣；使用者同意更正。`real-data.js` 不能手改（下次匯出會蓋掉），所以新增 `js/data-fixes.js`，網頁、agent、`tools/extract_clauses.mjs` 讀完資料後套用。
 - 「提解／撥回」「無」→「有」149 張（法巴 110、凱基 39）：248 份條款 PDF 逐張比對條文內文，寫到提減(撥回)或資產提減的才改。只寫「收益分配」的（法巴 8 張、台灣人壽 3 張）與沒有這一條的（台灣人壽 2 張）維持「無」，跟爬蟲對其他公司的標準一樣。
@@ -281,6 +288,7 @@
 | 2026-12-11 | spec 開頭：「還不是 README 變更文件，不要照 CLAUDE.md 規則 1 直接整合或實作」，最後有 9 個待確認 | 使用者 2026-12-11 明確要求照 spec 實作 | 照做；9 個待確認用工程預設（`docs/plan-比較表.md` 第 3 節），README 第 8 節列為待決定。spec 檔名不是 `README變更_…` 格式，整合後照樣搬到 `docs/changes/`（檔名不改） |
 | 2026-12-11 | spec：每個數字標來源，含「模擬」「假設」 | README R2「網站只顯示真實資料，沒有真實來源的地方留空」 | 新增 R20：比較表的模擬與假設數字一定要標示（斜體＋標籤，匯出也寫），當成 R2 在比較表的例外；後收費用沒有資料就照 R2 寫「條款未載明」，不模擬 |
 | 2026-12-11 | spec：逐年解約費率、佣金率逐年 | `real-data.js` 只有解約費用上限 `surrMax`、前置費用 `premCharge`；沒有逐年表、沒有佣金、沒有管理費（`fees.admin` 376 張全是「—」） | 第 1 年＝條款的上限（條款），第 2 年起模擬（依商品編號固定種子，3–8 年遞減）；佣金率用依繳費方式的假設表；之後有條款附表的真值時取代 |
+| 2026-12-12 | F65、CLAUDE.md 規則 4：舊鍵不刪 | 使用者要求拿掉自訂分類與分享 | 前端不再讀寫 `radar-compare-cats-v1` 與同步集合 `compare_cats`；伺服器仍收、舊資料不刪，文件標停用。舊連結的 `rule=`、`cat=` 會被忽略，商品照樣顯示 |
 | 2026-12-11 | spec：表頭或頁尾列出取位規則；比較表上看得到相似規則 | 使用者 2026-12-11：介面要美觀，不要加任何小字、副標題、extra notes | 取位規則、來源、公式放在點格子的側邊面板與「取位與來源」面板、匯出檔與列印頁尾；相似規則顯示成工具列上的選單（不是說明文字） |
 | 2026-12-11 | spec 實作決策：產生比較表資料做成一個共用函式，網頁、agent、匯出都呼叫 | 網頁是不打包的 `<script>`，agent 是 Node ESM | `js/compare-core.js` 不用 import／export，掛在 `globalThis.CompareCore`；瀏覽器用 `<script>`、Node 用 side-effect import。頁面經 `js/api.js` 的 `API.compareTable` 呼叫它（R8） |
 | 2026-12-11 | 計畫步驟 2：`API.compareRules` | 相似規則的名稱與條件就在 `CompareCore.RULES`，網頁直接讀 | 沒做 `API.compareRules`；另加 `API.fundsTable`、`API.compareCatalog`（挑商品清單）、`API.compareExport`（Excel 工作表） |

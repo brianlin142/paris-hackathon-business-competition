@@ -13,7 +13,7 @@
 (function () {
   const R = window.R;
   const T = (s, v) => window.I18N.t(s, v);
-  const COLLAB = "radar-collab-v1", GALLERY = "radar-charts-v1", UPLOADS = "radar-chartlab-uploads-v1", LIB_UP = "radar-library-uploads-v1", CATS = "radar-compare-cats-v1", STATE = "radar-sync-v1:";
+  const COLLAB = "radar-collab-v1", GALLERY = "radar-charts-v1", UPLOADS = "radar-chartlab-uploads-v1", LIB_UP = "radar-library-uploads-v1", STATE = "radar-sync-v1:";
   const POLL_CHAT = 8000, POLL_IDLE = 30000;   // 在團隊協作頁每 8 秒、其他頁 30 秒（沒有新東西時每次只花一次資料庫呼叫）
   const MAX_PAGES = 200;                       // 一次最多接著拉幾批（防止伺服器出錯時無限迴圈）
 
@@ -49,7 +49,7 @@
   // ---------- 本機資料 → 項目清單 ----------
   // 回傳 { 集合: { id: 內容 } }，只含「這個帳號有資格上傳」的項目（別人的訊息等到那個人登入時由他上傳）
   function localItems() {
-    const db = loadDb(), out = { collab_msgs: {}, collab_tasks: {}, collab_members: {}, collab_reads: {}, charts: {}, chart_uploads: {}, comments: {}, library_uploads: {}, compare_cats: {} };
+    const db = loadDb(), out = { collab_msgs: {}, collab_tasks: {}, collab_members: {}, collab_reads: {}, charts: {}, chart_uploads: {}, comments: {}, library_uploads: {} };
     db.msgs.forEach((m) => { if (m.from === uid && involved(m.conv)) out.collab_msgs[m.id] = m; });
     db.tasks.forEach((t) => { if (t.by === uid || (t.assignees || []).includes(uid)) out.collab_tasks[t.id] = t; });
     (db.members.added || []).forEach((a) => (out.collab_members["add:" + a.id] = a));
@@ -58,7 +58,6 @@
     read(GALLERY, []).forEach((c) => (out.charts[c.id] = c));
     read(UPLOADS, []).forEach((u) => { if (JSON.stringify(u).length <= 700000) out.chart_uploads[u.id] = u; else if (!warned[u.id]) { warned[u.id] = 1; R.toast(T("「{n}」太大，只會留在你的電腦，不會同步給團隊", { n: u.name || u.id })); } });
     read(LIB_UP, []).forEach((u) => (out.library_uploads[u.id] = u));
-    read(CATS, []).forEach((c) => { if (c && c.id) out.compare_cats[c.id] = c; });   // 比較表的自訂分類（F65；刪除是墓碑 deleted:true）
     Object.entries(window.S.comments || {}).forEach(([key, list]) => (list || []).forEach((c) => (out.comments[`${key}|${c.ts}|${c.u}|${hash(c.t || "")}`] = { key, u: c.u, ts: c.ts, t: c.t })));
     return out;
   }
@@ -157,11 +156,6 @@
       const keep = (mine, inc) => (mine.b64 && !inc.url && !inc.deleted ? Object.assign({}, inc, { b64: mine.b64 }) : inc);
       for (const it of items.library_uploads) upsert("library_uploads", u, it, keep);
       write(LIB_UP, u);
-    }
-    if ((items.compare_cats || []).length) {
-      const u = read(CATS, []);
-      for (const it of items.compare_cats) upsert("compare_cats", u, it);
-      write(CATS, u);
     }
     if ((items.comments || []).length) {
       const S = window.S; S.comments = S.comments || {};

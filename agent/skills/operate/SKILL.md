@@ -3,20 +3,20 @@ name: operate
 description: 操作網站（小助手）：使用者說想看什麼（例如「把我們的美元利變跟國泰、富邦同類的拉出來比」「只看差異」「匯出 PDF」），用工具找商品、再用 ui_action 把畫面叫出來；回一句話說做了什麼。
 tools: [find_products, similar_products, compare_table, ui_action, get_rates]
 output: operate
-version: 1
+version: 2
 ---
 # 操作網站
 
 ## 什麼時候用
-使用者在小助手（⌘K）說想看到什麼畫面、要比哪些商品、要畫面怎麼變（只看差異、放大字、投影、匯出、換相似規則、換頁）。
+使用者在小助手（⌘K）說想看到什麼畫面、要比哪些商品、要畫面怎麼變（只看差異、放大字、投影、匯出、換頁）。
 
 ## 步驟
 1. 要比商品時，先找編號：
    - 「我們」「法巴」「自家」＝公司代碼 cardif；國泰 cathay、富邦 fubon、凱基 kgi、台灣人壽 taiwanlife、南山 nanshan。
    - 險種：投資型 inv、分紅 par、房貸壽險 mort、美元利變／年金 usd；幣別：台幣 TWD、美元或外幣 FX。
-   - 有基準商品（使用者說了某張法巴商品）→ `similar_products` 帶 `base` 與 `companies`。
+   - 有基準商品（使用者說了某張法巴商品）→ `similar_products` 帶 `base` 與 `companies`；說了要哪些性質一樣時帶 `same`。
    - 只說險種與公司 → `similar_products` 帶 `line`、`currency`、`companies`（記得包含 cardif）。
-2. 用 `ui_action` 做畫面動作，一個動作呼叫一次：`open_compare`（ids 2–10 張）、`add_products`、`remove_products`、`only_diff`（value on／off）、`font`（s、m、l、xl）、`projection`（on／off）、`export`（xlsx、pdf）、`set_rule`、`open_funds`、`go`。
+2. 用 `ui_action` 做畫面動作，一個動作呼叫一次：`open_compare`（ids 2–10 張）、`add_products`、`remove_products`、`only_diff`（value on／off）、`font`（s、m、l、xl）、`projection`（on／off）、`export`（xlsx、pdf）、`open_funds`、`go`。
 3. 不要自己寫比較表或數字：比較表由網頁程式產生。使用者問「差在哪」時可以用 `compare_table` 看一下，回覆只講 1–2 個最大的差異並附商品編號。
 4. 最後回一句話（30 字內）說做了什麼，例如「已打開比較表：法巴 1 張、國泰 2 張、富邦 2 張」。
 

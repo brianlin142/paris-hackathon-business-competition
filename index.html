@@ -1121,8 +1121,6 @@ html[data-fs="xl"] .view { zoom: 1.32; }
 .cx-bar-l, .cx-bar-r { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .cx-bar .btn { font-size: 14px; padding: 7px 14px; }
 .cx-bar .btn svg { flex: none; }
-.cx-rule { display: inline-flex; align-items: center; gap: 10px; font-size: 15px; color: var(--ink-2); }
-.cx-rule select { padding: 7px 34px 7px 12px; font-size: 15px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--surface); min-width: 160px; }
 .cx-sw { font-size: 14px; }
 .cx-fs button { font-size: 14px; padding: 6px 12px; }
 .cx-menu { position: relative; }
@@ -1148,7 +1146,16 @@ html[data-fs="l"] .cx { --cx-fs: 16px; }
 .cx-h { font-weight: 400; }
 .cx-h .cx-co { display: block; font-size: .82em; font-weight: 700; color: var(--ink-2); letter-spacing: .02em; margin-bottom: 2px; }
 .cx-h .cx-name { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; color: var(--ink); font-weight: 500; text-decoration: none; line-height: 1.4; }
-.cx-h a.cx-name:hover { color: var(--accent); text-decoration: underline; }
+/* 欄頭：滑鼠移上去或鍵盤聚焦才出現的兩個按鈕（F72） */
+.cx-h .cx-name { cursor: default; }
+.cx-hact { position: absolute; left: 6px; right: 6px; top: calc(100% - 8px); z-index: 6; display: flex; flex-direction: column; gap: 2px; padding: 5px; min-width: 156px; background: var(--surface); border: 1px solid var(--line-strong); border-radius: 10px; box-shadow: var(--shadow); opacity: 0; visibility: hidden; transform: translateY(-4px); transition: opacity .12s, transform .12s, visibility 0s .12s; font-size: 14px; }
+.cx-h:hover .cx-hact, .cx-h:focus-within .cx-hact { opacity: 1; visibility: visible; transform: none; transition: opacity .12s .08s, transform .12s .08s, visibility 0s .08s; }
+.cx-h:last-child .cx-hact { left: auto; }
+.cx-hb { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border: 0; border-radius: 7px; background: none; color: var(--ink); font: inherit; text-align: left; text-decoration: none; white-space: nowrap; cursor: pointer; }
+.cx-hb svg { flex: none; color: var(--ink-2); }
+.cx-hb:hover:not(:disabled), .cx-hb:focus-visible { background: var(--accent-soft); color: var(--accent); }
+.cx-hb:disabled { color: var(--muted); cursor: default; }
+.cx-t thead th:hover, .cx-t thead th:focus-within { z-index: 6; }
 .cx-t .self { background: color-mix(in srgb, var(--accent-soft) 70%, var(--surface)); }
 .cx-t thead th.self { box-shadow: inset 0 3px 0 var(--accent), inset -1px 0 0 var(--line-strong), 6px 0 10px -8px rgba(19,26,23,.25); }
 .cx-t thead th.self .cx-co { color: var(--accent); }
@@ -1230,15 +1237,53 @@ html[data-fs="l"] .cx { --cx-fs: 16px; }
 .cx-chart .k.a::before { background: var(--s2); }
 .cx-chart .k.b::before { background: var(--s1); }
 .cx-chart .k.be::before { background: none; border-top: 2px dashed var(--ink-2); height: 0; }
-.cx-form { display: flex; flex-direction: column; gap: 14px; }
-.cx-f { display: flex; flex-direction: column; gap: 6px; font-size: 15px; border: 0; padding: 0; margin: 0; }
-.cx-f > span, .cx-f legend { color: var(--ink-2); font-size: 14px; padding: 0; }
-.cx-f input, .cx-f select { padding: 10px 12px; font-size: 15px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--surface); }
-.cx-cos { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 8px; }
-.cx-cos legend { margin-bottom: 6px; }
-.cx-co { display: flex; align-items: center; gap: 8px; font-size: 15px; cursor: pointer; }
-.cx-form-acts { display: flex; justify-content: flex-end; gap: 10px; margin-top: 6px; }
 .cx-ai .md { font-size: 15px; }
+
+/* 相似商品工作台（F72，js/workbench.js） */
+.modal.wb { width: min(1120px, calc(100% - 48px)); height: min(760px, calc(100% - 48px)); border-radius: 16px; overflow: hidden; }
+.wb .sheet-h { padding: 22px 28px 16px; }
+.wb .sheet-h h2 { font-size: 20px; display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap; }
+.wb-base { font-weight: 500; color: var(--accent); }
+.modal.wb .sheet-b { flex: 1; min-height: 0; padding: 0; gap: 0; display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); overflow: hidden; }
+.wb-l { overflow: auto; padding: 22px 24px 24px 28px; display: flex; flex-direction: column; gap: 20px; border-right: 1px solid var(--line); }
+.wb-ask { position: relative; flex: none; }
+.wb-ask textarea { display: block; width: 100%; resize: none; padding: 14px 16px 56px; font: inherit; font-size: 16px; line-height: 1.6; border: 1px solid var(--line-strong); border-radius: 12px; background: var(--surface); color: var(--ink); }
+.wb-ask textarea:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent); }
+.wb-ask .btn { position: absolute; right: 10px; bottom: 10px; }
+.wb-ats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.wb-at { display: grid; grid-template-columns: 18px minmax(0, 1fr); column-gap: 10px; align-items: center; padding: 10px 12px; text-align: left; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--ink); font: inherit; cursor: pointer; }
+.wb-at i { grid-row: 1 / 3; width: 18px; height: 18px; border: 1.5px solid var(--line-strong); border-radius: 5px; position: relative; }
+.wb-at b { font-size: 14px; font-weight: 500; color: var(--ink-2); }
+.wb-at span { font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wb-at:hover:not(:disabled) { border-color: var(--accent); }
+.wb-at[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); }
+.wb-at[aria-pressed="true"] i { background: var(--accent); border-color: var(--accent); }
+.wb-at[aria-pressed="true"] i::after { content: ""; position: absolute; left: 5px; top: 1.5px; width: 4px; height: 8px; border: solid var(--accent-ink); border-width: 0 2px 2px 0; transform: rotate(45deg); }
+.wb-at:disabled { opacity: .45; cursor: default; }
+.wb-r { display: flex; flex-direction: column; min-height: 0; background: var(--surface-2); }
+.wb-rh { display: flex; justify-content: space-between; padding: 22px 28px 12px; font-size: 15px; font-weight: 500; color: var(--ink-2); }
+.wb-list { flex: 1; min-height: 0; overflow: auto; padding: 0 20px 16px 28px; display: flex; flex-direction: column; gap: 6px; }
+.wb-row { flex: none; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; }
+.wb-row label { display: grid; grid-template-columns: 18px 6em minmax(0, 1fr); gap: 12px; align-items: center; padding: 11px 14px; cursor: pointer; font-size: 15px; }
+.wb-row input { width: 18px; height: 18px; margin: 0; accent-color: var(--accent); }
+.wb-row label b { font-weight: 500; color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wb-row label span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wb-row:not(.on) label { color: var(--muted); }
+.wb-row.base { border-color: var(--accent); background: var(--accent-soft); position: sticky; top: 0; z-index: 1; }
+.wb-row.base label, .wb-row label:has(input:disabled) { cursor: default; }
+.wb-why { width: 40px; align-self: stretch; border: 0; background: none; color: var(--muted); cursor: pointer; display: grid; place-items: center; }
+.wb-why:hover { color: var(--accent); }
+.wb-why[aria-expanded="true"] .cx-caret { transform: rotate(90deg); }
+.wb-x { grid-column: 1 / -1; padding: 2px 16px 14px 44px; display: flex; flex-direction: column; gap: 10px; font-size: 15px; line-height: 1.6; }
+.wb-x p { margin: 0; color: var(--ink); }
+.wb-q { display: flex; gap: 12px; align-items: flex-end; justify-content: space-between; text-align: left; border: 0; border-left: 3px solid var(--accent); border-radius: 0 8px 8px 0; background: var(--surface-2); padding: 10px 12px; font: inherit; color: var(--ink-2); cursor: pointer; }
+.wb-q em { flex: none; font-style: normal; display: inline-flex; gap: 6px; align-items: center; color: var(--accent); }
+.wb-q:hover { background: color-mix(in srgb, var(--accent) 8%, var(--surface-2)); }
+.wb-msg { padding: 48px 12px; display: flex; flex-direction: column; align-items: center; gap: 16px; color: var(--ink-2); font-size: 15px; text-align: center; }
+.wb-msg .thinking { font-size: 15px; }
+.wb-ft { padding: 14px 28px 20px; display: flex; justify-content: flex-end; border-top: 1px solid var(--line); }
+.wb-ft .btn { min-width: 180px; justify-content: center; }
+.cx-kind.k-ai { border-color: color-mix(in srgb, var(--accent) 60%, transparent); color: var(--accent); background: var(--accent-soft); }
 
 /* 投影模式（F63）：只留比較表 */
 html.projecting .mainbar, html.projecting .cx-ph, html.projecting .cx-pick, html.projecting .cx-bar, html.projecting #cxOut, html.projecting .site-foot, html.projecting .tour, html.projecting .asst-fab { display: none !important; }
@@ -1381,6 +1426,7 @@ html.projecting .asst, html.print-cx .asst, html.print-cx .asst-fab { display: n
 <script src="js/home.js"></script>
 <script src="js/pages.js"></script>
 <script src="js/compare.js"></script>
+<script src="js/workbench.js"></script>
 <script src="js/assistant.js"></script>
 <script src="js/account.js"></script>
 <script src="js/files.js"></script>

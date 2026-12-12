@@ -5,6 +5,7 @@
 import data from "./data.js";
 import kb from "./kb.js";
 import compare from "./compare.js";
+import clauses from "./clauses.js";
 
 export const USE_SKILL = {
   name: "use_skill", readOnly: true,
@@ -12,6 +13,6 @@ export const USE_SKILL = {
   schema: { type: "object", additionalProperties: false, required: ["name"], properties: { name: { type: "string" } } },
 };
 
-export const TOOLS = [...data, ...kb, ...compare, USE_SKILL];
+export const TOOLS = [...data, ...kb, ...compare, ...clauses, USE_SKILL];
 export const REGISTRY = new Map(TOOLS.map((t) => [t.name, t]));
 export const toolDefs = (names) => TOOLS.filter((t) => !names || names.includes(t.name)).map((t) => ({ name: t.name, description: t.description, schema: t.schema }));

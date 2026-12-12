@@ -26,7 +26,7 @@
 | `dev-server.js` | 本機開發伺服器 | `npm run dev`；路由與處理在 `server/app.js`（跟伺服器版共用，F52），這裡只決定開發設定：任一家 AI 有金鑰時直接呼叫（啟動時印出供應商順序），都沒有時把 `/api/ai` 轉發到 `AI_PROXY`（預設正式網址 `https://product-intel-radar.vercel.app`）；`ACCT_MEMORY=1` 可用；預設只聽 `127.0.0.1`（2026-12-02 起，原本聽所有介面）；不部署（`.vercelignore`） |
 | `package.json` | Node 套件設定 | 名稱 `product-intel-radar`、`type: module`、`scripts.dev`、Node ≥20、相依 `@anthropic-ai/sdk`、`@vercel/blob`（2.9.0）；沒有 `test` 指令；`scripts.start`：`node --env-file-if-exists=.env server/start.js`（伺服器版，F52） |
 | `package-lock.json` | 套件鎖定檔 | npm 產生 |
-| `vercel.json` | Vercel 設定 | `api/ai.js` 最長 300 秒；`api/agent.js` 最長 300 秒、`includeFiles` 帶上 `real-data.js`、`agent/**`、`js/compare-core.js`、`js/data-fixes.js`、`data/clauses/clauses.json`、`data/prospectus/prospectus.json`（比較表工具用）；`api/pdf.js` 的 `includeFiles` 帶上這兩份 JSON（F69）；rewrites（順序有關係）：`/api/kb/:path*` → `/api/kb?p=`、`/api/v1/shared/:path*` → `/api/sync?p=`、`/api/v1/files/:path*` → `/api/files?p=`、`/api/v1/:path*` → `/api/acct?p=` |
+| `vercel.json` | Vercel 設定 | `api/ai.js` 最長 300 秒；`api/agent.js` 最長 300 秒、`includeFiles` 帶上 `real-data.js`、`agent/**`、`js/compare-core.js`、`js/data-fixes.js`、`data/clauses/clauses.json`、`data/prospectus/prospectus.json`（比較表工具用）、`data/clauses/text.json.br`（條款全文，F72）；`api/pdf.js` 的 `includeFiles` 帶上這兩份 JSON（F69）；rewrites（順序有關係）：`/api/kb/:path*` → `/api/kb?p=`、`/api/v1/shared/:path*` → `/api/sync?p=`、`/api/v1/files/:path*` → `/api/files?p=`、`/api/v1/:path*` → `/api/acct?p=` |
 | `.env.example` | 環境變數範本 | 29 個名稱分 7 組（AI 供應商、帳號與團隊共享、檔案儲存、知識庫、本機開發、伺服器版），每個名稱上面一行寫用途與申請位置，不寫值（同第 5 節）；`.env` 名稱跟它一樣；`tools/check_env.mjs` 從這裡讀名稱、分組與說明 |
 | `.gitignore` | git 排除 | `node_modules/`、`.env*`（保留 `.env.example`）、`.vercel`、`__pycache__/`、`tools/screenshots/`、`kb/data/`（R16）、`kb/.venv/`（知識庫的 Python 虛擬環境）、`data/prospectus/pdf/`、`data/prospectus/prospectus.db`、`data/prospectus/cache/`（說明書原檔、資料庫、網頁快取只在本機）、`data/clauses/pdf/`（條款 PDF 原檔只在本機） |
 | `Dockerfile` | 伺服器版（ballast-server）的映像（F53） | `node:24-bookworm-slim`（官方 LTS，多架構）；`npm ci --omit=dev`；`ARG GIT_COMMIT_SHA` → `ENV`（F56）；`HOST=0.0.0.0`、`PORT=3000`；`USER node`；`CMD node server/start.js` |
@@ -70,6 +70,7 @@
 | `data/clauses/` | 條款 PDF 解析結果（`tools/extract_clauses.mjs` 產生，F68） | `pdf/` 不進 git |
 | `data/clauses/clauses.json` | 給比較表讀的條款資料 `{商品編號: {url, status, pages, surrender, admin, pageOf}}` | 格式見 `data.md` 3.10；網頁（`js/api.js`）與 agent（`api/_agent/data.js`）都讀 |
 | `data/clauses/quotes.json` | 比較表其他條款欄位的原文段落與螢光底 `{商品編號: {欄位 key: {doc?, page, excerpt, hl?}}}`（F71） | 格式見 `data.md` 3.10；只有網頁（`js/api.js` `compareQuotes`）讀 |
+| `data/clauses/text.json.br` | 條款全文（F72；`tools/clause_text.mjs` 產生） | 格式見 `data.md` 3.10；只有 agent（`api/_agent/clauses.js`）讀 |
 | `data/prospectus/` | 商品說明書資料庫（`scripts/fetch_prospectus.py` 產生） | `pdf/`、`prospectus.db`、`cache/` 不進 git |
 | `data/prospectus/README.md` | 欄位說明、怎麼重建、每家公司覆蓋率、找不到的原因 | |
 | `data/prospectus/prospectus.json` | 給前端讀的索引 `{商品編號: {url, file, issue, filing, pages, status, note?, pageOf}}` | `status`：`ok`／`not_found`／`error`；`pageOf`：`{比較表欄位key: 說明書頁碼}` |
@@ -87,6 +88,7 @@
 | `docs/plan-知識庫與Agent.md` | F36–F51 的計畫：進度、已驗證的前提、各階段要新增的檔案、測試、工程預設、要 Brian 做的事 | 2026-11-27；F36 已完成 |
 | `docs/plan-部署到ballast-server.md` | F52–F57 的計畫：進度、已確認的前提（ballast 伺服器文件、登入不用 cookie、上傳沒有回呼、本機 Docker 實測）、做法、第一次部署 | 2026-12-02 |
 | `docs/plan-比較表.md` | F58–F67 的計畫：步驟與進度、共用核心的資料模型、資料來源與類別、break-even 與取位的工程預設、spec 9 個待確認的工程預設、測試 CP01–CP10、限制 | 2026-12-11 |
+| `docs/plan-相似商品工作台.md` | 相似商品工作台（F72）的計畫與決定 | |
 | `docs/plan-商品說明書資料庫.md` | 商品說明書資料庫的計畫：存放結構、`prospectus.db` 資料表、去哪裡找、抓取規則 | 2026-12-11；從 main 2 複製過來 |
 | `docs/功能建議_20261206.md` | Chris 提的三個功能建議：快捷鍵叫出的 agent 小對話框、比較表依業師 Andy 的細節調整、小數位數取法不同的痛點 | 2026-12-06；還不是 README 變更文件，未整合、未實作 |
 | `docs/changes/` | 處理完的 README 變更文件與初始化指令 [整批] | 整合進 README 後從根目錄搬來（CLAUDE.md 第 1 條）；檔名不改；內容是當時的紀錄，不再修改 |

@@ -1,5 +1,5 @@
 /* js/assistant.js — 小助手（F66）：任何一頁按 ⌘K／Ctrl+K 叫出右下角的小對話框，打字或用講的下指令。
- *   parse(text, ctx)：先用規則解析常見指令（開比較表、加入／移除公司、只看差異、跳到某一列、字體、投影、匯出、換相似規則、換頁、
+ *   parse(text, ctx)：先用規則解析常見指令（開比較表、加入／移除公司、只看差異、跳到某一列、字體、投影、匯出、找相似商品（打開工作台，F72）、換頁、
  *                     問資料庫沒有的事）→ 回傳意圖物件；解析不了回 null。純函式，tools/test_compare.mjs CP11 測。
  *   解析不了才問 agent（skill operate，api/agent.js）：final.actions 由 run() 照做，final.result.reply 顯示在對話框。
  *   動作只改網址參數與設定，不改資料（R14）。Esc 關閉，畫面停在它打開的頁。
@@ -9,7 +9,6 @@
   const CC = () => root.CompareCore;
 
   // ================= 規則解析 =================
-  const ROLE_WORDS = [["actuary", /精算/], ["marketing", /行銷/], ["channel", /通路/], ["exec", /主管/], ["investment", /投資型/], ["pm", /商品規格|商品部|商品\s*PM|\bPM\b/i]];
   const ROW_WORDS = [
     ["surrender_schedule", /解約/], ["commission_schedule", /佣金/], ["break_even", /break[\s-]?even|回本|損益兩平/i],
     ["front_fee", /前收/], ["back_fee", /後收|管理費|行政費/], ["front_fee", /費用/], ["min_guarantee", /最低.{0,4}保證/], ["death_type", /身故|保障/], ["declared_rate", /宣告利率/],
@@ -43,8 +42,8 @@
     if (/縮小|調小|改小|成小|小一點|字小|小字|字太大/.test(f)) return { type: "font", value: "s" };
     if (/字.{0,6}(中等|中|正常|預設|一般|還原)/.test(f)) return { type: "font", value: "m" };
     if (/放大|調大|改大|成大|大一點|字大|大字|字太小/.test(f)) return { type: "font", value: "l" };
-    // 6. 換相似規則：「用精算的規則」「從通路的角度」
-    if (/規則|角度|觀點|視角|來挑|的相似/.test(s)) { const r = ROLE_WORDS.find(([, re]) => re.test(s)); if (r) return { type: "rule", rule: r[0] }; }
+    // 6. 找相似（F72）：打開工作台；說了條件就帶進去。點名公司又不是「找…」的（加入國泰的相似商品、跟國泰相似的拉出來比）走下面的加入、開表
+    if (/相似|類似/.test(s) && (/^(幫我)?(尋)?找/.test(s) || !C.findCompanies(s).length)) return { type: "workbench", text: /^(幫我)?(找|尋找|開|打開)?(一下)?(跟|和)?(這張|這個|它)?(的)?(相似|類似)的?(商品|標的)?(工作台)?[。！!]?$/.test(s) ? "" : s };
     // 7. 投資標的
     if (/投資標的|基金|ETF|代操|貨幣帳戶/i.test(s)) return { type: "funds" };
     const companies = C.findCompanies(s);                          // 開比較表用：「我們」＝法巴
@@ -73,7 +72,7 @@
   // ================= 對話框 =================
   const t = (s, p) => (root.I18N ? root.I18N.t(s, p) : s);
   const esc = (s) => R.esc(String(s == null ? "" : s));
-  const EXAMPLES = ["把我們的美元利變跟國泰、富邦同類的拉出來比", "只看差異", "只看解約費用", "放大字", "匯出 PDF", "用精算的規則"];
+  const EXAMPLES = ["把我們的美元利變跟國泰、富邦同類的拉出來比", "只看差異", "只看解約費用", "放大字", "匯出 PDF", "找相似商品"];
   const ICON = {
     spark: `<svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><path d="M11 2.5l1.9 5.1 5.1 1.9-5.1 1.9L11 16.5l-1.9-5.1L4 9.5l5.1-1.9z" fill="currentColor"/><path d="M17.5 14.5l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z" fill="currentColor" opacity=".7"/></svg>`,
     mic: `<svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><rect x="6.5" y="2" width="5" height="9" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M4 8.5a5 5 0 0 0 10 0M9 13.5V16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>`,
@@ -208,11 +207,7 @@
     if (it.type === "projection") { if (it.on) close(); ctl().projection(it.on); if (!it.on) say(t("已結束投影"), "act"); return; }
     if (it.type === "export") { await ctl().exportAs(it.format); return say(t(it.format === "pdf" ? "已開啟列印（PDF）" : "已匯出 Excel"), "act"); }
     if (it.type === "focus") { const label = ctl().focus(it.key); return label ? say(t("已跳到「{n}」", { n: t(label) }), "act") : say(t("這張表沒有這個欄位"), "none"); }
-    if (it.type === "rule") {
-      if (st.tab !== "ins" && !(await doThen(() => R.go("compare")))) return FAIL();
-      if (!(await doThen(() => ctl().setRule(it.rule)))) return say(t("沒有符合這個分類的商品"), "none");
-      return say(t("已改用「{n}」相似規則，共 {k} 張", { n: t(C.RULES[it.rule].name), k: ctl().state().ids.length }), "act");
-    }
+    if (it.type === "workbench") { close(); R.openWorkbench({ kind: st.tab === "funds" ? "funds" : "insurance", base: st.ids[0], text: it.text }); return say(t("已打開相似商品工作台"), "act"); }
     if (it.type === "remove") {
       const list = (await catalog()).products, ids = st.ids.filter((id) => { const p = list.find((x) => x.id === id); return p && it.companies.includes(p.company); });
       if (!ids.length) return say(t("表上沒有這家公司的商品"), "none");
@@ -223,11 +218,10 @@
     }
     if (it.type === "add") {
       const list = (await catalog()).products, base = st.ids[0];
-      const role = st.rule && C.RULES[st.rule] ? st.rule : "pm";
       let ids = [];
-      try { ids = (await root.API.similarProducts({ base, rule: role, companies: it.companies, limit: C.MAX })).data.ids; } catch (e) { /* 換下面的條件 */ }
+      try { ids = (await root.API.similarProducts({ base, companies: it.companies, limit: C.MAX })).data.ids; } catch (e) { /* 換下面的條件 */ }
       let add = ids.filter((id) => !st.ids.includes(id) && it.companies.includes((list.find((p) => p.id === id) || {}).company));
-      if (!add.length) {   // 規則太嚴：改成同險種、指定公司
+      if (!add.length) {   // 條件太嚴：改成同險種、指定公司
         const b = list.find((p) => p.id === base) || {};
         const r = (await root.API.similarProducts({ rule: { name: "小助手", criteria: { line: b.line || null, company: it.companies } }, companies: it.companies, limit: C.MAX })).data.ids;
         add = r.filter((id) => !st.ids.includes(id));
@@ -283,7 +277,7 @@
     const c = ctl();
     const on = a.value === true || a.value === "on";
     switch (a.action) {
-      case "open_compare": { const w = c.next(); c.open(a.ids || [], a.rule); return w; }
+      case "open_compare": { const w = c.next(); c.open(a.ids || []); return w; }
       case "open_funds": { const w = c.next(); c.openFunds(a.ids); return w; }
       case "add_products": { await toCompare(); const w = c.next(); c.add(a.ids || []); return w; }
       case "remove_products": {
@@ -296,7 +290,6 @@
       case "font": return a.value === "xl" ? (await toCompare(), close(), c.projection(true)) : R.setFontSize(a.value);
       case "projection": await toCompare(); if (on) close(); return c.projection(on);
       case "export": await toCompare(); return c.exportAs(a.format || "xlsx");
-      case "set_rule": { await toCompare(); const w = c.next(); c.setRule(a.rule); return w; }
       case "go": return R.go(a.page);
     }
   }

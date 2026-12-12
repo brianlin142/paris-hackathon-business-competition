@@ -31,7 +31,7 @@
 | `chart_uploads` | 製圖助手上傳的資料集 | 所有人 | 所有人 | 700KB |
 | `comments` | 留言（編號 `key\|ts\|u\|hash`） | 所有人 | 所有人 | 60KB |
 | `library_uploads` | 「檔案」頁使用者上傳的檔案紀錄（中繼資料、網址、小預覽；不含檔案內容） | 所有人 | 所有人 | 200KB |
-| `compare_cats` | 比較表的自訂分類（F65；`radar-compare-cats-v1` 的每一筆，刪除是墓碑 `deleted:true`） | 所有人 | 所有人（要有 `name` 與 `criteria`） | 60KB |
+| `compare_cats` | （停用，F72：前端不再讀寫，伺服器仍收）比較表的自訂分類（F65；`radar-compare-cats-v1` 的每一筆，刪除是墓碑 `deleted:true`） | 所有人 | 所有人（要有 `name` 與 `criteria`） | 60KB |
 
 ### 3.1a 檔案儲存（Vercel Blob；測試與本機開發用記憶體）
 
@@ -120,7 +120,8 @@ CSV（全部有 `is_mock` bool 欄）：
 | `radar-ai-model` | localStorage | 使用者選的模型 str（`auto` 或模型編號） | `core.js` | `core.js` |
 | `radar-assistant-mode-v1` | localStorage | AI 研究助理的模式 str（`chat`／`agent`，F51） | `views-ai.js` | `views-ai.js` |
 | `radar-font-v1` | localStorage | 字級 str（`s`／`m`／`l`，F63；套在 `html[data-fs]`） | `js/compare.js`（`R.setFontSize`） | `js/compare.js` |
-| `radar-compare-cats-v1` | localStorage（伺服器帳號模式經團隊同步，集合 `compare_cats`） | 比較表的自訂分類 [{`id` str、`name` str、`criteria` {`line`、`cur`、`pay`、`banks` str 或 null、`company` str[] 或 null}、`by` str?（建立者帳號）、`u` int（更新時間 ms）、`deleted` bool?（墓碑）}]（F62） | `js/compare.js`（`R.compareCats`）、`js/sync.js` | `js/compare.js`、`js/sync.js` |
+| `radar-compare-cats-v1` | localStorage（伺服器帳號模式經團隊同步，集合 `compare_cats`） | （停用，F72：不再讀寫，舊資料不刪）比較表的自訂分類 [{`id` str、`name` str、`criteria` {`line`、`cur`、`pay`、`banks` str 或 null、`company` str[] 或 null}、`by` str?（建立者帳號）、`u` int（更新時間 ms）、`deleted` bool?（墓碑）}]（F62） | `js/compare.js`（`R.compareCats`）、`js/sync.js` | `js/compare.js`、`js/sync.js` |
+| `radar-compare-wb-v1` | localStorage | 相似商品工作台最近 20 次 [{`id` str、`kind` `insurance`／`funds`、`base` str、`same` str[]、`need` str（打的字）、`text` str（相似條件，顯示與匯出用）、`rows` [{`label`, `cells` {編號: {`status`, `value`?, `quote`?, `page`?}}}]、`u` int}]（F72） | `js/workbench.js` | `js/workbench.js`、`js/compare.js`（`R.workbenchSaved`） |
 | `radar-lang` | localStorage | `zh`／`en` | `js/i18n.js` | `js/i18n.js` |
 | `radar-theme` | localStorage | `light`／`dark`／`system` | `auth.js` | `auth.js` |
 | `radar-market-open` | localStorage | 市場數據展開的分類 | `views-market.js` | `views-market.js` |
@@ -188,6 +189,7 @@ CSV（全部有 `is_mock` bool 欄）：
 - `admin`（F70）：後收費用 `{kind, page, rates[10]|null, tiered, fixed|null, excerpt?, hl?}`。`rates` 是每月費率（%）；`fixed` 是 `{amounts: [[幣別, 金額]…], waivable（達門檻免收）, years（只收前幾年，沒限制是 null）}`；`tiered` 是有分級，`rates`、`fixed` 列最高一級。`kind`：`table` 有逐年費率；`fixed` 只有定額（`rates` 全 0）；`none` 條款寫「無」；`absent` 費用表沒列這一項（沒有 `excerpt`）；`unparsed` 有收但條件太複雜，不猜。找不到費用表就沒有 `admin`。
 - `pageOf`：條文標題（`第 N 條`）對到的欄位：`withdrawal`、`death_type`、`min_guarantee`、`coverage`、`distribution`、`bonus`、`pay`；有附表時 `surrender_years`、`surrender_free_from`、`surrender_schedule`、`break_even` 是附表那頁。
 - 2026-12-12：268 個有條款網址的商品，248 份是 PDF（富邦 20 個網址是網頁）；205 張逐年表＋30 個「無」，另由 8 個 agent 逐頁對過 PDF 原文（235 個正確、1 個 A／B 型改成不解析）。
+- `data/clauses/text.json.br`（F72，進 git）：brotli 壓縮的 JSON `{ _meta: { generated, products }, 編號: [第 1 頁文字, 第 2 頁文字, …] }`；248 份；文字 NFKC、頁尾拿掉。
 
 `data/clauses/quotes.json`（F71）：其他條款欄位的原文段落，同一支工具產生，只有網頁讀（`API.compareQuotes()`）。一個商品一列。
 

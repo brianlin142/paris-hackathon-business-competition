@@ -439,24 +439,29 @@
   const core = () => window.CompareCore || fail("core_missing", "找不到 CompareCore，請確認已載入 js/compare-core.js");
   const realProducts = () => ((window.REAL_DATA || {}).products) || fail("mock_missing", "找不到 REAL_DATA（real-data.js）");
   const wrapCore = (f) => { try { return f(); } catch (e) { throw { code: e.code || "bad_request", message: e.message }; } };
-  // compareTable(ids, { rule, base }) → 比較表資料（docs/plan-比較表.md 2.1）
+  // compareTable(ids, { rule, base, extra }) → 比較表資料（docs/plan-比較表.md 2.1）
   // 條款與說明書的頁碼、逐年解約費率（F68）：兩份靜態 JSON，第一次用到時讀一次；讀不到就當沒有（比較表照舊用模擬並標示）
   let docsP = null;
   const getJSON = (u) => fetch(u, { cache: "no-cache" }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
   const compareDocs = () => (docsP = docsP || Promise.all([getJSON("data/clauses/clauses.json"), getJSON("data/prospectus/prospectus.json")]).then(([clauses, prospectus]) => ({ clauses, prospectus })));
   // compareQuotes() → { 商品編號: { 欄位 key: { doc?, page, excerpt, hl } } }：其他條款欄位的原文段落（F71）。檔案比較大，跟比較表分開讀
   async function mockCompareQuotes() { const q = await getJSON("data/clauses/quotes.json"); if (!q) throw new Error("quotes.json"); return ok(q); }
-  async function mockCompareTable(ids = [], o = {}) { const docs = await compareDocs(); return ok(wrapCore(() => core().build(realProducts(), ids, { meta: (window.REAL_DATA || {}).meta, rule: o.rule, base: o.base, docs }))); }
+  // extra：工作台的 agent 讀條款得到的欄位（F72），放在第一組
+  async function mockCompareTable(ids = [], o = {}) { const docs = await compareDocs(); return ok(wrapCore(() => core().withExtra(core().build(realProducts(), ids, { meta: (window.REAL_DATA || {}).meta, rule: o.rule, base: o.base, docs }), o.extra))); }
   function mockFundsTable(ids = [], o = {}) { return ok(wrapCore(() => core().buildFunds(ids, { base: o.base, rule: o.rule }))); }
   // similarProducts({ base, rule, limit, companies, kind }) → { rule, base_id, ids, total }；kind "funds" 找相似的投資標的（base 必填）
   function mockSimilarProducts(o = {}) { return ok(wrapCore(() => (o.kind === "funds" ? core().similarFunds(o) : core().similar(realProducts(), o)))); }
+  // similarAttrs({ kind, base }) → 工作台可以勾的屬性 [{ key, label, value, available }]（F72）
+  async function mockSimilarAttrs(o = {}) { const docs = await compareDocs(); return ok(wrapCore(() => core().attrList(realProducts(), Object.assign({}, o, { docs })))); }
+  // similarSame({ kind, base, same:[key] }) → 勾選的屬性都跟基準相同的 { base_id, ids, picked, total, text }（F72）
+  async function mockSimilarSame(o = {}) { const docs = await compareDocs(); return ok(wrapCore(() => core().sameAs(realProducts(), Object.assign({}, o, { docs })))); }
   // compareExport(table, { title, exported_at }) → R.exportXLSX 用的 sheets（原始數值、逐年、來源、說明）
   function mockCompareExport(table, o = {}) { return ok(wrapCore(() => core().exportSheets(table, o))); }
-  // compareCatalog() → 比較表挑商品用的清單：{ products:[{id,name,company,company_name,line,line_name,cur,sub,is_self}], funds:[…] }
+  // compareCatalog() → 比較表挑商品用的清單：{ products:[{id,name,company,company_name,line,line_name,cur,sub,src,is_self}], funds:[…] }
   function mockCompareCatalog() {
     const C = core();
     return ok({
-      products: realProducts().map((p) => ({ id: p.id, name: p.short && p.auto ? p.short : p.name, company: p.co, company_name: C.coName(p.co), line: p.line, line_name: C.LINES[p.line] || p.line, cur: p.cur, sub: p.sub, is_self: p.co === "cardif" })),
+      products: realProducts().map((p) => ({ id: p.id, name: p.short && p.auto ? p.short : p.name, company: p.co, company_name: C.coName(p.co), line: p.line, line_name: C.LINES[p.line] || p.line, cur: p.cur, sub: p.sub, src: p.src || null, is_self: p.co === "cardif" })),
       funds: C.FUNDS.map((f) => ({ id: f.id, name: f.name, type: f.type, type_name: C.FUND_TYPES[f.type], cur: f.cur, risk: f.risk })),
     });
   }
@@ -479,6 +484,8 @@
     compareQuotes: route("compareQuotes", mockCompareQuotes, null),
     fundsTable: route("fundsTable", mockFundsTable, null),
     similarProducts: route("similarProducts", mockSimilarProducts, null),
+    similarAttrs: route("similarAttrs", mockSimilarAttrs, null),
+    similarSame: route("similarSame", mockSimilarSame, null),
     compareCatalog: route("compareCatalog", mockCompareCatalog, null),
     compareExport: route("compareExport", mockCompareExport, null),
     marketPeers: route("marketPeers", mockMarketPeers,
@@ -520,7 +527,7 @@
 
   // ---------------- AI agent（F43、F51：api/agent.js） ----------------
   // agentInfo()：{ ok, authorized, skills:[{name, description, output}], tools, budget }；連不上回 null
-  // agent(input, opts)：input { request, skill?, model? }；opts { accessCode, onEvent(ev), signal }；回傳收到的全部事件
+  // agent(input, opts)：input { request, skill?, model? }（skill "similar" 給 input:{ kind, base, same, text } 不給 request，F72）；opts { accessCode, onEvent(ev), signal }；回傳收到的全部事件
   //   事件：{type:"skill"|"step"|"final"|"verify"|"error"}（見 api/agent.js）；HTTP 錯誤 throw { code }
   const AGENT_ENDPOINT = "api/agent";
   window.API.agentInfo = async function (opts = {}) {

@@ -29,6 +29,15 @@ export const OUTPUTS = {
     type: "object", required: ["reply"],
     properties: { reply: { type: "string", minLength: 1 }, not_found: { type: "boolean" } },
   },
+  similar: { // F72 相似商品工作台：挑哪些商品、條款裡並排比的性質；引用的原文與數字由 api/_agent/similar.js 查證
+    type: "object", required: ["understood", "picks", "rows"],
+    properties: {
+      understood: { type: "string", minLength: 1 }, not_found: { type: "boolean" },
+      picks: { type: "array", maxItems: 9, items: { type: "object", required: ["id", "reason"], properties: { id: str, reason: str, quote: { type: ["string", "null"] } } } },
+      rows: { type: "array", maxItems: 6, items: { type: "object", required: ["label", "cells"], properties: { label: str,
+        cells: { type: "array", items: { type: "object", required: ["id"], properties: { id: str, value: { type: ["string", "null"] }, quote: { type: ["string", "null"] } } } } } } },
+    },
+  },
   reg_impact: { // F48 法規影響評估（受影響商品由 reg_impact_products 程式比對）
     type: "object", required: ["reg_id", "summary", "impact", "review", "owner", "actions"],
     properties: { reg_id: str, summary: str, impact: str, review: strs, owner: str, actions: strs },

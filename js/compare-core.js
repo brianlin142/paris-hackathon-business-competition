@@ -4,7 +4,7 @@
  *
  * 每一格是「格子」：{ value 原始值（不先四捨五入）, display 依取位規則的文字, unit, rounding:{method,digits}, source:{kind,kind_label,label,url,page,as_of}, missing }
  *   missing:true → value 是 null、display「條款未載明」（不是 0）。
- *   來源五類：gov 政府、assoc 公會、clause 公司條款／官網、assumption 假設、mock 模擬（R20：模擬與假設在畫面與匯出都要標示）。
+ *   來源六類：gov 政府、assoc 公會、clause 公司條款／官網、ai AI 讀條款（F72，引用的原文由程式查證過）、assumption 假設、mock 模擬（R20：模擬與假設在畫面與匯出都要標示）。
  * 資料限制（docs/plan-比較表.md 2.2）：解約費率逐年用條款附表（data/clauses/clauses.json，tools/extract_clauses.mjs 產生）；
  *   沒有附表或解析不確定的商品，第 1 年＝條款載明的上限、第 2 年起是模擬；佣金率是假設；投資標的是模擬。
  *   後收費用（F70）也用條款附表：back_fee 每月費率逐年、back_fee_fixed 每月定額；讀不成一個數字的顯示「見條款」，不模擬。
@@ -17,8 +17,8 @@
   const MAX = 10, MIN = 2, YEARS = 10;
   const MISSING_TEXT = "條款未載明";
 
-  const KINDS = { gov: "政府", assoc: "公會", clause: "公司條款", assumption: "假設", mock: "模擬" };
-  const WEAK = { gov: 0, assoc: 0, clause: 0, assumption: 1, mock: 2 };   // 推導值的來源取輸入裡最弱的
+  const KINDS = { gov: "政府", assoc: "公會", clause: "公司條款", assumption: "假設", mock: "模擬", ai: "AI 讀條款" };
+  const WEAK = { gov: 0, assoc: 0, clause: 0, ai: 1, assumption: 1, mock: 2 };   // 推導值的來源取輸入裡最弱的
   const weakest = (...ks) => ks.filter(Boolean).sort((a, b) => WEAK[b] - WEAK[a])[0] || "clause";
 
   const COMPANIES = {
@@ -311,7 +311,7 @@
     return out;
   }
 
-  /** 保險商品比較表。products：REAL_DATA.products；ids：商品編號；opts：{ meta（REAL_DATA.meta）, base（基準編號；預設第一張法巴商品）, pinSelf（法巴排最左，預設 true）, rule（相似規則物件或代碼）, max } */
+  /** 保險商品比較表。products：REAL_DATA.products；ids：商品編號；opts：{ meta（REAL_DATA.meta）, base（基準編號；預設第一張法巴商品）, pinSelf（法巴排最左，預設 true）, rule（相似條件 { id, name, text } 或 { criteria }，顯示與匯出用）, max } */
   function build(products, ids, opts = {}) {
     const max = opts.max || MAX;
     ids = pickIds(ids, max);
@@ -354,11 +354,11 @@
       }
       return judge({ key: def.key, label: def.label, unit: def.unit || null, better: def.better || null, yearly: !!def.yearly, cells }, ids, cells, baseId);
     }) }));
-    const rule = opts.rule ? (typeof opts.rule === "string" ? (kind === "funds" ? FUND_RULES : RULES)[opts.rule] || null : opts.rule) : null;
+    const rule = opts.rule && typeof opts.rule === "object" ? opts.rule : null;
     return {
       kind, products: items, groups, base_id: baseId, years: YEARS,
       differing_fields: groups.flatMap((g) => g.rows.filter((r) => r.differs).map((r) => r.key)),
-      similarity_rule: rule ? { id: rule.id, name: rule.name, text: ruleDescribe(rule) } : null,
+      similarity_rule: rule ? { id: rule.id, name: rule.name, text: rule.text || ruleDescribe(rule) } : null,
       rounding_rules: [...scopes.entries()].map(([scope, text]) => ({ scope, text })),
       source_kinds: [...kinds].sort((a, b) => WEAK[a] - WEAK[b]).map((k) => ({ kind: k, label: KINDS[k] })),
       as_of: meta.snapshot_at || meta.today || null,
@@ -366,16 +366,10 @@
     };
   }
 
-  // ---------- 「相似」規則（F65；具體條件是工程預設，spec 待確認 2） ----------
-  // 條件值 true＝跟基準商品相同；字串／陣列＝指定值（自訂分類用）
-  const RULES = {
-    pm: { id: "pm", role: "pm", name: "商品規格", criteria: { line: true, sub: true, cur: true, pay: true } },
-    actuary: { id: "actuary", role: "actuary", name: "精算", criteria: { line: true, sub: true, cur: true } },
-    marketing: { id: "marketing", role: "marketing", name: "行銷", criteria: { line: true, status: true } },
-    channel: { id: "channel", role: "channel", name: "通路", criteria: { line: true, banks: true, segment: true } },   // spec 46：同銀行上架、同客群（基準沒有客群資料時不比）
-    investment: { id: "investment", role: "investment", name: "投資型商品", criteria: { line: true, sub: true, cur: true } },
-    exec: { id: "exec", role: "exec", name: "主管", criteria: { line: true, onePerCompany: true } },
-  };
+  // ---------- 「相似」（F72）：使用者在工作台自己勾要相同的屬性；依職位的規則（F65）已停用 ----------
+  // 條件值 true＝跟基準商品相同；字串／陣列＝指定值
+  const DEFAULT_CRITERIA = { line: true, sub: true, cur: true };        // 沒有使用者條件時（第一次打開比較表、小助手加公司）用的同類
+  const DEFAULT_FUND_CRITERIA = { asset: true, risk: true };
   const CRIT_LABEL = { line: "險種", sub: "險種細類", cur: "幣別", pay: "繳費方式", status: "銷售狀態", banks: "上架銀行", segment: "客群", company: "公司", onePerCompany: "每家公司一張", asset: "資產類別", risk: "風險等級", type: "類型" };
   const CUR_NAME = { TWD: "台幣", FX: "外幣" };
   function ruleDescribe(rule) {
@@ -413,15 +407,15 @@
     return d(p.premCharge, base.premCharge, 5) + d(p.surrMax, base.surrMax, 8) + d(p.declared, base.declared, 1) + (p.cur === base.cur ? 0 : 0.3);
   };
 
-  /** 依相似規則找商品。products：REAL_DATA.products；opts：{ base 基準編號, rule 規則物件或角色代碼, limit（含基準，預設 8，上限 MAX）, companies（只挑這些公司，基準以外）}。
+  /** 依條件找商品。products：REAL_DATA.products；opts：{ base 基準編號, rule { name, criteria } 物件（預設同險種、同細類、同幣別）, limit（含基準，預設 8，上限 MAX）, companies（只挑這些公司，基準以外）}。
    *  回傳 { rule:{id,name,text}, base_id, ids, total }：基準排第一（沒有基準時法巴排前面），每家公司最多 ⌈limit/3⌉ 張（每家一張的規則就一張）。 */
   function similar(products, opts = {}) {
-    const rule = typeof opts.rule === "string" ? RULES[opts.rule] : opts.rule || RULES.pm;
-    if (!rule) throw err("bad_request", "沒有這個相似規則：" + opts.rule);
+    const rule = opts.rule || { criteria: DEFAULT_CRITERIA };
+    if (!rule.criteria) throw err("bad_request", "rule 要有 criteria");
     const limit = Math.max(MIN, Math.min(opts.limit || 8, MAX));
     const base = opts.base ? (products || []).find((p) => p.id === opts.base) : null;
     if (opts.base && !base) throw err("not_found", "找不到商品 " + opts.base);
-    const c = rule.criteria || {};
+    const c = rule.criteria;
     let cand = (products || []).filter((p) => (!base || p.id !== base.id) && matches(p, base, c) && (!opts.companies || !opts.companies.length || opts.companies.includes(p.co)));
     const total = cand.length;
     cand = cand.map((p) => ({ p, d: dist(p, base) })).sort((a, b) => (isSelf(b.p) - isSelf(a.p)) * (base ? 0 : 1) || a.d - b.d || String(a.p.id).localeCompare(String(b.p.id)));
@@ -434,28 +428,101 @@
       if (out.includes(p.id) || (count[p.co] || 0) >= perCo) continue;
       out.push(p.id); count[p.co] = (count[p.co] || 0) + 1;
     }
-    return { rule: { id: rule.id || "custom", name: rule.name, text: ruleDescribe(rule) }, base_id: base ? base.id : null, ids: out, total };
+    return { rule: { id: rule.id || "custom", name: rule.name || "同類商品", text: ruleDescribe(rule) }, base_id: base ? base.id : null, ids: out, total };
   }
-  const ruleForRole = (role) => RULES[role] || RULES.pm;
 
-  // 投資標的的「相似」（spec 47：同資產類別、同風險等級）。條件值 true＝跟基準相同
-  const FUND_RULES = {
-    "f:ar": { id: "f:ar", role: "investment", name: "同資產類別＋同風險等級", criteria: { asset: true, risk: true } },
-    "f:asset": { id: "f:asset", name: "同資產類別", criteria: { asset: true } },
-    "f:risk": { id: "f:risk", name: "同風險等級", criteria: { risk: true } },
-    "f:type": { id: "f:type", name: "同類型", criteria: { type: true } },
-  };
-  /** 依規則找相似的投資標的。opts：{ base 基準編號（必填）, rule 規則編號或物件, limit（含基準，預設 8） }。回傳 { rule, base_id, ids, total }：基準排第一，其餘依風險等級、費用率、幣別接近的排前面。 */
+  /** 找相似的投資標的。opts：{ base 基準編號（必填）, rule { criteria } 物件（預設同資產類別＋同風險等級）, limit（含基準，預設 8） }。回傳 { rule, base_id, ids, total }：基準排第一，其餘依風險等級、費用率、幣別接近的排前面。 */
   function similarFunds(opts = {}) {
-    const rule = typeof opts.rule === "string" ? FUND_RULES[opts.rule] : opts.rule || FUND_RULES["f:ar"];
-    if (!rule) throw err("bad_request", "沒有這個相似規則：" + opts.rule);
+    const rule = opts.rule || { criteria: DEFAULT_FUND_CRITERIA };
+    if (!rule.criteria) throw err("bad_request", "rule 要有 criteria");
     const base = FUNDS.find((f) => f.id === opts.base);
     if (!base) throw err(opts.base ? "not_found" : "bad_request", opts.base ? "找不到投資標的 " + opts.base : "要給基準標的");
-    const limit = Math.max(MIN, Math.min(opts.limit || 8, MAX)), c = rule.criteria || {};
+    const limit = Math.max(MIN, Math.min(opts.limit || 8, MAX)), c = rule.criteria;
     const cand = FUNDS.filter((f) => f.id !== base.id && Object.entries(c).every(([k, v]) => !v || (v === true ? f[k] === base[k] : [].concat(v).includes(f[k]))));
-    const d = (f) => Math.abs(f.risk - base.risk) + Math.abs(f.expense - base.expense) + (f.cur === base.cur ? 0 : 0.3) + (f.type === base.type ? 0 : 0.2);
-    const ids = [base.id].concat(cand.sort((a, b) => d(a) - d(b) || a.id.localeCompare(b.id)).slice(0, limit - 1).map((f) => f.id));
-    return { rule: { id: rule.id || "custom", name: rule.name, text: ruleDescribe(rule) }, base_id: base.id, ids, total: cand.length };
+    const ids = [base.id].concat(cand.sort(byFundDist(base)).slice(0, limit - 1).map((f) => f.id));
+    return { rule: { id: rule.id || "custom", name: rule.name || "同類標的", text: ruleDescribe(rule) }, base_id: base.id, ids, total: cand.length };
+  }
+  const byFundDist = (base) => { const d = (f) => Math.abs(f.risk - base.risk) + Math.abs(f.expense - base.expense) + (f.cur === base.cur ? 0 : 0.3) + (f.type === base.type ? 0 : 0.2); return (a, b) => d(a) - d(b) || a.id.localeCompare(b.id); };
+
+  // ---------- 相似商品工作台（F72）：可以勾的屬性 ----------
+  // text：基準的值（顯示用；null＝基準沒有這項資料，不能勾）；same(p, base)：有沒有相同。數字一樣不等於條款一樣，條款裡的其他性質交給 agent 讀條文。
+  const yn = (v) => (v == null ? null : v ? "有" : "無");
+  const val1 = (s) => { const x = tokens(s); return x.length ? x.join("、") : null; };
+  const eqBy = (f) => ({ text: f, same: (p, b, d) => f(p, d) != null && f(p, d) === f(b, d) });
+  const surY = (p, d) => { const s = surrenderSchedule(p, d && d.clauses && d.clauses[p.id]); return !s || s.simulated ? null : s.years ? `${s.years} 年` : "不收"; };
+  const ATTRS = [
+    { key: "line", label: "險種", text: (p) => LINES[p.line] || null, same: (p, b) => p.line === b.line },
+    { key: "sub", label: "險種細類", text: (p) => val1(p.sub), same: (p, b) => overlap(tokens(p.sub), tokens(b.sub)) },
+    { key: "cur", label: "幣別", text: (p) => CUR_NAME[curClass(p.cur)], same: (p, b) => curClass(p.cur) === curClass(b.cur) },
+    { key: "pay", label: "繳費方式", text: (p) => [...new Set(payTokens(p))].join("、") || null, same: (p, b) => overlap(payTokens(p), payTokens(b)) },
+    Object.assign({ key: "front", label: "前收費用" }, eqBy((p) => (p.premCharge == null ? null : p.premCharge > 0 ? "有收" : "免收"))),
+    Object.assign({ key: "surrender", label: "解約費用年限" }, eqBy(surY)),
+    Object.assign({ key: "death", label: "身故給付型態" }, eqBy((p) => (blank(p.deathType) ? null : String(p.deathType)))),
+    Object.assign({ key: "min_guar", label: "最低身故保證" }, eqBy((p) => (blank(p.minGuar) ? null : String(p.minGuar)))),
+    Object.assign({ key: "dist", label: "提解／撥回" }, eqBy((p) => yn(p.feat && p.feat.dist))),
+    Object.assign({ key: "bonus", label: "加值給付" }, eqBy((p) => yn(p.feat && p.feat.bonus))),
+    Object.assign({ key: "withdrawal", label: "部分提領" }, eqBy((p) => yn(p.feat && p.feat.wd))),
+    { key: "banks", label: "上架銀行", text: (p) => (p.banks && p.banks.length ? p.banks.join("、") : null), same: (p, b) => overlap(p.banks || [], b.banks || []) },
+  ];
+  const FUND_ATTRS = [
+    Object.assign({ key: "type", label: "類型" }, eqBy((f) => FUND_TYPES[f.type])),
+    Object.assign({ key: "asset", label: "資產類別" }, eqBy((f) => f.asset)),
+    Object.assign({ key: "risk", label: "風險等級" }, eqBy((f) => "RR" + f.risk)),
+    Object.assign({ key: "region", label: "投資區域" }, eqBy((f) => f.region)),
+    Object.assign({ key: "cur", label: "計價幣別" }, eqBy((f) => f.cur)),
+    Object.assign({ key: "stop", label: "停利機制" }, eqBy((f) => yn(f.stop != null))),
+    Object.assign({ key: "rebate", label: "退佣" }, eqBy((f) => yn(f.rebate > 0))),
+  ];
+  const poolOf = (products, kind) => (kind === "funds" ? FUNDS : products || []);
+  const attrsOf = (kind) => (kind === "funds" ? FUND_ATTRS : ATTRS);
+  function baseOf(products, kind, id) {
+    const b = poolOf(products, kind).find((x) => x.id === id);
+    if (!b) throw err("not_found", (kind === "funds" ? "找不到投資標的 " : "找不到商品 ") + id);
+    return b;
+  }
+  /** 工作台的勾選項目：[{ key, label, value 基準的值, available }]。opts：{ kind, base, docs } */
+  function attrList(products, { kind = "insurance", base, docs } = {}) {
+    const b = baseOf(products, kind, base);
+    return attrsOf(kind).map((a) => { const v = a.text(b, docs); return { key: a.key, label: a.label, value: v, available: v != null }; });
+  }
+  /** 勾選的屬性都跟基準相同的全部商品（不限張數；接近的排前面）。opts：{ kind, base, same:[屬性 key], docs }；same 空的＝不限。
+   *  回傳 { base_id, ids（不含基準）, picked（建議先選的，最多 7 張、每家最多 3 張）, total, text }。 */
+  function sameAs(products, { kind = "insurance", base, same = [], docs } = {}) {
+    const b = baseOf(products, kind, base), defs = attrsOf(kind), use = [];
+    for (const k of new Set(same)) {
+      const a = defs.find((x) => x.key === k);
+      if (!a) throw err("bad_request", "沒有這個屬性：" + k);
+      if (a.text(b, docs) == null) throw err("bad_request", `基準商品沒有「${a.label}」的資料`);
+      use.push(a);
+    }
+    const hit = poolOf(products, kind).filter((p) => p.id !== b.id && use.every((a) => a.same(p, b, docs)));
+    if (kind === "funds") hit.sort(byFundDist(b));
+    else { const d = new Map(hit.map((p) => [p.id, dist(p, b) + (p.line === b.line ? 0 : 5)])); hit.sort((x, y) => d.get(x.id) - d.get(y.id) || String(x.id).localeCompare(String(y.id))); }
+    const count = {}, picked = [];
+    for (const p of hit) { if (picked.length >= 7) break; const co = p.co || p.id; if ((count[co] || 0) >= 3) continue; count[co] = (count[co] || 0) + 1; picked.push(p.id); }
+    return { base_id: b.id, ids: hit.map((p) => p.id), picked, total: hit.length, text: use.map((a) => `同${a.label}`).join("、") };
+  }
+
+  // ---------- 工作台的 agent 讀條款得到的欄位（F72）：放在比較表第一組（使用者就是為了比這個） ----------
+  // 內容由 agent 寫、程式查證過（api/_agent/similar.js：引用的原文一定在條款裡、內容的數字一定在引用的原文裡），不標 ▲▼。
+  const EXTRA_TEXT = { none: "未比對", absent: MISSING_TEXT, see: SEE_TEXT, unverified: "未能查證", no_clause: "尚未收錄條款原文" };
+  /** extra：{ rows:[{ label, cells:{ 編號: { status:"ok"|"absent"|"see"|"unverified"|"no_clause", value, quote, page } } }] }；table 不改，回傳新的。 */
+  function withExtra(table, extra) {
+    const rows = ((extra && extra.rows) || []).filter((r) => r && r.label && r.cells);
+    if (!rows.length) return table;
+    const src = (p, c) => Object.assign({ kind: "ai", kind_label: KINDS.ai, label: "AI 讀條款整理", url: p.docs && p.docs.clause ? pageUrl(p.docs.clause, c && c.page) : null, page: (c && c.page) || null, as_of: p.as_of },
+      c && c.quote ? { doc: "clause", excerpt: c.quote } : {});
+    const group = { id: "ai", label: "AI 讀條款", rows: rows.map((r, i) => {
+      const cells = {};
+      for (const p of table.products) {
+        const c = r.cells[p.id], ok = c && c.status === "ok" && c.value;
+        cells[p.id] = { value: ok ? String(c.value) : null, display: ok ? String(c.value) : EXTRA_TEXT[c ? c.status : "none"] || EXTRA_TEXT.unverified, unit: null, rounding: null, source: src(p, c), missing: !ok };
+      }
+      const known = table.products.map((p) => cells[p.id]), differs = new Set(known.map((c) => (c.missing ? "" : c.value))).size > 1;
+      return { key: "ai_" + i, label: String(r.label), unit: null, better: null, yearly: false, cells, differs, best: [], worst: [], vs_base: {} };
+    }) };
+    return Object.assign({}, table, { groups: [group].concat(table.groups), differing_fields: group.rows.filter((r) => r.differs).map((r) => r.key).concat(table.differing_fields),
+      source_kinds: table.source_kinds.concat([{ kind: "ai", label: KINDS.ai }]) });
   }
 
   // ---------- 匯出（F64）：原始值、單位、取位規則、來源 ----------
@@ -466,7 +533,7 @@
     const ruleOf = (row) => { const c = ps.map((p) => row.cells[p.id]).find((x) => x.rounding) || {}; const rs = [...new Set(ps.map((p) => row.cells[p.id]).filter((x) => x.rounding).map((x) => `${x.rounding.scope || ""}${ruleText(x.rounding)}`))]; return c.rounding ? rs.join("；") : ""; };
     const main = [["分組", "欄位", "單位", "取位規則", ...names]];
     const yearly = [["項目", "保單年度", "單位", ...names]];
-    const src = [["商品", "欄位", "來源類別", "來源", "網址", "頁碼", "資料日期"]];
+    const src = [["商品", "欄位", "來源類別", "來源", "網址", "頁碼", "資料日期", "原文"]];
     for (const g of table.groups) for (const row of g.rows) {
       if (row.yearly) {
         main.push([g.label, row.label, row.unit || "", ruleOf(row), ...ps.map((p) => (row.cells[p.id].missing ? row.cells[p.id].display : "見「逐年」工作表"))]);
@@ -474,15 +541,16 @@
       } else main.push([g.label, row.label, row.unit || "", ruleOf(row), ...ps.map((p) => raw(row.cells[p.id]))]);
       for (const p of ps) {
         const c = row.cells[p.id];
-        for (const x of c.cells || [c]) src.push([`${p.company_name}｜${p.name}`, row.label + (x.year ? ` 第 ${x.year} 年` : ""), x.source.kind_label, x.source.label, x.source.url || "", x.source.page == null ? "" : x.source.page, x.source.as_of || ""]);
+        for (const x of c.cells || [c]) src.push([`${p.company_name}｜${p.name}`, row.label + (x.year ? ` 第 ${x.year} 年` : ""), x.source.kind_label, x.source.label, x.source.url || "", x.source.page == null ? "" : x.source.page, x.source.as_of || "", x.source.kind === "ai" ? x.source.excerpt || "" : ""]);
       }
     }
     const note = [["項目", "內容"], ["比較表", opts.title || (table.kind === "funds" ? "投資標的比較" : "保險商品比較")], ["資料日期", table.as_of || ""], ["匯出時間", opts.exported_at || ""],
-      ["相似規則", table.similarity_rule ? `${table.similarity_rule.name}（${table.similarity_rule.text}）` : "手動選擇"],
+      ["相似條件", table.similarity_rule ? table.similarity_rule.text : "手動選擇"],
       ...table.rounding_rules.map((r) => ["取位規則：" + r.scope, r.text]),
       ["數值", "比較表工作表寫原始數值（沒有四捨五入）；畫面依取位規則顯示"],
       ["來源類別", table.source_kinds.map((k) => k.label).join("、")],
       ...(table.source_kinds.some((k) => k.kind === "mock" || k.kind === "assumption") ? [["模擬與假設", "來源類別是「模擬」「假設」的數字不是真實資料，不能當真實資料引用（R20）"]] : []),
+      ...(table.source_kinds.some((k) => k.kind === "ai") ? [["AI 讀條款", "由 AI 讀條款後整理；引用的原文在「來源」工作表，已由程式查證在條款裡"]] : []),
       ...Object.entries(table.formulas || {}).map(([k, v]) => [{ break_even: "break-even 公式", surrender: "解約費率逐年", surrender_mock: "解約費率逐年（模擬）", commission: "佣金率逐年" }[k] || k, v])];
     return [{ name: "比較表", rows: main }].concat(table.kind === "insurance" ? [{ name: "逐年", rows: yearly }] : []).concat([{ name: "來源", rows: src }, { name: "說明", rows: note }]);
   }
@@ -511,8 +579,8 @@
   }
 
   root.CompareCore = {
-    MAX, MIN, YEARS, MISSING_TEXT, KINDS, COMPANIES, LINES, ROUNDING, FORMULAS, COMMISSION, RULES, FUNDS, FUND_TYPES, CRIT_LABEL,
-    curClass, round, coName, surrenderSchedule, commissionSchedule, adminFee, breakEven, build, buildFunds, similar, similarFunds, FUND_RULES, ruleForRole, ruleDescribe, matches,
+    MAX, MIN, YEARS, MISSING_TEXT, KINDS, COMPANIES, LINES, ROUNDING, FORMULAS, COMMISSION, DEFAULT_CRITERIA, DEFAULT_FUND_CRITERIA, FUNDS, FUND_TYPES, CRIT_LABEL,
+    curClass, round, coName, surrenderSchedule, commissionSchedule, adminFee, breakEven, build, buildFunds, similar, similarFunds, ruleDescribe, matches, attrList, sameAs, withExtra,
     exportSheets, compact, findCompanies, findLine,
   };
 })(typeof window !== "undefined" ? window : globalThis);

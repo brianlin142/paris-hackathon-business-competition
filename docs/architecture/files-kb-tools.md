@@ -37,9 +37,10 @@
 | `tools/test_server.mjs` | 伺服器版的測試 SV01–SV07 | 見 ARCHITECTURE 第 7 節 |
 | `tools/test_deploy.mjs` | 版本欄位與部署檢查的測試 DP01–DP03 | 見第 7 節 |
 | `tools/test_agent.mjs` | 模型出口與 agent 的測試（目前 AG04 與 F42） | 見第 7 節 |
-| `tools/test_compare.mjs` | 比較表核心、小助手規則解析、條款 PDF 解析的測試（CP01–CP16、CP18） | 見第 7 節 |
+| `tools/test_compare.mjs` | 比較表核心、小助手規則解析、條款 PDF 解析的測試（CP01–CP18） | 見第 7 節 |
 | `tools/clause_quotes.mjs` | 比較表其他條款欄位的原文段落怎麼找（F71），給 `tools/extract_clauses.mjs` 用，不單獨執行 | `findQuotes(pages, p, co)` → `{欄位 key: {page, excerpt}}`；`articles(lines)`（三種條文標題寫法）；`QUOTE_KEYS`；每個欄位一個 `FIND` 規則，段落要寫到那一格的值才給 |
 | `tools/extract_clauses.mjs` | 條款 PDF → `data/clauses/clauses.json`（F68）、`data/clauses/quotes.json`（F71，`quotesOf()`、`writeQuotes()`；條款沒有的用本機的說明書 PDF 補，全部重跑約 3 分鐘）：`node tools/extract_clauses.mjs [--offline]` | 下載到 `data/clauses/pdf/`（不進 git，同一網站間隔 3 秒）；要 `pdftotext`（poppler）；原文段落的螢光底：`wordsOf()`（`pdftotext -bbox` 的字座標）→ `locate()`（一列一列依序找、合成每列方框）→ `highlightOf()`（raw 與一般字序取對得比較完整的，低於六成不給），寫進 `surrender.hl`（F69）；後收費用：`findAdmin()`（費用一覽表裡的保單管理費、保單行政費）、`adminRates()`（每月費率）、`adminFixed()`（每月定額），寫進 `admin`（F70）；匯出 `parseStream`、`parseHorizontal`、`findSurrender`、`articlePages`、`extractFile`、`wordsOf`、`locate`、`highlightOf` 給測試用 |
+| `tools/clause_text.mjs` | 條款 PDF → `data/clauses/text.json.br`（F72）：`node tools/clause_text.mjs` | 讀 `data/clauses/pdf/`（先跑 `extract_clauses.mjs`）；用同一個 `pagesOf()`；brotli 壓縮，13.1 MB → 215 KB |
 | `tools/test_kb.mjs` | 知識庫檢索 API 的測試（F41） | 見第 7 節；要 `python3` |
 | `tools/probe_ai.mjs` | 實測模型供應商（F42）：`node --env-file=.env tools/probe_ai.mjs [供應商:模型 …]` | 每家測串流、工具呼叫、帶工具結果的第二輪；只印結果、耗時、token，不印金鑰；會真的花額度，不在 commit 前檢查裡 |
 | `tools/check_deploy.mjs` | 部署檢查（F34）：`node tools/check_deploy.mjs [網址…]` | 只打 `/api/v1/auth/status`、`/api/ai` 兩個公開 GET，不登入、不寫入；預設檢查 `SITES`（正式＝Brian、備份＝Aaron）；匯出 `inspect(url, fetch, { expected })`、`render(results)`；比對本機 `git rev-parse` 的最新 commit；有問題時代碼 1；2026-12-02 起（F56）：`SITES` 是 `[標籤, 網址, { compare, tailnet }]`，加入伺服器版 `https://ballast-server.tail28c525.ts.net:9443`（`tailnet`：連不到時顯示「連不到（要在 tailnet 裡）」、不算問題）；每個網址多一列「部署位置」；`crossCheck()`：`compare` 的網址（正式、伺服器）版本不同時標紅並以代碼 1 結束（R19）；每個請求 8 秒逾時（`TIMEOUT_MS`） |

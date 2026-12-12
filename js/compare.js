@@ -265,6 +265,7 @@
     if (v && R.current() === "compare" && st.tab !== "dev") await loadTable(v);
   }
 
+  const NONE = "_none", noValue = (r) => Object.values(r.cells).every((c) => c.missing || c.na);
   // anchor：展開／收合的那一列的 key，重畫後讓它留在畫面上原本的位置（不然表格捲動會歸零、整個跳走）
   function drawTable(v, anchor) {
     const T = st.table, wrap = v.querySelector("#cxWrap"); if (!wrap) return;
@@ -298,18 +299,21 @@
     const subRows = (r) => r.subs.map((x) => `<tr class="cx-yr"><th scope="row" class="cx-rh"><span>${x.scenario ? `<b class="cx-scn tnum">${esc(x.scenario)}</b>` : ""}${t("第 {n} 年", { n: x.year })}</span></th>${ps.map((p) => {
       const c = CC.subCell(r.cells[p.id], x);
       return `<td class="cx-c num ${cls(p)} k-${c.source.kind}" data-cell="${esc(r.key)}|${esc(p.id)}|${esc(x.id)}" tabindex="0">${text(c)}</td>`; }).join("")}</tr>`).join("");
+    const rowHTML = (r) => {
+      const open = !!st.open[r.key];
+      const label = `${esc(t(r.label))}${rk[r.key] && !tableKind ? fmtTag(rk[r.key]) : ""}`;
+      return `<tr class="cx-r ${r.differs ? "diff" : ""} ${r.subs ? "yearly" : ""}"><th scope="row" class="cx-rh">${r.subs ? `<button type="button" class="cx-x" data-open="${esc(r.key)}" aria-expanded="${open}">${ICON.caret}<span>${label}</span></button>` : `<span>${label}</span>`}</th>${ps.map((p) => cell(r, p)).join("")}</tr>${r.subs && open ? subRows(r) : ""}`;
+    };
+    // 每張都沒有值的列收在最下面一列，點了才展開：資料少的險種也看得到重點（R21：展開後照舊每格寫「條款未載明」，匯出也照舊列出）
+    const none = [];
     let body = "";
     for (const g of T.groups) {
-      const rows = g.rows.filter((r) => !st.diff || r.differs);
+      const rows = g.rows.filter((r) => (!st.diff || r.differs) && !(noValue(r) && none.push(r)));
       if (!rows.length) continue;
       body += `<tr class="cx-g"><th colspan="${ps.length + 1}" scope="rowgroup"><span>${esc(t(g.label))}</span></th></tr>`;
-      for (const r of rows) {
-        const open = !!st.open[r.key];
-        const label = `${esc(t(r.label))}${rk[r.key] && !tableKind ? fmtTag(rk[r.key]) : ""}`;
-        body += `<tr class="cx-r ${r.differs ? "diff" : ""} ${r.subs ? "yearly" : ""}"><th scope="row" class="cx-rh">${r.subs ? `<button type="button" class="cx-x" data-open="${esc(r.key)}" aria-expanded="${open}">${ICON.caret}<span>${label}</span></button>` : `<span>${label}</span>`}</th>${ps.map((p) => cell(r, p)).join("")}</tr>`;
-        if (r.subs && open) body += subRows(r);
-      }
+      body += rows.map(rowHTML).join("");
     }
+    if (none.length) body += `<tr class="cx-g cx-none"><th colspan="${ps.length + 1}" scope="rowgroup"><span><button type="button" class="cx-x" data-open="${NONE}" aria-expanded="${!!st.open[NONE]}">${ICON.caret}${t("條款未載明的 {n} 個欄位", { n: none.length })}</button></span></th></tr>${st.open[NONE] ? none.map(rowHTML).join("") : ""}`;
     if (!body) body = `<tr><td colspan="${ps.length + 1}"><div class="empty">${t("這幾張的欄位都一樣")}</div></td></tr>`;
     wrap.innerHTML = `<div class="cx" id="cxTable" style="--n:${ps.length}"><table class="cx-t ${ps.length >= 9 ? "dense" : ""}"><thead>${head}</thead><tbody>${body}</tbody></table></div>`;
     const box = wrap.querySelector("#cxTable");
@@ -341,7 +345,8 @@
     const T = st.table; if (!T) return null;
     const row = T.groups.flatMap((g) => g.rows).find((r) => r.key === key); if (!row) return null;
     if (st.diff && !row.differs) setDiff(false);
-    if (row.subs && !st.open[key]) { st.open[key] = true; drawTable(document.getElementById("view")); }
+    const shut = [row.subs && key, noValue(row) && NONE].filter((k) => k && !st.open[k]);   // 逐年的列、收在最下面的列：先展開
+    if (shut.length) { shut.forEach((k) => (st.open[k] = true)); drawTable(document.getElementById("view")); }
     const box = document.getElementById("cxTable"), tr = box && box.querySelector(`[data-open="${key}"], [data-cell^="${key}|"]`);
     const r = tr && tr.closest("tr"); if (!r) return null;
     const head = box.querySelector("thead");

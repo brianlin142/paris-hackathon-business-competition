@@ -253,6 +253,20 @@ check("CP11 「不用投影了」「別投影」「不要投影」→ 關投影"
 check("CP11 「看最低身故保證」→ 最低身故保證那一列", pa("看最低身故保證", oc).key === "min_guarantee");
 check("CP11 「把我們的美元利變跟國泰比解約費用」仍是開比較表（有「比」）", pa("把我們的美元利變跟國泰比解約費用", oc).type === "open" && pa("把我們的美元利變跟國泰比解約費用", oc).companies.includes("cardif"));
 check("CP11 解析不了的回 null（才交給 agent）", parse("今天天氣如何") === null && parse("") === null);
+// 小助手挑商品跟直接打開比較表同一套：同險種、同細類、同幣別，不把年金跟萬能、外幣跟台幣混在一張表
+{
+  const LIST = X.products.map((p) => ({ id: p.id, company: p.co, line: p.line, cur: p.cur, sub: p.sub, is_self: p.co === "cardif" })), by = (id) => LIST.find((p) => p.id === id);
+  const go = async (q) => (await globalThis.AssistantPick(async (o) => CC.similar(X.products, o).ids, LIST, Object.assign(pa(q), { line: pa(q).line || "inv" }))).map(by);
+  const uni = (a, f) => new Set(a.map(f)).size, cos = (a) => [...new Set(a.map((p) => p.company))].sort().join();
+  const inv = await go("把我們的投資型跟國泰、富邦同類的拉出來比");
+  check("CP11 小助手開投資型：三家都有、法巴在最左、同細類同幣別類", inv[0].is_self && cos(inv) === "cardif,cathay,fubon" && uni(inv, (p) => p.sub) === 1 && uni(inv, (p) => CC.curClass(p.cur)) === 1, JSON.stringify(inv));
+  const ul = await go("把我們的變額萬能壽險跟國泰比");
+  check("CP11 小助手說了「變額萬能」就只放變額萬能", cos(ul) === "cardif,cathay" && ul.every((p) => p.sub === "變額萬能壽險"), JSON.stringify(ul));
+  const usd = await go("把我們的美元利變跟國泰、富邦同類的拉出來比");
+  check("CP11 法巴沒有美元利變：照樣放國泰、富邦的", cos(usd) === "cathay,fubon" && usd.every((p) => p.line === "usd"), JSON.stringify(usd));
+  const one = await go("把我們的房貸壽險拉出來");
+  check("CP11 只點名一家也開得起來", one.length >= 2 && one.every((p) => p.is_self && p.line === "mort"), JSON.stringify(one));
+}
 
 // ---------- CP12 條款 PDF：逐年解約費率、頁碼、跳到 PDF（F68） ----------
 const XC = await import("./extract_clauses.mjs");

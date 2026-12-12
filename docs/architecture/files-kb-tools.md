@@ -37,7 +37,8 @@
 | `tools/test_server.mjs` | 伺服器版的測試 SV01–SV07 | 見 ARCHITECTURE 第 7 節 |
 | `tools/test_deploy.mjs` | 版本欄位與部署檢查的測試 DP01–DP03 | 見第 7 節 |
 | `tools/test_agent.mjs` | 模型出口與 agent 的測試（目前 AG04 與 F42） | 見第 7 節 |
-| `tools/test_compare.mjs` | 比較表核心、小助手規則解析、條款 PDF 解析的測試（CP01–CP15） | 見第 7 節 |
+| `tools/test_compare.mjs` | 比較表核心、小助手規則解析、條款 PDF 解析的測試（CP01–CP15，含 `DecimalRules` 雙模式） | 見第 7 節 |
+| `tools/test_decimal_rules.mjs` | 台灣 17 家壽險公司 × 10 種指標小數位規則的測試（DR01–DR25） | 見第 7 節 |
 | `tools/extract_clauses.mjs` | 條款 PDF → `data/clauses/clauses.json`（F68）：`node tools/extract_clauses.mjs [--offline]` | 下載到 `data/clauses/pdf/`（不進 git，同一網站間隔 3 秒）；要 `pdftotext`（poppler）；原文段落的螢光底：`wordsOf()`（`pdftotext -bbox` 的字座標）→ `locate()`（一列一列依序找、合成每列方框）→ `highlightOf()`（raw 與一般字序取對得比較完整的，低於六成不給），寫進 `surrender.hl`（F69）；後收費用：`findAdmin()`（費用一覽表裡的保單管理費、保單行政費）、`adminRates()`（每月費率）、`adminFixed()`（每月定額），寫進 `admin`（F70）；匯出 `parseStream`、`parseHorizontal`、`findSurrender`、`articlePages`、`extractFile`、`wordsOf`、`locate`、`highlightOf` 給測試用 |
 | `tools/test_kb.mjs` | 知識庫檢索 API 的測試（F41） | 見第 7 節；要 `python3` |
 | `tools/probe_ai.mjs` | 實測模型供應商（F42）：`node --env-file=.env tools/probe_ai.mjs [供應商:模型 …]` | 每家測串流、工具呼叫、帶工具結果的第二輪；只印結果、耗時、token，不印金鑰；會真的花額度，不在 commit 前檢查裡 |

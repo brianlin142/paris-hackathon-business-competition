@@ -9,10 +9,18 @@
   const mmdd = (d) => d.slice(5).replace("-", "/");
   let slide = 0; // 目前第幾張海報（換頁回來時保留）
 
+  const fmtDeclared = (v, opts) => {
+    if (v == null || isNaN(v)) return "—";
+    const o = opts || {};
+    if (window.DecimalRules) return window.DecimalRules.formatMetric(v, "declared_rate", o);
+    const u = o.unit !== undefined ? o.unit : "%";
+    return Number(v).toFixed(2) + u;
+  };
+
   // ---------- 海報小圖表（白色線條，畫在色塊上） ----------
   const hbars = (rows, fmt) => {
     const max = Math.max(...rows.map((r) => r.v), 1e-9);
-    return `<div class="pbars">${rows.map((r) => `<div class="pbar"><span class="pbar-l">${esc(r.label)}</span><span class="pbar-t"><i style="width:${Math.max(4, (r.v / max) * 100)}%"></i></span><span class="pbar-v tnum">${esc(fmt(r.v))}</span></div>`).join("")}</div>`;
+    return `<div class="pbars">${rows.map((r) => `<div class="pbar"><span class="pbar-l">${esc(r.label)}</span><span class="pbar-t"><i style="width:${Math.max(4, (r.v / max) * 100)}%"></i></span><span class="pbar-v tnum">${esc(fmt(r.v, r))}</span></div>`).join("")}</div>`;
   };
   const cols = (rows) => {
     const max = Math.max(...rows.map((r) => r.v), 1);
@@ -37,11 +45,11 @@
     if (X) {
       const n = R.allNews().find((x) => x.cat === "宣告利率");
       const mo = +X.latest.slice(5);
-      const rows = X.dist.slice().sort((a, b) => b.med - a.med).map((d) => ({ label: R.coName(d.co).replace("人壽", ""), v: d.med }));
+      const rows = X.dist.slice().sort((a, b) => b.med - a.med).map((d) => ({ co: d.co, label: R.coName(d.co).replace("人壽", ""), v: d.med }));
       const last = X.last_change ? t("最近一次調整在 {m}。", { m: `${X.last_change.slice(0, 4)} 年 ${+X.last_change.slice(5)} 月` }) : "";
       out.push({ key: "rate", kind: t("金融市場"), title: n ? n.t : t("{m}美元利變宣告利率", { m: `${mo} 月` }), date: n ? n.d : `${X.latest}-01`,
-        desc: t("各公司中位數介於 {lo}% 到 {hi}%。", { lo: rows[rows.length - 1].v.toFixed(2), hi: rows[0].v.toFixed(2) }) + (last && window.I18N.lang === "en" ? " " : "") + last,
-        num: X.market.med.toFixed(2), unit: "%", cap: t("{m}宣告利率市場中位數", { m: `${mo} 月` }), chart: hbars(rows, (v) => `${v.toFixed(2)}%`),
+        desc: t("各公司中位數介於 {lo}% 到 {hi}%。", { lo: fmtDeclared(rows[rows.length - 1].v, { mode: "unified", unit: "" }), hi: fmtDeclared(rows[0].v, { mode: "unified", unit: "" }) }) + (last && window.I18N.lang === "en" ? " " : "") + last,
+        num: fmtDeclared(X.market.med, { mode: "unified", unit: "" }), unit: "%", cap: t("{m}宣告利率市場中位數", { m: `${mo} 月` }), chart: hbars(rows, (v, r) => fmtDeclared(v, { company: r.co })),
         open: () => R.go("market?item=rates") });
     }
     // 3. 法規政策：近 30 天最重要的一則（判定規則見 core.js 的 R.topRegs）；圖＝近 6 個月每月法規異動則數

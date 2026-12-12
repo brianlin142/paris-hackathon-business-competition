@@ -119,6 +119,7 @@ CSV（全部有 `is_mock` bool 欄）：
 | `radar-assistant-mode-v1` | localStorage | AI 研究助理的模式 str（`chat`／`agent`，F51） | `views-ai.js` | `views-ai.js` |
 | `radar-font-v1` | localStorage | 字級 str（`s`／`m`／`l`，F63；套在 `html[data-fs]`） | `js/compare.js`（`R.setFontSize`） | `js/compare.js` |
 | `radar-compare-cats-v1` | localStorage（伺服器帳號模式經團隊同步，集合 `compare_cats`） | 比較表的自訂分類 [{`id` str、`name` str、`criteria` {`line`、`cur`、`pay`、`banks` str 或 null、`company` str[] 或 null}、`by` str?（建立者帳號）、`u` int（更新時間 ms）、`deleted` bool?（墓碑）}]（F62） | `js/compare.js`（`R.compareCats`）、`js/sync.js` | `js/compare.js`、`js/sync.js` |
+| `radar-compare-rounding-v1` | localStorage | 比較表的小數位數取位模式 str（`company` 依各公司標示規則〔預設〕／`unified` 統一比較基準） | `js/compare.js` | `js/compare.js` |
 | `radar-lang` | localStorage | `zh`／`en` | `js/i18n.js` | `js/i18n.js` |
 | `radar-theme` | localStorage | `light`／`dark`／`system` | `auth.js` | `auth.js` |
 | `radar-market-open` | localStorage | 市場數據展開的分類 | `views-market.js` | `views-market.js` |

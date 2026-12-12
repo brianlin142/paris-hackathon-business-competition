@@ -33,48 +33,92 @@
   const coName = (id) => (COMPANIES[id] || [id])[0];
   const isSelf = (p) => p && (p.co === "cardif");
 
-  // ---------- 取位（工程預設，待 Chris 與精算確認） ----------
-  const ROUNDING = {
-    rate: { TWD: { method: "四捨五入", digits: 2 }, FX: { method: "四捨五入", digits: 4 } },
-    rate_m: { TWD: { method: "四捨五入", digits: 4 }, FX: { method: "四捨五入", digits: 4 } },   // 每月費率很小（0.0167%），取 2 位會看不出差別（F70）
-    amount: { TWD: { method: "四捨五入", digits: 0 }, FX: { method: "四捨五入", digits: 2 } },
-    years: { TWD: { method: "整數", digits: 0 }, FX: { method: "整數", digits: 0 } },
+  // ---------- 取位（統一由 js/decimal-rules.js 依公司 × 指標決定；支援 company / unified 模式） ----------
+  const DR = () => root.DecimalRules;
+  const METHOD_ZH = { half_up: "四捨五入", floor: "無條件捨去", ceil: "無條件進位", int: "整數" };
+  const ROUNDING = DR() ? DR().METRIC_DEFAULTS : {
+    declared_rate: { TWD: { digits: 2, minDigits: 2, method: "half_up" }, FX: { digits: 2, minDigits: 2, method: "half_up" } },
+    predetermined_rate: { TWD: { digits: 2, minDigits: 2, method: "half_up" }, FX: { digits: 2, minDigits: 2, method: "half_up" } },
+    front_fee: { TWD: { digits: 2, minDigits: 0, method: "half_up" }, FX: { digits: 2, minDigits: 0, method: "half_up" } },
+    surrender_rate: { TWD: { digits: 2, minDigits: 0, method: "half_up" }, FX: { digits: 2, minDigits: 0, method: "half_up" } },
+    back_fee: { TWD: { digits: 4, minDigits: 0, method: "half_up" }, FX: { digits: 4, minDigits: 0, method: "half_up" } },
+    commission_rate: { TWD: { digits: 2, minDigits: 0, method: "half_up" }, FX: { digits: 2, minDigits: 0, method: "half_up" } },
+    fund_rate: { TWD: { digits: 2, minDigits: 2, method: "half_up" }, FX: { digits: 2, minDigits: 2, method: "half_up" } },
+    amount: { TWD: { digits: 0, minDigits: 0, method: "half_up" }, FX: { digits: 2, minDigits: 2, method: "half_up" } },
+    years: { TWD: { digits: 0, minDigits: 0, method: "half_up" }, FX: { digits: 0, minDigits: 0, method: "half_up" } },
   };
-  const CUR_LABEL = { TWD: "台幣", FX: "外幣" };
-  const TYPE_LABEL = { rate: "費率", rate_m: "每月費率", amount: "金額", years: "年度" };
-  const curClass = (cur) => (!cur || cur === "—" || cur === "TWD" ? "TWD" : "FX");
-  const ruleText = (r) => (r.method === "整數" ? "取整數" : `${r.method}到${r.digits ? `小數第 ${r.digits} 位` : "整數"}`);
-  // 十進位取位（避開 1.005 這類浮點誤差）
-  // 四捨五入：絕對值取位再放回正負號（-2.345 → -2.35，跟 Excel ROUND 一樣）；用加指數的方式移位，很小或很大的數也不會變 NaN
+  const curClass = (cur) => (DR() ? DR().curClass(cur) : (!cur || cur === "—" || cur === "TWD" ? "TWD" : "FX"));
+  const ruleText = (r, lang = "zh") => {
+    if (!r) return "";
+    if (DR()) return DR().ruleText(r, lang);
+    return r.method === "整數" || r.method === "int" ? "取整數" : `${METHOD_ZH[r.method] || r.method}至${r.digits ? `小數第 ${r.digits} 位` : "整數"}`;
+  };
+  // 十進位取位（避開 1.005 這類浮點誤差；相容舊呼叫 round(v, { method, digits })）
   const shift = (x, e) => { const [m, k = "0"] = String(x).split("e"); return Number(m + "e" + (Number(k) + e)); };
   const round = (v, r) => {
-    const d = r.digits, sg = v < 0 ? -1 : 1, f = r.method === "無條件捨去" ? Math.floor : Math.round;
+    if (DR()) return DR().roundNum(v, r && r.digits, r && r.method);
+    const d = (r && r.digits) || 0, sg = v < 0 ? -1 : 1, m = r && r.method;
+    const f = m === "無條件捨去" || m === "floor" ? Math.floor : m === "無條件進位" || m === "ceil" ? Math.ceil : Math.round;
     const out = sg * shift(f(shift(Math.abs(v), d)), -d);
     return out === 0 ? 0 : out;
   };
   const group3 = (s) => s.replace(/\B(?=(\d{3})+(?!\d))/g, ",");
-  const fmtNum = (v, r) => { const [i, f] = round(v, r).toFixed(r.digits).split("."); return group3(i) + (f ? "." + f : ""); };
+  function resolveRule(metric, ctx) {
+    const dr = DR();
+    const cc = typeof ctx === "string" ? ctx : (ctx && ctx.cc) || "TWD";
+    const company = ctx && typeof ctx === "object" ? ctx.co || null : null;
+    const mode = ctx && typeof ctx === "object" && ctx.roundingMode === "unified" ? "unified" : "company";
+    if (dr) return dr.resolveRule(metric, { company, curClass: cc, mode });
+    const d = metric === "years" || (metric === "amount" && cc === "TWD") ? 0 : metric === "back_fee" ? 4 : 2;
+    const minD = metric === "declared_rate" || metric === "predetermined_rate" || metric === "fund_rate" || (metric === "amount" && cc === "FX") ? d : 0;
+    const method = metric === "years" ? "int" : "half_up";
+    return {
+      metric, company, curClass: cc, mode, digits: d, minDigits: minD, nonZeroMinDigits: null, method,
+      isCompanyOverride: false, companyNameZh: company ? coName(company) : null, companyNameEn: null,
+      scopeZh: metric, scopeEn: metric, textZh: d ? `四捨五入至小數第 ${d} 位` : "取整數", textEn: d ? `Round half-up to ${d} decimals` : "Integer",
+      sourceZh: "", sourceEn: "",
+    };
+  }
+  function roundingOf(rule) {
+    return {
+      method: rule.metric === "years" || rule.method === "int" ? "整數" : (METHOD_ZH[rule.method] || "四捨五入"),
+      digits: rule.digits,
+      minDigits: rule.minDigits,
+      nonZeroMinDigits: rule.nonZeroMinDigits,
+      scope: rule.scopeZh,
+      scopeEn: rule.scopeEn,
+      text: rule.textZh,
+      textEn: rule.textEn,
+    };
+  }
 
   // ---------- 格子 ----------
   const source = (kind, label, o = {}) => ({ kind, kind_label: KINDS[kind], label, url: o.url || null, page: o.page == null ? null : o.page, as_of: o.as_of || null, doc: o.doc || null });
   const pageUrl = (url, page) => (url ? (page ? `${String(url).replace(/#.*$/, "")}#page=${page}` : url) : null);
   const SEE_TEXT = "見條款";   // 條款有寫、但條件太複雜讀不成一個數字（F70）：不猜，請看原文
-  const missingCell = (unit, src, text) => ({ value: null, display: text || MISSING_TEXT, unit: unit || null, rounding: null, source: src, missing: true });
-  function numCell(value, type, cc, unit, src) {
+  const missingCell = (unit, src, text) => ({ value: null, display: text || MISSING_TEXT, unit: unit || null, rounding: null, rule: null, source: src, missing: true });
+  function numCell(value, metric, ctx, unit, src) {
     if (value == null || isNaN(value)) return missingCell(unit, src);
-    const r = ROUNDING[type][cc];
-    const n = fmtNum(value, r);
-    const display = unit === "%" ? n + "%" : unit === "年" ? n + " 年" : unit === "TWD" ? n + " 元" : unit ? `${unit} ${n}` : n;
-    return { value, display, unit, rounding: { method: r.method, digits: r.digits, scope: type === "years" ? TYPE_LABEL[type] : `${TYPE_LABEL[type]}（${CUR_LABEL[cc]}）` }, source: src, missing: false };
+    const rule = resolveRule(metric, ctx);
+    let display;
+    if (DR()) {
+      display = DR().formatNumber(value, rule, { unit }).display;
+    } else {
+      let [i, f = ""] = round(value, rule).toFixed(rule.digits).split(".");
+      while (f.length > rule.minDigits && f.endsWith("0")) f = f.slice(0, -1);
+      const n = group3(i) + (f ? "." + f : "");
+      display = unit === "%" ? n + "%" : unit === "年" ? n + " 年" : unit === "TWD" ? n + " 元" : unit ? `${unit} ${n}` : n;
+    }
+    return { value, display, unit, rounding: roundingOf(rule), rule, source: src, missing: false };
   }
   const blank = (v) => v == null || v === "" || v === "—";
-  const textCell = (value, src) => (blank(value) ? missingCell(null, src) : { value: String(value), display: String(value), unit: null, rounding: null, source: src, missing: false });
-  const ynCell = (b, src) => (b == null ? missingCell(null, src) : { value: b ? "有" : "無", display: b ? "有" : "無", unit: null, rounding: null, source: src, missing: false });
+  const textCell = (value, src) => (blank(value) ? missingCell(null, src) : { value: String(value), display: String(value), unit: null, rounding: null, rule: null, source: src, missing: false });
+  const ynCell = (b, src) => (b == null ? missingCell(null, src) : { value: b ? "有" : "無", display: b ? "有" : "無", unit: null, rounding: null, rule: null, source: src, missing: false });
 
   // ---------- 模擬與假設 ----------
   const hash = (s) => { let h = 2166136261; for (const ch of String(s)) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619) >>> 0; } return h; };
   const rng = (seed) => { let h = seed || 1; return () => (h = (Math.imul(h, 1664525) + 1013904223) >>> 0) / 4294967296; };
-  const r2 = (x) => Math.round(x * 100) / 100;
+  const r2 = (x) => (DR() ? DR().roundNum(x, 2, "half_up") : Math.round(x * 100) / 100);
 
   /** 解約費率逐年（第 1–10 年）：條款附表解析得出來（clause.surrender.kind 是 table 或 none）就用條款；
    *  否則第 1 年＝條款的上限（surrMax），第 2 年起依商品編號固定種子模擬 3–8 年遞減到 0。
@@ -167,21 +211,22 @@
       { key: "banks", label: "上架銀行", cell: (p, c) => textCell((p.banks || []).join("、"), c.shelf) },
     ] },
     { id: "fees", label: "費用", rows: [
-      { key: "front_fee", label: "前收費用率", unit: "%", better: "low", cell: (p, c) => numCell(p.premCharge, "rate", c.cc, "%", c.base) },
+      { key: "front_fee", label: "前收費用率", unit: "%", better: "low", cell: (p, c) => numCell(p.premCharge, "front_fee", c, "%", c.base) },
       { key: "back_fee", label: "後收費用率（每月）", unit: "%", yearly: true, better: "low", cell: (p, c) => {
         if (!c.adm || !c.adm.rates) return missingCell("%", c.base, c.adm && SEE_TEXT);
-        const s = admSrc(c), cells = c.adm.rates.map((v, k) => Object.assign(numCell(v, "rate_m", c.cc, "%", s), { year: k + 1 }));
-        return { value: c.adm.rates.slice(), display: cells.map((x) => x.display).join("／"), unit: "%", rounding: cells[0].rounding, source: Object.assign({}, s), missing: false, cells };
+        const s = admSrc(c), cells = c.adm.rates.map((v, k) => Object.assign(numCell(v, "back_fee", c, "%", s), { year: k + 1 }));
+        return { value: c.adm.rates.slice(), display: cells.map((x) => x.display).join("／"), unit: "%", rounding: cells[0].rounding, rule: cells[0].rule, source: Object.assign({}, s), missing: false, cells };
       } },
       { key: "back_fee_fixed", label: "後收定額（每月）", cell: (p, c) => (c.adm && c.adm.fixed ? textCell(c.adm.fixed, admSrc(c)) : missingCell(null, c.base, c.adm && SEE_TEXT)) },
     ] },
     { id: "surrender", label: "解約與佣金（逐年）", rows: [
-      { key: "surrender_years", label: "解約費用收取年限", unit: "年", better: "low", cell: (p, c) => (c.sur ? numCell(c.sur.years, "years", c.cc, "年", src2(c, c.sur.simulated ? "mock" : "clause")) : missingCell("年", c.base)) },
+      { key: "surrender_years", label: "解約費用收取年限", unit: "年", better: "low", cell: (p, c) => (c.sur ? numCell(c.sur.years, "years", c, "年", src2(c, c.sur.simulated ? "mock" : "clause")) : missingCell("年", c.base)) },
       { key: "surrender_free_from", label: "免收解約費用", unit: "年", better: "low", cell: (p, c) => {
         if (!c.sur) return missingCell("年", c.base);
         const s = src2(c, c.sur.simulated ? "mock" : "clause");
-        if (c.sur.free_from == null) return { value: null, rank_value: YEARS + 1, display: `${YEARS} 年內都收`, unit: "年", rounding: null, source: s, missing: false };
-        return { value: c.sur.free_from, display: `第 ${c.sur.free_from} 年起`, unit: "年", rounding: { method: "整數", digits: 0, scope: "年度" }, source: s, missing: false };
+        if (c.sur.free_from == null) return { value: null, rank_value: YEARS + 1, display: `${YEARS} 年內都收`, unit: "年", rounding: null, rule: null, source: s, missing: false };
+        const yrRule = resolveRule("years", c);
+        return { value: c.sur.free_from, display: `第 ${c.sur.free_from} 年起`, unit: "年", rounding: roundingOf(yrRule), rule: yrRule, source: s, missing: false };
       } },
       { key: "surrender_schedule", label: "解約費率", unit: "%", yearly: true, better: "low", cell: (p, c) => seriesCell(c.sur && c.sur.rates, c.sur && c.sur.kinds, c, "surrender") },
       { key: "commission_schedule", label: "佣金率", unit: "%", yearly: true, cell: (p, c) => seriesCell(c.com.rates, null, c, "commission") },
@@ -189,8 +234,9 @@
         if (!c.sur) return missingCell("年", c.base);
         const y = breakEven(c.sur.rates, c.com.rates), k = weakest(c.sur.simulated ? "mock" : "clause", "assumption");
         const s = source(k, "程式計算", { as_of: c.meta && c.meta.today });
-        if (y == null) return { value: null, rank_value: YEARS + 1, display: `${YEARS} 年內未達`, unit: "年", rounding: null, source: s, missing: false, formula: FORMULAS.break_even };
-        return { value: y, display: `第 ${y} 年`, unit: "年", rounding: { method: "整數", digits: 0, scope: "年度" }, source: s, missing: false, formula: FORMULAS.break_even };
+        if (y == null) return { value: null, rank_value: YEARS + 1, display: `${YEARS} 年內未達`, unit: "年", rounding: null, rule: null, source: s, missing: false, formula: FORMULAS.break_even };
+        const yrRule = resolveRule("years", c);
+        return { value: y, display: `第 ${y} 年`, unit: "年", rounding: roundingOf(yrRule), rule: yrRule, source: s, missing: false, formula: FORMULAS.break_even };
       } },
     ] },
     { id: "coverage", label: "保障", rows: [
@@ -199,7 +245,7 @@
       { key: "coverage", label: "給付項目", cell: (p, c) => textCell(p.coverage, c.base) },
     ] },
     { id: "other", label: "投資與其他", rows: [
-      { key: "declared_rate", label: "宣告利率", unit: "%", better: "high", cell: (p, c) => numCell(p.declared, "rate", c.cc, "%", rateSrc(p)) },
+      { key: "declared_rate", label: "宣告利率", unit: "%", better: "high", cell: (p, c) => numCell(p.declared, "declared_rate", c, "%", rateSrc(p)) },
       { key: "distribution", label: "提解／撥回", better: "yes", cell: (p, c) => ynCell(p.feat ? p.feat.dist : null, c.base) },
       { key: "bonus", label: "加值給付", better: "yes", cell: (p, c) => ynCell(p.feat ? p.feat.bonus : null, c.base) },
       { key: "withdrawal", label: "部分提領", better: "yes", cell: (p, c) => ynCell(p.feat ? p.feat.wd : null, c.base) },
@@ -229,13 +275,14 @@
   function src2(c, kind) { return kind === "clause" ? c.base : source(kind, kind === "mock" ? "模擬（第 1 年取條款上限）" : "假設", { as_of: c.meta && c.meta.today }); }
   function seriesCell(rates, kinds, c, what) {
     if (!rates) return missingCell("%", c.base);
+    const metric = what === "commission" ? "commission_rate" : "surrender_rate";
     const cells = rates.map((v, k) => {
       const kind = what === "commission" ? "assumption" : kinds[k];
       const s = kind === "clause" ? c.base : what === "commission" ? source("assumption", `佣金率假設：${c.com.label}`, { as_of: c.meta && c.meta.today }) : source("mock", "模擬（依商品編號固定種子）", { as_of: c.meta && c.meta.today });
-      return Object.assign(numCell(v, "rate", c.cc, "%", s), { year: k + 1 });
+      return Object.assign(numCell(v, metric, c, "%", s), { year: k + 1 });
     });
     const k = cells.reduce((a, x) => weakest(a, x.source.kind), "clause");
-    return { value: rates.slice(), display: cells.map((x) => x.display).join("／"), unit: "%", rounding: cells[0].rounding, source: Object.assign({}, k === "clause" ? c.base : cells.find((x) => x.source.kind === k).source), missing: false, cells };
+    return { value: rates.slice(), display: cells.map((x) => x.display).join("／"), unit: "%", rounding: cells[0].rounding, rule: cells[0].rule, source: Object.assign({}, k === "clause" ? c.base : cells.find((x) => x.source.kind === k).source), missing: false, cells };
   }
 
   // ---------- 投資標的（模擬資料，F62） ----------
@@ -267,18 +314,18 @@
       { key: "asset", label: "資產類別", cell: (f, c) => textCell(f.asset, c.base) },
       { key: "region", label: "投資區域", cell: (f, c) => textCell(f.region, c.base) },
       { key: "currency", label: "計價幣別", cell: (f, c) => textCell(f.cur, c.base) },
-      { key: "risk", label: "風險等級", better: "low", cell: (f, c) => ({ value: f.risk, display: "RR" + f.risk, unit: null, rounding: null, source: c.base, missing: false }) },
+      { key: "risk", label: "風險等級", better: "low", cell: (f, c) => ({ value: f.risk, display: "RR" + f.risk, unit: null, rounding: null, rule: null, source: c.base, missing: false }) },
     ] },
     { id: "cost", label: "費用與退佣", rows: [
-      { key: "expense", label: "費用率（年）", unit: "%", better: "low", cell: (f, c) => numCell(f.expense, "rate", c.cc, "%", c.base) },
-      { key: "rebate", label: "退佣（給保險公司）", unit: "%", better: "high", cell: (f, c) => numCell(f.rebate, "rate", c.cc, "%", c.base) },
+      { key: "expense", label: "費用率（年）", unit: "%", better: "low", cell: (f, c) => numCell(f.expense, "fund_rate", c, "%", c.base) },
+      { key: "rebate", label: "退佣（給保險公司）", unit: "%", better: "high", cell: (f, c) => numCell(f.rebate, "fund_rate", c, "%", c.base) },
     ] },
     { id: "perf", label: "績效", rows: [
-      { key: "ret1y", label: "近 1 年報酬", unit: "%", better: "high", cell: (f, c) => numCell(f.ret1y, "rate", c.cc, "%", c.base) },
-      { key: "ret3y", label: "近 3 年年化報酬", unit: "%", better: "high", cell: (f, c) => numCell(f.ret3y, "rate", c.cc, "%", c.base) },
+      { key: "ret1y", label: "近 1 年報酬", unit: "%", better: "high", cell: (f, c) => numCell(f.ret1y, "fund_rate", c, "%", c.base) },
+      { key: "ret3y", label: "近 3 年年化報酬", unit: "%", better: "high", cell: (f, c) => numCell(f.ret3y, "fund_rate", c, "%", c.base) },
     ] },
     { id: "mech", label: "機制", rows: [
-      { key: "stop_profit", label: "停利機制", better: "yes", cell: (f, c) => ({ value: f.stop == null ? "無" : "有", display: f.stop == null ? "無" : `有（報酬達 ${f.stop}%）`, unit: null, rounding: null, source: c.base, missing: false }) },
+      { key: "stop_profit", label: "停利機制", better: "yes", cell: (f, c) => ({ value: f.stop == null ? "無" : "有", display: f.stop == null ? "無" : `有（報酬達 ${f.stop}%）`, unit: null, rounding: null, rule: null, source: c.base, missing: false }) },
     ] },
   ];
 
@@ -311,7 +358,7 @@
     return out;
   }
 
-  /** 保險商品比較表。products：REAL_DATA.products；ids：商品編號；opts：{ meta（REAL_DATA.meta）, base（基準編號；預設第一張法巴商品）, pinSelf（法巴排最左，預設 true）, rule（相似規則物件或代碼）, max } */
+  /** 保險商品比較表。products：REAL_DATA.products；ids：商品編號；opts：{ meta（REAL_DATA.meta）, base（基準編號；預設第一張法巴商品）, pinSelf（法巴排最左，預設 true）, rule（相似規則物件或代碼）, roundingMode（"company" 預設｜"unified"）, max } */
   function build(products, ids, opts = {}) {
     const max = opts.max || MAX;
     ids = pickIds(ids, max);
@@ -321,15 +368,16 @@
     let ps = ids.map((id) => byId.get(id));
     if (opts.pinSelf !== false) ps = ps.filter(isSelf).concat(ps.filter((p) => !isSelf(p)));
     const meta = opts.meta || {};
+    const roundingMode = opts.roundingMode === "unified" ? "unified" : "company";
     const baseId = opts.base && ps.some((p) => p.id === opts.base) ? opts.base : (ps.find(isSelf) || {}).id || null;
     const docs = opts.docs || {}, clauseOf = (id) => (docs.clauses && docs.clauses[id]) || null;
     const prosOf = (id) => { const x = docs.prospectus && docs.prospectus[id]; return x && x.status === "ok" && x.url ? x : null; };
-    const ctx = new Map(ps.map((p) => [p.id, { cc: curClass(p.cur), base: baseSrc(p, meta), shelf: shelfSrc(p, meta), sur: surrenderSchedule(p, clauseOf(p.id)), com: commissionSchedule(p), adm: adminFee(p, clauseOf(p.id)), meta,
+    const ctx = new Map(ps.map((p) => [p.id, { co: p.co, cc: curClass(p.cur), roundingMode, base: baseSrc(p, meta), shelf: shelfSrc(p, meta), sur: surrenderSchedule(p, clauseOf(p.id)), com: commissionSchedule(p), adm: adminFee(p, clauseOf(p.id)), meta,
       clause: clauseOf(p.id), pros: prosOf(p.id), src: p.src || null }]));
     return assemble("insurance", ps.map((p) => ({ id: p.id, name: p.short && p.auto ? p.short : p.name, full_name: p.name, company: p.co, company_name: coName(p.co), line: p.line, line_name: LINES[p.line] || p.line,
       is_self: isSelf(p), cur_class: curClass(p.cur), src: p.src || null, as_of: lastVer(p) || meta.today || null, is_mock: false,
       docs: { clause: p.src || null, prospectus: (prosOf(p.id) || {}).url || null } })),
-    INS_GROUPS, (row, p) => withDoc(row.cell(byId.get(p.id), ctx.get(p.id)), row.key, ctx.get(p.id)), baseId, opts, meta);
+    INS_GROUPS, (row, p) => withDoc(row.cell(byId.get(p.id), ctx.get(p.id)), row.key, ctx.get(p.id)), baseId, opts, meta, roundingMode);
   }
 
   /** 投資標的比較表（模擬資料）。ids：T01…；opts 同 build。 */
@@ -339,27 +387,49 @@
     const miss = ids.filter((id) => !byId.has(id));
     if (miss.length) throw err("not_found", "找不到投資標的 " + miss.join("、"));
     const fs = ids.map((id) => byId.get(id));
+    const roundingMode = opts.roundingMode === "unified" ? "unified" : "company";
     const baseId = opts.base && ids.includes(opts.base) ? opts.base : null;
     return assemble("funds", fs.map((f) => ({ id: f.id, name: f.name, full_name: f.name, company: null, company_name: FUND_TYPES[f.type], type: f.type, is_self: false, cur_class: curClass(f.cur), src: null, as_of: FUND_AS_OF, is_mock: true })),
-      FUND_GROUPS, (row, x) => row.cell(byId.get(x.id), { cc: curClass(byId.get(x.id).cur), base: fundSrc() }), baseId, opts, { today: FUND_AS_OF });
+      FUND_GROUPS, (row, x) => row.cell(byId.get(x.id), { co: null, cc: curClass(byId.get(x.id).cur), roundingMode, base: fundSrc() }), baseId, opts, { today: FUND_AS_OF }, roundingMode);
   }
 
-  function assemble(kind, items, GROUPS, cellOf, baseId, opts, meta) {
+  function assemble(kind, items, GROUPS, cellOf, baseId, opts, meta, roundingMode = "company") {
     const ids = items.map((x) => x.id), kinds = new Set(), scopes = new Map();
     const groups = GROUPS.map((g) => ({ id: g.id, label: g.label, rows: g.rows.map((def) => {
       const cells = {};
       for (const it of items) {
         const c = cellOf(def, it); cells[it.id] = c; kinds.add(c.source.kind);
-        for (const x of c.cells || [c]) if (x.rounding && x.rounding.scope) scopes.set(x.rounding.scope, ruleText(x.rounding));
+        for (const x of c.cells || [c]) {
+          if (x.rule) {
+            if (!scopes.has(x.rule.scopeZh)) {
+              scopes.set(x.rule.scopeZh, {
+                scope: x.rule.scopeZh,
+                scopeEn: x.rule.scopeEn,
+                text: x.rule.textZh,
+                textEn: x.rule.textEn,
+                metric: x.rule.metric,
+                company: x.rule.isCompanyOverride ? x.rule.company : null,
+                isCompanyOverride: !!x.rule.isCompanyOverride,
+                sourceZh: x.rule.sourceZh,
+                sourceEn: x.rule.sourceEn,
+              });
+            }
+          } else if (x.rounding && x.rounding.scope && !scopes.has(x.rounding.scope)) {
+            scopes.set(x.rounding.scope, { scope: x.rounding.scope, text: x.rounding.text || ruleText(x.rounding) });
+          }
+        }
       }
       return judge({ key: def.key, label: def.label, unit: def.unit || null, better: def.better || null, yearly: !!def.yearly, cells }, ids, cells, baseId);
     }) }));
     const rule = opts.rule ? (typeof opts.rule === "string" ? (kind === "funds" ? FUND_RULES : RULES)[opts.rule] || null : opts.rule) : null;
+    const companyRules = kind === "insurance" && DR() ? DR().listCompanyProfiles(items.map((p) => p.company)) : [];
     return {
       kind, products: items, groups, base_id: baseId, years: YEARS,
       differing_fields: groups.flatMap((g) => g.rows.filter((r) => r.differs).map((r) => r.key)),
       similarity_rule: rule ? { id: rule.id, name: rule.name, text: ruleDescribe(rule) } : null,
-      rounding_rules: [...scopes.entries()].map(([scope, text]) => ({ scope, text })),
+      rounding_mode: roundingMode,
+      rounding_rules: [...scopes.values()],
+      company_rules: companyRules,
       source_kinds: [...kinds].sort((a, b) => WEAK[a] - WEAK[b]).map((k) => ({ kind: k, label: KINDS[k] })),
       as_of: meta.snapshot_at || meta.today || null,
       formulas: kind === "insurance" ? Object.assign({}, FORMULAS) : {},
@@ -463,7 +533,12 @@
   function exportSheets(table, opts = {}) {
     const ps = table.products, names = ps.map((p) => `${p.company_name}｜${p.name}`);
     const raw = (c) => (c.missing ? c.display : c.value == null || Array.isArray(c.value) || typeof c.value === "string" ? c.display : c.value);   // 數字寫原始值，文字寫顯示文字（例如「有（報酬達 8%）」）
-    const ruleOf = (row) => { const c = ps.map((p) => row.cells[p.id]).find((x) => x.rounding) || {}; const rs = [...new Set(ps.map((p) => row.cells[p.id]).filter((x) => x.rounding).map((x) => `${x.rounding.scope || ""}${ruleText(x.rounding)}`))]; return c.rounding ? rs.join("；") : ""; };
+    const ruleOf = (row) => {
+      const cells = ps.map((p) => row.cells[p.id]).filter((x) => x.rule || x.rounding);
+      if (!cells.length) return "";
+      const rs = [...new Set(cells.map((x) => (x.rule ? `${x.rule.scopeZh}：${x.rule.textZh}` : `${x.rounding.scope || ""}：${x.rounding.text || ruleText(x.rounding)}`)))];
+      return rs.join("；");
+    };
     const main = [["分組", "欄位", "單位", "取位規則", ...names]];
     const yearly = [["項目", "保單年度", "單位", ...names]];
     const src = [["商品", "欄位", "來源類別", "來源", "網址", "頁碼", "資料日期"]];
@@ -477,9 +552,12 @@
         for (const x of c.cells || [c]) src.push([`${p.company_name}｜${p.name}`, row.label + (x.year ? ` 第 ${x.year} 年` : ""), x.source.kind_label, x.source.label, x.source.url || "", x.source.page == null ? "" : x.source.page, x.source.as_of || ""]);
       }
     }
+    const modeLabel = table.rounding_mode === "unified" ? "統一比較基準（台灣壽險業標準）" : "依各公司條款／官網慣例";
     const note = [["項目", "內容"], ["比較表", opts.title || (table.kind === "funds" ? "投資標的比較" : "保險商品比較")], ["資料日期", table.as_of || ""], ["匯出時間", opts.exported_at || ""],
       ["相似規則", table.similarity_rule ? `${table.similarity_rule.name}（${table.similarity_rule.text}）` : "手動選擇"],
+      ["取位模式", modeLabel],
       ...table.rounding_rules.map((r) => ["取位規則：" + r.scope, r.text]),
+      ...(table.company_rules || []).map((cp) => [`公司慣例：${cp.nameZh}`, `${cp.summaryZh}（來源：${cp.sourceZh}）`]),
       ["數值", "比較表工作表寫原始數值（沒有四捨五入）；畫面依取位規則顯示"],
       ["來源類別", table.source_kinds.map((k) => k.label).join("、")],
       ...(table.source_kinds.some((k) => k.kind === "mock" || k.kind === "assumption") ? [["模擬與假設", "來源類別是「模擬」「假設」的數字不是真實資料，不能當真實資料引用（R20）"]] : []),
@@ -490,7 +568,8 @@
   /** 給 agent 的精簡版：每列只有顯示文字與來源類別，模型看得懂、不會太長。 */
   function compact(table) {
     return {
-      kind: table.kind, as_of: table.as_of, base_id: table.base_id, similarity_rule: table.similarity_rule, rounding_rules: table.rounding_rules,
+      kind: table.kind, as_of: table.as_of, base_id: table.base_id, similarity_rule: table.similarity_rule,
+      rounding_mode: table.rounding_mode, rounding_rules: table.rounding_rules,
       products: table.products.map((p) => ({ id: p.id, company: p.company_name, name: p.name, is_self: p.is_self })),
       rows: table.groups.flatMap((g) => g.rows.map((r) => ({ group: g.label, field: r.label, differs: r.differs, best: r.best, worst: r.worst,
         values: Object.fromEntries(table.products.map((p) => { const c = r.cells[p.id]; return [p.id, c.source.kind === "clause" ? c.display + (/有分級/.test(c.source.label) ? "（有分級，這是最高一級）" : "") : `${c.display}（${c.source.kind_label}）`]; })) }))),

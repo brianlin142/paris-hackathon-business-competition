@@ -14,7 +14,14 @@
   R.SPEC = SPEC;
   const raw = (p, k) => { if (k === "declared") return R.latestRate(p.id); return k.split(".").reduce((o, x) => (o == null ? o : o[x]), p); };
   const val = (p, k) => { const r = S.reviews[p.id] && S.reviews[p.id][k]; if (r && r.v != null) return r.v; const x = raw(p, k); return Array.isArray(x) ? x.join("、") : x; };
-  const show = (x) => (x == null || x === "" ? "—" : typeof x === "number" ? (Number.isInteger(x) ? String(x) : x.toFixed(2)) : String(x));
+  const show = (x, metric, opts) => {
+    if (x == null || x === "") return "—";
+    if (typeof x === "number") {
+      if (metric && window.DecimalRules) return window.DecimalRules.formatMetric(x, metric, opts);
+      return Number.isInteger(x) ? String(x) : x.toFixed(2);
+    }
+    return String(x);
+  };
   R.specVal = val; R.specShow = show;
 
   // 商品清單、商品詳細、並排比較在 js/pages.js；全站搜尋、AI 引用 [P01]、通知點到商品時，一律開新的商品詳細頁
@@ -26,12 +33,17 @@
 
   // ================= F. RATES & FUNDS =================
   // 真實宣告利率的規則摘要：各家代表商品的最新利率、最高者、近 7 個月有調整的公司
+  const fmtDeclared = (v, opts) => {
+    if (v == null || isNaN(v)) return "—";
+    if (window.DecimalRules) return window.DecimalRules.formatMetric(v, "declared_rate", Object.assign({ unit: "" }, opts));
+    return Number(v).toFixed(2);
+  };
   const rateSummary = R.rateSummary = () => {
     const X = D.RATES_REAL, mo = +X.latest.slice(5);
     const d = X.dist.slice().sort((a, b) => b.med - a.med);
     const en = window.I18N.lang === "en";
-    const ex = X.movers.filter((m, i, a) => a.findIndex((x) => x.co === m.co && x.name === m.name) === i).slice(0, 2).map((m) => T("{co}「{name}」{from}% → {to}%", { co: R.coName(m.co), name: m.name, from: m.from, to: m.to })).join(en ? "; " : "、");
-    return T("{m}各公司中位數最高為{hi} {hv}%、最低為{lo} {lv}%；市場中位數 {med}%（{n} 張）。", { m: `${mo} 月`, hi: R.coName(d[0].co), hv: d[0].med.toFixed(2), lo: R.coName(d[d.length - 1].co), lv: d[d.length - 1].med.toFixed(2), med: X.market.med, n: X.market.n }) + (en ? " " : "") +
+    const ex = X.movers.filter((m, i, a) => a.findIndex((x) => x.co === m.co && x.name === m.name) === i).slice(0, 2).map((m) => T("{co}「{name}」{from}% → {to}%", { co: R.coName(m.co), name: m.name, from: fmtDeclared(m.from, { company: m.co }), to: fmtDeclared(m.to, { company: m.co }) })).join(en ? "; " : "、");
+    return T("{m}各公司中位數最高為{hi} {hv}%、最低為{lo} {lv}%；市場中位數 {med}%（{n} 張）。", { m: `${mo} 月`, hi: R.coName(d[0].co), hv: fmtDeclared(d[0].med, { company: d[0].co }), lo: R.coName(d[d.length - 1].co), lv: fmtDeclared(d[d.length - 1].med, { company: d[d.length - 1].co }), med: fmtDeclared(X.market.med, { mode: "unified" }), n: X.market.n }) + (en ? " " : "") +
       (X.last_change ? (X.movers.length ? T("最近一次有調整是 {d}，例如{ex}。", { d: X.last_change, ex }) : T("最近一次有調整是 {d}。", { d: X.last_change })) : T("近 {n} 個月都沒有調整。", { n: D.RATE_MONTHS.length }));
   };
 })();

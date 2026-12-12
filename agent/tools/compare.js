@@ -3,6 +3,7 @@
  *   similar_products：依「相似」規則（F65）找商品；投資標的用 CompareCore.similarFunds（spec 47）。
  *   ui_action：操作網站的動作（開比較表、加入／移除、只看差異、字體、投影、匯出、換規則、換頁）。只回傳動作描述（ui_action 欄位），
  *              執行迴圈收進 final.actions，由前端照做；只改網址參數與設定，不改資料（R14），所以算唯讀。 */
+import "../../js/decimal-rules.js";
 import "../../js/compare-core.js";
 import { site, docs } from "../../api/_agent/data.js";
 
@@ -14,12 +15,12 @@ const err = (e) => ({ error: e.message || String(e), refs: [] });
 
 export const compare_table = {
   name: "compare_table", readOnly: true,
-  description: "產生比較表（2–10 張，程式算的；跟網頁上的比較表同一份數字）：費用（前收、後收每月費率逐年、後收每月定額；「見條款」是條件太複雜、沒有單一數字）、解約費用收取年限與逐年費率、佣金率、break-even、保障、機制。kind=funds 時比投資標的（T01…，模擬資料）。每格附來源類別（條款、模擬、假設）。",
+  description: "產生比較表（2–10 張，程式算的；跟網頁上的比較表同一份數字）：費用（前收、後收每月費率逐年、後收每月定額；「見條款」是條件太複雜、沒有單一數字）、解約費用收取年限與逐年費率、佣金率、break-even、保障、機制。kind=funds 時比投資標的（T01…，模擬資料）。每格附來源類別（條款、模擬、假設），可選 rounding_mode（company 依各公司慣例，預設；unified 統一基準）。",
   schema: { type: "object", additionalProperties: false, required: ["ids"], properties: {
-    ids: { type: "array", minItems: 2, maxItems: CC.MAX, items: { type: "string" } }, kind: { type: "string", enum: ["insurance", "funds"] }, rule: { type: "string", enum: ROLES } } },
-  run({ ids, kind = "insurance", rule }) {
+    ids: { type: "array", minItems: 2, maxItems: CC.MAX, items: { type: "string" } }, kind: { type: "string", enum: ["insurance", "funds"] }, rule: { type: "string", enum: ROLES }, rounding_mode: { type: "string", enum: ["company", "unified"] } } },
+  run({ ids, kind = "insurance", rule, rounding_mode }) {
     try {
-      const t = kind === "funds" ? CC.buildFunds(ids, { rule }) : CC.build(products(), ids, { meta: site().meta, rule, docs: docs() });
+      const t = kind === "funds" ? CC.buildFunds(ids, { rule, roundingMode: rounding_mode }) : CC.build(products(), ids, { meta: site().meta, rule, docs: docs(), roundingMode: rounding_mode });
       return { table: CC.compact(t), refs: t.products.map((p) => p.id) };
     } catch (e) { return err(e); }
   },

@@ -4,7 +4,7 @@
 
 ## 現在
 
-- **現在在做什麼**：2026-12-11 依 Chris 的比較表規格（`docs/changes/spec-比較表功能.md`）改版比較表、加小助手（F58–F67）**已完成**，計畫與步驟在 `docs/plan-比較表.md`；9 個待確認用工程預設，等 Chris 與精算確認（README 第 8 節）。之前的 ballast-server 部署（F52–F57）本機部分已完成，伺服器上部署待 Brian。
+- **現在在做什麼**：2026-12-12 完成台灣 17 家壽險公司小數位數與取位規則實地查核並全站套用（`js/decimal-rules.js`、`#compare` 雙模式切換與 17 家規則對照表、商品／市場／首頁／AI 助理／製圖助手一致化）；前一日（2026-12-11）依 Chris 的比較表規格（`docs/changes/spec-比較表功能.md`）改版比較表、加小助手（F58–F67）**已完成**，計畫與步驟在 `docs/plan-比較表.md`；9 個待確認用工程預設，等 Chris 與精算確認（README 第 8 節）。之前的 ballast-server 部署（F52–F57）本機部分已完成，伺服器上部署待 Brian。
 - **已經完成的大項**：聊天與檔案存伺服器（F28–F32）；正式網站改回 Brian 的 Vercel（F33–F35，2026-11-28 切換完成，聊天同步正常）；秘密設定檔、模型出口、知識庫、agent、Agent 模式介面、三個 skill（F36–F48、F51；知識庫 2026-11-28 用真資料建好）。
 - **下一步**：
   1. 上伺服器部署並驗收（`部署說明.md`「ballast-server」）；Brian 填伺服器的 `.env`。
@@ -14,6 +14,19 @@
   5. 2026-12-05 複賽工作坊（至少半數組員出席）；2026-12-07 – 12-24 複賽收件。
 
 ## 紀錄（新的在上）
+
+### 2026-12-12 台灣 17 家壽險公司小數位數規則研究與全站套用
+- **背景與法規／同業查核**：原本 `js/compare-core.js` 的工程預設把外幣商品的所有費率一律補到 4 位小數（例如 `7.5%` → `7.5000%`、`4.35%` → `4.3500%`），且各頁面顯示小數位不一致。實地查核金管會／壽險公會／投信投顧公會規範（`law.lia-roc.org.tw` FL026720／FL040352／FL075254、SITCA 揭露標準）與全站 17 家壽險公司官網、條款與 DM（`life.cardif.com.tw`、`firstlife.com.tw`、`pcalife.com.tw`、`cathaylife.com.tw`、`kgilife.com.tw`、`life.chubb.com`、`178.taiwanlife.com`、`nanshanlife.com.tw`、`transglobe.com.tw`、`fglife.com.tw`、`aia.com.tw`、`my.tcb-life.com.tw`、`ec.yuantalife.com.tw` 等）：
+  - 台灣法規並未規定「台幣費率 2 位、外幣費率 4 位」；實務上費率／利率精度取決於**指標類型 × 公司揭露慣例**，幣別主要影響**金額**（台幣四捨五入至整數元、外幣多至小數第 2 位分或依各公司 DM 慣例）。
+  - 台灣業界標準：宣告／預定利率固定 2 位補零（台幣與外幣相同）；前收／解約／佣金費率最多 2 位去尾零；後收／月管理與保管費最多 4 位去尾零（保留 `0.1458%`、`0.0125%`、`0.08%`、`0.042%`）；投資標的費率與報酬率依 SITCA 固定 2 位補零；公司財務／繼續率 KPI 固定 2 位。
+  - 驗證到的公司差異：法巴人壽（非零解約費率 1 位補零如 `7.0%`、零值為 `0%`、月帳戶管理費非零 4 位如 `0.1458%`）、第一金人壽（宣告利率台幣／外幣皆固定 4 位如 `2.1650%`、`4.3500%`）、保誠人壽（利變宣告 2 位、分紅儲存生息 4 位、美元 DM 試算整數而實際給付 2 位）、新光人壽（美元 DM 金額固定 2 位補 `.00`）、國泰人壽（帳戶／保單行政費非零至少 1 位並保留月費至 4 位如 `1.0%`、`0.08%`、`0.042%`，預定附加費用率固定 1 位、類全委撥回單位數小數第 5 位無條件捨去）、安達／富邦（月定額撥回 4 位四捨五入；安達保管費至 4 位）等。
+- **共用規則引擎與核心整合**：
+  - 新增 `js/decimal-rules.js`（瀏覽器 `window.DecimalRules`／Node `globalThis.DecimalRules`），內建 10 種指標預設（`METRIC_DEFAULTS`）、全站 17 家公司完整設定檔（`COMPANY_PROFILES`，含中英文摘要、出處與補充備註）、十進位安全取位（`roundNum`）與雙模式：`company`（預設，依各公司標示規則）及 `unified`（統一台灣業界比較基準）。
+  - `js/compare-core.js`、`js/api.js`、`agent/tools/compare.js`、`agent/tools/data.js` 整合 `DecimalRules`（與 F68 逐年解約費率、F70 逐年後收每月費率、F65 相似規則並存），支援 `roundingMode`（agent `compare_table` 支援 `rounding_mode`），每格保留原始未取位 `value` 並附 `c.rule`、`T.rounding_mode`、`T.rounding_rules`、`T.company_rules`。
+- **全站畫面套用與介面**：
+  - 比較表（`js/compare.js`、`index.html`、`js/i18n-en.js`）：維持主表乾淨不加常駐說明列；在「取位與來源」面板加入雙模式切換（存 localStorage `radar-compare-rounding-v1`）、當表公司規則對照表及可展開的全站 17 家公司標示規則；點格子側邊面板與 A3 列印頁尾顯示取位依據標籤（公司慣例／台灣業界標準／統一比較基準）與官方出處，補齊英文翻譯。
+  - 全站一致化：套用到 `js/components.js`（`UI.SPEC_METRIC`、`UI.specValue`、`UI.renderDiffTable`）、`js/pages.js`（商品詳細頁附規則 tooltip 與一行公司規則 `.note`、商品開發工具改用統一取位與 `step="0.01"`）、`views-product.js`、`views-market.js`（宣告利率、費用中位數、公司 KPI、匯出四分位數消除浮點插值尾數）、`js/home.js`、`views-ai.js`、`js/chartlab.js`（保留整數計數與 3 位小數 `macro_cbc`）。
+- **測試與文件**：新增 `tools/test_decimal_rules.mjs`（DR01–DR25 共 25 項），更新 `tools/test_compare.mjs`（149 項），並更新 `ARCHITECTURE.md` 與 `docs/architecture/*.md`（`scripts/check_architecture.py` 通過）。
 
 ### 2026-12-12 比較表的後收費用接上條款附表（F70，spec 13）
 - 使用者要求把 `docs/spec-比較表功能.md` 照步驟做完、不要跟另一個 Claude 工作階段撞到。對照後步驟 0–12 都做完了，缺的是 spec 13「前收、後收分成兩欄」的後收：376 張全部是「條款未載明」。在獨立的 worktree、分支 `feature/back-fee` 上做，沒有動主資料夾裡未 commit 的檔案。

@@ -246,7 +246,10 @@
       st.table = r.data;
       if (!v.isConnected) return;
       drawTable(v);
-      if (st.tab === "ins") quotes();   // 先把原文段落資料讀進來，點格子時不用等
+      if (st.tab === "ins") {
+        quotes();   // 先把原文段落資料讀進來，點格子時不用等
+        r.data.products.slice(0, 6).filter((p) => p.docs && p.docs.clause).forEach((p) => pdfHead(p.id, "clause", "low").catch(() => {}));   // 條款先在背後讀好（F78）
+      }
     } catch (e) {
       wrap.innerHTML = window.UI.errorHTML(e);
       const b = wrap.querySelector("[data-retry]"); if (b) b.onclick = () => loadTable(v);
@@ -419,59 +422,109 @@
       <div class="cx-src" id="cxSrc">${link}</div>`,
       mount: (el) => {
         const box = el.querySelector("#cxSrc");
+        if (link) loadPdf(pid, pdfArgs.doc).then((d) => d.getPage(Math.min(s.page || 1, d.numPages))).catch(() => {});   // 面板一開就先讀，點連結時多半已經好了（F78）
         if (link) box.firstElementChild.onclick = () => openPdf(Object.assign({}, pdfArgs, { hl: s.hl, find: k === "ai" ? s.excerpt : null }));
         else kbLink(box, p, row);
       } });
   }
 
-  // ================= 網站裡的 PDF 檢視器（F69） =================
-  // 經 /api/pdf 轉送（pdf.js 不能跨網域讀保險公司的檔），整份一頁接一頁往下捲，開到指定的那一頁；hl 是原文段落的螢光底（0–1 比例座標）。
-  // 載入失敗（網站擋、檔太大）時只留「開原檔」。
+  // ================= 網站裡的 PDF 檢視器（F69、F78） =================
+  // 經 /api/pdf 轉送（pdf.js 不能跨網域讀保險公司的檔）。分段抓：第一段放得下整份條款；更大的檔（說明書最大 18 MB）只抓要看的那幾頁用到的段落。
+  const PDF_HEAD = 1280 * 1024, PDF_PART = 512 * 1024, PDF_WAIT = 30000;   // 前兩個跟 api/pdf.js 的 HEAD、PART 一樣
+  const pdfHeads = new Map(), pdfDocs = new Map(), pdfBlocked = new Set();   // key 是「商品|文件」；pdfBlocked 是正式網站抓不到的（F74）
+  async function pdfPart(pid, doc, k, size, priority = "auto") {
+    const url = `/api/pdf?id=${encodeURIComponent(pid)}&doc=${encodeURIComponent(doc)}&part=${k}${k ? `&size=${size}` : ""}`;
+    const get = async () => {
+      const r = await fetch(url, { priority });
+      if (!r.ok) { const j = await r.json().catch(() => ({})); throw Object.assign(new Error(j.error || "http"), { code: j.error }); }
+      return { buf: new Uint8Array(await r.arrayBuffer()), size: +r.headers.get("x-pdf-size") };
+    };
+    try { return await get(); } catch (e) { if (e.code && e.code !== "upstream_error") throw e; return get(); }   // 連線不穩再試一次
+  }
+  /** 記住 Promise，失敗的不留（下次重試）；超過 max 丟掉最舊的。 */
+  function keep(map, key, max, make, drop) {
+    let p = map.get(key); if (p) { map.delete(key); map.set(key, p); return p; }
+    p = make(); map.set(key, p); p.catch(() => { if (map.get(key) === p) map.delete(key); });
+    if (map.size > max) { const [k0, p0] = map.entries().next().value; map.delete(k0); if (drop) p0.then(drop, () => {}); }
+    return p;
+  }
+  const pdfHead = (pid, doc, priority) => keep(pdfHeads, `${pid}|${doc}`, 12, () => pdfPart(pid, doc, 0, 0, priority).catch((e) => { if (e.code === "blocked") pdfBlocked.add(`${pid}|${doc}`); throw e; }));
+  /** 商品文件 → pdf.js 的文件物件；同一份只開一次（換格子再開不用重讀）。 */
+  const loadPdf = (pid, doc) => keep(pdfDocs, `${pid}|${doc}`, 4, async () => {
+    const [head] = await Promise.all([pdfHead(pid, doc), R.loadScript(R.LIB.pdf)]);
+    const lib = window.pdfjsLib; lib.GlobalWorkerOptions.workerSrc = R.LIB.pdfw;
+    if (head.size <= PDF_HEAD) return lib.getDocument({ data: head.buf.slice() }).promise;   // slice：pdf.js 會把資料整塊移走
+    const parts = new Map(), range = new lib.PDFDataRangeTransport(head.size, head.buf.slice());
+    const part = (k) => (k === 0 ? Promise.resolve(head) : keep(parts, k, Infinity, () => pdfPart(pid, doc, k, head.size)));
+    const at = (pos) => (pos < PDF_HEAD ? 0 : 1 + Math.floor((pos - PDF_HEAD) / PDF_PART)), startOf = (k) => (k === 0 ? 0 : PDF_HEAD + (k - 1) * PDF_PART);
+    // pdf.js 開檔時一定會讀檔尾的目錄與檔頭附近的頁面清單，而且讀完一段才知道下一段：先同時抓這幾段（一次最多 4 個連線，不塞爆保險公司網站），不用一段等一段
+    const last = at(head.size - 1), ahead = [...new Set([last, 1, last - 1, 2, last - 2, 3, last - 3, 4, last - 4, 5])].filter((k) => k > 0 && k <= last);
+    const pull = async () => { while (ahead.length) await part(ahead.shift()).catch(() => {}); };
+    for (let i = 0; i < 4; i++) pull();
+    const task = lib.getDocument({ range, disableAutoFetch: true, disableStream: true });
+    range.requestDataRange = async (begin, end) => {
+      try {
+        const ks = []; for (let k = at(begin); k <= at(end - 1); k++) ks.push(k);
+        const got = await Promise.all(ks.map(part)), out = new Uint8Array(end - begin);
+        got.forEach(({ buf }, i) => { const s0 = startOf(ks[i]), a = Math.max(begin, s0), b = Math.min(end, s0 + buf.length); out.set(buf.subarray(a - s0, b - s0), a - begin); });
+        range.onDataRange(begin, out);
+      } catch (e) { pdfDocs.delete(`${pid}|${doc}`); task.destroy(); }   // 抓不到就整份作廢，檢視器顯示打不開、下次重新讀
+    };
+    return task.promise;
+  }, (d) => d.destroy());
+
+  // 先畫要看的那一頁，其他頁捲到附近才讀；hl 是原文段落的螢光底（0–1 比例座標）。打不開或超過 PDF_WAIT 就給「開原檔」。
   async function openPdf({ pid, doc, page, url, name, hl, find }) {
     const raw = url ? url.replace(/#.*$/, "") : "";
+    if (raw && pdfBlocked.has(`${pid}|${doc}`)) { window.open(url, "_blank", "noopener"); return; }   // 已經知道這裡打不開：直接開保險公司的原檔
+    const orig = (cls) => (raw ? `<a class="btn ${cls}" href="${esc(url)}" target="_blank" rel="noopener noreferrer">${t("開原檔")} ↗</a>` : "");
     const body = R.openTop({ title: `<span data-i18n-skip>${esc(name)}</span>`, cls: "cx-pdf",
-      body: `<div class="cx-pdf-bar"><span class="cx-pdf-pg tnum" id="cxPdfPg"></span>${raw ? `<a class="btn ghost" href="${esc(url)}" target="_blank" rel="noopener noreferrer">${t("開原檔")} ↗</a>` : ""}</div><div class="cx-pdf-view" id="cxPdfView"><div class="cx-pdf-msg">${t("載入中…")}</div></div>` });
+      body: `<div class="cx-pdf-bar"><span class="cx-pdf-pg tnum" id="cxPdfPg"></span>${orig("ghost")}</div><div class="cx-pdf-view" id="cxPdfView"><div class="cx-pdf-msg">${t("載入中…")}</div></div>` });
     const view = body.querySelector("#cxPdfView"), pg = body.querySelector("#cxPdfPg");
     const alive = () => document.body.contains(view);
-    let pdf;
-    try {
-      await R.loadScript(R.LIB.pdf);
-      const lib = window.pdfjsLib; lib.GlobalWorkerOptions.workerSrc = R.LIB.pdfw;
-      pdf = await lib.getDocument({ url: `/api/pdf?id=${encodeURIComponent(pid)}&doc=${encodeURIComponent(doc)}` }).promise;
-    } catch (e) {
-      if (alive()) view.innerHTML = `<div class="cx-pdf-msg">${t("這份 PDF 沒辦法在這裡打開")}</div>`;
-      return;
-    }
-    if (!alive()) return;
-    const n = pdf.numPages, target = Math.min(Math.max(1, page || 1), n), W = Math.min(view.clientWidth - 32, 900), marks = {};
+    let pdf, n, target, vp0, timer; const marks = {};
     (hl || []).forEach((h) => { marks[h.page] = h.rects; });
-    // 沒有事先算好的位置（工作台的引用原文，F72）：在那一頁的文字裡找，畫螢光底
-    if (find && !(hl && hl.length)) { try { const r = await findRects(await pdf.getPage(target), find); if (r.length) marks[target] = r; } catch (e) { /* 找不到就只開到那一頁 */ } if (!alive()) return; }
+    try {
+      const ready = (async () => {
+        pdf = await loadPdf(pid, doc); n = pdf.numPages; target = Math.min(Math.max(1, page || 1), n);
+        const pp = await pdf.getPage(target); vp0 = pp.getViewport({ scale: 1 });
+        // 沒有事先算好的位置（工作台的引用原文，F72）：在那一頁的文字裡找，畫螢光底；找不到就只開到那一頁
+        if (find && !(hl && hl.length)) { const rs = await findRects(pp, find).catch(() => []); if (rs.length) marks[target] = rs; }
+      })();
+      await Promise.race([ready, new Promise((_, no) => { timer = setTimeout(() => no(new Error("timeout")), PDF_WAIT); })]);
+    } catch (e) {
+      pdfHeads.delete(`${pid}|${doc}`); pdfDocs.delete(`${pid}|${doc}`);   // 卡住的不留，下次重新讀
+      if (alive()) view.innerHTML = `<div class="cx-pdf-msg"><div>${t("這份 PDF 沒辦法在這裡打開")}</div>${orig("primary")}</div>`;
+      return;
+    } finally { clearTimeout(timer); }
+    if (!alive()) return;
+    const W = Math.min(view.clientWidth - 32, 900), slots = [];
+    const size = (sl, vp) => { sl.d.style.height = Math.round(vp.height * W / vp.width) + "px"; };
     view.innerHTML = "";
-    const slots = [];
     for (let i = 1; i <= n; i++) {
-      const pp = await pdf.getPage(i); if (!alive()) return;
-      const vp = pp.getViewport({ scale: 1 }), scale = W / vp.width;
-      const d = document.createElement("div"); d.className = "cx-pdf-page"; d.dataset.n = i;
-      d.style.width = W + "px"; d.style.height = Math.round(vp.height * scale) + "px";
+      const d = document.createElement("div"), sl = { d, done: false }; d.className = "cx-pdf-page"; d.dataset.n = i; d.style.width = W + "px"; size(sl, vp0);   // 先照要看的那一頁的大小排，讀到那一頁再改
       d.innerHTML = (marks[i] || []).map(([x0, y0, x1, y1]) => `<i class="cx-pdf-hl" style="left:${x0 * 100}%;top:${y0 * 100}%;width:${(x1 - x0) * 100}%;height:${(y1 - y0) * 100}%"></i>`).join("");
-      view.appendChild(d); slots.push({ d, pp, scale, done: false });
+      view.appendChild(d); slots.push(sl);
     }
-    const draw = (sl) => {
-      if (sl.done) return; sl.done = true;
-      const dpr = Math.min(window.devicePixelRatio || 1, 2), vp = sl.pp.getViewport({ scale: sl.scale * dpr });
-      const c = document.createElement("canvas"); c.width = vp.width; c.height = vp.height;
-      sl.d.prepend(c); sl.pp.render({ canvasContext: c.getContext("2d"), viewport: vp });
+    const draw = async (i) => {
+      const sl = slots[i - 1]; if (sl.done) return; sl.done = true;
+      try {
+        const pp = await pdf.getPage(i); if (!alive()) return;
+        const vp1 = pp.getViewport({ scale: 1 }), h0 = sl.d.offsetHeight, above = sl.d.offsetTop + h0 <= view.scrollTop; size(sl, vp1);
+        if (above) view.scrollTop += sl.d.offsetHeight - h0;   // 上面的頁變高變矮時，正在看的地方不跳
+        const vp = pp.getViewport({ scale: W / vp1.width * Math.min(window.devicePixelRatio || 1, 2) }), c = document.createElement("canvas"); c.width = vp.width; c.height = vp.height;
+        sl.d.prepend(c); await pp.render({ canvasContext: c.getContext("2d"), viewport: vp }).promise;
+      } catch (e) { sl.done = false; const c = sl.d.querySelector("canvas"); if (c) c.remove(); }   // 這一頁沒讀到：再捲過來時重試
     };
-    const io = new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) draw(slots[+e.target.dataset.n - 1]); }), { root: view, rootMargin: "800px 0px" });
-    slots.forEach((sl) => io.observe(sl.d));
     const show = () => { const y = view.scrollTop + view.clientHeight / 3; let cur = 1; slots.forEach((sl, i) => { if (sl.d.offsetTop <= y) cur = i + 1; }); pg.textContent = t("第 {n} 頁／共 {m} 頁", { n: cur, m: n }); };
     view.addEventListener("scroll", show, { passive: true });
     // 捲到螢光底那一塊（在畫面上方約四分之一）；沒有螢光底就捲到那一頁的頂端
     const sl = slots[target - 1], first = (marks[target] || [])[0];
-    draw(sl);
     view.scrollTop = sl.d.offsetTop + (first ? first[1] * sl.d.offsetHeight - view.clientHeight / 4 : -12);
     show();
+    await draw(target); if (!alive()) return;   // 要看的那一頁先畫完，再畫旁邊的
+    const io = new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) draw(+e.target.dataset.n); }), { root: view, rootMargin: "800px 0px" });
+    slots.forEach((x) => io.observe(x.d));
   }
 
   R.openClausePdf = openPdf;

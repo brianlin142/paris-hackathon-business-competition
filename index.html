@@ -1250,12 +1250,12 @@ html[data-fs="l"] .cx { --cx-fs: 16px; }
 .modal.cx-pdf .sheet-b { padding: 0; gap: 0; overflow: hidden; flex: 1; min-height: 0; }
 .cx-pdf-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 16px; border-bottom: 1px solid var(--line); }
 .cx-pdf-pg { color: var(--ink-2); font-size: 14px; }
-.cx-pdf-view { position: relative; flex: 1; min-height: 0; overflow: auto; background: #5b5f63; padding: 16px; display: flex; flex-direction: column; align-items: center; gap: 12px; }
+.cx-pdf-view { position: relative; flex: 1; min-height: 0; overflow: auto; overflow-anchor: none; background: #5b5f63; padding: 16px; display: flex; flex-direction: column; align-items: center; gap: 12px; }
 .cx-pdf-page { position: relative; flex: none; background: #fff; box-shadow: 0 1px 4px rgba(0,0,0,.35); }
 .cx-pdf-page canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
 .cx-pdf-hl { position: absolute; z-index: 1; background: rgba(255, 214, 0, .38); mix-blend-mode: multiply; border-radius: 2px; pointer-events: none; animation: cxHl 1.6s ease-out 1; }
 @keyframes cxHl { 0%, 30% { background: rgba(255, 170, 0, .7); box-shadow: 0 0 0 3px rgba(255, 170, 0, .35); } 100% { background: rgba(255, 214, 0, .38); box-shadow: none; } }
-.cx-pdf-msg { color: #fff; margin: auto; font-size: 15px; }
+.cx-pdf-msg { color: #fff; margin: auto; font-size: 15px; display: flex; flex-direction: column; align-items: center; gap: 16px; }
 .cx-ai .md { font-size: 15px; }
 
 /* 相似商品工作台（F72，js/workbench.js） */

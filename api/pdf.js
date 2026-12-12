@@ -1,5 +1,8 @@
 /* api/pdf.js — 條款／說明書 PDF 轉送（F69：比較表在網站裡開 PDF、畫螢光底）
- *   GET /api/pdf?id=P400&doc=clause|prospectus  → application/pdf
+ *   GET /api/pdf?id=P400&doc=clause|prospectus            → 整份 application/pdf（超過 MAX 回 too_large）
+ *   GET /api/pdf?id=…&doc=…&part=0                         → 第一段（HEAD 位元組），x-pdf-size 是整份大小
+ *   GET /api/pdf?id=…&doc=…&part=k&size=整份大小            → 第 k 段（每段 PART）；大小跟第一段不一樣回 409（檔案換過）
+ * 分段是給檢視器用的（F78）：大檔只抓要看的那幾頁，也不受 Vercel 4.5 MB 上限。段落編號放在網址裡，CDN 才會快取（帶 Range 標頭的請求不快取）。
  * 只送 data/clauses/clauses.json 與 data/prospectus/prospectus.json 裡記的那一份（不收任意網址）。
  * 本機有下載好的檔（data/clauses/pdf/<id>.pdf、說明書的 file 欄）就直接讀；沒有（Vercel 上）時，放在網站檔案空間的（data/pdf-hosted.json，F74）從那裡讀，
  * 其他的向保險公司網站抓，交給 CDN 快取。
@@ -12,8 +15,16 @@ import { docs } from "./_agent/data.js";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 export const MAX = 4.4 * (1 << 20);   // Vercel 函式回應上限 4.5 MB；超過就請使用者開原檔
+export const HEAD = 1280 * 1024, PART = 512 * 1024;   // 第一段放得下每一份條款（最大 1.2 MB）；js/compare.js 的 PDF_HEAD、PDF_PART 要一樣
+// 正式網站（Vercel）連不到的：台灣人壽逾時、富邦擋自動抓取（F74）。沒放到檔案空間的直接回 blocked，不讓使用者空等 10 秒
+const BLOCKED = /^https:\/\/www\.(taiwanlife|fubon)\.com\//i;
+const UA = { "user-agent": "Mozilla/5.0 (compatible; product-intel-radar)" };
+const CACHE = "public, max-age=604800, s-maxage=2592000";
 const err = (status, error) => new Response(JSON.stringify({ ok: false, error }), { status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
-const pdf = (buf) => new Response(buf, { status: 200, headers: { "content-type": "application/pdf", "cache-control": "public, max-age=86400, s-maxage=604800", "x-content-type-options": "nosniff" } });
+const pdf = (buf) => new Response(buf, { status: 200, headers: { "content-type": "application/pdf", "cache-control": CACHE, "x-content-type-options": "nosniff" } });
+/** 第 k 段的範圍 [起, 迄)。 */
+export const span = (k) => (k === 0 ? [0, HEAD] : [HEAD + (k - 1) * PART, HEAD + k * PART]);
+const piece = (buf, size) => new Response(buf, { status: 200, headers: { "content-type": "application/octet-stream", "cache-control": CACHE, "x-content-type-options": "nosniff", "x-pdf-size": String(size) } });
 const isPdf = (b) => b && b.length > 1000 && b.subarray(0, 4).toString() === "%PDF";
 
 let _hosted = null;
@@ -33,13 +44,42 @@ export function target(id, doc) {
   return x && x.status === "ok" && x.url ? { url: x.url, local: resolve(ROOT, "data/clauses/pdf", id + ".pdf") } : null;
 }
 
+/** 從網址抓第 k 段 → { buf, size }；對方不支援分段（回 200 整份）就自己切。 */
+async function fetchPart(from, k) {
+  const [a, b] = span(k);
+  const up = await fetch(from, { headers: { ...UA, range: `bytes=${a}-${b - 1}` }, redirect: "follow", signal: AbortSignal.timeout(20000) });
+  if (!up.ok) throw new Error("upstream_" + up.status);
+  const buf = Buffer.from(await up.arrayBuffer());
+  if (up.status !== 206) return { buf: buf.subarray(a, b), size: buf.length };
+  const m = /^bytes (\d+)-\d+\/(\d+)$/.exec(up.headers.get("content-range") || "");
+  if (!m || +m[1] !== a) throw new Error("bad_range");
+  return { buf, size: +m[2] };
+}
+async function getPart(id, doc, t, k, want) {
+  const send = ({ buf, size }) => {
+    if (k === 0 && !isPdf(buf)) return err(502, "not_pdf");
+    if (k > 0 && size !== want) return err(409, "changed");
+    return buf.length === Math.min(span(k)[1], size) - span(k)[0] ? piece(buf, size) : err(502, "short");
+  };
+  if (t.local) { try { const b = await readFile(t.local); if (isPdf(b)) return send({ buf: b.subarray(...span(k)), size: b.length }); } catch {} }
+  const own = hosted(id, doc);
+  if (!own && process.env.VERCEL && BLOCKED.test(t.url)) return err(502, "blocked");
+  try { return send(await fetchPart(own || t.url, k)); } catch (e) { console.error("[pdf]", own || t.url, "part", k, e.message); return err(502, "upstream_error"); }
+}
+
 export async function GET(req) {
   const u = new URL(req.url), id = u.searchParams.get("id"), doc = u.searchParams.get("doc") || "clause", t = target(id, doc);
   if (!t) return err(404, "not_found");
+  if (u.searchParams.has("part")) {
+    const k = +u.searchParams.get("part"), want = +u.searchParams.get("size");
+    if (!Number.isInteger(k) || k < 0 || (k > 0 && !(Number.isInteger(want) && span(k)[0] < want))) return err(400, "bad_part");
+    return getPart(id, doc, t, k, want);
+  }
   if (t.local) { try { const b = await readFile(t.local); if (isPdf(b)) return pdf(b); } catch {} }
-  const from = hosted(id, doc) || t.url;
+  const own = hosted(id, doc), from = own || t.url;
+  if (!own && process.env.VERCEL && BLOCKED.test(t.url)) return err(502, "blocked");
   try {
-    const up = await fetch(from, { headers: { "user-agent": "Mozilla/5.0 (compatible; product-intel-radar)" }, redirect: "follow", signal: AbortSignal.timeout(20000) });
+    const up = await fetch(from, { headers: UA, redirect: "follow", signal: AbortSignal.timeout(20000) });
     if (!up.ok) return err(502, "upstream_" + up.status);
     const b = Buffer.from(await up.arrayBuffer());
     if (b.length > MAX) return err(502, "too_large");

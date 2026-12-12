@@ -608,5 +608,39 @@ else {
   check("CP21 英文介面：列名與分組都有翻譯", !labels.length, labels.join("、"));
 }
 
+// ---------- CP23 PDF 分段下載（F78） ----------
+{
+  const PDF = await import("../api/pdf.js"), clauses = (await import("../api/_agent/data.js")).docs().clauses, real = globalThis.fetch, env = process.env.VERCEL;
+  const SZ = PDF.HEAD + PDF.PART * 2 + 777, body = Buffer.alloc(SZ); for (let i = 0; i < SZ; i++) body[i] = (i * 31 + (i >> 9)) & 255; body.write("%PDF-1.4\n");
+  const ask = (q) => PDF.GET(new Request("http://x/api/pdf?doc=clause&" + q)), bytes = async (r) => Buffer.from(await r.arrayBuffer());
+  let mode = "range", calls = 0;
+  try {
+    delete process.env.VERCEL; PDF.setHosted({});
+    clauses.P9998 = { status: "ok", url: "https://insurer.example/big.pdf" }; clauses.P9997 = { status: "ok", url: "https://www.taiwanlife.com/portal-api/File/1" };
+    globalThis.fetch = async (u, o) => {
+      calls++;
+      const m = /bytes=(\d+)-(\d+)/.exec((o.headers || {}).range || "");
+      if (mode === "down") return new Response("", { status: 503 });
+      if (mode === "html") return new Response("<html>" + "x".repeat(2000), { status: 200 });
+      if (mode === "whole" || !m) return new Response(body, { status: 200 });
+      const b = body.subarray(+m[1], +m[2] + 1); return new Response(b, { status: 206, headers: { "content-range": `bytes ${m[1]}-${+m[1] + b.length - 1}/${SZ}` } });
+    };
+    for (const md of ["range", "whole"]) {
+      mode = md; const rs = []; for (let k = 0; k < 4; k++) rs.push(await ask(`id=P9998&part=${k}${k ? "&size=" + SZ : ""}`));
+      check(`CP23 分段接起來跟原檔一樣（保險公司${md === "range" ? "支援" : "不支援"}分段），CDN 可以快取`, rs.every((r) => r.status === 200 && r.headers.get("x-pdf-size") === String(SZ) && /s-maxage/.test(r.headers.get("cache-control"))) && Buffer.concat(await Promise.all(rs.map(bytes))).equals(body));
+    }
+    mode = "range";
+    check("CP23 檔案換過（大小不同）回 409；超出範圍、不是整數、沒給大小回 400", (await ask(`id=P9998&part=1&size=${SZ - 5}`)).status === 409 && (await Promise.all(["part=9&size=" + SZ, "part=-1", "part=1.5&size=" + SZ, "part=1", "part=x"].map((q) => ask("id=P9998&" + q)))).every((r) => r.status === 400));
+    mode = "html"; const h = await ask("id=P9998&part=0"); mode = "down"; const d = await ask("id=P9998&part=0"); mode = "range";
+    check("CP23 防護頁、保險公司錯誤都回 502，而且不快取", [h, d].every((r) => r.status === 502 && r.headers.get("cache-control") === "no-store"));
+    process.env.VERCEL = "1"; calls = 0; const b0 = await ask("id=P9997&part=0"), b1 = await ask("id=P9997");
+    check("CP23 正式網站抓不到的公司（F74）直接回 blocked，不去連線", calls === 0 && (await b0.json()).error === "blocked" && (await b1.json()).error === "blocked");
+    PDF.setHosted({ "P9997|clause": "https://x1.public.blob.vercel-storage.com/insurer-pdf/P9997-clause.pdf" });
+    check("CP23 放到檔案空間之後就照常分段讀", (await ask("id=P9997&part=0")).status === 200 && calls === 1);
+  } finally { globalThis.fetch = real; delete clauses.P9998; delete clauses.P9997; PDF.setHosted(null); if (env === undefined) delete process.env.VERCEL; else process.env.VERCEL = env; }
+  const js = readFileSync(resolve(ROOT, "js/compare.js"), "utf8"), m = /PDF_HEAD = (\d+) \* 1024, PDF_PART = (\d+) \* 1024/.exec(js);
+  check("CP23 瀏覽器與伺服器的分段大小一樣", m && +m[1] * 1024 === PDF.HEAD && +m[2] * 1024 === PDF.PART);
+}
+
 console.log(`\n${pass} 通過，${bad} 失敗`);
 process.exit(bad ? 1 : 0);

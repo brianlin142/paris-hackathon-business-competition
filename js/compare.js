@@ -306,15 +306,13 @@
     const tableKind = allRows.length && allRows.every((r) => rk[r.key] && rk[r.key] === rk[allRows[0].key]) ? rk[allRows[0].key] : null;
     const head = `<tr><th class="cx-corner" scope="col">${base ? `<button type="button" class="cx-mark" id="cxMark" aria-label="${t("標示方式")}">${t(MARK[markMode])}</button>` : tableKind ? fmtTag(tableKind) : ""}</th>${ps.map((p) => `<th scope="col" class="cx-h ${cls(p)}">
         <span class="cx-co">${esc(t(p.company_name))}</span>${T.kind === "funds" ? `<span class="cx-name">${esc(p.name)}</span>` : `<a class="cx-name" href="#product?id=${encodeURIComponent(p.id)}">${esc(p.name)}</a>`}</th>`).join("")}</tr>`;
-    const max = {};   // 逐年熱度：同一列所有商品、所有年度的最大值
-    T.groups.forEach((g) => g.rows.filter((r) => r.yearly).forEach((r) => { max[r.key] = Math.max(0.0001, ...ps.flatMap((p) => (r.cells[p.id].cells || []).map((c) => c.value || 0))); }));
     const mark = (r, p) => {
       if (!r.better || r.yearly) return "";
       const up = markMode === "base" ? r.vs_base[p.id] === "better" : r.best.includes(p.id) && r.best.length < ps.length;
       const dn = markMode === "base" ? r.vs_base[p.id] === "worse" : r.worst.includes(p.id) && r.worst.length < ps.length;
       return up ? `<i class="cx-up" aria-label="${t("較有利")}">▲</i>` : dn ? `<i class="cx-dn" aria-label="${t("較不利")}">▼</i>` : "";
     };
-    const heat = (r, c) => `<span class="cx-heat ${r.key === "commission_schedule" ? "com" : ""}" aria-hidden="true">${c.cells.map((x) => `<i style="--h:${((x.value || 0) / max[r.key]).toFixed(3)}"></i>`).join("")}</span>`;
+    const heat = (r, c) => `<span class="cx-heat" aria-hidden="true">${c.cells.map((x) => `<i class="${x.value ? "on" : ""}"></i>`).join("")}</span>`;
     const cell = (r, p) => {
       const c = r.cells[p.id], k = c.source.kind;
       const body = c.missing ? `<span class="cx-miss">${t("條款未載明")}</span>` : r.yearly ? heat(r, c) : `${mark(r, p)}${val(c.display)}`;

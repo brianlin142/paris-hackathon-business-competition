@@ -421,11 +421,10 @@
     const chart = (key === "break_even" || key === "surrender_schedule" || key === "commission_schedule") && yr == null ? beChart(T, pid) : "";
     const formula = key === "break_even" ? T.formulas.break_even : "";   // 解約費率、佣金率「怎麼來的」不放這裡（使用者 2026-12-12 要拿掉），在 ⓘ 說明裡
     const docName = s.doc === "prospectus" ? "說明書" : "條款";
-    // 打開 PDF：在網站裡的檢視器開到那一頁（F69）；有原文段落時，點段落也開，並把段落畫上螢光底
-    const openBtn = s.url ? `<div class="cx-acts top"><button class="btn primary lg" id="cxOpenPdf">${ICON.doc}${s.page ? t("打開{doc} PDF 第 {n} 頁", { doc: t(docName), n: s.page }) : t("打開{doc} PDF", { doc: t(docName) })}</button></div>` : "";
+    // 側邊面板不放「打開 PDF」按鈕（使用者 2026-12-12 要拿掉）；有原文段落時，點段落在網站裡的檢視器開到那一頁並畫螢光底（F69）
     const excerpt = s.excerpt ? `<div class="cx-kb"><h3>${t("條款原文")}</h3><blockquote class="cx-ex-go" role="button" tabindex="0" id="cxExGo"><div class="cx-kb-p">${esc(t(docName))}${s.page ? `　p.${esc(String(s.page))}` : ""}${ICON.doc}</div><p class="cx-ex" data-i18n-skip>${esc(s.excerpt)}</p></blockquote></div>` : "";
     const pdfArgs = { pid, doc: s.doc || "clause", page: s.page, url: s.url, name: `${t(docName)}｜${p.name}` };
-    R.openSheet({ title, cls: "cx-sheet", body: `${openBtn}
+    R.openSheet({ title, cls: "cx-sheet", body: `
       <div class="cx-big ${k === "mock" || k === "assumption" ? "k-soft" : ""}">${c.missing ? `<span class="cx-miss">${t("條款未載明")}</span>` : `<span data-i18n-skip>${esc(tv(Array.isArray(c.value) ? c.display.split("／")[0] + " …" : c.display))}</span>`}${fmtTag(k)}</div>
       <dl class="cx-dl">${dl.map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join("")}</dl>
       ${formula ? `<div class="cx-formula"><h3>${t(key === "break_even" ? "公式" : "怎麼來的")}</h3><p>${esc(t(formula))}</p></div>` : ""}
@@ -433,7 +432,6 @@
       ${excerpt || `<div class="cx-kb" id="cxKb"></div>`}` ,
       mount: (el) => {
         if (!excerpt) kbSnippet(el.querySelector("#cxKb"), p, row);
-        const b = el.querySelector("#cxOpenPdf"); if (b) b.addEventListener("click", () => openPdf(Object.assign({}, pdfArgs, { hl: s.hl })));
         const ex = el.querySelector("#cxExGo");
         if (ex) { const go = () => openPdf(Object.assign({}, pdfArgs, { hl: s.hl })); ex.addEventListener("click", go); ex.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); go(); } }); }
       } });

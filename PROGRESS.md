@@ -15,6 +15,12 @@
 
 ## 紀錄（新的在上）
 
+### 2026-12-12 比較表側邊面板拿掉「打開 PDF 第 N 頁」按鈕
+- 使用者要求：側邊面板最上方的「打開條款／說明書 PDF 第 N 頁」「打開 PDF」按鈕刪掉。`js/compare.js` 刪 `openBtn` 與它的點擊事件，`index.html` 刪只給它用的 `.cx-acts` 樣式，`js/i18n-en.js` 刪兩個字串。
+- 格子的 `source.doc`、`source.page`、`source.url`（`#page=N`）資料不變；有「條款原文」段落時，點段落仍在網站裡開 PDF 翻到那一頁（F69）。
+- `docs/changes/spec-比較表功能.md` 的 29b、「點一下跳到 PDF」、測試同步改成已移除。
+- 整合時的判斷：交辦說「欄頭的條款／說明書小連結保留」，但它們在 a25a47b 已依使用者要求拿掉，這次沒有加回。
+
 ### 2026-12-12 商品說明書資料庫（說明書 PDF 索引）
 - 照 `docs/plan-商品說明書資料庫.md` 新增 `scripts/fetch_prospectus.py`：從官網找「保險商品說明書」PDF、用第一頁商品名稱核對、抽發行年月與文號、每頁全文進 `prospectus.db`（`pages_fts`），預先算比較表欄位的頁碼（`pageOf`，關鍵字在 `data/prospectus/field_keywords.json`）。
 - 結果 222／376（法巴 118／135、國泰 48／51、凱基 38／49、富邦 18／45；台灣人壽官網防火牆擋、其他 8 家沒有條款網址，都是 0）；236 份 PDF、約 1.35 GB 只在本機。逐家覆蓋率與找不到的原因見 `data/prospectus/README.md`。

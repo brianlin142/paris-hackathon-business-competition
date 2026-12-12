@@ -3,7 +3,7 @@
 原生 JS 單頁網站＋7 支 Vercel Function（AI 代理、AI agent、帳號、團隊共享、檔案、知識庫、PDF 轉送），資料來自另一個 repo 的爬蟲匯出的靜態檔 `real-data.js`。
 
 - 最後更新：2026-12-12
-- 對應 commit：`a25a47b`（比較表：欄頭拿掉「條款」「說明書」按鈕）之後的「商品說明書資料庫索引」這個 commit（`scripts/fetch_prospectus.py`、`data/prospectus/`）
+- 對應 commit：`997d319`（商品說明書資料庫索引）之後的「比較表側邊面板拿掉『打開 PDF 第 N 頁』按鈕」這個 commit
 - 更新規則見文末。產品規格看 [README.md](README.md)，進度看 [PROGRESS.md](PROGRESS.md)。
 - 目標：只讀 README、PROGRESS、ARCHITECTURE 就能知道程式的最新狀況。
 

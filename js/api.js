@@ -439,7 +439,7 @@
   const core = () => window.CompareCore || fail("core_missing", "找不到 CompareCore，請確認已載入 js/compare-core.js");
   const realProducts = () => ((window.REAL_DATA || {}).products) || fail("mock_missing", "找不到 REAL_DATA（real-data.js）");
   const wrapCore = (f) => { try { return f(); } catch (e) { throw { code: e.code || "bad_request", message: e.message }; } };
-  // compareTable(ids, { rule, base, extra }) → 比較表資料（docs/plan-比較表.md 2.1）
+  // compareTable(ids, { rule, base, extra, roundingMode }) → 比較表資料（docs/plan-比較表.md 2.1）
   // 條款與說明書的頁碼、逐年解約費率（F68）、文件抓到的各欄位值（F76）：三份靜態 JSON，第一次用到時讀一次；讀不到的格子顯示「條款未載明」
   let docsP = null;
   const getJSON = (u) => fetch(u, { cache: "no-cache" }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
@@ -455,8 +455,8 @@
     return ok(out);
   }
   // extra：工作台的 agent 讀條款得到的欄位（F72），放在第一組
-  async function mockCompareTable(ids = [], o = {}) { const docs = await compareDocs(); return ok(wrapCore(() => core().withExtra(core().build(realProducts(), ids, { meta: (window.REAL_DATA || {}).meta, rule: o.rule, base: o.base, docs }), o.extra))); }
-  function mockFundsTable(ids = [], o = {}) { return ok(wrapCore(() => core().buildFunds(ids, { base: o.base, rule: o.rule }))); }
+  async function mockCompareTable(ids = [], o = {}) { const docs = await compareDocs(); return ok(wrapCore(() => core().withExtra(core().build(realProducts(), ids, { meta: (window.REAL_DATA || {}).meta, rule: o.rule, base: o.base, docs, roundingMode: o.roundingMode }), o.extra))); }
+  function mockFundsTable(ids = [], o = {}) { return ok(wrapCore(() => core().buildFunds(ids, { base: o.base, rule: o.rule, roundingMode: o.roundingMode }))); }
   // similarProducts({ base, rule, limit, companies, kind }) → { rule, base_id, ids, total }；kind "funds" 找相似的投資標的（base 必填）
   function mockSimilarProducts(o = {}) { return ok(wrapCore(() => (o.kind === "funds" ? core().similarFunds(o) : core().similar(realProducts(), o)))); }
   // similarAttrs({ kind, base }) → 工作台可以勾的屬性 [{ key, label, value, available }]（F72）

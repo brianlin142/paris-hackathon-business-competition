@@ -5,7 +5,7 @@
   "scripts": {
     "dev": "node --env-file-if-exists=.env dev-server.js",
     "start": "node --env-file-if-exists=.env server/start.js",
-    "test": "python3 scripts/check_architecture.py && node tools/test_api.js && node tools/test_acct.mjs && node tools/test_sync.mjs && node tools/test_files.mjs && node tools/test_deploy.mjs && node tools/test_env.mjs && node tools/test_agent.mjs && node tools/test_kb.mjs && node tools/test_server.mjs && node tools/test_compare.mjs && python3 -m unittest discover -s kb/tests -t ."
+    "test": "python3 scripts/check_architecture.py && node tools/test_api.js && node tools/test_acct.mjs && node tools/test_sync.mjs && node tools/test_files.mjs && node tools/test_deploy.mjs && node tools/test_env.mjs && node tools/test_agent.mjs && node tools/test_kb.mjs && node tools/test_server.mjs && node tools/test_decimal_rules.mjs && node tools/test_compare.mjs && python3 -m unittest discover -s kb/tests -t ."
   },
   "engines": {
     "node": ">=20"

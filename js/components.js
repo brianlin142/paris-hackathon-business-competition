@@ -6,10 +6,12 @@
  */
 (function () {
   const R = () => window.R;
+  const DR = () => window.DecimalRules;
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const num = (v, d) => (v == null || isNaN(v) ? "—" : Number(v).toLocaleString("zh-TW", d == null ? { maximumFractionDigits: 2 } : { minimumFractionDigits: d, maximumFractionDigits: d }));
   const safeUrl = (u) => (/^https?:\/\//i.test(u || "") ? u : null);
   const t = (s, vars) => window.I18N.t(s, vars); // 介面文字翻譯（js/i18n.js）
+  const locale = () => (window.I18N && window.I18N.lang === "en" ? "en-US" : "zh-TW");
 
   // ---------- 日期：一律顯示台灣時間 YYYY/MM/DD ----------
   const dtf = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Taipei", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
@@ -35,7 +37,31 @@
     mgmt_fee_pct: "管理費(%)", surrender_fee: "解約費用", declared_rate_pct: "宣告利率(%)", guaranteed: "保證條件",
     fund_count: "投資標的數", dividend_type: "分紅方式",
   };
-  const specValue = (v) => (v == null ? "—" : Array.isArray(v) ? v.join("、") : typeof v === "number" ? num(v) : String(v));
+  const SPEC_METRIC = {
+    fee_front_pct: "front_fee",
+    surrender_max_pct: "surrender_rate",
+    mgmt_fee_pct: "back_fee",
+    declared_rate_pct: "declared_rate",
+    predetermined_rate_pct: "predetermined_rate",
+  };
+  const fmtMetric = (v, metric, ctx) => {
+    if (v == null || isNaN(v)) return "—";
+    const o = ctx || {};
+    if (DR()) return DR().formatMetric(v, metric, { company: o.company, currency: o.currency, mode: o.mode, unit: o.unit, locale: locale() });
+    const d = metric === "declared_rate" || metric === "predetermined_rate" || metric === "kpi_rate" ? 2 : null;
+    const u = o.unit !== undefined ? o.unit : "%";
+    return num(v, d) + u;
+  };
+  const specValue = (v, field, ctx) => {
+    if (v == null) return "—";
+    if (Array.isArray(v)) return v.join("、");
+    if (typeof v === "number") {
+      const m = field && SPEC_METRIC[field];
+      if (m) return fmtMetric(v, m, ctx);
+      return num(v);
+    }
+    return String(v);
+  };
   const ASSET_CLASS = { equity: "股票型", bond: "債券型", multi_asset: "多重資產", money_market: "貨幣型" };
 
   // ---------- 載入中與錯誤狀態 ----------
@@ -59,7 +85,14 @@
   const CARDS = new Map(); // id → 事件卡，給轉交、差異等按鈕查資料
   const PCT_METRICS = ["premium_share", "age_60_plus_share"];
   const unitOf = (metric, type) => (PCT_METRICS.includes(metric) || type === "rate_change" ? "%" : metric === "policies" || metric === "policies_mom" ? t(" 件") : "");
-  const fromTo = (d, type) => { const u = unitOf(d.metric, type); return `${num(d.from)}${u} → ${num(d.to)}${u}`; };
+  const fromTo = (d, type, co) => {
+    if (type === "rate_change") {
+      const ctx = co ? { company: co } : { mode: "unified" };
+      return `${fmtMetric(d.from, "declared_rate", ctx)} → ${fmtMetric(d.to, "declared_rate", ctx)}`;
+    }
+    const u = unitOf(d.metric, type);
+    return `${num(d.from)}${u} → ${num(d.to)}${u}`;
+  };
   const DIR = { negative: ["neg", "▼", "不利"], positive: ["pos", "▲", "有利"], neutral: ["neu", "●", "中性"] };
 
   function renderEventCard(card, o = {}) {
@@ -68,9 +101,10 @@
     const lines = (card.impact && card.impact.lines) || [];
     const imp = card.importance >= 5 ? `<span class="ev-imp crit">${t("重大")}</span>` : card.importance === 4 ? `<span class="ev-imp warn">${t("重要")}</span>` : `<span class="ev-imp">${t("一般")}</span>`;
     const cos = (card.companies || []).map((c) => c.name).join("、");
+    const singleCo = (card.companies || []).length === 1 ? card.companies[0].id : undefined;
     const tags = `<div class="ev-tags"><span class="chip ev-type">${esc(t(window.EVENT_TYPE_LABEL[card.type] || card.type))}</span>${imp}${lines.map(lineChip).join("")}${cos ? `<span class="small ink2">${esc(cos)}</span>` : ""}
       <span class="ev-end"><time class="mono small muted" datetime="${esc(card.published_at)}">${fmtDate(card.published_at)}</time>${card.is_mock ? `<span class="tag-sim">${t("模擬資料")}</span>` : ""}</span></div>`;
-    const delta = o.delta && d.from != null && d.to != null ? `<span class="ev-delta tnum">${esc(fromTo(d, card.type))}</span>` : "";
+    const delta = o.delta && d.from != null && d.to != null ? `<span class="ev-delta tnum">${esc(fromTo(d, card.type, singleCo))}</span>` : "";
     const title = `<h3 class="ev-title"><a href="#event?id=${encodeURIComponent(card.id)}">${esc(card.title)}</a>${delta}</h3>`;
     const dir = DIR[card.impact && card.impact.direction] || DIR.neutral;
     const impact = `<div class="ev-impact"><div class="ev-impact-h">${t("對法巴的影響")}</div><p><span class="dir ${dir[0]}" aria-hidden="true">${dir[1]}</span><span class="sr">${t(dir[2])}：</span> ${esc(card.impact && card.impact.text)}</p></div>`;
@@ -85,7 +119,7 @@
     let alert = "";
     if (card.type === "sales_alert" && d.from != null) {
       const period = Array.isArray(d.period) ? d.period.map(fmtDate).join(" → ") : "";
-      alert = `<div class="ev-metric"><span class="ev-big tnum">${esc(fromTo(d, card.type))}</span>${period ? `<span class="small muted">${esc(period)}</span>` : ""}</div>`;
+      alert = `<div class="ev-metric"><span class="ev-big tnum">${esc(fromTo(d, card.type, singleCo))}</span>${period ? `<span class="small muted">${esc(period)}</span>` : ""}</div>`;
       if ((d.suggested_actions || []).length) alert += `<div class="ev-actions"><b>${t("建議動作")}</b><ul>${d.suggested_actions.map((a) => `<li>${esc(a)}</li>`).join("")}</ul></div>`;
     }
     const srcs = (card.sources || []).map((s) => (safeUrl(s.url) ? `<a href="${esc(s.url)}" target="_blank" rel="noopener noreferrer">${esc(s.title)}</a>` : `<span>${esc(s.title || t("模擬資料"))}</span>`)).join("、") || "—";
@@ -97,10 +131,10 @@
     return `<article class="${cls}" ${dataAttr}>${tags}${title}<p class="ev-sum">${esc(card.summary)}</p>${alert}${impact}${diff}${hint}${foot}</article>`;
   }
 
-  function renderDiffTable(rows) {
+  function renderDiffTable(rows, ctx) {
     if (!rows.length) return `<div class="empty">${t("兩個版本沒有差異")}</div>`;
     return `<div class="tw"><table class="t"><thead><tr><th>${t("欄位")}</th><th>${t("舊值")}</th><th>${t("新值")}</th></tr></thead><tbody>${rows.map((r) =>
-      `<tr><td>${esc(t(SPEC_LABEL[r.field] || r.field))}</td><td>${esc(specValue(r.from))}</td><td><b>${esc(specValue(r.to))}</b></td></tr>`).join("")}</tbody></table></div>`;
+      `<tr><td>${esc(t(SPEC_LABEL[r.field] || r.field))}</td><td>${esc(specValue(r.from, r.field, ctx))}</td><td><b>${esc(specValue(r.to, r.field, ctx))}</b></td></tr>`).join("")}</tbody></table></div>`;
   }
   async function toggleDiff(btn, card) {
     const box = btn.nextElementSibling;
@@ -113,7 +147,8 @@
       const d = card.detail;
       const r = await window.API.diffProduct(card.product_ids[0], d.version_from, d.version_to);
       box.dataset.loaded = "1";
-      return renderDiffTable(r.data);
+      const co = (card.companies || []).length === 1 ? card.companies[0].id : undefined;
+      return renderDiffTable(r.data, co ? { company: co } : undefined);
     });
   }
 
@@ -240,7 +275,7 @@
   });
 
   window.UI = {
-    LINE_COLORS, SPEC_LABEL, ASSET_CLASS, STATUS, esc, num, fmtDate, fmtDateTime, specValue, lineName, lineChip, roleName,
+    LINE_COLORS, SPEC_LABEL, SPEC_METRIC, ASSET_CLASS, STATUS, esc, num, fmtDate, fmtDateTime, specValue, lineName, lineChip, roleName,
     loadingHTML, errorHTML, loadInto,
     renderEventCard, renderDiffTable, renderKpis, renderBattlefields,
     openHandoffDialog, renderHandoffList, renderHandoffBoard, renderAiReport,

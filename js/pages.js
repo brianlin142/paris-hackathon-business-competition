@@ -171,7 +171,22 @@
     drawSales(sales, p);
     // 原本標題下方的標籤（險種、幣別、銷售狀態、上市日、自家）改放在規格表最上面
     const base = [["公司", p.company_name], ["自家／競品", isSelf(p) ? t("法巴自家商品") : t("競品")], ["險種", U.lineName(p.line)], ["幣別", p.currency], ["銷售狀態", t(STATUS[p.status] || p.status)], ["上市日", U.fmtDate(p.launch_date)]];
-    spec.innerHTML = `<table class="t kv-t"><tbody>${base.map(([k, val]) => `<tr><th scope="row">${esc(t(k))}</th><td>${esc(val)}</td></tr>`).join("")}${Object.entries(p.latest_specs || {}).map(([k, val]) => `<tr><th scope="row">${esc(t(U.SPEC_LABEL[k] || k))}</th><td>${esc(U.specValue(val))}</td></tr>`).join("")}</tbody></table>`;
+    const specCtx = { company: p.company_id, currency: p.currency };
+    const DR = window.DecimalRules;
+    const isEn = window.I18N && window.I18N.lang === "en";
+    const specTip = (k, val) => {
+      const m = typeof val === "number" && U.SPEC_METRIC && U.SPEC_METRIC[k];
+      if (!m || !DR) return "";
+      const r = DR.resolveRule(m, specCtx);
+      const txt = isEn ? `${r.scopeEn}: ${r.textEn} (${r.sourceEn})` : `${r.scopeZh}：${r.textZh}（${r.sourceZh}）`;
+      return ` title="${esc(txt)}"`;
+    };
+    const coProf = DR && DR.COMPANY_PROFILES && DR.COMPANY_PROFILES[p.company_id];
+    const hasNumericRule = Object.entries(p.latest_specs || {}).some(([k, val]) => typeof val === "number" && U.SPEC_METRIC && U.SPEC_METRIC[k]);
+    const ruleNote = coProf && hasNumericRule
+      ? `<p class="note" style="margin-top:8px">${esc(isEn ? `${coProf.nameEn}: ${coProf.summaryEn}` : `${coProf.nameZh}：${coProf.summaryZh}`)}</p>`
+      : "";
+    spec.innerHTML = `<table class="t kv-t"><tbody>${base.map(([k, val]) => `<tr><th scope="row">${esc(t(k))}</th><td>${esc(val)}</td></tr>`).join("")}${Object.entries(p.latest_specs || {}).map(([k, val]) => `<tr><th scope="row">${esc(t(U.SPEC_LABEL[k] || k))}</th><td${specTip(k, val)}>${esc(U.specValue(val, k, specCtx))}</td></tr>`).join("")}</tbody></table>${ruleNote}`;
     const vs = p.versions || [];
     ver.innerHTML = vs.length ? `<ol class="ver-list">${vs.slice().reverse().map((x, i, arr) => {
       const prev = arr[i + 1];
@@ -183,7 +198,7 @@
       box.hidden = !open; b.setAttribute("aria-expanded", String(open)); b.textContent = t(open ? "收合差異" : "查看與上一版差異");
       if (open && !box.dataset.loaded) {
         const [from, to] = b.dataset.ver.split("|");
-        U.loadInto(box, async () => { const r = await API.diffProduct(p.id, from, to); box.dataset.loaded = "1"; return U.renderDiffTable(r.data); });
+        U.loadInto(box, async () => { const r = await API.diffProduct(p.id, from, to); box.dataset.loaded = "1"; return U.renderDiffTable(r.data, specCtx); });
       }
     }));
     // 相關新聞：和新聞動態是同一份資料（id 相同），點擊直接打開同一個中央彈出視窗；只列近一個月
@@ -201,13 +216,19 @@
 
   // ================= 商品開發：規格定位、機制矩陣 =================
   // 資料是各公司官網條款的規則抽取（投資型）；草案的調整只存在這個瀏覽器分頁，不會寫回資料
-  const NUMS = [["fee_front_pct", "前置費用率", "%"], ["surrender_max_pct", "解約費用上限", "%"]];
+  const NUMS = [["fee_front_pct", "前置費用率", "%", "front_fee"], ["surrender_max_pct", "解約費用上限", "%", "surrender_rate"]];
   const MECHS = [["has_distribution", "提解／撥回"], ["has_stop_profit", "停利機制"], ["has_bonus", "加值給付"],
     ["has_min_death_guarantee", "最低身故保證"], ["has_partial_withdrawal", "部分提領"]];
   const CUR = { twd: "只有台幣", fx1: "單一外幣", multi: "多幣別（3 種以上）" };
   const curKind = (c) => { c = (c || []).filter((x) => x !== "TWD"); return !c.length ? "twd" : c.length >= 3 || c.includes("FX") ? "multi" : "fx1"; };
   const q = (xs, f) => { if (!xs.length) return null; const k = (xs.length - 1) * f, lo = Math.floor(k); return xs[lo] + (xs[Math.min(lo + 1, xs.length - 1)] - xs[lo]) * (k - lo); };
-  const fmt = (x) => (x == null ? "—" : U.num(Math.round(x * 100) / 100));
+  const fmtMetric = (x, metric, opts) => {
+    if (x == null || isNaN(x)) return "—";
+    if (window.DecimalRules) return window.DecimalRules.formatMetric(x, metric, Object.assign({ mode: "unified" }, opts));
+    const d = metric === "declared_rate" ? 2 : null;
+    const u = opts && opts.unit !== undefined ? opts.unit : "%";
+    return U.num(Math.round(x * 100) / 100, d) + u;
+  };
   const dev = { type: null, baseId: null, draft: null };   // 換頁回來時保留草案
 
   const draftFrom = (p) => {
@@ -238,7 +259,7 @@
 
     const drawPos = () => {
       const peers = peersOf().filter((p) => p.id !== dev.baseId), d = dev.draft, N = peers.length;
-      const numRow = ([k, label, unit]) => {
+      const numRow = ([k, label, unit, metric]) => {
         const vals = peers.map((p) => p.specs[k]).filter((x) => typeof x === "number").sort((a, b) => a - b);
         const miss = N - vals.length, x = d[k];
         if (!vals.length) return `<tr><th scope="row">${t(label)}</th><td colspan="3" class="muted">${t("同類商品條款都沒有載明")}</td></tr>`;
@@ -247,9 +268,9 @@
         const rank = x == null ? null : vals.filter((y) => y < x).length + 1, same = x == null ? 0 : vals.filter((y) => y === x).length;
         const flag = x == null ? "" : x > p75 ? `<span class="chip warn">${t("高於 75% 的同類商品")}</span>` : x < p25 ? `<span class="chip good">${t("低於 75% 的同類商品")}</span>` : `<span class="chip">${t("市場中段")}</span>`;
         const bar = `<div class="pos-bar" aria-hidden="true"><span class="pos-range"></span><span class="pos-box" style="left:${P(p25)}%;width:${Math.max(1, P(p75) - P(p25))}%"></span><span class="pos-med" style="left:${P(med)}%"></span>${x == null ? "" : `<span class="pos-me" style="left:${P(x)}%"></span>`}</div>
-          <div class="pos-axis small muted tnum"><span>${fmt(lo)}${unit}</span><span>${t("中位數")} ${fmt(med)}${unit}</span><span>${fmt(hi)}${unit}</span></div>`;
+          <div class="pos-axis small muted tnum"><span>${fmtMetric(lo, metric)}</span><span>${t("中位數")} ${fmtMetric(med, metric)}</span><span>${fmtMetric(hi, metric)}</span></div>`;
         return `<tr><th scope="row">${t(label)}</th>
-          <td><input type="number" step="0.5" min="0" id="dv-${k}" data-num="${k}" value="${x == null ? "" : x}" style="width:5.5em"> ${unit}</td>
+          <td><input type="number" step="0.01" min="0" id="dv-${k}" data-num="${k}" value="${x == null ? "" : x}" style="width:5.5em"> ${unit}</td>
           <td style="min-width:220px">${bar}</td>
           <td class="small">${x == null ? `<span class="muted">${t("輸入數值看位置")}</span>` : `${t("第 {r} 低／{n} 張", { r: rank, n: vals.length })}${same > 1 ? `（${t("{s} 張相同", { s: same })}）` : ""}<div>${flag}</div>`}${miss ? `<div class="note">${t("另有 {m} 張條款未載明", { m: miss })}</div>` : ""}</td></tr>`;
       };
@@ -296,7 +317,7 @@
       const cell = (ps, f) => { const has = ps.filter(f), pct = ps.length ? has.length / ps.length : 0;
         return `<td class="num mx-c" style="--a:${(pct * 0.55).toFixed(2)}" title="${esc(has.slice(0, 6).map((p) => p.name).join("、") + (has.length > 6 ? "…" : ""))}">${has.length ? `${has.length}<span class="small muted">（${Math.round(pct * 100)}%）</span>` : `<span class="muted">—</span>`}</td>`; };
       const row = (c, total) => `<tr class="${c.id === "cardif" ? "self" : ""} ${total ? "mx-total" : ""}"><th scope="row">${esc(c.name)}</th><td class="num">${c.ps.length}</td>${cols.map(([, , f]) => cell(c.ps, f)).join("")}
-        <td class="num">${fmt(medOf(c.ps, "fee_front_pct"))}</td><td class="num">${fmt(medOf(c.ps, "surrender_max_pct"))}</td></tr>`;
+        <td class="num">${fmtMetric(medOf(c.ps, "fee_front_pct"), "front_fee")}</td><td class="num">${fmtMetric(medOf(c.ps, "surrender_max_pct"), "surrender_rate")}</td></tr>`;
       const gaps = cols.filter(([, , f]) => peers.filter(f).length / (peers.length || 1) < 0.15).map(([, l]) => t(l));
       mx.innerHTML = `<div class="row small" style="margin-bottom:8px">${t("險種細類")}${t("：")}<b>${esc(dev.type)}</b><span class="note">${t("（跟上方規格定位同步）")}</span></div>
         <div class="tw"><table class="t mx-t"><thead><tr><th scope="col">${t("公司")}</th><th scope="col" class="num">${t("張數")}</th>${cols.map(([, l]) => `<th scope="col" class="num">${t(l)}</th>`).join("")}<th scope="col" class="num">${t("前置費用中位數(%)")}</th><th scope="col" class="num">${t("解約上限中位數(%)")}</th></tr></thead>

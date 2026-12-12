@@ -3,6 +3,27 @@
   const T = (s, vars) => window.I18N.t(s, vars); // 介面文字翻譯（js/i18n.js）；這個檔案的 t 常被當區域變數，所以用 T
   const R = window.R, D = R.D, esc = R.esc, M = D.MARKET;
 
+  const DR = () => window.DecimalRules;
+  const fmtMetric = (v, metric, opts) => {
+    if (v == null || isNaN(v)) return "—";
+    const o = opts || {};
+    if (DR()) return DR().formatMetric(v, metric, o);
+    const d = metric === "front_fee" || metric === "surrender_rate" ? (Number.isInteger(v) ? 0 : 2) : 2;
+    const u = o.unit !== undefined ? o.unit : "%";
+    return R.fmt(v, d) + u;
+  };
+  const fmtSignedMetric = (v, metric, opts) => {
+    if (v == null || isNaN(v)) return "—";
+    const s = fmtMetric(v, metric, opts);
+    return v > 0 && !s.startsWith("+") ? "+" + s : s;
+  };
+  const roundMetric = (v, metric, opts) => {
+    if (v == null || isNaN(v)) return v;
+    if (!DR()) return Math.round(v * 100) / 100;
+    const r = DR().resolveRule(metric, opts);
+    return DR().roundNum(v, r.digits, r.method);
+  };
+
   const X = R.REAL ? R.REAL.market : null;
   const dem = X && X.demand, sup = X && X.supply, com = X && X.companies;
   const LINES5 = ["個人壽險", "個人年金", "個人健康", "個人傷害", "團體保險"];
@@ -16,8 +37,8 @@
     return [c.self && c.strategy ? c.strategy : "",
       by.length ? T(fresh ? "資料庫收錄 {n} 張商品（{by}），近 90 天新核准 {f} 張。" : "資料庫收錄 {n} 張商品（{by}）。", { n: prods.length, by: by.map(([l, n]) => `${T(D.LINES[l].name)} ${n}`).join(SEP()), f: fresh }) : "",
       banks.length ? T("在 {b}有商品上架。", { b: banks.map((b) => window.I18N.d(b)).join(SEP()) }) : "",
-      rd ? T("{m} 美元利變宣告利率中位數 {v}%（{n} 張）。", { m: D.RATES_REAL.latest, v: rd.med.toFixed(2), n: rd.n }) : "",
-      c.k7191 ? T("{p} 保費收入變動率 {g}%（第 {r}／{n} 名）。", { p: c.k7191.period, g: `${c.k7191.growth > 0 ? "+" : ""}${c.k7191.growth}`, r: c.k7191.rank, n: c.k7191.n }) : ""].filter(Boolean).join(window.I18N.lang === "en" ? " " : "");
+      rd ? T("{m} 美元利變宣告利率中位數 {v}%（{n} 張）。", { m: D.RATES_REAL.latest, v: fmtMetric(rd.med, "declared_rate", { company: c.id, unit: "" }), n: rd.n }) : "",
+      c.k7191 ? T("{p} 保費收入變動率 {g}%（第 {r}／{n} 名）。", { p: c.k7191.period, g: fmtSignedMetric(c.k7191.growth, "kpi_rate", { company: c.id, unit: "" }), r: c.k7191.rank, n: c.k7191.n }) : ""].filter(Boolean).join(window.I18N.lang === "en" ? " " : "");
   };
   const srcLink = (name, url) => `${esc(name)}${url ? ` <a href="${esc(url)}" target="_blank" rel="noopener noreferrer">↗</a>` : ""}`;
   const upd = (s) => (s && s.fetched_at ? s.fetched_at.slice(0, 10) : "—");
@@ -53,13 +74,13 @@
         note: sup.conclusions[1] || "", src: T("各公司官網商品條款（截至 {d}）", { d: esc(sup.as_of) }), upd: R.REAL.meta.snapshot_at.slice(0, 10),
         draw: (el) => R.hbar(el, supTop.map((c) => ({ label: R.coName(c.co), value: c.on_sale, self: c.co === "cardif", color: c.co === "cardif" ? "var(--self)" : "var(--line-strong)", note: T("近 12 個月新核准 {n} 張（{f} 個系列）・外幣 {x} 張", { n: c.new_12m, f: c.new_families_12m, x: c.foreign }), click: () => R.openCompany(c.co) })), { unit: " 張", fmt: (x) => R.fmt(x) }),
         sheets: () => [{ name: "投資型商品供給", rows: [["公司", "銷售中", "系列數", "外幣", "近12月新核准", "最新核准日"], ...sup.companies.map((c) => [R.coName(c.co), c.on_sale, c.families, c.foreign, c.new_12m, c.latest_approval])] }] },
-      sk && { id: "growth", title: "保費收入變動率（同業）", big: T("法巴 {v}%", { v: sgn(sk.growth) }), sub: T("{p}，{n} 家中排第 {r}（中位數 {m}%）", { p: sk.period, n: sk.n, r: sk.rank, m: sgn(sk.median) }), chartTitle: T("{p} 保費收入變動率（%，比去年同期）", { p: com.period }),
+      sk && { id: "growth", title: "保費收入變動率（同業）", big: T("法巴 {v}%", { v: fmtSignedMetric(sk.growth, "kpi_rate", { company: "cardif", unit: "" }) }), sub: T("{p}，{n} 家中排第 {r}（中位數 {m}%）", { p: sk.period, n: sk.n, r: sk.rank, m: fmtSignedMetric(sk.median, "kpi_rate", { mode: "unified", unit: "" }) }), chartTitle: T("{p} 保費收入變動率（%，比去年同期）", { p: com.period }),
         note: com.conclusions.join(""), src: srcLink(com.source.name, com.source.url), upd: upd(com.source),
-        draw: (el) => R.hbar(el, ps.slice().sort((a, b) => b.k7191.growth - a.k7191.growth).map((c) => ({ label: c.name, value: c.k7191.growth, self: c.self, color: c.self ? "var(--self)" : "var(--line-strong)", note: T("第 {r}／{n} 名", { r: c.k7191.rank, n: c.k7191.n }), click: () => R.openCompany(c.id) })), { unit: "%", fmt: (x) => x.toFixed(1) }),
+        draw: (el) => R.hbar(el, ps.slice().sort((a, b) => b.k7191.growth - a.k7191.growth).map((c) => ({ label: c.name, value: c.k7191.growth, self: c.self, color: c.self ? "var(--self)" : "var(--line-strong)", note: T("第 {r}／{n} 名", { r: c.k7191.rank, n: c.k7191.n }), click: () => R.openCompany(c.id) })), { unit: "%", fmt: (x) => fmtMetric(x, "kpi_rate", { mode: "unified", unit: "" }) }),
         sheets: () => [{ name: "保費收入變動率", rows: [["公司", "期間", "保費收入變動率%", "排名"], ...ps.map((c) => [c.name, c.k7191.period, c.k7191.growth, c.k7191.rank])] }] },
-      sk && sk.keep != null && { id: "keep", title: "13 個月繼續率（同業）", big: T("法巴 {v}%", { v: R.fmt(sk.keep, 1) }), sub: T("{p}，{n} 家中排第 {r}（中位數 {m}%）", { p: sk.period, n: sk.n, r: sk.keepRank, m: R.fmt(sk.keepMedian, 1) }), chartTitle: T("{p} 13 個月繼續率（%）", { p: com.period }),
-        note: T("{p} 法巴 13 個月繼續率 {v}%，在 {n} 家壽險公司中排第 {r}（業界中位數 {m}%）。", { p: sk.period, v: sk.keep, n: sk.n, r: sk.keepRank, m: R.fmt(sk.keepMedian, 1) }), src: srcLink(com.source.name, com.source.url), upd: upd(com.source),
-        draw: (el) => R.hbar(el, ps.filter((c) => c.k7191.keep != null).sort((a, b) => b.k7191.keep - a.k7191.keep).map((c) => ({ label: c.name, value: c.k7191.keep, self: c.self, color: c.self ? "var(--self)" : "var(--line-strong)", note: T("第 {r}／{n} 名", { r: c.k7191.keepRank, n: c.k7191.n }), click: () => R.openCompany(c.id) })), { unit: "%", fmt: (x) => x.toFixed(1), max: 100 }),
+      sk && sk.keep != null && { id: "keep", title: "13 個月繼續率（同業）", big: T("法巴 {v}%", { v: fmtMetric(sk.keep, "kpi_rate", { company: "cardif", unit: "" }) }), sub: T("{p}，{n} 家中排第 {r}（中位數 {m}%）", { p: sk.period, n: sk.n, r: sk.keepRank, m: fmtMetric(sk.keepMedian, "kpi_rate", { mode: "unified", unit: "" }) }), chartTitle: T("{p} 13 個月繼續率（%）", { p: com.period }),
+        note: T("{p} 法巴 13 個月繼續率 {v}%，在 {n} 家壽險公司中排第 {r}（業界中位數 {m}%）。", { p: sk.period, v: fmtMetric(sk.keep, "kpi_rate", { company: "cardif", unit: "" }), n: sk.n, r: sk.keepRank, m: fmtMetric(sk.keepMedian, "kpi_rate", { mode: "unified", unit: "" }) }), src: srcLink(com.source.name, com.source.url), upd: upd(com.source),
+        draw: (el) => R.hbar(el, ps.filter((c) => c.k7191.keep != null).sort((a, b) => b.k7191.keep - a.k7191.keep).map((c) => ({ label: c.name, value: c.k7191.keep, self: c.self, color: c.self ? "var(--self)" : "var(--line-strong)", note: T("第 {r}／{n} 名", { r: c.k7191.keepRank, n: c.k7191.n }), click: () => R.openCompany(c.id) })), { unit: "%", fmt: (x) => fmtMetric(x, "kpi_rate", { mode: "unified", unit: "" }), max: 100 }),
         sheets: () => [{ name: "13個月繼續率", rows: [["公司", "期間", "13個月繼續率%", "排名"], ...ps.map((c) => [c.name, c.k7191.period, c.k7191.keep ?? "", c.k7191.keepRank ?? ""])] }] },
       { id: "monthly", title: "各險種每月保費收入", big: `${yi(mo.total)} 億`, sub: T("{m}，比去年同月 {g}%", { m: moL, g: sgn(mo.yoy) }), chartTitle: "各險種每月保費收入（億元）",
         note: T("{m}人身保險業保費收入 {v}，比去年同月 {g}%；其中個人壽險 {a}、個人年金 {b}。", { m: moL, v: `${yi(mo.total)} 億元`, g: sgn(mo.yoy), a: `${yi(mo["個人壽險"])} 億元`, b: `${yi(mo["個人年金"])} 億元` }), ...demSrc,
@@ -82,16 +103,17 @@
     const X = D.RATES_REAL, out = [], pctOf = (n, d) => (d ? Math.round((n / d) * 100) : 0);
     if (X) {
       const mo = +X.latest.slice(5);
-      out.push({ id: "rates", title: "美元利變宣告利率", big: `${X.market.med}%`, sub: `${mo} 月市場中位數（${X.market.n} 張）；各公司中位數 ${R.fmt(Math.min(...X.dist.map((d) => d.med)), 2)}–${R.fmt(Math.max(...X.dist.map((d) => d.med)), 2)}%`, chartTitle: `${mo} 月宣告利率（各公司中位數）與趨勢`,
+      const medMin = Math.min(...X.dist.map((d) => d.med)), medMax = Math.max(...X.dist.map((d) => d.med));
+      out.push({ id: "rates", title: "美元利變宣告利率", big: fmtMetric(X.market.med, "declared_rate", { mode: "unified" }), sub: `${mo} 月市場中位數（${X.market.n} 張）；各公司中位數 ${fmtMetric(medMin, "declared_rate", { mode: "unified", unit: "" })}–${fmtMetric(medMax, "declared_rate", { mode: "unified" })}`, chartTitle: `${mo} 月宣告利率（各公司中位數）與趨勢`,
         note: R.rateSummary ? R.rateSummary() : "", src: `${X.companies.map((c) => esc(c.name)).join("、")}官網公告（看各公司的分布，趨勢線只用 7 個月都有公告的商品）`, upd: X.latest,
         draw: (el) => {
           el.innerHTML = `<div id="rateD"></div><h2 class="sec-h sec-h2">${T("各公司中位數趨勢")}</h2><div id="rateC"></div>`;
-          R.barsRef(el.querySelector("#rateD"), X.dist.slice().sort((a, b) => b.med - a.med).map((d) => ({ label: R.coName(d.co), value: d.med })), { fmt: (x) => x.toFixed(2) + "%", min: 0, ref: X.market.med, refLabel: T("市場中位數 {v}%", { v: X.market.med }) });
+          R.barsRef(el.querySelector("#rateD"), X.dist.slice().sort((a, b) => b.med - a.med).map((d) => ({ label: R.coName(d.co), value: d.med })), { fmt: (x) => fmtMetric(x, "declared_rate", { mode: "unified" }), min: 0, ref: X.market.med, refLabel: T("市場中位數 {v}%", { v: fmtMetric(X.market.med, "declared_rate", { mode: "unified", unit: "" }) }) });
           const series = D.RATES.map((r, i) => ({ name: r.label, short: R.coName(r.co), values: r.v, color: `var(--s${i + 1})`, strong: false }));
           const allV = D.RATES.flatMap((r) => r.v), yMin = Math.floor((Math.min(...allV) - 0.1) * 10 + 1e-9) / 10, yMax = Math.ceil((Math.max(...allV) + 0.1) * 10 - 1e-9) / 10;
-          R.lineChart(el.querySelector("#rateC"), { labels: D.RATE_MONTHS.map((m) => +m.slice(5) + " 月"), series, yFmt: (x) => x.toFixed(2), unit: "%", yMin, yMax, width: 1000, height: 340, big: true, legend: false, aria: "各公司宣告利率中位數趨勢" });
+          R.lineChart(el.querySelector("#rateC"), { labels: D.RATE_MONTHS.map((m) => +m.slice(5) + " 月"), series, yFmt: (x) => fmtMetric(x, "declared_rate", { mode: "unified", unit: "" }), unit: "%", yMin, yMax, width: 1000, height: 340, big: true, legend: false, aria: "各公司宣告利率中位數趨勢" });
         },
-        sheets: () => [{ name: "宣告利率分布", rows: [["公司", "張數", "最低%", "25%", "中位數%", "75%", "最高%"], ...X.dist.map((d) => [R.coName(d.co), d.n, d.min, d.p25, d.med, d.p75, d.max])] },
+        sheets: () => [{ name: "宣告利率分布", rows: [["公司", "張數", "最低%", "25%", "中位數%", "75%", "最高%"], ...X.dist.map((d) => [R.coName(d.co), d.n, roundMetric(d.min, "declared_rate", { company: d.co }), roundMetric(d.p25, "declared_rate", { company: d.co }), roundMetric(d.med, "declared_rate", { company: d.co }), roundMetric(d.p75, "declared_rate", { company: d.co }), roundMetric(d.max, "declared_rate", { company: d.co })])] },
           { name: "中位數趨勢", rows: [["公司", ...D.RATE_MONTHS], ...D.RATES.map((r) => [R.coName(r.co), ...r.v])] }] });
     }
     const mech = D.COMPANIES.map((c) => { const ps = R.allProducts().filter((p) => p.auto && p.line === "inv" && p.co === c.id); return { co: c.id, self: c.self, n: ps.length, free: ps.filter((p) => p.premCharge === 0).length, dist: ps.filter((p) => p.feat.dist).length, stop: ps.filter((p) => p.feat.stop).length, bonus: ps.filter((p) => p.feat.bonus).length, front: R.median(ps.map((p) => p.premCharge)), surr: R.median(ps.map((p) => p.surrMax)) }; }).filter((m) => m.n).sort((a, b) => (b.self ? 1 : 0) - (a.self ? 1 : 0) || b.n - a.n);
@@ -101,7 +123,7 @@
       out.push({ id: "mech", title: "投資型條款機制", big: `${pctOf(me0.free, me0.n)}% 免前置費用`, sub: `法巴 ${me0.n} 張投資型商品中 ${me0.free} 張免收；各公司提解、停利、加值給付比例`, chartTitle: "投資型商品條款機制（各公司）",
         note: T("法巴 {n} 張投資型商品中 {f} 張條款載明免收前置費用（{fp}%），{d} 張有提解／撥回機制；免收前置費用比例最高的是{top}（{tp}%）。", { n: me0.n, f: me0.free, fp: pctOf(me0.free, me0.n), d: me0.dist, top: R.coName(freeTop.co), tp: pctOf(freeTop.free, freeTop.n) }), src: "各公司官網投資型商品條款", upd: R.REAL.meta.snapshot_at.slice(0, 10),
         draw: (el) => {
-          el.innerHTML = `<div class="tw tw-plain"><table class="t t-lg mech-t"><thead><tr><th>${T("公司")}</th><th class="num">${T("商品數")}</th><th class="num">${T("免收前置費用")}</th><th class="num">${T("提解／撥回")}</th><th class="num">${T("停利機制")}</th><th class="num">${T("加值給付")}</th><th class="num">${T("前置費用中位數")}</th><th class="num">${T("解約費用上限中位數")}</th></tr></thead><tbody>${mech.map((m) => `<tr class="click ${m.self ? "self" : ""}" data-mco="${m.co}"><td>${esc(R.coName(m.co))}</td><td class="num">${R.count(m.n, "product")}</td>${pc(m.free, m.n)}${pc(m.dist, m.n)}${pc(m.stop, m.n)}${pc(m.bonus, m.n)}<td class="num">${m.front == null ? "—" : R.fmt(m.front, 1) + "%"}</td><td class="num">${m.surr == null ? "—" : R.fmt(m.surr, 1) + "%"}</td></tr>`).join("")}</tbody></table></div>`;
+          el.innerHTML = `<div class="tw tw-plain"><table class="t t-lg mech-t"><thead><tr><th>${T("公司")}</th><th class="num">${T("商品數")}</th><th class="num">${T("免收前置費用")}</th><th class="num">${T("提解／撥回")}</th><th class="num">${T("停利機制")}</th><th class="num">${T("加值給付")}</th><th class="num">${T("前置費用中位數")}</th><th class="num">${T("解約費用上限中位數")}</th></tr></thead><tbody>${mech.map((m) => `<tr class="click ${m.self ? "self" : ""}" data-mco="${m.co}"><td>${esc(R.coName(m.co))}</td><td class="num">${R.count(m.n, "product")}</td>${pc(m.free, m.n)}${pc(m.dist, m.n)}${pc(m.stop, m.n)}${pc(m.bonus, m.n)}<td class="num">${fmtMetric(m.front, "front_fee", { mode: "unified" })}</td><td class="num">${fmtMetric(m.surr, "surrender_rate", { mode: "unified" })}</td></tr>`).join("")}</tbody></table></div>`;
           el.querySelectorAll("[data-mco]").forEach((tr) => (tr.onclick = () => { R.productFilter({ company: tr.dataset.mco, line: "investment" }); R.go("products"); })); // 點公司：到商品資料庫看該公司的投資型商品
         },
         sheets: () => [{ name: "條款機制", rows: [["公司", "商品數", "免收前置費用%", "提解／撥回%", "停利機制%", "加值給付%", "前置費用中位數%", "解約費用上限中位數%"], ...mech.map((m) => [R.coName(m.co), m.n, pctOf(m.free, m.n), pctOf(m.dist, m.n), pctOf(m.stop, m.n), pctOf(m.bonus, m.n), m.front ?? "", m.surr ?? ""])] }] });
@@ -189,9 +211,9 @@
     }
     if (mc.spread && mc.spread.length) {
       const sp = mc.spread, b = sp[sp.length - 1];
-      out.push({ id: "spread", title: "宣告利率與美債利差", big: T("{v} 個百分點", { v: sgn(b.spread, 2) }), sub: T("{m} 美元利變宣告利率中位數 {a}%，美債 10 年期 {b}%", { m: b.m, a: b.declared.toFixed(2), b: b.ust10.toFixed(2) }), chartTitle: "美元利變宣告利率（市場中位數）與美債 10 年期殖利率（%）",
+      out.push({ id: "spread", title: "宣告利率與美債利差", big: T("{v} 個百分點", { v: sgn(b.spread, 2) }), sub: T("{m} 美元利變宣告利率中位數 {a}%，美債 10 年期 {b}%", { m: b.m, a: fmtMetric(b.declared, "declared_rate", { mode: "unified", unit: "" }), b: b.ust10.toFixed(2) }), chartTitle: "美元利變宣告利率（市場中位數）與美債 10 年期殖利率（%）",
         note: mc.conclusions.find((c) => c.startsWith("美元利變")) || "", src: `${srcLink(u10 ? u10.source : "FRED", u10 && u10.page)}${T("；宣告利率：各公司官網公告")}`, upd: b.m,
-        draw: (el) => R.lineChart(el, { labels: sp.map((x) => ym(x.m)), series: [{ name: "美債 10 年期", values: sp.map((x) => x.ust10), color: "var(--s1)" }, { name: "宣告利率中位數", values: sp.map((x) => x.declared), color: "var(--s2)", strong: true }, { name: "利差", values: sp.map((x) => x.spread), color: "var(--s4)", dash: true }], unit: "%", yFmt: (x) => x.toFixed(2), width: 1000, height: 380, big: true, aria: "宣告利率與美債" }),
+        draw: (el) => R.lineChart(el, { labels: sp.map((x) => ym(x.m)), series: [{ name: "美債 10 年期", values: sp.map((x) => x.ust10), color: "var(--s1)" }, { name: "宣告利率中位數", values: sp.map((x) => x.declared), color: "var(--s2)", strong: true }, { name: "利差", values: sp.map((x) => x.spread), color: "var(--s4)", dash: true }], unit: "%", yFmt: (x) => fmtMetric(x, "declared_rate", { mode: "unified", unit: "" }), width: 1000, height: 380, big: true, aria: "宣告利率與美債" }),
         sheets: () => [{ name: "宣告利率與美債", rows: [["月份", "宣告利率中位數%", "美債10年%", "利差（百分點）"], ...sp.map((x) => [x.m, x.declared, x.ust10, x.spread])] }] });
     }
     if (mc.cbc && mc.cbc.steps && mc.cbc.steps.length) {
@@ -361,9 +383,9 @@
     const followBtn = () => (c.self ? "" : `<button class="btn primary co-follow" type="button" id="coW">${T(R.isFollowing(id) ? "已追蹤 ✓" : "追蹤這家公司")}</button>`);
     const k = c.k7191;
     R.openSheet({ title: esc(c.name), cls: "co-sheet", head: followBtn(), body: `
-        ${k ? `<section><div class="co-kpis"><div class="co-kpi"><span class="lab">${T("保費收入變動率（{p}）", { p: esc(k.period) })}</span><span class="val tnum">${k.growth > 0 ? "+" : ""}${R.fmt(k.growth, 1)}<small>%</small></span><span class="sub">${T("中位數 {m}%", { m: R.fmt(k.median, 1) })}</span></div>
+        ${k ? `<section><div class="co-kpis"><div class="co-kpi"><span class="lab">${T("保費收入變動率（{p}）", { p: esc(k.period) })}</span><span class="val tnum">${fmtSignedMetric(k.growth, "kpi_rate", { company: c.id, unit: "" })}<small>%</small></span><span class="sub">${T("中位數 {m}%", { m: fmtMetric(k.median, "kpi_rate", { mode: "unified", unit: "" }) })}</span></div>
           <div class="co-kpi"><span class="lab">${T("變動率排名")}</span><span class="val tnum">${k.rank}<small>／${k.n}</small></span><span class="sub">${T("{n} 家壽險公司", { n: k.n })}</span></div>
-          <div class="co-kpi"><span class="lab">${T("13 個月繼續率")}</span><span class="val tnum">${R.fmt(k.keep, 1)}<small>%</small></span><span class="sub">${T("第 {r} 名", { r: k.keepRank ?? "—" })}</span></div></div>
+          <div class="co-kpi"><span class="lab">${T("13 個月繼續率")}</span><span class="val tnum">${fmtMetric(k.keep, "kpi_rate", { company: c.id, unit: "" })}<small>%</small></span><span class="sub">${T("第 {r} 名", { r: k.keepRank ?? "—" })}</span></div></div>
           <p class="co-src">${T("來源：保險局壽險財務業務指標（7191）")}</p></section>` : ""}
         <section class="co-sec"><h3>${T("基本資料")}</h3><table class="t kv-t"><tbody><tr><th scope="row">${T("類型")}</th><td>${esc(T(c.type))}</td></tr><tr><th scope="row">${T("母集團")}</th><td>${esc(c.group)}</td></tr><tr><th scope="row">${T("主力通路")}</th><td>${esc(c.channels.map((x) => T(x)).join(SEP()) || "—")}</td></tr><tr><th scope="row">${T("主力險種")}</th><td>${esc(c.lines.map((l) => T(D.LINES[l].name)).join(SEP()) || "—")}</td></tr></tbody></table></section>
         ${coBrief(c, prods) ? `<section class="co-sec"><h3>${T("這家公司最近在打什麼")}</h3><p class="co-brief">${esc(coBrief(c, prods))}</p></section>` : ""}

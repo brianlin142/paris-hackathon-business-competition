@@ -1,15 +1,19 @@
 /* agent/tools/data.js — 查網站結構化資料的工具（F44，全部唯讀）。數字由程式從 real-data.js 算出來，回傳一律帶網站編號（refs）。
  * 編號：商品 P…、新聞 N…、法規 G…、市場數據 M-<項目>（例如 M-rates、M-ust10、M-premium）。 */
+import "../../js/decimal-rules.js";
 import { site, LINES } from "../../api/_agent/data.js";
 
+const DR = globalThis.DecimalRules;
 const LINE_ENUM = Object.keys(LINES);
 const short = (s, n = 160) => (s && String(s).length > n ? String(s).slice(0, n) + "…" : s);
 const coName = (co) => {
+  if (DR && DR.COMPANY_PROFILES[co]) return DR.COMPANY_PROFILES[co].nameZh;
   const r = (site().rates.dist || []).find((d) => d.co === co);
   return r ? r.name : co;
 };
+const fmtMetric = (val, metric, p) => (val == null || isNaN(val) ? null : DR ? DR.formatMetric(val, metric, { company: p && p.co, currency: p && p.cur }) : String(val));
 const productRow = (p) => ({ id: p.id, company: p.co, name: p.name, line: p.line, line_name: LINES[p.line] || p.line, currency: p.cur, status: p.status,
-  ...(p.declared != null ? { declared_rate: p.declared, declared_month: p.declaredMonth } : {}), ...(p.banks && p.banks.length ? { banks: p.banks } : {}) });
+  ...(p.declared != null ? { declared_rate: p.declared, declared_rate_display: fmtMetric(p.declared, "declared_rate", p), declared_month: p.declaredMonth } : {}), ...(p.banks && p.banks.length ? { banks: p.banks } : {}) });
 const match = (text, q) => !q || String(text || "").includes(q);
 
 export const find_products = {
@@ -38,13 +42,20 @@ export const get_product = {
     for (const k of DETAIL) if (p[k] != null && p[k] !== "—") out[k] = p[k];
     out.company_name = coName(p.co);
     out.line_name = LINES[p.line] || p.line;
+    const formatted = {};
+    if (p.declared != null) formatted.declared_rate = fmtMetric(p.declared, "declared_rate", p);
+    if (p.predetermined != null) formatted.predetermined_rate = fmtMetric(p.predetermined, "predetermined_rate", p);
+    if (p.premCharge != null) formatted.front_fee = fmtMetric(p.premCharge, "front_fee", p);
+    if (p.surrMax != null) formatted.surrender_max = fmtMetric(p.surrMax, "surrender_rate", p);
+    if (Object.keys(formatted).length) out.formatted = formatted;
+    if (DR && DR.COMPANY_PROFILES[p.co]) out.decimal_rule_summary = DR.COMPANY_PROFILES[p.co].summaryZh;
     return { product: out, refs: [p.id] };
   },
 };
 
 const COMPARE = [["company", (p) => coName(p.co)], ["line", (p) => LINES[p.line] || p.line], ["currency", (p) => p.cur], ["status", (p) => p.status],
   ["channel", (p) => (p.channel || []).join("、")], ["min_premium", (p) => p.min], ["issue_age", (p) => p.age], ["pay", (p) => p.pay], ["term", (p) => p.term],
-  ["declared_rate", (p) => p.declared], ["premium_charge", (p) => p.premCharge], ["surrender_max", (p) => p.surrMax], ["death_type", (p) => p.deathType], ["guarantee", (p) => p.guarantee]];
+  ["declared_rate", (p) => p.declared, "declared_rate"], ["premium_charge", (p) => p.premCharge, "front_fee"], ["surrender_max", (p) => p.surrMax, "surrender_rate"], ["death_type", (p) => p.deathType], ["guarantee", (p) => p.guarantee]];
 export const compare_products = {
   name: "compare_products", readOnly: true,
   description: "並排比較 2–4 張商品；比較表與「哪些欄位不同」由程式算。",
@@ -54,12 +65,14 @@ export const compare_products = {
     const missing = ids.filter((id, i) => !ps[i]);
     if (missing.length) return { error: "找不到商品 " + missing.join("、"), refs: [] };
     const blank = (v) => v == null || v === "—" || v === "";
-    const rows = COMPARE.map(([field, f]) => {
+    const rows = COMPARE.map(([field, f, metric]) => {
       const values = Object.fromEntries(ps.map((p) => [p.id, blank(f(p)) ? null : f(p)]));
       const known = Object.values(values).filter((v) => v != null).map(String);
-      return { field, values, differs: new Set(known).size > 1, missing: Object.values(values).filter((v) => v == null).length };
+      const row = { field, values, differs: new Set(known).size > 1, missing: Object.values(values).filter((v) => v == null).length };
+      if (metric) row.display = Object.fromEntries(ps.map((p) => [p.id, values[p.id] == null ? null : fmtMetric(values[p.id], metric, p)]));
+      return row;
     });
-    return { products: ps.map((p) => ({ id: p.id, name: p.name })), table: rows, differing_fields: rows.filter((r) => r.differs).map((r) => r.field), refs: ids.slice() };
+    return { products: ps.map((p) => ({ id: p.id, company: coName(p.co), name: p.name })), table: rows, differing_fields: rows.filter((r) => r.differs).map((r) => r.field), refs: ids.slice() };
   },
 };
 
@@ -71,7 +84,8 @@ export const get_rates = {
     const R = site().rates;
     const pick = (arr) => (company ? (arr || []).filter((x) => x.co === company) : arr || []);
     const products = site().products.filter((p) => p.declared != null && (!company || p.co === company))
-      .sort((a, b) => b.declared - a.declared).slice(0, 8).map((p) => ({ id: p.id, company: p.co, name: p.name, declared_rate: p.declared, month: p.declaredMonth }));
+      .sort((a, b) => b.declared - a.declared).slice(0, 8)
+      .map((p) => ({ id: p.id, company: p.co, name: p.name, declared_rate: p.declared, declared_rate_display: fmtMetric(p.declared, "declared_rate", p), month: p.declaredMonth }));
     return {
       unit: "%", latest_month: R.latest, previous_month: R.prev, months: R.months, market: R.market,
       distribution: pick(R.dist), moves: company ? { [company]: (R.moves || {})[company] } : R.moves,

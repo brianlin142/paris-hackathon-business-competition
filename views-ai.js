@@ -3,6 +3,16 @@
   const T = (s, vars) => window.I18N.t(s, vars); // 介面文字翻譯（js/i18n.js）；這個檔案的 t 常被當區域變數，所以用 T
   const R = window.R, D = R.D, esc = R.esc;
 
+  const DR = () => window.DecimalRules;
+  const fmtMetric = (v, metric, opts) => {
+    if (v == null || isNaN(v)) return "—";
+    const o = opts || {};
+    if (DR()) return DR().formatMetric(v, metric, o);
+    const d = metric === "declared_rate" ? 2 : (Number.isInteger(v) ? 0 : 2);
+    const u = o.unit !== undefined ? o.unit : "%";
+    return R.fmt(v, d) + u;
+  };
+
   // ================= I. ASSISTANT =================
   const SUGG = [
     "哪些公司在銀行通路上架分紅保單？",
@@ -22,13 +32,15 @@
     [SUGG[1]]: () => {
       const st = (co) => { const ps = R.allProducts().filter((p) => p.auto && p.line === "inv" && p.co === co); return { n: ps.length, free: ps.filter((p) => p.premCharge === 0).length, dist: ps.filter((p) => p.feat.dist).length, front: R.median(ps.map((p) => p.premCharge)), surr: R.median(ps.map((p) => p.surrMax)), ex: ps.slice(0, 2) }; };
       const a = st("cardif"), b = st("cathay"); if (!a.n || !b.n) return "資料庫中沒有相關資料。";
-      const f = (x) => (x == null ? "—" : R.fmt(x, 1) + "%");
-      return `依兩家官網條款（規則抽取）比較：\n\n| 項目 | 法巴 | 國泰 |\n|---|---|---|\n| 投資型商品數 | ${a.n} 張 | ${b.n} 張 |\n| 條款載明免收前置費用 | ${a.free} 張 | ${b.free} 張 |\n| 有提解／撥回機制 | ${a.dist} 張 | ${b.dist} 張 |\n| 前置費用中位數 | ${f(a.front)} | ${f(b.front)} |\n| 解約費用上限中位數 | ${f(a.surr)} | ${f(b.surr)} |\n\n例：法巴 ${a.ex.map((p) => `${R.pname(p)} [${p.id}]`).join("、")}；國泰 ${b.ex.map((p) => `${R.pname(p)} [${p.id}]`).join("、")}。\n\n條款沒有最低保費、通路與投資標的清單，這部分資料庫中沒有相關資料。\n\n【追問】哪家的投資型商品最多免收前置費用？｜法巴最近新核准了哪些投資型商品？｜最近有哪些法規會影響投資型商品？`;
+      const fFront = (x, co) => fmtMetric(x, "front_fee", { company: co });
+      const fSurr = (x, co) => fmtMetric(x, "surrender_rate", { company: co });
+      return `依兩家官網條款（規則抽取）比較：\n\n| 項目 | 法巴 | 國泰 |\n|---|---|---|\n| 投資型商品數 | ${a.n} 張 | ${b.n} 張 |\n| 條款載明免收前置費用 | ${a.free} 張 | ${b.free} 張 |\n| 有提解／撥回機制 | ${a.dist} 張 | ${b.dist} 張 |\n| 前置費用中位數 | ${fFront(a.front, "cardif")} | ${fFront(b.front, "cathay")} |\n| 解約費用上限中位數 | ${fSurr(a.surr, "cardif")} | ${fSurr(b.surr, "cathay")} |\n\n例：法巴 ${a.ex.map((p) => `${R.pname(p)} [${p.id}]`).join("、")}；國泰 ${b.ex.map((p) => `${R.pname(p)} [${p.id}]`).join("、")}。\n\n條款沒有最低保費、通路與投資標的清單，這部分資料庫中沒有相關資料。\n\n【追問】哪家的投資型商品最多免收前置費用？｜法巴最近新核准了哪些投資型商品？｜最近有哪些法規會影響投資型商品？`;
     },
     [SUGG[2]]: () => {
       const X = D.RATES_REAL; if (!X) return "資料庫中沒有相關資料。";
       const rn = R.allNews().filter((n) => n.cat === "宣告利率").slice(0, 2);
-      return `${X.latest} 各公司官網公告的美元利變商品宣告利率（全部收錄商品）：\n\n| 公司 | 張數 | 最低 | 中位數 | 最高 |\n|---|---|---|---|---|\n${X.dist.slice().sort((a, b) => b.med - a.med).map((d) => `| ${R.coName(d.co)} | ${d.n} | ${d.min.toFixed(2)}% | ${d.med.toFixed(2)}% | ${d.max.toFixed(2)}% |`).join("\n")}\n\n市場中位數 ${X.market.med}%（${X.market.n} 張）。最近一次有調整的月份：${X.last_change || "近 7 個月沒有"}${rn.length ? ` ${rn.map((n) => `[${n.id}]`).join(" ")}` : ""}。法巴官網沒有公告美元利變宣告利率，資料庫中沒有法巴的數字。\n\n【追問】哪家公司最近調整過宣告利率？｜宣告利率最高的商品是哪幾張？｜美元利變商品在哪些銀行上架？`;
+      const fRate = (x, co) => fmtMetric(x, "declared_rate", co ? { company: co } : { mode: "unified" });
+      return `${X.latest} 各公司官網公告的美元利變商品宣告利率（全部收錄商品）：\n\n| 公司 | 張數 | 最低 | 中位數 | 最高 |\n|---|---|---|---|---|\n${X.dist.slice().sort((a, b) => b.med - a.med).map((d) => `| ${R.coName(d.co)} | ${d.n} | ${fRate(d.min, d.co)} | ${fRate(d.med, d.co)} | ${fRate(d.max, d.co)} |`).join("\n")}\n\n市場中位數 ${fRate(X.market.med)}（${X.market.n} 張）。最近一次有調整的月份：${X.last_change || "近 7 個月沒有"}${rn.length ? ` ${rn.map((n) => `[${n.id}]`).join(" ")}` : ""}。法巴官網沒有公告美元利變宣告利率，資料庫中沒有法巴的數字。\n\n【追問】哪家公司最近調整過宣告利率？｜宣告利率最高的商品是哪幾張？｜美元利變商品在哪些銀行上架？`;
     },
     [SUGG[3]]: () => {
       const ps = R.allProducts().filter((p) => p.line === "mort"); if (!ps.length) return "資料庫中沒有相關資料。";
@@ -41,7 +53,7 @@
     [SUGG[5]]: () => `資料庫中沒有相關資料。\n\n目前收錄的是各公司投資型商品條款、銀行上架清單（含友邦 ${R.allProducts().filter((p) => p.co === "aia").length} 張商品）與官網宣告利率，沒有分紅實現率的資料。\n\n建議到壽險公會或友邦官網的「分紅保單紅利實現率」揭露頁查詢；要長期追蹤可以在爬蟲新增這個資料來源。\n\n【追問】哪幾家公司有分紅保單在銀行上架？｜友邦有哪些商品在銀行上架？｜各家宣告利率水準如何？`,
   };
   const splitFollow = (t) => { const m = t.match(/【追問】([^\n]*)\s*$/); if (!m) return { body: t, fq: [] }; return { body: t.slice(0, m.index).trim(), fq: m[1].split(/[｜|]/).map((x) => x.trim()).filter(Boolean).slice(0, 3) }; };
-  const ctxAll = () => `## 情報\n${R.ctxNews()}\n\n## 商品\n${R.ctxProducts()}\n\n## 公司\n${R.ctxCompanies()}\n\n## 法規\n${R.ctxRegs()}\n\n## 宣告利率（${D.RATE_MONTHS[D.RATE_MONTHS.length - 1]}，${D.RATES_REAL ? "各公司官網" : "模擬"}）\n${D.RATES.map((r) => `${r.p ? `[${r.p}] ` : ""}${R.rateName(r)} ${r.v[r.v.length - 1]}%`).join("\n")}`;
+  const ctxAll = () => `## 情報\n${R.ctxNews()}\n\n## 商品\n${R.ctxProducts()}\n\n## 公司\n${R.ctxCompanies()}\n\n## 法規\n${R.ctxRegs()}\n\n## 宣告利率（${D.RATE_MONTHS[D.RATE_MONTHS.length - 1]}，${D.RATES_REAL ? "各公司官網" : "模擬"}）\n${D.RATES.map((r) => `${r.p ? `[${r.p}] ` : ""}${R.rateName(r)} ${fmtMetric(r.v[r.v.length - 1], "declared_rate", { company: r.co })}`).join("\n")}`;
   const RULES = () => `${R.SYS}\n\n回答規則：\n- 先直接回答，再補充。可以用表格。\n- 每個事實後面附資料編號。\n- 問題如果資料庫查不到，第一句就說「資料庫中沒有相關資料」，再說有什麼相關資料。\n- 最後一行固定寫：【追問】問題一｜問題二｜問題三（三個使用者可能想接著問的問題）${window.I18N.lang === "en" ? "\n- 使用者的介面語言是英文：請全程用英文回答（資料庫是中文，公司與商品名稱可保留中文並附英文說明）；最後一行的「【追問】」標記保持不變，三個問題用英文寫。" : ""}\n\n以下是資料庫：\n${ctxAll()}`;
   R.assistantRules = RULES;   // 聊天室 @AI 共用同一套回答規則（js/collab.js）
   let chat = { id: null, turns: [] }, ctl = null;
@@ -68,12 +80,21 @@
       `#### ${T("建議檢視")}\n${list(r.review)}`, `#### ${T("建議負責部門")}\n${r.owner || ""}`, `#### ${T("建議行動")}\n${list(r.actions)}`].join("\n\n");
     return r.answer || "";
   };
+  const CMP_METRIC = { declared_rate: "declared_rate", premium_charge: "front_fee", surrender_max: "surrender_rate" };
+  const cmpCell = (row, p) => {
+    if (row.display && row.display[p.id] != null) return row.display[p.id];
+    const v = row.values[p.id];
+    if (v == null) return null;
+    const m = CMP_METRIC[row.field];
+    if (m && typeof v === "number") return fmtMetric(v, m, { company: p.co || p.company_id });
+    return String(v);
+  };
   // 程式算的表（final.data）：比較表、受影響商品
   const dataHTML = (out, d) => {
     if (!d) return "";
     if (out === "compare" && d.table) {
       const ps = d.products || [];
-      return `<div class="tw" style="margin:8px 0"><table class="t"><thead><tr><th>${T("欄位")}</th>${ps.map((p) => `<th>${R.citeHTML(p.id)}<div class="small">${esc(p.name)}</div></th>`).join("")}</tr></thead><tbody>${d.table.map((row) => `<tr${row.differs ? ' class="diff"' : ""}><td>${esc(T(FIELD_LABEL[row.field] || row.field))}</td>${ps.map((p) => `<td>${row.values[p.id] == null ? `<span class="muted">${T("資料缺")}</span>` : esc(String(row.values[p.id]))}</td>`).join("")}</tr>`).join("")}</tbody></table></div><p class="note">${T("比較表由程式從商品資料產生，標底色的是不同的欄位。")}</p>`;
+      return `<div class="tw" style="margin:8px 0"><table class="t"><thead><tr><th>${T("欄位")}</th>${ps.map((p) => `<th>${R.citeHTML(p.id)}<div class="small">${esc(p.name)}</div></th>`).join("")}</tr></thead><tbody>${d.table.map((row) => `<tr${row.differs ? ' class="diff"' : ""}><td>${esc(T(FIELD_LABEL[row.field] || row.field))}</td>${ps.map((p) => { const txt = cmpCell(row, p); return `<td>${txt == null ? `<span class="muted">${T("資料缺")}</span>` : esc(txt)}</td>`; }).join("")}</tr>`).join("")}</tbody></table></div><p class="note">${T("比較表由程式從商品資料產生，標底色的是不同的欄位。")}</p>`;
     }
     if (out === "reg_impact" && d.cardif) {
       const byLine = Object.entries(d.cardif.by_line || {}).map(([l, n]) => `${T(LINE_NAME[l] || l)} ${n}`).join("、");

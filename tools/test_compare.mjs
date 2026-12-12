@@ -3,6 +3,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
+import "../js/decimal-rules.js";
 import "../js/compare-core.js";
 import "../js/data-fixes.js";
 
@@ -30,15 +31,58 @@ const P = [
 ];
 const META = { today: "2026-10-26", snapshot_at: "2026-10-26 12:49" };
 
-// ---------- CP01 取位 ----------
+// ---------- CP01 取位（依公司 × 指標；支援 company / unified 模式） ----------
 let t = CC.build(P, ["A1", "A2"], { meta: META });
 const [f1, f2] = cellsOf(t, "front_fee");
-check("CP01 同一個值（2.345%）：台幣商品取到小數第 2 位、外幣取到第 4 位", f1.display === "2.35%" && f2.display === "2.3450%", `${f1.display} ${f2.display}`);
+check("CP01 前收費用率（2.345%）：台幣與外幣同依台灣業界標準至小數第 2 位（不因外幣強制補 4 位）", f1.display === "2.35%" && f2.display === "2.35%", `${f1.display} ${f2.display}`);
 check("CP01 原始值不變（value 都是 2.345，沒有先四捨五入）", f1.value === 2.345 && f2.value === 2.345);
-check("CP01 格子帶取位規則與單位", f1.rounding.digits === 2 && f2.rounding.digits === 4 && f1.unit === "%" && /四捨五入/.test(f1.rounding.method));
+check("CP01 格子帶取位規則（rounding 與 rule）與單位", f1.rounding.digits === 2 && f2.rounding.digits === 2 && f1.unit === "%" && /四捨五入/.test(f1.rounding.method) && f1.rule && f1.rule.metric === "front_fee");
+const surDocs = {
+  fields: {
+    A1: { surrender_schedule: { rates: [6, 5, 4, 3, 2, 1, 0, 0, 0, 0], doc: "clause", page: 6 } },
+    A2: { surrender_schedule: { rates: [6, 5, 4, 3, 2, 1, 0, 0, 0, 0], doc: "clause", page: 6 } },
+  },
+};
+const tSur = CC.build(P, ["A1", "A2"], { meta: META, docs: surDocs });
+const [sCell1, sCell2] = cellsOf(tSur, "surrender_schedule");
+check("CP01 解約費率依公司慣例：法巴非零補 1 位（6.0%）且 0% 不補零、國泰去尾零（6%、0%）",
+  sCell1.cells[0].display === "6.0%" && sCell1.cells[9].display === "0%" && sCell1.rule.isCompanyOverride === true
+  && sCell2.cells[0].display === "6%" && sCell2.cells[9].display === "0%" && sCell2.rule.isCompanyOverride === false,
+  `${sCell1.cells[0].display}/${sCell1.cells[9].display} vs ${sCell2.cells[0].display}/${sCell2.cells[9].display}`);
+const tUni = CC.build(P, ["A1", "A2"], { meta: META, docs: surDocs, roundingMode: "unified" });
+check("CP01 unified 模式：法巴與國泰解約費率同依統一基準去尾零（6%）",
+  tUni.rounding_mode === "unified" && cellsOf(tUni, "surrender_schedule")[0].cells[0].display === "6%" && cellsOf(tUni, "surrender_schedule")[0].rule.isCompanyOverride === false);
+const tDecl = CC.build([mk({ id: "FL1", co: "firstlife", name: "第一金美元利變", line: "usd", cur: "USD", declared: 2.165 }), P[7]], ["FL1", "U2"], { meta: META });
+check("CP01 宣告利率依公司慣例：第一金固定 4 位（2.1650%）、國泰固定 2 位（4.25%）；unified 模式統一 2 位",
+  cellsOf(tDecl, "declared_rate")[0].display === "2.1650%" && cellsOf(tDecl, "declared_rate")[1].display === "4.25%"
+  && cellsOf(CC.build([mk({ id: "FL1", co: "firstlife", name: "第一金美元利變", line: "usd", cur: "USD", declared: 2.165 }), P[7]], ["FL1", "U2"], { meta: META, roundingMode: "unified" }), "declared_rate")[0].display === "2.17%");
+const tBack = CC.build([
+  mk({ id: "B1", co: "cardif", name: "法巴月管費" }),
+  mk({ id: "B2", co: "cathay", name: "國泰月管費" }),
+], ["B1", "B2"], {
+  meta: META,
+  docs: {
+    fields: {
+      B1: { account_fee: { rates: [0.1458, 0.1, 0, 0, 0, 0, 0, 0, 0, 0], display: "0.1458%／月", unit: "%", doc: "clause", page: 6 } },
+      B2: { account_fee: { rates: [0.1, 0.08, 0.042, 0, 0, 0, 0, 0, 0, 0], display: "0.1%／月", unit: "%", doc: "clause", page: 6 } },
+    },
+  },
+});
+check("CP01 帳戶管理費（後收費用率）依公司慣例：法巴非零 4 位（0.1458%、0.1000%、0%）、國泰保留月費精度（0.1%、0.08%、0.042%、0%）",
+  cellsOf(tBack, "account_fee")[0].cells[0].display === "0.1458%"
+  && cellsOf(tBack, "account_fee")[0].cells[1].display === "0.1000%"
+  && cellsOf(tBack, "account_fee")[0].cells[2].display === "0%"
+  && cellsOf(tBack, "account_fee")[1].cells[0].display === "0.1%"
+  && cellsOf(tBack, "account_fee")[1].cells[1].display === "0.08%"
+  && cellsOf(tBack, "account_fee")[1].cells[2].display === "0.042%"
+  && cellsOf(tBack, "account_fee")[1].cells[3].display === "0%");
 check("CP01 十進位取位：1.005 取 2 位是 1.01（不受浮點誤差影響）", CC.round(1.005, { method: "四捨五入", digits: 2 }) === 1.01);
 check("CP01 負數四捨五入跟 Excel 一樣（-2.345 → -2.35）；很小的數不會變 NaN", CC.round(-2.345, { method: "四捨五入", digits: 2 }) === -2.35 && CC.round(1e-7, { method: "四捨五入", digits: 2 }) === 0 && CC.round(1.23456e-5, { method: "四捨五入", digits: 6 }) === 0.000012);
-check("CP01 比較表列出這次用到的取位規則（台幣、外幣）", t.rounding_rules.some((r) => r.scope === "費率（台幣）" && /第 2 位/.test(r.text)) && t.rounding_rules.some((r) => r.scope === "費率（外幣）" && /第 4 位/.test(r.text)));
+check("CP01 比較表列出這次用到的取位規則與公司設定檔",
+  tSur.rounding_mode === "company"
+  && tSur.rounding_rules.some((r) => r.scope === "前收費用率" && /第 2 位/.test(r.text))
+  && tSur.rounding_rules.some((r) => r.scope === "法巴人壽・解約費率" && /非零至少 1 位/.test(r.text))
+  && Array.isArray(tSur.company_rules) && tSur.company_rules.length === 2);
 
 // ---------- CP02 解約費用：逐年 → 收取年限、第 N 年起免收（F76 起只用文件印的逐年表，不模擬） ----------
 const SF = { rates: [7.5, 6.5, 5.5, 0, 0, 0, 0, 0, 0, 0], display: "第 1 年 7.5%，收 3 年", doc: "clause", page: 6 };
@@ -118,6 +162,9 @@ check("CP09 四種標的（基金、ETF、代操、貨幣帳戶）都有", new S
 check("CP09 每一格都是模擬、商品標 is_mock", ft.groups.every((g) => g.rows.every((r) => Object.values(r.cells).every((c) => c.source.kind === "mock"))) && ft.products.every((p) => p.is_mock));
 check("CP09 退佣越高越有利、費用率越低越有利", row(ft, "rebate").better === "high" && row(ft, "expense").better === "low" && row(ft, "expense").best.join() === "T13");
 check("CP09 停利機制在投資標的比較；匯出時寫出停利門檻", cellsOf(ft, "stop_profit")[2].display.startsWith("有") && CC.exportSheets(ft)[0].rows.find((r) => r[1] === "停利機制").includes("有（報酬達 8%）"));
+check("CP09 投資標的費率與報酬（含美元標的）依 SITCA 標準固定 2 位小數（不補 4 位）",
+  cellsOf(ft, "expense")[0].display === "1.75%" && cellsOf(ft, "rebate")[0].display === "0.50%" && cellsOf(ft, "expense")[3].display === "0.00%",
+  `${cellsOf(ft, "expense")[0].display} ${cellsOf(ft, "rebate")[0].display} ${cellsOf(ft, "expense")[3].display}`);
 e = throws(() => CC.buildFunds(["T01", "P400"]));
 check("CP09 不存在的標的回 not_found", e && e.code === "not_found");
 
@@ -126,13 +173,13 @@ t = CC.build(P, ["A1", "A2"], { meta: META, rule: { id: "wb", name: "相似條�
 const sheets = CC.exportSheets(t, { exported_at: "2026-12-11 10:00" });
 const main = sheets.find((s) => s.name === "比較表").rows, frow = main.find((r) => r[1] === "保費費用");
 check("匯出：比較表工作表寫原始數值（2.345，不是 2.35%）", frow[4] === 2.345 && frow[5] === 2.345 && typeof frow[4] === "number");
-check("匯出：每列附單位與取位規則", frow[2] === "%" && /第 2 位/.test(frow[3]) && /第 4 位/.test(frow[3]));
+check("匯出：每列附單位與取位規則（含公司規則）", frow[2] === "%" && /前收費用率/.test(frow[3]) && /第 2 位/.test(frow[3]));
 {
   const F1 = { surrender_schedule: SF, account_fee: { rates: [0.1, 0.1, 0, 0, 0, 0, 0, 0, 0, 0], display: "0.1%／月，收 2 年", unit: "%", doc: "clause", page: 6 }, av_ratio: { value: 97.14, display: "97.1%", unit: "%", doc: "prospectus", page: 3, cond: "50 歲女性，躉繳 USD 5萬", cells: [{ label: "0%", values: [{ year: 1, av: 48714, cv: 45060, paid: 50000 }, { year: 5, av: 48570, cv: 48570, paid: 50000 }] }] } };
   const sh = CC.exportSheets(CC.build(P, ["A1", "A2"], { meta: META, rule: { id: "wb", name: "相似條件", text: "同險種" }, docs: { fields: { A1: F1 }, prospectus: { A1: { url: "https://example.com/A1_p.pdf", status: "ok", issue: "115-07" } } } })), yr = sh.find((x) => x.name === "逐年").rows, note = sh.find((x) => x.name === "說明").rows, src = sh.find((x) => x.name === "來源").rows;
   check("匯出：逐年工作表有解約費率、帳戶管理費各 10 年與範例情境的原始金額", yr.filter((r) => r[0] === "解約費率").length === 10 && yr.find((r) => r[0] === "帳戶管理費" && r[1] === 1)[3] === 0.1 && yr.find((r) => r[0] === "範例帳戶價值（0%）" && r[1] === 5)[3] === 48570 && yr.find((r) => r[0] === "範例解約金（0%）" && r[1] === 1)[3] === 45060);
   check("匯出：來源工作表沒有模擬、假設；帳戶價值比連到說明書那一頁、資料日期用說明書的年月", !src.some((r) => /模擬|假設/.test(r[2])) && src.some((r) => r[4] === "https://example.com/A1_p.pdf#page=3" && r[6] === "2026-07"));
-  check("匯出：說明工作表有相似條件、計算方式與「條款未載明」的意思", note.some((r) => r[0] === "相似條件" && r[1] === "同險種") && note.some((r) => /^計算方式/.test(r[0])) && note.some((r) => r[0] === "條款未載明"));
+  check("匯出：說明工作表有相似條件、取位模式、計算方式與「條款未載明」的意思", note.some((r) => r[0] === "相似條件" && r[1] === "同險種") && note.some((r) => r[0] === "取位模式" && /公司/.test(r[1])) && note.some((r) => /^計算方式/.test(r[0])) && note.some((r) => r[0] === "條款未載明"));
 }
 check("匯出：缺資料寫「條款未載明」", main.find((r) => r[1] === "帳戶管理費")[4] === "條款未載明");
 
@@ -157,7 +204,9 @@ else {
   check("CP10 agent 工具 compare_table、similar_products、ui_action 已註冊而且唯讀", ["compare_table", "similar_products", "ui_action"].every((n) => REGISTRY.has(n) && REGISTRY.get(n).readOnly === true));
   const rtd = CC.build(X.products, sr.ids, { meta: X.meta, docs: (await import("../api/_agent/data.js")).docs() });
   const ct = REGISTRY.get("compare_table").run({ ids: sr.ids });
-  check("CP10 compare_table 用共用核心：數字跟網頁一樣", ct.table && ct.table.rows.find((r) => r.field === "保費費用").values[rt.products[0].id] === row(rtd, "front_fee").cells[rt.products[0].id].display && ct.refs.length === 8);
+  check("CP10 compare_table 用共用核心：數字跟網頁一樣", ct.table && ct.table.rounding_mode === "company" && ct.table.rows.find((r) => r.field === "保費費用").values[rt.products[0].id] === row(rtd, "front_fee").cells[rt.products[0].id].display && ct.refs.length === 8);
+  const ctUni = REGISTRY.get("compare_table").run({ ids: sr.ids, rounding_mode: "unified" });
+  check("CP10 compare_table 支援 rounding_mode=unified", ctUni.table && ctUni.table.rounding_mode === "unified");
   check("CP10 compare_table 超過 10 張回錯誤", !!REGISTRY.get("compare_table").run({ ids: X.products.slice(0, 11).map((p) => p.id) }).error);
   const sp = REGISTRY.get("similar_products").run({ base: self.id, same: ["line", "cur"] });
   check("CP10 similar_products 回商品編號與條件", sp.ids && sp.ids[0] === self.id && sp.criteria === "同險種、同幣別" && sp.refs.length === sp.ids.length);

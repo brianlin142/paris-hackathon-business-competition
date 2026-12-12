@@ -11,10 +11,14 @@
 (function () {
   const R = window.R, API = window.API, esc = R.esc;
   const t = (s, vars) => window.I18N.t(s, vars);
-  const CC = window.CompareCore;
+  const CC = window.CompareCore, DR = window.DecimalRules;
   const SHOW_FUNDS = false;   // 投資標的 16 檔都是模擬資料，比較表不放模擬數據（F76）：分頁與小助手入口先藏起來，有真實標的資料再打開
-  const FS_KEY = "radar-font-v1";
+  const curLang = () => (window.I18N && window.I18N.lang === "en" ? "en" : "zh");
+  const FS_KEY = "radar-font-v1", ROUND_KEY = "radar-compare-rounding-v1";
   const FS = ["s", "m", "l", "xl"], FS_NAME = { s: "小", m: "中", l: "大", xl: "投影" };
+  const RMODES = ["company", "unified"];
+  const readRoundingMode = () => { try { const v = localStorage.getItem(ROUND_KEY); return RMODES.includes(v) ? v : "company"; } catch (e) { return "company"; } };
+  const writeRoundingMode = (m) => { try { localStorage.setItem(ROUND_KEY, m); } catch (e) { /* 無痕模式 */ } };
 
   // ================= 字體（全站，F63） =================
   R.fontSize = () => { try { const v = localStorage.getItem(FS_KEY); return FS.includes(v) ? v : "m"; } catch (e) { return "m"; } };
@@ -27,7 +31,7 @@
   document.documentElement.dataset.fs = R.fontSize();
 
   // ================= 頁面狀態 =================
-  const st = { tab: "ins", ids: [], wb: null, diff: false, open: {}, table: null, catalog: null };
+  const st = { tab: "ins", ids: [], wb: null, diff: false, roundingMode: readRoundingMode(), open: {}, table: null, catalog: null };
   const hashOf = (o = {}) => {
     const q = new URLSearchParams();
     const tab = o.tab || st.tab, ids = o.ids || st.ids;
@@ -66,6 +70,16 @@
   };
   const val = (x) => `<span class="cx-v" data-i18n-skip>${esc(tv(x))}</span>`;
   const fmtTag = (k) => (k === "mock" ? `<span class="cx-tag">${t("模擬")}</span>` : k === "assumption" ? `<span class="cx-tag">${t("假設")}</span>` : "");
+  const srcLabel = (s) => {
+    if (!s) return "";
+    if (curLang() !== "en") return s;
+    const parts = s.split(/(?=（有分級)/);
+    const head = parts[0], tail = parts.slice(1).map((x) => t(x)).join("");
+    let m = head.match(/^(.+?)商品條款$/); if (m) return `${window.I18N.d(m[1])} policy terms${tail}`;
+    m = head.match(/^(.+?)官網宣告利率$/); if (m) return `${window.I18N.d(m[1])} official declared rate${tail}`;
+    return t(head) + tail;
+  };
+  const simText = (s) => (curLang() === "en" && window.I18N ? window.I18N.d(s) : s);
 
   // ================= 路由 =================
   R.ROUTES.compare = (v) => {
@@ -194,7 +208,9 @@
     st.loading = true;
     try {
       const w = st.wb && R.workbenchSaved ? R.workbenchSaved(st.wb) : null, rule = w ? { id: "wb", name: "相似條件", text: w.text } : null;   // 別人的連結或清掉瀏覽器資料時沒有紀錄：照樣開表，只是沒有 AI 讀條款那一組
-      const r = st.tab === "funds" ? await API.fundsTable(st.ids, { rule }) : await API.compareTable(st.ids, { rule, extra: w && w.rows && w.rows.length ? { rows: w.rows } : null });
+      const r = st.tab === "funds"
+        ? await API.fundsTable(st.ids, { rule, roundingMode: st.roundingMode })
+        : await API.compareTable(st.ids, { rule, extra: w && w.rows && w.rows.length ? { rows: w.rows } : null, roundingMode: st.roundingMode });
       st.table = r.data;
       if (!v.isConnected) return;
       drawTable(v);
@@ -204,6 +220,14 @@
       const b = wrap.querySelector("[data-retry]"); if (b) b.onclick = () => loadTable(v);
       st.loading = false; flushReady(false);
     }
+  }
+  async function setRoundingMode(mode) {
+    const next = mode === "unified" ? "unified" : "company";
+    if (st.roundingMode === next) return;
+    st.roundingMode = next;
+    writeRoundingMode(next);
+    const v = document.getElementById("view");
+    if (v && R.current() === "compare" && st.tab !== "dev") await loadTable(v);
   }
 
   // anchor：展開／收合的那一列的 key，重畫後讓它留在畫面上原本的位置（不然表格捲動會歸零、整個跳走）
@@ -301,7 +325,7 @@
     const T = st.table, row = T.groups.flatMap((g) => g.rows).find((r) => r.key === key), p = T.products.find((x) => x.id === pid);
     if (!row || !p) return;
     const sub = subId == null ? null : (row.subs || []).find((x) => x.id === subId), c = sub ? CC.subCell(row.cells[pid], sub) : row.cells[pid];
-    let s = c.source; const k = s.kind, seq = (openSeq += 1), has = !c.missing && !c.na;
+    let s = c.source; const k = s.kind, seq = (openSeq += 1), has = !c.missing && !c.na, lang = curLang();
     // 沒有自帶段落的條款欄位（解約、後收費用以外）讀原文段落資料（F71）；段落在條款還是說明書、第幾頁，以它為準
     if (st.tab === "ins" && k === "clause" && has && !s.excerpt) {
       const all = await quotes(), q = all[pid] && all[pid][key] && Object.assign({ doc: "clause" }, all[pid][key]), u = q && p.docs && p.docs[q.doc];
@@ -310,12 +334,31 @@
     }
     const title = `${esc(t(row.label))}${sub ? `　${sub.scenario ? `${esc(sub.scenario)}　` : ""}${t("第 {n} 年", { n: sub.year })}` : ""}`;
     // 項目與順序照規格「格子詳細資料的項目」：原始數值、取位只有程式取過位的數字才有；條款未載明改列查過哪些文件
-    const num = has && c.rounding, DOC = { clause: "商品條款", prospectus: "商品說明書" };
+    const num = has && (c.rule || c.rounding), DOC = { clause: "商品條款", prospectus: "商品說明書" };
+    const ruleRows = [];
+    if (has && c.rule) {
+      const scope = DR ? DR.scopeText(c.rule, lang) : (lang === "en" ? c.rule.scopeEn : c.rule.scopeZh);
+      const rTxt = DR ? DR.ruleText(c.rule, lang) : (lang === "en" ? c.rule.textEn : c.rule.textZh);
+      const sep = lang === "en" ? ": " : "：";
+      const basis = c.rule.isCompanyOverride
+        ? `<span class="cx-basis co">${esc(t("公司慣例"))}</span>`
+        : c.rule.mode === "unified"
+          ? `<span class="cx-basis uni">${esc(t("統一比較基準"))}</span>`
+          : `<span class="cx-basis std">${esc(t("台灣業界標準"))}</span>`;
+      const rSrc = lang === "en" ? (c.rule.sourceEn || c.rule.sourceZh || "") : (c.rule.sourceZh || c.rule.sourceEn || "");
+      ruleRows.push([t("取位"), `<span data-i18n-skip>${scope ? `${esc(scope)}${sep}` : ""}${esc(rTxt)}</span>`]);
+      ruleRows.push([t("取位依據"), `${basis}${rSrc ? `<div class="cx-rule-src" data-i18n-skip>${esc(rSrc)}</div>` : ""}`]);
+    } else if (has && c.rounding) {
+      const scope = lang === "en" ? (c.rounding.scopeEn || c.rounding.scope || "") : (c.rounding.scope || "");
+      const rTxt = DR ? DR.ruleText(c.rounding, lang) : (lang === "en" ? (c.rounding.textEn || c.rounding.text || "") : (c.rounding.text || ""));
+      const sep = lang === "en" ? ": " : "：";
+      ruleRows.push([t("取位"), `<span data-i18n-skip>${scope ? `${esc(scope)}${sep}` : ""}${esc(rTxt)}</span>`]);
+    }
     const dl = [
       [t("商品"), `${esc(t(p.company_name))}｜${esc(p.name)}`],
       ...(num ? [[t("原始數值"), Array.isArray(c.value) ? c.value.map((x) => esc(String(x))).join("、") : esc(String(c.value))]] : []),
       ...(num && c.unit ? [[t("單位"), esc(t({ "%": "%", "年": "年", TWD: "新台幣（元）" }[c.unit] || c.unit))]] : []),
-      ...(num ? [[t("小數取位方式"), esc(t(c.rounding.scope ? `${c.rounding.scope}：` : "")) + esc(t(c.rounding.method === "整數" ? "取整數" : `${c.rounding.method}到小數第 ${c.rounding.digits} 位`))]] : []),
+      ...ruleRows,
       ...(has && c.av != null ? [["帳戶價值", c.av], ["解約金", c.cv], ["累計已繳保費", c.paid]].map(([a, b]) => [t(a), `<span class="tnum">${esc(Number(b).toLocaleString("en-US", { maximumFractionDigits: 2 }))}</span>`]) : []),
       ...(has && c.formula ? [[t("計算公式"), `<span data-i18n-skip>${esc(tv(c.formula))}</span>`]] : []),
       ...(c.na ? [] : (c.detail || []).map(([a, b]) => [`<span data-i18n-skip>${esc(tv(a))}</span>`, val(b)])),
@@ -323,7 +366,7 @@
       ...(c.missing && c.checked ? [[t("查過的文件"), c.checked.length ? c.checked.map((x) => esc(t(x))).join("、") : esc(t("尚未收錄文件"))]] : []),
       ...(has || k === "ai" ? [
         [t("來源類別"), `<span class="cx-kind k-${k}">${esc(t(s.kind_label))}</span>`],
-        [t("來源"), esc(t(s.label))],
+        [t("來源"), `<span data-i18n-skip>${esc(srcLabel(s.label))}</span>`],
         ...(s.page != null ? [[t("頁碼"), esc(String(s.page))]] : []),
         ...(s.as_of ? [[t("資料日期"), `<span class="tnum">${esc(s.as_of)}</span>`]] : []),
       ] : []),
@@ -423,16 +466,79 @@
   }
 
   // ================= 取位與來源（不常駐在畫面上） =================
-  function openInfo() {
-    const T = st.table; if (!T) return;
+  function coTableHTML(profiles, lang, inTableIds) {
+    const isEn = lang === "en";
+    return `<div class="cx-co-wrap"><table class="cx-co-tbl"><thead><tr>
+      <th scope="col">${t("公司")}</th>
+      <th scope="col">${t("小數點標示規則與備註")}</th>
+      <th scope="col">${t("官方來源")}</th>
+    </tr></thead><tbody>${profiles.map((cp) => {
+      const hasOv = cp.overrides && Object.keys(cp.overrides).length > 0;
+      const inTbl = inTableIds && inTableIds.has(cp.id);
+      const name = isEn ? (cp.nameEn || cp.nameZh) : (cp.nameZh || cp.nameEn);
+      const sum = isEn ? (cp.summaryEn || cp.summaryZh) : (cp.summaryZh || cp.summaryEn);
+      const note = isEn ? (cp.extraNotesEn || cp.extraNotesZh || "") : (cp.extraNotesZh || cp.extraNotesEn || "");
+      const src = isEn ? (cp.sourceEn || cp.sourceZh || "") : (cp.sourceZh || cp.sourceEn || "");
+      return `<tr>
+        <td><div class="cx-co-name" data-i18n-skip>${esc(name)}</div>${hasOv || inTbl ? `<div class="cx-co-badges">${hasOv ? `<span class="cx-basis co">${esc(t("含公司例外"))}</span>` : ""}${inTbl ? `<span class="cx-basis cur">${esc(t("本表"))}</span>` : ""}</div>` : ""}</td>
+        <td><div class="cx-co-sum" data-i18n-skip>${esc(sum)}</div>${note ? `<div class="cx-co-note" data-i18n-skip>${esc(note)}</div>` : ""}</td>
+        <td><span class="cx-co-src" data-i18n-skip>${esc(src)}</span></td>
+      </tr>`;
+    }).join("")}</tbody></table></div>`;
+  }
+
+  function renderInfo(el, allOpen) {
+    const T = st.table; if (!T || !el || !el.isConnected) return;
+    const lang = curLang(), isEn = lang === "en";
+    const mode = T.rounding_mode === "unified" ? "unified" : "company";
     const sec = (h, inner) => `<section class="cx-info"><h3>${t(h)}</h3>${inner}</section>`;
-    R.openSheet({ title: t("取位與來源"), body:
-      sec("資料日期", `<p class="tnum">${esc(T.as_of || "—")}</p>`)
-      + (T.similarity_rule ? sec("相似條件", `<p>${esc(T.similarity_rule.text)}</p>`) : "")
+    const modeHTML = `<div class="seg cx-rmode" role="group" aria-label="${t("取位模式")}">
+      <button type="button" data-rmode="company" aria-pressed="${mode === "company"}">${t("依各公司標示規則（預設）")}</button>
+      <button type="button" data-rmode="unified" aria-pressed="${mode === "unified"}">${t("統一比較基準（台灣業內標準）")}</button>
+    </div><p class="cx-rmode-desc">${t(mode === "unified"
+      ? "全體商品統一套用台灣壽險業標準小數位，方便跨公司對齊比較。"
+      : "依各壽險公司官網與商品條款實際小數標示慣例呈現；無公司例外者套用台灣業界標準。")}</p>`;
+    const rulesHTML = `<dl class="cx-dl cx-rules-dl">${T.rounding_rules.map((r) => {
+      const sc = isEn ? (r.scopeEn || r.scope) : r.scope;
+      const tx = isEn ? (r.textEn || r.text) : r.text;
+      const src = isEn ? (r.sourceEn || r.sourceZh || "") : (r.sourceZh || r.sourceEn || "");
+      const badge = r.isCompanyOverride
+        ? `<span class="cx-basis co">${esc(t("公司慣例"))}</span>`
+        : mode === "unified"
+          ? `<span class="cx-basis uni">${esc(t("統一基準"))}</span>`
+          : `<span class="cx-basis std">${esc(t("業界標準"))}</span>`;
+      return `<dt data-i18n-skip>${esc(sc)}</dt><dd><div class="cx-rule-main"><span data-i18n-skip>${esc(tx)}</span>${badge}</div>${src ? `<div class="cx-rule-src" data-i18n-skip>${esc(src)}</div>` : ""}</dd>`;
+    }).join("")}</dl>`;
+    const curCos = Array.isArray(T.company_rules) ? T.company_rules : [];
+    const inTableIds = new Set(curCos.map((cp) => cp.id));
+    const allProfiles = DR && DR.listCompanyProfiles ? DR.listCompanyProfiles() : [];
+    const coHTML = (curCos.length
+      ? `<p class="cx-co-sub">${t("目前表內 {n} 家公司", { n: curCos.length })}</p>${coTableHTML(curCos, lang, null)}`
+      : `<p class="cx-co-sub">${t("目前為投資標的比較，費率與報酬率依投信投顧公會（SITCA）標準固定顯示 2 位小數。")}</p>`)
+      + (allProfiles.length ? `<details class="cx-all-cos"${allOpen ? " open" : ""}><summary>${t("展開全網站 17 家壽險公司標示規則")}</summary>${coTableHTML(allProfiles, lang, inTableIds)}</details>` : "");
+    el.innerHTML = sec("取位模式", modeHTML)
+      + sec("資料日期", `<p class="tnum">${esc(T.as_of || "—")}</p>`)
+      + (T.similarity_rule ? sec("相似條件", `<p data-i18n-skip>${esc(simText(T.similarity_rule.text))}</p>`) : "")
       + ((T.hidden_same || []).length ? sec("每張都一樣", `<dl class="cx-dl">${T.hidden_same.map((r) => `<dt>${esc(t(r.label))}</dt><dd>${val(r.display)}</dd>`).join("")}</dl>`) : "")
-      + sec("取位規則", `<dl class="cx-dl">${T.rounding_rules.map((r) => `<dt>${esc(t(r.scope))}</dt><dd>${esc(t(r.text))}</dd>`).join("")}</dl>`)
+      + sec("取位規則", rulesHTML)
+      + sec("各公司商品小數點標示規則對照表", coHTML)
       + sec("來源類別", `<div class="cx-kinds">${T.source_kinds.map((k) => `<span class="cx-kind k-${k.kind}">${esc(t(k.label))}</span>`).join("")}</div>`)
-      + (Object.keys(T.formulas).length ? sec("計算方式", `<dl class="cx-dl">${Object.entries(T.formulas).map(([k, v]) => `<dt>${t(CC.FORMULA_LABEL[k] || k)}</dt><dd>${esc(t(v))}</dd>`).join("")}</dl>`) : "") });
+      + (Object.keys(T.formulas).length ? sec("計算方式", `<dl class="cx-dl">${Object.entries(T.formulas).map(([k, v]) => `<dt>${t(CC.FORMULA_LABEL[k] || k)}</dt><dd>${esc(t(v))}</dd>`).join("")}</dl>`) : "");
+    el.querySelectorAll("[data-rmode]").forEach((b) => (b.onclick = async () => {
+      const next = b.dataset.rmode;
+      if (next === st.roundingMode) return;
+      const det = el.querySelector(".cx-all-cos");
+      const keepOpen = !!(det && det.open);
+      await setRoundingMode(next);
+      renderInfo(el, keepOpen);
+      const active = el.querySelector(`[data-rmode="${next}"]`);
+      if (active) active.focus();
+    }));
+  }
+
+  function openInfo() {
+    if (!st.table) return;
+    R.openSheet({ title: t("取位與來源"), cls: "cx-sheet cx-info-sheet", mount: (el) => renderInfo(el, false) });
   }
 
   // ================= 投影模式（F63） =================
@@ -463,11 +569,14 @@
   // 列印用的表頭與頁尾：只在列印時出現（畫面上不放說明文字）
   function drawPrintBits() {
     const T = st.table, wrap = document.getElementById("cxWrap"); if (!T || !wrap) return;
+    const lang = curLang(), isEn = lang === "en";
     const title = T.kind === "funds" ? t("投資標的比較") : t("保險商品比較");
-    wrap.insertAdjacentHTML("afterbegin", `<header class="cx-print-h"><h2>${esc(title)}</h2><span>${t("資料日期")} ${esc(T.as_of || "")}${T.similarity_rule ? `｜${t("相似條件")}：${esc(T.similarity_rule.text)}` : ""}</span></header>`);
+    const modeLabel = T.rounding_mode === "unified" ? t("統一比較基準（台灣業內標準）") : t("依各公司標示規則（預設）");
+    const ruleSummary = T.rounding_rules.map((r) => `${esc(isEn ? (r.scopeEn || r.scope) : r.scope)} ${esc(isEn ? (r.textEn || r.text) : r.text)}`).join(isEn ? "; " : "；");
+    wrap.insertAdjacentHTML("afterbegin", `<header class="cx-print-h"><h2>${esc(title)}</h2><span>${t("資料日期")} ${esc(T.as_of || "")}${T.similarity_rule ? `｜${t("相似條件")}：<span data-i18n-skip>${esc(simText(T.similarity_rule.text))}</span>` : ""}</span></header>`);
     wrap.insertAdjacentHTML("beforeend", `<footer class="cx-print-f">
-      <p>${t("取位")}：${T.rounding_rules.map((r) => `${esc(t(r.scope))} ${esc(t(r.text))}`).join("；")}</p>
-      <p>${t("來源類別")}：${T.source_kinds.map((k) => esc(t(k.label))).join("、")}${T.source_kinds.some((k) => k.kind === "mock" || k.kind === "assumption") ? `　${t("標「模擬」「假設」的數字不是真實資料")}` : ""}</p></footer>`);
+      <p>${t("取位模式")}：${esc(modeLabel)}｜${t("取位")}：<span data-i18n-skip>${ruleSummary}</span></p>
+      <p>${t("來源類別")}：${T.source_kinds.map((k) => esc(t(k.label))).join(isEn ? ", " : "、")}${T.source_kinds.some((k) => k.kind === "mock" || k.kind === "assumption") ? `　${t("標「模擬」「假設」的數字不是真實資料")}` : ""}</p></footer>`);
   }
   function printPDF() {
     document.documentElement.classList.add("print-cx");
@@ -505,12 +614,13 @@
   // ================= 給小助手（js/assistant.js）用的操作介面 =================
   R.compareCtl = {
     hasFunds: SHOW_FUNDS,
-    state: () => ({ tab: st.tab, ids: st.ids.slice(), wb: st.wb, diff: st.diff, on: R.current() === "compare" }),
+    state: () => ({ tab: st.tab, ids: st.ids.slice(), wb: st.wb, diff: st.diff, roundingMode: st.roundingMode, on: R.current() === "compare" }),
     open: (ids, o = {}) => nav(hashOf({ tab: o.tab || "ins", ids: ids.slice(0, CC.MAX), wb: o.wb || null, diff: false })),
     openFunds: (ids) => SHOW_FUNDS && nav(hashOf({ tab: "funds", ids: ids && ids.length >= 2 ? ids : [], wb: null, diff: false })),
     add: (ids) => { const next = st.ids.concat(ids.filter((x) => !st.ids.includes(x))).slice(0, CC.MAX); go({ ids: next }); return next.length - st.ids.length; },
     remove: (ids) => { const next = st.ids.filter((x) => !ids.includes(x)); if (next.length < CC.MIN) return 0; go({ ids: next }); return st.ids.length - next.length; },
     onlyDiff: (on) => { if (R.current() === "compare") setDiff(on); else { st.diff = !!on; } },
+    setRoundingMode: (m) => setRoundingMode(m),
     projection: (on) => (on ? enterProjection() : exitProjection()),
     exportAs: (fmt) => exportAs(fmt),
     table: () => st.table,

@@ -9,6 +9,7 @@
  *   沒有附表或解析不確定的商品，第 1 年＝條款載明的上限、第 2 年起是模擬；佣金率是假設；投資標的是模擬。
  * 跳到 PDF（F68，spec 29a、29b）：opts.docs = { clauses, prospectus }；格子的 source 多帶 doc（"clause"／"prospectus"）、page，
  *   url 有頁碼時結尾是 #page=N；解約費用相關的格子另帶 excerpt（條款附表原文段落）。
+ *   有 hl 時是原文段落在 PDF 上的螢光底位置 [{ page, rects:[[x0,y0,x1,y1] 0–1 比例] }]（F69，網頁內 PDF 檢視器用）。
  */
 (function (root) {
   "use strict";
@@ -74,13 +75,13 @@
 
   /** 解約費率逐年（第 1–10 年）：條款附表解析得出來（clause.surrender.kind 是 table 或 none）就用條款；
    *  否則第 1 年＝條款的上限（surrMax），第 2 年起依商品編號固定種子模擬 3–8 年遞減到 0。
-   *  回傳 { rates[10], years 收取年限, free_from 第幾年起免收（10 年內沒有歸零為 null）, kinds[10], simulated, page?, excerpt? } 或 null（條款沒載明）。 */
+   *  回傳 { rates[10], years 收取年限, free_from 第幾年起免收（10 年內沒有歸零為 null）, kinds[10], simulated, page?, excerpt?, hl? } 或 null（條款沒載明）。 */
   function surrenderSchedule(p, clause) {
     const fees = p.fees || {};
     const cs = clause && clause.surrender;
     if (cs && (cs.kind === "table" || cs.kind === "none") && Array.isArray(cs.rates) && cs.rates.length === YEARS && cs.rates.every((v) => typeof v === "number")) {
       const rates = cs.rates.slice(), n = rates.map((v) => v > 0).lastIndexOf(true) + 1;
-      return { rates, years: n, free_from: n + 1 <= YEARS ? n + 1 : null, kinds: Array(YEARS).fill("clause"), simulated: false, from_table: true, page: cs.page || null, excerpt: cs.excerpt || null };
+      return { rates, years: n, free_from: n + 1 <= YEARS ? n + 1 : null, kinds: Array(YEARS).fill("clause"), simulated: false, from_table: true, page: cs.page || null, excerpt: cs.excerpt || null, hl: cs.hl || null };
     }
     if (p.surrMax == null) {
       if (fees.surrender === "無") return { rates: Array(YEARS).fill(0), years: 0, free_from: 1, kinds: Array(YEARS).fill("clause"), simulated: false };
@@ -188,7 +189,7 @@
   const SURR_KEYS = { surrender_years: 1, surrender_free_from: 1, surrender_schedule: 1, break_even: 1 };
   function docInfo(key, c) {
     const cp = c.clause && c.clause.pageOf && c.clause.pageOf[key], pp = c.pros && c.pros.pageOf && c.pros.pageOf[key];
-    if (SURR_KEYS[key] && c.sur && c.sur.from_table) return { doc: "clause", page: c.sur.page, url: pageUrl(c.src, c.sur.page), excerpt: c.sur.excerpt };
+    if (SURR_KEYS[key] && c.sur && c.sur.from_table) return Object.assign({ doc: "clause", page: c.sur.page, url: pageUrl(c.src, c.sur.page), excerpt: c.sur.excerpt }, c.sur.hl ? { hl: c.sur.hl } : {});
     if (cp && c.src) return { doc: "clause", page: cp, url: pageUrl(c.src, cp) };
     if (pp) return { doc: "prospectus", page: pp, url: pageUrl(c.pros.url, pp) };
     return c.src ? { doc: "clause", page: null, url: c.src } : null;

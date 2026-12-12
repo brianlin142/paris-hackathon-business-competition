@@ -1210,6 +1210,21 @@ a.cx-doc:hover { border-color: var(--accent); color: var(--accent); }
 .cx-acts.top { margin-bottom: 4px; }
 .cx-acts .btn svg { margin-right: 6px; }
 .cx-kb .cx-ex { white-space: pre-line; font-size: 15px; line-height: 1.7; color: var(--ink); }
+/* 條款原文可以點：開網站裡的 PDF 檢視器、畫螢光底（F69） */
+.cx-kb .cx-ex-go { cursor: pointer; transition: background .15s, box-shadow .15s; }
+.cx-kb .cx-ex-go:hover, .cx-kb .cx-ex-go:focus-visible { background: color-mix(in srgb, var(--accent) 8%, var(--surface-2)); box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 30%, transparent); outline: none; }
+.cx-kb .cx-ex-go .cx-kb-p { display: flex; align-items: center; gap: 6px; }
+.cx-kb .cx-ex-go .cx-kb-p svg { margin-left: auto; color: var(--accent); }
+.modal.cx-pdf { width: min(980px, calc(100% - 32px)); height: calc(100% - 48px); max-height: none; }
+.modal.cx-pdf .sheet-b { padding: 0; gap: 0; overflow: hidden; flex: 1; min-height: 0; }
+.cx-pdf-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 16px; border-bottom: 1px solid var(--line); }
+.cx-pdf-pg { color: var(--ink-2); font-size: 14px; }
+.cx-pdf-view { position: relative; flex: 1; min-height: 0; overflow: auto; background: #5b5f63; padding: 16px; display: flex; flex-direction: column; align-items: center; gap: 12px; }
+.cx-pdf-page { position: relative; flex: none; background: #fff; box-shadow: 0 1px 4px rgba(0,0,0,.35); }
+.cx-pdf-page canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.cx-pdf-hl { position: absolute; z-index: 1; background: rgba(255, 214, 0, .38); mix-blend-mode: multiply; border-radius: 2px; pointer-events: none; animation: cxHl 1.6s ease-out 1; }
+@keyframes cxHl { 0%, 30% { background: rgba(255, 170, 0, .7); box-shadow: 0 0 0 3px rgba(255, 170, 0, .35); } 100% { background: rgba(255, 214, 0, .38); box-shadow: none; } }
+.cx-pdf-msg { color: #fff; margin: auto; font-size: 15px; }
 .cx-chart { margin: 0; }
 .cx-chart svg { width: 100%; height: auto; display: block; }
 .cx-chart text { font-size: 11px; fill: var(--muted); font-family: var(--font); }

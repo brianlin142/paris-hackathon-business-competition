@@ -26,7 +26,7 @@
 | `dev-server.js` | 本機開發伺服器 | `npm run dev`；路由與處理在 `server/app.js`（跟伺服器版共用，F52），這裡只決定開發設定：任一家 AI 有金鑰時直接呼叫（啟動時印出供應商順序），都沒有時把 `/api/ai` 轉發到 `AI_PROXY`（預設正式網址 `https://product-intel-radar.vercel.app`）；`ACCT_MEMORY=1` 可用；預設只聽 `127.0.0.1`（2026-12-02 起，原本聽所有介面）；不部署（`.vercelignore`） |
 | `package.json` | Node 套件設定 | 名稱 `product-intel-radar`、`type: module`、`scripts.dev`、Node ≥20、相依 `@anthropic-ai/sdk`、`@vercel/blob`（2.9.0）；沒有 `test` 指令；`scripts.start`：`node --env-file-if-exists=.env server/start.js`（伺服器版，F52） |
 | `package-lock.json` | 套件鎖定檔 | npm 產生 |
-| `vercel.json` | Vercel 設定 | `api/ai.js` 最長 300 秒；`api/agent.js` 最長 300 秒、`includeFiles` 帶上 `real-data.js`、`agent/**`、`js/compare-core.js`、`data/clauses/clauses.json`、`data/prospectus/prospectus.json`（比較表工具用）；rewrites（順序有關係）：`/api/kb/:path*` → `/api/kb?p=`、`/api/v1/shared/:path*` → `/api/sync?p=`、`/api/v1/files/:path*` → `/api/files?p=`、`/api/v1/:path*` → `/api/acct?p=` |
+| `vercel.json` | Vercel 設定 | `api/ai.js` 最長 300 秒；`api/agent.js` 最長 300 秒、`includeFiles` 帶上 `real-data.js`、`agent/**`、`js/compare-core.js`、`data/clauses/clauses.json`、`data/prospectus/prospectus.json`（比較表工具用）；`api/pdf.js` 的 `includeFiles` 帶上這兩份 JSON（F69）；rewrites（順序有關係）：`/api/kb/:path*` → `/api/kb?p=`、`/api/v1/shared/:path*` → `/api/sync?p=`、`/api/v1/files/:path*` → `/api/files?p=`、`/api/v1/:path*` → `/api/acct?p=` |
 | `.env.example` | 環境變數範本 | 29 個名稱分 7 組（AI 供應商、帳號與團隊共享、檔案儲存、知識庫、本機開發、伺服器版），每個名稱上面一行寫用途與申請位置，不寫值（同第 5 節）；`.env` 名稱跟它一樣；`tools/check_env.mjs` 從這裡讀名稱、分組與說明 |
 | `.gitignore` | git 排除 | `node_modules/`、`.env*`（保留 `.env.example`）、`.vercel`、`__pycache__/`、`tools/screenshots/`、`kb/data/`（R16）、`kb/.venv/`（知識庫的 Python 虛擬環境）、`data/clauses/pdf/`（條款 PDF 原檔只在本機） |
 | `Dockerfile` | 伺服器版（ballast-server）的映像（F53） | `node:24-bookworm-slim`（官方 LTS，多架構）；`npm ci --omit=dev`；`ARG GIT_COMMIT_SHA` → `ENV`（F56）；`HOST=0.0.0.0`、`PORT=3000`；`USER node`；`CMD node server/start.js` |
@@ -125,7 +125,7 @@
 | 路徑 | 用途 | 重點 |
 |---|---|---|
 | `server/` | 網站的 Node HTTP 伺服器（F52）：本機開發與伺服器版共用 | 不部署到 Vercel（`.vercelignore`）；靜態檔不送出這個資料夾 |
-| `server/app.js` | 路由與處理（唯一的路由清單） | `ROUTES`（`/api/v1/shared/` → `api/sync.js`、`/api/v1/files/` → `api/files.js`、`/api/v1/` → `api/acct.js`、`/api/kb/` → `api/kb.js`（只收 GET）、`/api/ai`、`/api/agent`（串流）；對應 `vercel.json` 的 rewrites）、`MODULES`、`matchRoute()`、`createApp({ mode, root, aiProxy, trustProxy, modules })`（`GET /healthz` 回 `{ok:true}`、不碰外部服務；dev 模式才轉發 AI）、`publicUrl()`（`trustProxy` 時用 `X-Forwarded-Proto`／`-Host` 的第一個值，F55）、`blockedStatic()`（點開頭、`node_modules`、`api/`、`server/`、`kb/data/` 不送出）、`listen()`（`HOST` 預設 `127.0.0.1`、`PORT` 預設 3000） |
+| `server/app.js` | 路由與處理（唯一的路由清單） | `ROUTES`（`/api/v1/shared/` → `api/sync.js`、`/api/v1/files/` → `api/files.js`、`/api/v1/` → `api/acct.js`、`/api/kb/` → `api/kb.js`（只收 GET）、`/api/ai`、`/api/agent`（串流）、`/api/pdf`（只收 GET，F69）；對應 `vercel.json` 的 rewrites）、`MODULES`、`matchRoute()`、`createApp({ mode, root, aiProxy, trustProxy, modules })`（`GET /healthz` 回 `{ok:true}`、不碰外部服務；dev 模式才轉發 AI）、`publicUrl()`（`trustProxy` 時用 `X-Forwarded-Proto`／`-Host` 的第一個值，F55）、`blockedStatic()`（點開頭、`node_modules`、`api/`、`server/`、`kb/data/` 不送出）、`listen()`（`HOST` 預設 `127.0.0.1`、`PORT` 預設 3000） |
 | `server/start.js` | 伺服器版（正式模式）的入口：`npm start` | 刪掉 `ACCT_MEMORY`；`createApp({ mode: "prod", trustProxy: TRUST_PROXY === "1" })`；啟動時印出版本、部署位置、AI 供應商、是否信任代理；SIGTERM／SIGINT 正常關閉 |
 
 ### 2.14 `deploy/`

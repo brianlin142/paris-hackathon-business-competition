@@ -1,9 +1,9 @@
 # ARCHITECTURE：市場數據整合系統
 
-原生 JS 單頁網站＋6 支 Vercel Function（AI 代理、AI agent、帳號、團隊共享、檔案、知識庫），資料來自另一個 repo 的爬蟲匯出的靜態檔 `real-data.js`。
+原生 JS 單頁網站＋7 支 Vercel Function（AI 代理、AI agent、帳號、團隊共享、檔案、知識庫、PDF 轉送），資料來自另一個 repo 的爬蟲匯出的靜態檔 `real-data.js`。
 
 - 最後更新：2026-12-12
-- 對應 commit：`fe39bed`（收合的小格也不做漸層）之後的「條款附表的逐年解約費率、點格子跳到 PDF 頁碼（F68）」這個 commit
+- 對應 commit：`8924dd8`（條款附表的逐年解約費率、跳到 PDF 頁碼，F68）之後的「條款原文在網站裡開 PDF、畫螢光底（F69）」這個 commit
 - 更新規則見文末。產品規格看 [README.md](README.md)，進度看 [PROGRESS.md](PROGRESS.md)。
 - 目標：只讀 README、PROGRESS、ARCHITECTURE 就能知道程式的最新狀況。
 
@@ -17,6 +17,7 @@
    ├─ /api/v1/...（vercel.json 轉成 /api/acct?p=）────→ api/acct.js ─┐
    ├─ /api/v1/shared/...（轉成 /api/sync?p=）─────────→ api/sync.js ─┼→ api/_acct/store.js ──→ Upstash Redis（REST，中繼資料）
    ├─ /api/v1/files/...（轉成 /api/files?p=）─────────→ api/files.js ┘→ api/_files/blob.js ──→ 發上傳權杖、刪檔
+   ├─ GET /api/pdf?id=&doc= ─────────────────────────→ api/pdf.js ──→ 保險公司網站的條款／說明書 PDF（只送清單上的檔；比較表的 PDF 檢視器用）
    └─ 用權杖直接上傳檔案（js/files.js，CDN 的 @vercel/blob client）──────────────────────→ Vercel Blob（檔案本體）
 
  爬蟲 repo（insurance-intel／Market-Insight-Platform，不在本 repo）
@@ -33,6 +34,7 @@
 | 團隊共享 API | Vercel Function，版本號增量同步 | `api/sync.js` | 聊天、任務、成員、圖表、上傳檔案、留言的跨電腦同步與可見範圍 |
 | 資料庫存取 | Upstash Redis REST（沒設定時可用記憶體 `ACCT_MEMORY=1`） | `api/_acct/store.js` | GET／SET／HASH／INCR 的薄包裝 |
 | 檔案 API | Vercel Function | `api/files.js` | 檔案上傳權杖（10MB 上限）、刪「檔案」頁上傳、記憶體模式的上傳與下載 |
+| PDF 轉送（F69） | Vercel Function | `api/pdf.js` | 比較表在網站裡開條款／說明書 PDF（pdf.js 不能跨網域讀）；只送 `clauses.json`、`prospectus.json` 記的檔 |
 | 檔案儲存 | Vercel Blob（`@vercel/blob` 2.9.0；`access: public`）；沒設定時可用記憶體 `ACCT_MEMORY=1` | `api/_files/blob.js`、`js/files.js` | 聊天附件與「檔案」頁上傳的檔案本體 |
 | 網站伺服器（F52） | Node.js `http`；路由在 `server/app.js`（唯一的清單） | `dev-server.js`（`npm run dev`）、`server/start.js`（`npm start`，伺服器版） | 提供靜態檔、照 `vercel.json` 的路由轉給 `api/*.js`、`/healthz`；開發模式沒有金鑰時把 AI 轉給正式站；伺服器版信任 tailscale serve 的代理標頭 |
 | 伺服器版的容器（F53） | Docker（`node:24-bookworm-slim`，amd64）＋compose | `Dockerfile`、`deploy/server/compose.yml`、`scripts/server_update.sh` | 在 ballast-server 跑同一份網站，主機只綁 `127.0.0.1:3200`，對外經 `tailscale serve --https=9443` |
@@ -152,10 +154,10 @@
 **B7 比較表 `#compare?ids=&rule=&tab=&diff=`**（F58–F67，2026-12-11 起取代舊的並排比較）
 1. `js/compare.js` `R.ROUTES.compare`：沒有 `ids` 時依登入角色的相似規則（`CompareCore.ruleForRole`）以法巴的商品為基準挑 8 張；`cat=` 分享連結先存成自訂分類再套用。
 2. 表格：`API.compareTable(ids, {rule})`（`js/api.js` 第一次用到時讀 `data/clauses/clauses.json` 與 `data/prospectus/prospectus.json` 當 `opts.docs` → `js/compare-core.js` `build()`：取位、來源類別、逐年解約費率（條款附表；沒有附表或解析不確定的才模擬）、假設的佣金率、break-even、差異與 ▲▼、每格的 `source.doc`／`page`／`url#page=N`）→ `drawTable()`（欄頭商品名稱下有「條款」「說明書」連結，沒有網址的灰掉）；投資標的分頁用 `API.fundsTable` → `buildFunds()`；商品開發分頁呼叫 `R.compareDevTools`（`js/pages.js` 的規格定位、機制矩陣）。
-3. 點格子 → `openCell()` 側邊面板：最上方「打開條款／說明書 PDF 第 N 頁」（`source.url`，瀏覽器的 PDF 檢視器翻到那頁）；原始數值、取位、來源、頁碼、公式、break-even 圖；解約費用的格子顯示條款附表原文（`source.excerpt`），其他格子本機有知識庫時 `GET api/kb/search` 找條款段落。
+3. 點格子 → `openCell()` 側邊面板：最上方「打開條款／說明書 PDF 第 N 頁」；原始數值、取位、來源、頁碼、break-even 的公式與圖；解約費用的格子顯示條款附表原文（`source.excerpt`），其他格子本機有知識庫時 `GET api/kb/search` 找條款段落。按鈕或點原文 → `openPdf()`（F69）：`R.openTop` 第二層、`R.loadScript(R.LIB.pdf)` → `GET api/pdf?id=&doc=` → 整份一頁接一頁（看到才畫）、捲到那一頁，原文段落照 `source.hl` 畫螢光底；「開原檔 ↗」連 `source.url`。
 4. 相似規則下拉 → `applyRule()` → `API.similarProducts` 換一組商品；新增分類存 `radar-compare-cats-v1`、發 `syncdirty`。
 5. 匯出：Excel → `API.compareExport` → A10；PDF → `html.print-cx` → `window.print()`（A3 橫式，頁首頁尾印資料日期、相似規則、取位、來源類別）。AI 分析 → `API.compare` 準備資料＋A7。投影 → 全螢幕＋`html.projecting`（Esc 離開）。字級 → `radar-font-v1`。
-6. 條款資料（F68，離線、手動）：`node tools/extract_clauses.mjs` 下載 `real-data.js` 每個商品的條款 PDF 到 `data/clauses/pdf/`（不進 git；同一網站間隔 3 秒）→ `pdftotext`（NFKC）→ 解約費用附表（直式、橫式、跨頁；超額保費、依繳費次數、A／B 型不解析）與條文標題頁碼 → `data/clauses/clauses.json`（進 git）。爬蟲加了新商品要重跑並 commit。
+6. 條款資料（F68，離線、手動）：`node tools/extract_clauses.mjs` 下載 `real-data.js` 每個商品的條款 PDF 到 `data/clauses/pdf/`（不進 git；同一網站間隔 3 秒）→ `pdftotext`（NFKC）→ 解約費用附表（直式、橫式、跨頁；超額保費、依繳費次數、A／B 型不解析）與條文標題頁碼 → 原文段落在 PDF 上的方框（`pdftotext -bbox`，F69）→ `data/clauses/clauses.json`（進 git）。爬蟲加了新商品要重跑並 commit。
 
 **B8 市場數據 `#market`** — `views-market.js` `R.ROUTES.market` → `R.marketItems()` 從 `REAL_DATA.market`、`rates` 組出各卡片，依 `GROUPS` 分類收合（展開狀態存 `radar-market-open`）→ `charts.js` 畫圖（期間按鈕、拖曳放大、勾選線條）→ 「匯出」A10；`#market?item=rates` 直接打開宣告利率卡（舊 `#rates` 會轉來這裡）。
 
@@ -212,7 +214,7 @@
 
 **C12 伺服器版部署與更新（F52–F56，ballast-server）** — Brian 的電腦 `ssh brianlin142@ballast-server` → `~/product-intel-radar/scripts/server_update.sh`：`git pull --ff-only`（唯讀 deploy key，Host 別名 `github-product-intel-radar`）→ `GIT_COMMIT_SHA` → `docker compose -f deploy/server/compose.yml build`（`Dockerfile`；失敗時舊容器照常跑）→ `up -d` → 容器跑 `server/start.js`（`createApp({ mode: "prod", trustProxy })`，讀 `~/product-intel-radar/.env`）→ 等 `/healthz` healthy → 確認 `/api/ai` 的 `version` 等於這次的 commit。對外：`tailscale serve --https=9443` → `127.0.0.1:3200` → 容器 3000；`X-Forwarded-Proto`／`-Host` 由 `server/app.js` `publicUrl()` 採用。之後在 Brian 電腦跑 `node tools/check_deploy.mjs` 確認 Vercel 與伺服器版本相同（R19）。資料（Upstash Redis、Vercel Blob）跟 Vercel 共用；`/api/kb/*` 回 `local_only`。
 
-**C6 本機開發** — `npm run dev` → `dev-server.js` → `server/app.js` `createApp({ mode: "dev" })`：靜態檔、`/api/v1/*` 交給 `api/acct.js`／`api/sync.js`／`api/files.js`、`/api/kb/*`、`/api/agent`、`/api/ai` 交給 `api/ai.js` 或轉發；只聽 `127.0.0.1`；`ACCT_MEMORY=1 npm run dev` 測伺服器帳號模式（資料庫與檔案儲存都用記憶體）。
+**C6 本機開發** — `npm run dev` → `dev-server.js` → `server/app.js` `createApp({ mode: "dev" })`：靜態檔、`/api/v1/*` 交給 `api/acct.js`／`api/sync.js`／`api/files.js`、`/api/kb/*`、`/api/agent`、`/api/pdf`、`/api/ai` 交給 `api/ai.js` 或轉發；只聽 `127.0.0.1`；`ACCT_MEMORY=1 npm run dev` 測伺服器帳號模式（資料庫與檔案儲存都用記憶體）。
 
 **C7 上傳檔案（伺服器帳號模式）**
 1. `js/collab.js` `putFile()` 或 `js/library.js` `buildUploadRecord()` 呼叫 `R.files.upload(file, { scope, id })`（`js/files.js`）。
@@ -342,7 +344,7 @@
 | `node tools/test_deploy.mjs` | 版本與部署檢查（README變更第二份第 5 節）：DP01 `GET /api/ai` 帶 `version`（有 `VERCEL_GIT_COMMIT_SHA` 時前 7 碼、沒有時 `dev`、原有欄位不變）、DP02 `auth/status` 同上（另測 CLI 部署回 `cli`）、DP03 用假的 fetch 檢查 `check_deploy.mjs` 的判讀（全部接上、全部沒接、連不上、版本不是最新、沒設團隊密碼）、DP04 伺服器版（預設清單、連不到不算問題、部署位置、正式與伺服器版本比對），共 20 項，不需要網路 |
 | `node tools/check_deploy.mjs` | 線上兩個網址的實際狀態（要網路；只讀） |
 | `node tools/test_agent.mjs` | agent（F43–F45）：每個工具的單元測試（回傳帶網站編號）、AG01 未註冊工具與參數不合 schema 不執行、AG02 預算上限（12 次、6 萬 token、同一輪超過的不執行、最後一輪不給工具）、AG03 資料區與寫入工具只存草稿、AG05 查證（不存在的編號、找不到的數字、有數字沒出處；跑完 agent 會送 `verify` 事件）、SK01 skill 載入驗證（未註冊工具、缺欄位、輸出格式不存在、repo 裡的 SKILL.md 全部通過）、SK02 按需載入（初始只有名稱與描述、`use_skill` 後才有全文、工具範圍縮小、使用者直接選 skill）、中途換供應商（跳過 Gemini、沿用上一輪的供應商、已查到資料後失敗改交目前結果）、`api/agent.js` 的 `GET` 與 NDJSON 串流、400／401／503；全形出處統一、標題不查證；F47、F48（`reg_impact_products`、`final.data` 附比較表、`brief` 查證所有文字欄位、新 skill 都通過驗證、系統提示有日期）；429 等一下再試（`retryAfterOf`、≤20 秒才等）。模型出口（README變更第三份第 6 節）：供應商順序（只有 Ollama 金鑰時跟改版前一樣、`AI_PROVIDERS`、沒金鑰跳過）；AG04 429、金鑰錯、503／500、連不上、逾時都換下一家，全部失敗回第一家的代碼，已送出文字後不換；模型選擇（短任務、使用者選的那家先試、舊的 Ollama id、有圖片跳過 Groq）；工具呼叫（分段參數、Gemini thought_signature 帶回、Ollama 原生格式、要工具時跳過 Claude）；`api/ai.js` 的 `GET` 欄位與不含金鑰、`POST` 串流格式不變與最後一行的供應商資訊、400／401／503 照舊。共 96 項，用假的模型與假的 fetch |
-| `node tools/test_compare.mjs` | 比較表核心（`js/compare-core.js`、`agent/tools/compare.js`）：CP01 取位（台幣、外幣不同位數、原始值不變、負數與極小極大值）、CP02 逐年解約費率（固定種子、遞減、收取年限一致）、CP03 break-even 與「10 年內未達」、CP04 缺資料不參與 ▲▼、CP05 來源類別（R20）、CP06 相似規則（六個職位、自訂分類、主管每家一張）、CP07 上限 10 張、CP08 差異與最有利最不利、CP09 投資標的、CP10 agent 工具與網頁同一份數字、CP11 小助手的規則解析（`js/assistant.js` 的 `parse()`，含「我們」「加值」「字體大小」等容易誤判的說法）、CP12 條款 PDF（`tools/extract_clauses.mjs` 的直式／橫式／跨頁／相容字／不解析的表、條文頁碼；核心用條款附表與頁碼、說明書只在 `status` 是 ok 時用、break-even 用了附表才連 PDF；`clauses.json` 每張表第 1 年等於爬蟲的上限；agent 與網頁同一份），加上匯出與找公司／險種，共 111 項 |
+| `node tools/test_compare.mjs` | 比較表核心（`js/compare-core.js`、`agent/tools/compare.js`）：CP01 取位（台幣、外幣不同位數、原始值不變、負數與極小極大值）、CP02 逐年解約費率（固定種子、遞減、收取年限一致）、CP03 break-even 與「10 年內未達」、CP04 缺資料不參與 ▲▼、CP05 來源類別（R20）、CP06 相似規則（六個職位、自訂分類、主管每家一張）、CP07 上限 10 張、CP08 差異與最有利最不利、CP09 投資標的、CP10 agent 工具與網頁同一份數字、CP11 小助手的規則解析（`js/assistant.js` 的 `parse()`，含「我們」「加值」「字體大小」等容易誤判的說法）、CP12 條款 PDF（`tools/extract_clauses.mjs` 的直式／橫式／跨頁／相容字／不解析的表、條文頁碼；核心用條款附表與頁碼、說明書只在 `status` 是 ok 時用、break-even 用了附表才連 PDF；`clauses.json` 每張表第 1 年等於爬蟲的上限；agent 與網頁同一份）、CP13 原文段落的螢光底（`locate()` 跨頁、不畫頁尾；`clauses.json` 的 `hl`；核心帶 `source.hl`）與 `api/pdf.js` 只送清單上的檔，加上匯出與找公司／險種，共 119 項 |
 | `node tools/test_kb.mjs` | 知識庫檢索 API（F41）：用 `python3` 的 `kb.index` 建小型 `kb.db`，檢查 Node 端 `api/_kb/search.js` 跟 Python 端的結果一致（5 個查詢＋篩選）、KB05 RRF、KB04 商品全名第一、條款頁碼、沒有向量時只用關鍵字並標示；`api/kb.js` 的 `search`、`doc`、404、400、團隊密碼、在 Vercel 上與沒有知識庫時回 `local_only`。共 18 項 |
 | `python3 -m unittest discover -s kb/tests -t .` | 知識庫（README變更第三份第 6 節）：KB01 假 `intel.db` 建兩次第二次 0 筆、改一筆只重做那一筆、來源對照（網址相同帶網站編號、不重複收、非保險業不收、舊新聞照網址抓全文、條款對到網站商品）、抓不到全文退回摘要並記原因、沒有模型時下次補知識卡；KB02 知識卡驗證（原文沒有的數字、不在清單的公司／戰場／類別丟掉、長度上限、資料區）；KB03 切段（段落上限、出處路徑、條款依條文帶頁碼、太長分部分）；KB04 混合檢索（商品全名第一、條款頁碼、向量服務關閉時只用關鍵字、假向量的混合排序）；KB05 RRF 跟手算一致；抓網頁（robots.txt、同網域間隔 3 秒、快取）；真資料發現的問題（Big5 網頁解碼、`<pre>` 內文、`stats()` 在新版 SQLite）。共 25 項，不需要網路、模型、Ollama |
 | `node --env-file=.env tools/probe_ai.mjs` | 實際呼叫各家模型（要網路、花額度；只印結果） |

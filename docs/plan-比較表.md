@@ -18,6 +18,7 @@
 | 8 | 小助手 `js/assistant.js`：⌘K／Ctrl+K、打字與語音、規則解析優先、解析不了才問 agent | 完成 |
 | 9 | 無頭 Chrome 實測、文件收尾、commit 並 push | 完成 |
 | 10 | 條款 PDF：真的逐年解約費率、條文頁碼、點格子跳到 PDF 那一頁（F68，`tools/extract_clauses.mjs`、`data/clauses/clauses.json`、CP12） | 完成（2026-12-12） |
+| 11 | 條款原文在網站裡開 PDF、畫螢光底；側邊面板拿掉「怎麼來的」（F69，`api/pdf.js`、`clauses.json` 的 `surrender.hl`、CP13） | 完成（2026-12-12） |
 
 ## 2. 做法
 

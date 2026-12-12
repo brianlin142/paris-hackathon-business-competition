@@ -117,6 +117,53 @@ function findNone(pages) {
   return null;
 }
 
+// ---------- 原文段落在 PDF 上的位置（點段落開 PDF 時畫螢光底；F69） ----------
+const ENT = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" };
+const unent = (s) => s.replace(/&(#\d+|amp|lt|gt|quot|apos);/g, (_, e) => e[0] === "#" ? String.fromCharCode(+e.slice(1)) : ENT[e]);
+/** pdftotext -bbox 的字：[{ page, x0, y0, x1, y1, t }]，t 已 NFKC、去空白；另回各頁寬高。 */
+export function wordsOf(file, from, to, raw = true) {
+  const html = execFileSync("pdftotext", [...(raw ? ["-raw"] : []), "-bbox", "-f", String(from), "-l", String(to), file, "-"], { maxBuffer: 64 << 20, stdio: ["ignore", "pipe", "ignore"] }).toString("utf8");
+  const words = [], size = {}; let page = from - 1;
+  for (const m of html.matchAll(/<page width="([\d.]+)" height="([\d.]+)"|<word xMin="([\d.]+)" yMin="([\d.]+)" xMax="([\d.]+)" yMax="([\d.]+)">([^<]*)<\/word>/g)) {
+    if (m[1]) { size[++page] = [+m[1], +m[2]]; continue; }
+    const t = norm(unent(m[7])).replace(/\s/g, ""); if (t) words.push({ page, x0: +m[3], y0: +m[4], x1: +m[5], y1: +m[6], t });
+  }
+  return { words, size };
+}
+/** 段落每一列在字串流裡依序找；找到的字依頁、依列合成方框（0–1 的比例座標）。回傳 { hl:[{page,rects}], cover（找到的字數比例） }。 */
+export function locate({ words, size }, excerpt) {
+  let stream = ""; const at = [];
+  words.forEach((w, i) => { for (const _ of w.t) at.push(i); stream += w.t; });
+  const lines = excerpt.split("\n").map((l) => l.replace(/\s/g, "")).filter(Boolean), hit = new Set();
+  let cur = 0, found = 0, total = 0;
+  for (const l of lines) {
+    total += l.length;
+    let p = stream.indexOf(l, cur); if (p < 0) p = stream.indexOf(l); if (p < 0) continue;
+    for (let k = p; k < p + l.length; k++) hit.add(at[k]);
+    found += l.length; cur = p + l.length;
+  }
+  const byPage = {};
+  [...hit].sort((a, b) => a - b).map((i) => words[i]).forEach((w) => {
+    const rows = (byPage[w.page] = byPage[w.page] || []), h = w.y1 - w.y0, mid = (w.y0 + w.y1) / 2;
+    const r = rows.find((r) => Math.abs((r.y0 + r.y1) / 2 - mid) < h * 0.6 && w.x0 - r.x1 < 80 && r.x0 - w.x1 < 80);
+    if (r) Object.assign(r, { x0: Math.min(r.x0, w.x0), y0: Math.min(r.y0, w.y0), x1: Math.max(r.x1, w.x1), y1: Math.max(r.y1, w.y1) });
+    else rows.push({ x0: w.x0, y0: w.y0, x1: w.x1, y1: w.y1 });
+  });
+  const f = (v) => Math.round(v * 10000) / 10000;
+  const hl = Object.entries(byPage).map(([page, rows]) => { const [W, H] = size[page]; return { page: +page, rects: rows.sort((a, b) => a.y0 - b.y0 || a.x0 - b.x0).map((r) => [f((r.x0 - 2) / W), f((r.y0 - 2) / H), f((r.x1 + 2) / W), f((r.y1 + 2) / H)]) }; });
+  return { hl, cover: total ? found / total : 0 };
+}
+/** 段落在第 page 頁（表可能跨到下一頁）的螢光底位置；raw 跟一般兩種字序取找得比較完整的。找不到大半就不給。 */
+export function highlightOf(file, page, pages, excerpt) {
+  let best = null;
+  for (const raw of [true, false]) {
+    const r = locate(wordsOf(file, page, Math.min(page + 1, pages), raw), excerpt);
+    if (!best || r.cover > best.cover) best = r;
+    if (best.cover === 1) break;
+  }
+  return best && best.cover >= 0.6 ? best.hl : null;
+}
+
 // ---------- 條文頁碼 ----------
 // 比較表欄位 key → 條文標題關鍵字（標題在「第 N 條」同一列或上一列）
 export const ARTICLES = {
@@ -149,6 +196,7 @@ export function extractFile(file) {
   for (const mode of ["raw", "layout", "plain"]) { s = findSurrender(mode === "raw" ? raw : pagesOf(file, mode)); if (s) break; }
   if (s) r.surrender = { kind: "table", page: s.page, rates: s.rates, rule: s.rule, excerpt: s.excerpt.slice(0, 700) };
   else { const n = findNone(raw); if (n) r.surrender = { kind: "none", page: n.page, rates: Array(YEARS).fill(0), rule: null, excerpt: n.excerpt.slice(0, 400) }; }
+  if (r.surrender) { const hl = highlightOf(file, r.surrender.page, raw.length, r.surrender.excerpt); if (hl) r.surrender.hl = hl; }
   r.pageOf = articlePages(raw);
   if (r.surrender) for (const k of ["surrender_years", "surrender_free_from", "surrender_schedule", "break_even"]) r.pageOf[k] = r.surrender.page;
   return { ...r, status: "ok" };
@@ -198,7 +246,7 @@ async function main() {
   const v = Object.entries(out).filter(([k]) => k !== "_meta").map(([, x]) => x);
   Object.assign(out._meta, { products: v.length, pdf: v.filter((x) => x.status === "ok").length, tables: v.filter((x) => x.surrender && x.surrender.kind === "table").length, none: v.filter((x) => x.surrender && x.surrender.kind === "none").length });
   mkdirSync(dirname(OUT), { recursive: true });
-  writeFileSync(OUT, JSON.stringify(out, null, 1) + "\n");
+  writeFileSync(OUT, JSON.stringify(out, null, 1).replace(/\[[-\d.,\snul]*\]/g, (a) => a.replace(/\s+/g, "")) + "\n");   // 數字陣列寫成一列
   console.log(`\n${OUT.replace(ROOT + "/", "")}：${JSON.stringify(out._meta)}`);
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) main();

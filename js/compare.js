@@ -409,17 +409,72 @@
       ...(s.as_of ? [[t("資料日期"), `<span class="tnum">${esc(s.as_of)}</span>`]] : []),
     ];
     const chart = (key === "break_even" || key === "surrender_schedule" || key === "commission_schedule") && yr == null ? beChart(T, pid) : "";
-    const formula = key === "break_even" ? T.formulas.break_even : key === "surrender_schedule" ? (k === "clause" ? T.formulas.surrender : T.formulas.surrender_mock) : key === "commission_schedule" ? T.formulas.commission : "";
+    const formula = key === "break_even" ? T.formulas.break_even : "";   // 解約費率、佣金率「怎麼來的」不放這裡（使用者 2026-12-12 要拿掉），在 ⓘ 說明裡
     const docName = s.doc === "prospectus" ? "說明書" : "條款";
-    const openBtn = s.url ? `<div class="cx-acts top"><a class="btn primary lg" href="${esc(s.url)}" target="_blank" rel="noopener noreferrer">${ICON.doc}${s.page ? t("打開{doc} PDF 第 {n} 頁", { doc: t(docName), n: s.page }) : t("打開{doc} PDF", { doc: t(docName) })} ↗</a></div>` : "";
-    const excerpt = s.excerpt ? `<div class="cx-kb"><h3>${t("條款原文")}</h3><blockquote><div class="cx-kb-p">${esc(t(docName))}${s.page ? `　p.${esc(String(s.page))}` : ""}</div><p class="cx-ex" data-i18n-skip>${esc(s.excerpt)}</p></blockquote></div>` : "";
+    // 打開 PDF：在網站裡的檢視器開到那一頁（F69）；有原文段落時，點段落也開，並把段落畫上螢光底
+    const openBtn = s.url ? `<div class="cx-acts top"><button class="btn primary lg" id="cxOpenPdf">${ICON.doc}${s.page ? t("打開{doc} PDF 第 {n} 頁", { doc: t(docName), n: s.page }) : t("打開{doc} PDF", { doc: t(docName) })}</button></div>` : "";
+    const excerpt = s.excerpt ? `<div class="cx-kb"><h3>${t("條款原文")}</h3><blockquote class="cx-ex-go" role="button" tabindex="0" id="cxExGo"><div class="cx-kb-p">${esc(t(docName))}${s.page ? `　p.${esc(String(s.page))}` : ""}${ICON.doc}</div><p class="cx-ex" data-i18n-skip>${esc(s.excerpt)}</p></blockquote></div>` : "";
+    const pdfArgs = { pid, doc: s.doc || "clause", page: s.page, url: s.url, name: `${t(docName)}｜${p.name}` };
     R.openSheet({ title, cls: "cx-sheet", body: `${openBtn}
       <div class="cx-big ${k === "mock" || k === "assumption" ? "k-soft" : ""}">${c.missing ? `<span class="cx-miss">${t("條款未載明")}</span>` : `<span data-i18n-skip>${esc(tv(Array.isArray(c.value) ? c.display.split("／")[0] + " …" : c.display))}</span>`}${fmtTag(k)}</div>
       <dl class="cx-dl">${dl.map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join("")}</dl>
       ${formula ? `<div class="cx-formula"><h3>${t(key === "break_even" ? "公式" : "怎麼來的")}</h3><p>${esc(t(formula))}</p></div>` : ""}
       ${chart}
       ${excerpt || `<div class="cx-kb" id="cxKb"></div>`}` ,
-      mount: (el) => { if (!excerpt) kbSnippet(el.querySelector("#cxKb"), p, row); } });
+      mount: (el) => {
+        if (!excerpt) kbSnippet(el.querySelector("#cxKb"), p, row);
+        const b = el.querySelector("#cxOpenPdf"); if (b) b.addEventListener("click", () => openPdf(Object.assign({}, pdfArgs, { hl: s.hl })));
+        const ex = el.querySelector("#cxExGo");
+        if (ex) { const go = () => openPdf(Object.assign({}, pdfArgs, { hl: s.hl })); ex.addEventListener("click", go); ex.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); go(); } }); }
+      } });
+  }
+
+  // ================= 網站裡的 PDF 檢視器（F69） =================
+  // 經 /api/pdf 轉送（pdf.js 不能跨網域讀保險公司的檔），整份一頁接一頁往下捲，開到指定的那一頁；hl 是原文段落的螢光底（0–1 比例座標）。
+  // 載入失敗（網站擋、檔太大）時只留「開原檔」。
+  async function openPdf({ pid, doc, page, url, name, hl }) {
+    const raw = url ? url.replace(/#.*$/, "") : "";
+    const body = R.openTop({ title: `<span data-i18n-skip>${esc(name)}</span>`, cls: "cx-pdf",
+      body: `<div class="cx-pdf-bar"><span class="cx-pdf-pg tnum" id="cxPdfPg"></span>${raw ? `<a class="btn ghost" href="${esc(url)}" target="_blank" rel="noopener noreferrer">${t("開原檔")} ↗</a>` : ""}</div><div class="cx-pdf-view" id="cxPdfView"><div class="cx-pdf-msg">${t("載入中…")}</div></div>` });
+    const view = body.querySelector("#cxPdfView"), pg = body.querySelector("#cxPdfPg");
+    const alive = () => document.body.contains(view);
+    let pdf;
+    try {
+      await R.loadScript(R.LIB.pdf);
+      const lib = window.pdfjsLib; lib.GlobalWorkerOptions.workerSrc = R.LIB.pdfw;
+      pdf = await lib.getDocument({ url: `/api/pdf?id=${encodeURIComponent(pid)}&doc=${encodeURIComponent(doc)}` }).promise;
+    } catch (e) {
+      if (alive()) view.innerHTML = `<div class="cx-pdf-msg">${t("這份 PDF 沒辦法在這裡打開")}</div>`;
+      return;
+    }
+    if (!alive()) return;
+    const n = pdf.numPages, target = Math.min(Math.max(1, page || 1), n), W = Math.min(view.clientWidth - 32, 900), marks = {};
+    (hl || []).forEach((h) => { marks[h.page] = h.rects; });
+    view.innerHTML = "";
+    const slots = [];
+    for (let i = 1; i <= n; i++) {
+      const pp = await pdf.getPage(i); if (!alive()) return;
+      const vp = pp.getViewport({ scale: 1 }), scale = W / vp.width;
+      const d = document.createElement("div"); d.className = "cx-pdf-page"; d.dataset.n = i;
+      d.style.width = W + "px"; d.style.height = Math.round(vp.height * scale) + "px";
+      d.innerHTML = (marks[i] || []).map(([x0, y0, x1, y1]) => `<i class="cx-pdf-hl" style="left:${x0 * 100}%;top:${y0 * 100}%;width:${(x1 - x0) * 100}%;height:${(y1 - y0) * 100}%"></i>`).join("");
+      view.appendChild(d); slots.push({ d, pp, scale, done: false });
+    }
+    const draw = (sl) => {
+      if (sl.done) return; sl.done = true;
+      const dpr = Math.min(window.devicePixelRatio || 1, 2), vp = sl.pp.getViewport({ scale: sl.scale * dpr });
+      const c = document.createElement("canvas"); c.width = vp.width; c.height = vp.height;
+      sl.d.prepend(c); sl.pp.render({ canvasContext: c.getContext("2d"), viewport: vp });
+    };
+    const io = new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) draw(slots[+e.target.dataset.n - 1]); }), { root: view, rootMargin: "800px 0px" });
+    slots.forEach((sl) => io.observe(sl.d));
+    const show = () => { const y = view.scrollTop + view.clientHeight / 3; let cur = 1; slots.forEach((sl, i) => { if (sl.d.offsetTop <= y) cur = i + 1; }); pg.textContent = t("第 {n} 頁／共 {m} 頁", { n: cur, m: n }); };
+    view.addEventListener("scroll", show, { passive: true });
+    // 捲到螢光底那一塊（在畫面上方約四分之一）；沒有螢光底就捲到那一頁的頂端
+    const sl = slots[target - 1], first = (marks[target] || [])[0];
+    draw(sl);
+    view.scrollTop = sl.d.offsetTop + (first ? first[1] * sl.d.offsetHeight - view.clientHeight / 4 : -12);
+    show();
   }
 
   // break-even 圖：逐年累積解約費率 vs 累積佣金率（兩條線交叉的那一年）

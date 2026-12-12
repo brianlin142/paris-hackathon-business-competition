@@ -1,4 +1,4 @@
-/* tools/test_compare.mjs — 比較表共用核心（F58–F67）的測試 CP01–CP12（不需要網路、不需要模型）：node tools/test_compare.mjs
+/* tools/test_compare.mjs — 比較表共用核心（F58–F67）的測試 CP01–CP13（不需要網路、不需要模型）：node tools/test_compare.mjs
  * 對應 docs/plan-比較表.md 第 4 節。只測對外看得到的行為：給一批商品編號，比較表資料長怎樣。用小的假商品，另外用真的 real-data.js 跑一次。 */
 import { readFileSync } from "node:fs";
 import { resolve, dirname } from "node:path";
@@ -259,6 +259,34 @@ else {
   if (tools.REGISTRY) { const ag = tools.REGISTRY.get("compare_table").run({ ids: ["P400", "P528"] });
     check("CP12 agent 的 compare_table 也用條款附表（跟網頁同一份數字）", ag.table && ag.table.rows.find((r) => r.field === "解約費用收取年限").values.P400 === "3 年", JSON.stringify(ag.table && ag.table.rows.find((r) => r.field === "解約費用收取年限"))); }
   check("CP12 真資料：法巴 P400 解約費用收 3 年、第 4 年起免收（條款第 6 頁）", row(tr, "surrender_years").cells.P400.value === 3 && row(tr, "surrender_free_from").cells.P400.value === 4 && row(tr, "surrender_years").cells.P400.source.page === 6);
+}
+
+// ---------- CP13 條款原文在 PDF 上畫螢光底、網站裡開 PDF（F69） ----------
+{
+  const W = { words: [
+    { page: 6, x0: 100, y0: 100, x1: 200, y1: 110, t: "四、解約費用" }, { page: 6, x0: 100, y0: 120, x1: 140, y1: 130, t: "保單年度" }, { page: 6, x0: 300, y0: 120, x1: 360, y1: 130, t: "解約費用率" },
+    { page: 6, x0: 100, y0: 140, x1: 110, y1: 150, t: "1" }, { page: 6, x0: 300, y0: 140, x1: 330, y1: 150, t: "7.5%" }, { page: 6, x0: 50, y0: 800, x1: 90, y1: 810, t: "第6頁" },
+    { page: 7, x0: 100, y0: 40, x1: 110, y1: 50, t: "2" }, { page: 7, x0: 300, y0: 40, x1: 330, y1: 50, t: "0%" } ], size: { 6: [600, 1000], 7: [600, 1000] } };
+  const L = XC.locate(W, "四、解約費用\n保單年度 解約費用率\n1 7.5%\n2 0%");
+  check("CP13 locate：段落每列都找到、頁尾不畫、跨頁的列畫在下一頁、座標是 0–1 比例", L.cover === 1 && L.hl.length === 2 && L.hl[0].page === 6 && L.hl[1].page === 7
+    && L.hl[0].rects.length === 5 && L.hl[0].rects.every((r) => r.every((v) => v >= 0 && v <= 1)) && !L.hl[0].rects.some((r) => r[1] > 0.7) && Math.abs(L.hl[0].rects[0][0] - 98 / 600) < 1e-3, JSON.stringify(L));
+  check("CP13 locate：找不到的段落不畫", XC.locate(W, "完全不相干的文字").hl.length === 0);
+  if (CL) {
+    const ex = Object.entries(CL).filter(([k, v]) => k !== "_meta" && v.surrender && v.surrender.excerpt);
+    const ok = ([, v]) => Array.isArray(v.surrender.hl) && v.surrender.hl.length && v.surrender.hl.every((h) => (h.page === v.surrender.page || h.page === v.surrender.page + 1) && h.rects.length && h.rects.every((r) => r.length === 4 && r.every((x) => x >= 0 && x <= 1) && r[0] < r[2] && r[1] < r[3]));
+    const miss = ex.filter((e) => !ok(e)).map(([k]) => k);
+    check("CP13 clauses.json：有原文段落的商品幾乎都有螢光底位置，而且在同一頁或下一頁", ex.length > 200 && miss.length <= ex.length * 0.05, miss.join(","));
+    const tr = CC.build(X.products, ["P400", "P528"], { meta: X.meta, docs: { clauses: CL } }), sc = row(tr, "surrender_schedule").cells.P400;
+    check("CP13 共用核心把螢光底位置帶到格子的 source.hl（逐年小格也有）", Array.isArray(sc.source.hl) && sc.source.hl[0].page === 6 && sc.cells.every((x) => Array.isArray(x.source.hl)));
+    const tm = CC.build(X.products, ["P634", "P400"], { meta: X.meta, docs: { clauses: CL } });
+    check("CP13 模擬的解約費率不帶螢光底", !row(tm, "surrender_schedule").cells.P634.source.hl);
+  }
+  const PDF = await import("../api/pdf.js");
+  const tg = PDF.target("P400", "clause");
+  check("CP13 /api/pdf 只送清單上的檔：P400 條款網址跟 clauses.json 一樣", CL ? tg && tg.url === CL.P400.url : true);
+  check("CP13 /api/pdf 不收奇怪的編號或文件種類", ["../x", "P400.pdf", "", null, "P1/../2"].every((id) => PDF.target(id, "clause") === null) && PDF.target("P400", "other") === null && PDF.target("P99999", "clause") === null);
+  const r404 = await PDF.GET(new Request("http://x/api/pdf?id=../etc&doc=clause"));
+  check("CP13 /api/pdf 不在清單上回 404", r404.status === 404);
 }
 
 console.log(`\n${pass} 通過，${bad} 失敗`);

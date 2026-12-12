@@ -1,4 +1,5 @@
 /* tools/extract_clauses.mjs — 條款 PDF → data/clauses/clauses.json（比較表的逐年解約費率、頁碼、原文段落；F68）
+ *                            與 data/clauses/quotes.json（其他條款欄位的原文段落與螢光底，規則在 tools/clause_quotes.mjs；F71）
  *
  *   node tools/extract_clauses.mjs            下載還沒抓過的條款 PDF（同一網站間隔 3 秒），再全部重新解析
  *   node tools/extract_clauses.mjs --offline  不連網，只解析已下載的 PDF
@@ -11,10 +12,14 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { findQuotes } from "./clause_quotes.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const PDF_DIR = resolve(ROOT, "data/clauses/pdf");
 const OUT = resolve(ROOT, "data/clauses/clauses.json");
+const QUOTES = resolve(ROOT, "data/clauses/quotes.json");
+const PROS = resolve(ROOT, "data/prospectus/prospectus.json");
+const CO_NAME = { cardif: "巴黎人壽", cathay: "國泰人壽", fubon: "富邦人壽", kgi: "凱基人壽", taiwanlife: "台灣人壽" };   // PDF 第 1 頁的公司全名裡找得到的字
 const YEARS = 10;
 
 // ---------- 文字 ----------
@@ -246,10 +251,10 @@ export function locate({ words, size }, excerpt) {
   return { hl, cover: total ? found / total : 0 };
 }
 /** 段落在第 page 頁（表可能跨到下一頁）的螢光底位置；raw 跟一般兩種字序取找得比較完整的。找不到大半就不給。 */
-export function highlightOf(file, page, pages, excerpt) {
+export function highlightOf(file, page, pages, excerpt, words = wordsOf) {
   let best = null;
   for (const raw of [true, false]) {
-    const r = locate(wordsOf(file, page, Math.min(page + 1, pages), raw), excerpt);
+    const r = locate(words(file, page, Math.min(page + 1, pages), raw), excerpt);
     if (!best || r.cover > best.cover) best = r;
     if (best.cover === 1) break;
   }
@@ -299,6 +304,14 @@ export function extractFile(file) {
   return { ...r, status: "ok" };
 }
 
+/** 其他條款欄位的原文段落＋螢光底（F71）：{ 欄位 key: { page, excerpt, hl } }。螢光底對不到的段落不給。 */
+export function quotesOf(file, p) {
+  const pages = pagesOf(file, "raw"), memo = {}, out = {};
+  const words = (f, a, b, raw) => (memo[[a, b, raw]] = memo[[a, b, raw]] || wordsOf(f, a, b, raw));   // 同一頁好幾個欄位用，只跑一次 pdftotext
+  for (const [k, q] of Object.entries(findQuotes(pages, p, CO_NAME[p.co] || p.co))) { const hl = highlightOf(file, q.page, pages.length, q.excerpt, words); if (hl) out[k] = { page: hl[0].page, excerpt: q.excerpt, hl }; }
+  return out;
+}
+
 // ---------- 下載 ----------
 const sleep = (ms) => new Promise((res) => setTimeout(res, ms));
 const isPdf = (f) => existsSync(f) && statSync(f).size > 1000 && readFileSync(f).subarray(0, 4).toString() === "%PDF";
@@ -345,5 +358,19 @@ async function main() {
   mkdirSync(dirname(OUT), { recursive: true });
   writeFileSync(OUT, JSON.stringify(out, null, 1).replace(/\[[-\d.,\snul]*\]/g, (a) => a.replace(/\s+/g, "")) + "\n");   // 數字陣列寫成一列
   console.log(`\n${OUT.replace(ROOT + "/", "")}：${JSON.stringify(out._meta)}`);
+  writeQuotes(all, out);
+}
+/** data/clauses/quotes.json：點格子時才讀（比 clauses.json 大），一個商品一列。條款沒有的段落用商品說明書補（doc: "prospectus"；本機有下載那份 PDF 才補）。 */
+function writeQuotes(products, clauses) {
+  const pros = existsSync(PROS) ? JSON.parse(readFileSync(PROS, "utf8")) : {}, rows = []; let n = 0, fromPros = 0;
+  for (const p of products) {
+    const f = resolve(PDF_DIR, p.id + ".pdf"), q = clauses[p.id] && clauses[p.id].status === "ok" ? quotesOf(f, p) : {};
+    const x = pros[p.id], pf = x && x.status === "ok" && x.file ? resolve(ROOT, x.file) : null;
+    if (pf && isPdf(pf)) for (const [k, v] of Object.entries(quotesOf(pf, p))) if (!q[k]) { q[k] = { doc: "prospectus", ...v }; fromPros++; }
+    if (Object.keys(q).length) { rows.push(`${JSON.stringify(p.id)}:${JSON.stringify(q)}`); n += Object.keys(q).length; }
+  }
+  const meta = { generated: new Date().toISOString().slice(0, 10), tool: "tools/extract_clauses.mjs", products: rows.length, quotes: n, from_prospectus: fromPros };
+  writeFileSync(QUOTES, `{"_meta":${JSON.stringify(meta)},\n${rows.join(",\n")}\n}\n`);
+  console.log(`${QUOTES.replace(ROOT + "/", "")}：${JSON.stringify(meta)}`);
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) main();

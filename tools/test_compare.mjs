@@ -1,6 +1,6 @@
 /* tools/test_compare.mjs — 比較表共用核心（F58–F67）的測試 CP01–CP15（不需要網路、不需要模型）：node tools/test_compare.mjs
  * 對應 docs/plan-比較表.md 第 4 節。只測對外看得到的行為：給一批商品編號，比較表資料長怎樣。用小的假商品，另外用真的 real-data.js 跑一次。 */
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import "../js/compare-core.js";
@@ -342,6 +342,47 @@ else {
     check("CP15 clauses.json：只有定額的都有金額；讀不出來的不到 5%", by("fixed").every(([, { admin: a }]) => a.fixed.amounts.length && a.fixed.amounts.every(([c, n]) => c && n > 0)) && by("unparsed").length < ad.length * 0.05);
     const tr = CC.build(X.products, ["P412", "P528", "P657"], { meta: X.meta, docs: { clauses: CL } }), q = row(tr, "back_fee").cells;
     check("CP15 真資料：法巴 P412 每月 0.1% 收 4 年、國泰 P528 保單行政費 0.1%／0.08%、台灣人壽 P657 分級取最高一級", J(q.P412.value.slice(0, 5)) === J([0.1, 0.1, 0.1, 0.1, 0]) && J(q.P528.value.slice(0, 5)) === J([0.1, 0.1, 0.08, 0.08, 0]) && q.P657.value[0] === 0.216 && /分級/.test(q.P657.source.label));
+  }
+}
+
+// ---------- CP16 其他條款欄位的原文段落（F71） ----------
+{
+  const { findQuotes, articles, QUOTE_KEYS } = await import("./clause_quotes.mjs");
+  const base = { sub: "變額年金保險", cur: "USD", pay: "彈性繳", minGuar: "無", coverage: "年金給付", premCharge: 2.5, feat: { wd: true, bonus: false }, versions: [{ d: "2026-07-15" }] };
+  const ST = {
+    "標題＋單獨一列的第一條": (n, t, b) => `${t}\n第${n}條\n${b}`,
+    "第一條 標題": (n, t, b) => `第${n}條 ${t}\n${b}`,
+    "【標題】＋第 一 條 內文": (n, t, b) => `【${t}】\n第 ${n} 條 ${b}`,
+  };
+  for (const [name, art] of Object.entries(ST)) {
+    const pages = [["法商法國巴黎人壽保險股份有限公司", "測試外幣變額年金保險", "給付項目:年金給付", "115年07月15日 巴黎字第1號函備查", art("二", "貨幣單位", "本契約保險費之收取、給付,以美元為貨幣單位。")].join("\n"),
+      [art("十二", "投資標的之收益分配", "投資標的如有收益分配時,本公司應分配予要保人。"), art("十三", "保單帳戶價值的部分提領", "要保人得申請部分提領其保單帳戶價值。"), art("十四", "被保險人身故的通知與返還保單帳戶價值", "被保險人身故者,本公司應返還保單帳戶價值。"), "附表一", "一、保費費用", "未達一百萬 2.5%", "二、保險相關費用", "1.保單管理費 無"].join("\n")];
+    const q = findQuotes(pages, base, "巴黎人壽");
+    check(`CP16 「${name}」的條款：公司、險種、上市日、幣別、收益分配、部分提領、最低保證、前收都找得到，頁碼對`, q.company.page === 1 && q.product_type.page === 1 && /115年07月15日/.test(q.launch.excerpt) && /美元/.test(q.currency.excerpt) && q.distribution.page === 2 && /收益分配/.test(q.distribution.excerpt) && /部分提領/.test(q.withdrawal.excerpt) && /帳戶價值/.test(q.min_guarantee.excerpt) && /2\.5%/.test(q.front_fee.excerpt) && !/保險相關費用/.test(q.front_fee.excerpt), JSON.stringify(q));
+  }
+  const pg = ["測試人壽\n一、保費費用\n保費費用率 3%\n二、保險相關費用\n投資帳戶之資產以美元計價。"], no = findQuotes(pg, base, "巴黎人壽");
+  check("CP16 對不上格子的值就不給：費率數字不同、只寫到投資標的的幣別、公司不同、沒有加值給付", !no.front_fee && !no.currency && !no.company && !no.bonus && !no.launch, JSON.stringify(no));
+  const tbl = findQuotes(["一、保費費用\n保費費用率\n2.5% 1.5% 0%\n二、保險相關費用"], base, "x").front_fee;
+  check("CP16 費率列「2.5% 1.5%」不會被當成下一個項目", tbl && /2\.5% 1\.5% 0%/.test(tbl.excerpt), JSON.stringify(tbl));
+  check("CP16 條文內文提到「第十二條」不算標題", articles([{ page: 1, t: "依第十二條約定辦理,並通知要保人。" }]).length === 0);
+  const QF = new URL("../data/clauses/quotes.json", import.meta.url), Q = existsSync(QF) ? JSON.parse(readFileSync(QF, "utf8")) : null;
+  check("CP16 data/clauses/quotes.json 在", !!Q);
+  if (Q && CL) {
+    const PRO = JSON.parse(readFileSync(new URL("../data/prospectus/prospectus.json", import.meta.url), "utf8"));
+    const ids = Object.keys(Q).filter((k) => k !== "_meta"), all = ids.flatMap((id) => Object.entries(Q[id]).map(([k, q]) => ({ id, k, q }))), byId = Object.fromEntries(X.products.map((p) => [p.id, p]));
+    const bad1 = all.filter(({ k, q }) => !QUOTE_KEYS.includes(k) || !q.excerpt || !(q.page >= 1) || (q.doc && q.doc !== "prospectus"));
+    check("CP16 每一段都有欄位、頁碼、原文", all.length > 2500 && !bad1.length, `${all.length} ${bad1.slice(0, 3).map((x) => x.id + x.k)}`);
+    const badHl = all.filter(({ q }) => (q.hl || []).some((h) => h.page < q.page || h.page > q.page + 2 || !h.rects.length || h.rects.some((r) => r.length !== 4 || r.some((x) => x < 0 || x > 1) || r[0] >= r[2] || r[1] >= r[3])));
+    const noHl = all.filter(({ q }) => !(q.hl || []).length);
+    check("CP16 螢光底在那一頁附近、座標在頁面內；沒有螢光底的不到 3%", !badHl.length && noHl.length < all.length * 0.03, `壞 ${badHl.length}，沒有 ${noHl.length}`);
+    const badDoc = all.filter(({ id, q }) => { const d = q.doc ? PRO[id] : CL[id]; return !d || d.status !== "ok" || (d.pages && q.page > d.pages); });
+    check("CP16 每一段的 PDF 都在清單上（條款或說明書），頁碼不超過總頁數", !badDoc.length, badDoc.slice(0, 5).map((x) => x.id + x.k).join(","));
+    const sq = (s) => String(s).normalize("NFKC").replace(/\s/g, ""), ff = all.filter((x) => x.k === "front_fee"), badFf = ff.filter(({ id, q }) => { const v = +byId[id].premCharge; return v ? !new RegExp(`${String(v).replace(".", "\\.")}(?:\\.0+|0*)?%`).test(sq(q.excerpt)) : !/無|0%|免收|不收/.test(q.excerpt); });
+    check("CP16 前收費用的原文都寫到那個費率", ff.length > 200 && !badFf.length, badFf.map((x) => x.id).join(","));
+    const NM = { USD: /美元|美金/, TWD: /新[臺台]幣/ }, badC = all.filter(({ id, k, q }) => k === "currency" && NM[byId[id].cur] && !NM[byId[id].cur].test(sq(q.excerpt)));
+    check("CP16 計價幣別的原文都寫到那個幣別", !badC.length, badC.map((x) => x.id).join(","));
+    const miss = X.products.filter((p) => CL[p.id] && CL[p.id].status === "ok" && !(Q[p.id] && Q[p.id].company && Q[p.id].coverage));
+    check("CP16 有條款 PDF 的商品幾乎都有公司與給付項目的原文", miss.length < 248 * 0.05, miss.map((p) => p.id).join(","));
   }
 }
 

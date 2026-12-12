@@ -167,7 +167,7 @@ CSV（全部有 `is_mock` bool 欄）：
 | `pages_fts` | FTS5（`text`；`sha256`、`page` 不索引；`tokenize='trigram'`） | 全文搜尋；3 字以上的詞 |
 | `fetches` | `url` PK、`sha256`、`note`、`fetched_at` | 抓過的 PDF 網址，重跑時不重抓 |
 
-### 3.10 條款資料 `data/clauses/clauses.json`（進 git；F68）
+### 3.10 條款資料 `data/clauses/clauses.json`、`data/clauses/quotes.json`（進 git；F68、F71）
 
 `tools/extract_clauses.mjs` 從條款 PDF（`data/clauses/pdf/`，不進 git）產生。網頁 `js/api.js` 與 agent `api/_agent/data.js` 讀它，傳給 `CompareCore.build(…, { docs: { clauses, prospectus } })`。
 
@@ -186,3 +186,13 @@ CSV（全部有 `is_mock` bool 欄）：
 - `admin`（F70）：後收費用 `{kind, page, rates[10]|null, tiered, fixed|null, excerpt?, hl?}`。`rates` 是每月費率（%）；`fixed` 是 `{amounts: [[幣別, 金額]…], waivable（達門檻免收）, years（只收前幾年，沒限制是 null）}`；`tiered` 是有分級，`rates`、`fixed` 列最高一級。`kind`：`table` 有逐年費率；`fixed` 只有定額（`rates` 全 0）；`none` 條款寫「無」；`absent` 費用表沒列這一項（沒有 `excerpt`）；`unparsed` 有收但條件太複雜，不猜。找不到費用表就沒有 `admin`。
 - `pageOf`：條文標題（`第 N 條`）對到的欄位：`withdrawal`、`death_type`、`min_guarantee`、`coverage`、`distribution`、`bonus`、`pay`；有附表時 `surrender_years`、`surrender_free_from`、`surrender_schedule`、`break_even` 是附表那頁。
 - 2026-12-12：268 個有條款網址的商品，248 份是 PDF（富邦 20 個網址是網頁）；205 張逐年表＋30 個「無」，另由 8 個 agent 逐頁對過 PDF 原文（235 個正確、1 個 A／B 型改成不解析）。
+
+`data/clauses/quotes.json`（F71）：其他條款欄位的原文段落，同一支工具產生，只有網頁讀（`API.compareQuotes()`）。一個商品一列。
+
+```
+{ "_meta": { generated, tool, products, quotes, from_prospectus },
+  "P400": { 比較表欄位 key: { doc?: "prospectus", page, excerpt, hl?: [{ page, rects }] } } }
+```
+
+- 欄位 key：`company`、`product_type`、`launch`、`currency`、`pay`、`death_type`、`min_guarantee`、`coverage`、`distribution`、`bonus`、`withdrawal`、`front_fee`。沒有 `doc` 是條款；`doc: "prospectus"` 是說明書（條款找不到才用）。`hl` 同上。
+- 段落裡要寫到那一格的值才有；沒有這個 key 就是沒有原文可以點。商品改了值要重跑。

@@ -301,6 +301,7 @@
       st.table = r.data;
       if (!v.isConnected) return;
       drawTable(v);
+      if (st.tab === "ins") quotes();   // 先把原文段落資料讀進來，點格子時不用等
     } catch (e) {
       wrap.innerHTML = window.UI.errorHTML(e);
       const b = wrap.querySelector("[data-retry]"); if (b) b.onclick = () => loadTable(v);
@@ -408,12 +409,20 @@
   }
 
   // ================= 點格子：側邊面板（F61） =================
+  let openSeq = 0, quotesP = null;
+  const quotes = () => (quotesP = quotesP || API.compareQuotes().then((r) => r.data, () => { quotesP = null; return {}; }));   // 整份只讀一次；讀失敗下次再試
   async function openCell(key, pid, yr) {
     const T = st.table, row = T.groups.flatMap((g) => g.rows).find((r) => r.key === key), p = T.products.find((x) => x.id === pid);
     if (!row || !p) return;
     let c = row.cells[pid];
     if (yr != null && c.cells) c = c.cells[yr];
-    const s = c.source, k = s.kind;
+    let s = c.source; const k = s.kind, seq = (openSeq += 1);
+    // 沒有自帶段落的條款欄位（解約、後收費用以外）讀原文段落資料（F71）；段落在條款還是說明書、第幾頁，以它為準
+    if (st.tab === "ins" && k === "clause" && !c.missing && !s.excerpt) {
+      const all = await quotes(), q = all[pid] && all[pid][key] && Object.assign({ doc: "clause" }, all[pid][key]), u = q && p.docs && p.docs[q.doc];
+      if (seq !== openSeq) return;   // 等資料時又點了別格：只開最後點的
+      if (u) s = Object.assign({}, s, q, { url: `${u.replace(/#.*$/, "")}#page=${q.page}`, label: q.doc === "prospectus" ? s.label.replace(/商品條款$/, "商品說明書") : s.label });
+    }
     const title = `${esc(t(row.label))}${yr != null ? `　${t("第 {n} 年", { n: yr + 1 })}` : ""}`;
     const dl = [
       [t("商品"), `${esc(t(p.company_name))}｜${esc(p.name)}`],
@@ -429,7 +438,7 @@
     const formula = key === "break_even" ? T.formulas.break_even : "";   // 解約費率、佣金率「怎麼來的」不放這裡（使用者 2026-12-12 要拿掉），在 ⓘ 說明裡
     const docName = s.doc === "prospectus" ? "說明書" : "條款";
     // 側邊面板不放「打開 PDF」按鈕（使用者 2026-12-12 要拿掉）；有原文段落時，點段落在網站裡的檢視器開到那一頁並畫螢光底（F69）
-    const excerpt = s.excerpt ? `<div class="cx-kb"><h3>${t("條款原文")}</h3><blockquote class="cx-ex-go" role="button" tabindex="0" id="cxExGo"><div class="cx-kb-p">${esc(t(docName))}${s.page ? `　p.${esc(String(s.page))}` : ""}${ICON.doc}</div><p class="cx-ex" data-i18n-skip>${esc(s.excerpt)}</p></blockquote></div>` : "";
+    const excerpt = s.excerpt ? `<div class="cx-kb"><h3>${t(s.doc === "prospectus" ? "說明書原文" : "條款原文")}</h3><blockquote class="cx-ex-go" role="button" tabindex="0" id="cxExGo"><div class="cx-kb-p">${esc(t(docName))}${s.page ? `　p.${esc(String(s.page))}` : ""}${ICON.doc}</div><p class="cx-ex" data-i18n-skip>${esc(s.excerpt)}</p></blockquote></div>` : "";
     const pdfArgs = { pid, doc: s.doc || "clause", page: s.page, url: s.url, name: `${t(docName)}｜${p.name}` };
     R.openSheet({ title, cls: "cx-sheet", body: `
       <div class="cx-big ${k === "mock" || k === "assumption" ? "k-soft" : ""}">${c.missing ? `<span class="cx-miss">${esc(t(c.display))}</span>` : `<span data-i18n-skip>${esc(tv(Array.isArray(c.value) ? c.display.split("／")[0] + " …" : c.display))}</span>`}${fmtTag(k)}</div>

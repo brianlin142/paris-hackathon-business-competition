@@ -444,6 +444,8 @@
   let docsP = null;
   const getJSON = (u) => fetch(u, { cache: "no-cache" }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
   const compareDocs = () => (docsP = docsP || Promise.all([getJSON("data/clauses/clauses.json"), getJSON("data/prospectus/prospectus.json")]).then(([clauses, prospectus]) => ({ clauses, prospectus })));
+  // compareQuotes() → { 商品編號: { 欄位 key: { doc?, page, excerpt, hl } } }：其他條款欄位的原文段落（F71）。檔案比較大，跟比較表分開讀
+  async function mockCompareQuotes() { const q = await getJSON("data/clauses/quotes.json"); if (!q) throw new Error("quotes.json"); return ok(q); }
   async function mockCompareTable(ids = [], o = {}) { const docs = await compareDocs(); return ok(wrapCore(() => core().build(realProducts(), ids, { meta: (window.REAL_DATA || {}).meta, rule: o.rule, base: o.base, docs }))); }
   function mockFundsTable(ids = [], o = {}) { return ok(wrapCore(() => core().buildFunds(ids, { base: o.base, rule: o.rule }))); }
   // similarProducts({ base, rule, limit, companies, kind }) → { rule, base_id, ids, total }；kind "funds" 找相似的投資標的（base 必填）
@@ -474,6 +476,7 @@
       (id, from, to) => http("GET", `/products/${id}/diff?from=${from || ""}&to=${to || ""}`)),
     compare: route("compare", mockCompare, (ids) => http("POST", "/compare", { product_ids: ids })),
     compareTable: route("compareTable", mockCompareTable, null),
+    compareQuotes: route("compareQuotes", mockCompareQuotes, null),
     fundsTable: route("fundsTable", mockFundsTable, null),
     similarProducts: route("similarProducts", mockSimilarProducts, null),
     compareCatalog: route("compareCatalog", mockCompareCatalog, null),

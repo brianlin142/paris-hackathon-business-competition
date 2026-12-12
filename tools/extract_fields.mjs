@@ -1,0 +1,100 @@
+/* tools/extract_fields.mjs — 條款與商品說明書 PDF → data/compare-fields.json（比較表共通層、投資型專屬層的值；F76）
+ *                            與 data/compare-quotes.json（每個值的原文段落與螢光底）
+ *
+ *   node tools/extract_fields.mjs             讀已下載的 PDF，全部重新產生
+ *   node tools/extract_fields.mjs P400 P529   只印這幾張的結果，不寫檔（核對用）
+ *
+ * 輸入：real-data.js 的投資型商品；條款 data/clauses/pdf/（tools/extract_clauses.mjs 下載）、說明書 data/prospectus/pdf/（data/prospectus/prospectus.json）。PDF 不進 git。
+ * 原則（比較表規格「資料填寫原則」）：只寫文件上印出來的值；同一條規則在條款與說明書各讀一次，兩份都讀到時要一樣，不一樣就不寫、記在 _meta.conflicts；
+ * 讀不到的不寫，比較表顯示「條款未載明」。規則在 tools/fields_fees.mjs、tools/fields_terms.mjs。輸出格式見 docs/architecture/data.md。 */
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import vm from "node:vm";
+import "../js/data-fixes.js";
+import { highlightOf, pagesOf, wordsOf } from "./extract_clauses.mjs";
+import { Doc, frontFee, surrenderFee, switchFee, withdrawalFee, accountFee, maintFee, coiTable, illustration } from "./fields_fees.mjs";
+import * as T from "./fields_terms.mjs";
+
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const OUT = resolve(ROOT, "data/compare-fields.json"), QUOTES = resolve(ROOT, "data/compare-quotes.json");
+const SAME = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+
+/** 比較表欄位 key → 規則。值的格式：{ value, display, detail, … }；規則回傳的 v 只用來比對兩份文件 */
+export const RULES = {
+  currency: T.currencies, pay_term: T.payTerm, issue_age: T.issueAge, min_amount: T.minAmount, coverage_end: T.coverageEnd,
+  front_fee: frontFee, account_fee: accountFee, maint_fee: maintFee, coi: coiTable, switch_fee: switchFee,
+  surrender_schedule: surrenderFee, withdrawal: withdrawalFee, loan_ratio: T.loanRatio, topup: T.topup,
+  death_type: T.deathType, death_floor: T.deathFloor, corridor_mode: T.corridorMode, withdrawal_sa: T.withdrawalSa, sa_rule: T.saRule, lapse_age: T.lapseAge,
+  min_guarantee: (d, p) => T.minGuaranteeVA(d, p) || T.minGuaranteeLife(d, p), gmdb_fee: T.gmdbFee, bonus: T.bonus,
+  annuity_min_accum: T.annuityMinAccum, annuity_age: T.annuityAge, annuity_guarantee: T.annuityGuarantee, annuity_cap: T.annuityCap, annuity_adjust: T.annuityAdjust,
+  annuity_remainder: T.annuityRemainder, annuity_freq: T.annuityFreq, annuity_max_age: T.annuityMaxAge, account_rule: T.accountRule, payout: T.payout,
+};
+/** 兩份文件的結果選一個：{ x, kind }、{ conflict } 或 null */
+export function choose(c, q) {
+  if (c && q && c.v != null && q.v != null && !SAME(c.v, q.v)) return { conflict: true };
+  const kind = c && c.v == null && q && q.v != null ? "prospectus" : c ? "clause" : q ? "prospectus" : null;
+  return kind && { x: kind === "clause" ? c : q, kind };
+}
+const KEEP = ["value", "display", "unit", "detail", "rates", "plans", "pay", "cells", "cond", "formula"];
+/** 一張商品 → { fields, spans（原文位置）, conflicts } */
+export function readProduct(p, docs) {
+  const fields = {}, spans = {}, conflicts = [];
+  const put = (key, kind, x, extra = {}) => {
+    const at = docs[kind].span(x.a, Math.max(x.b, x.a + 1)), f = {}; for (const k of KEEP) { const v = k in extra ? extra[k] : x[k]; if (v != null && !(Array.isArray(v) && !v.length)) f[k] = v; }
+    fields[key] = Object.assign(f, { doc: kind, page: at.page }); spans[key] = { kind, page: at.page, excerpt: at.excerpt };
+  };
+  // real-data 只寫「FX」的外幣商品：先從文件找幣別，後面的金額才知道是哪一種
+  const fx = /^FX$/.test(p.cur) ? ["clause", "prospectus"].map((k) => docs[k] && RULES.currency(docs[k], p)).find(Boolean) : null;
+  const q = { ...p, cur: fx ? fx.v.join("／") : p.cur };
+  for (const [key, fn] of Object.entries(RULES)) {
+    if (key === "currency" && !fx) continue;
+    const r = {}; for (const k of ["clause", "prospectus"]) if (docs[k]) r[k] = fn(docs[k], q);
+    const w = choose(r.clause, r.prospectus); if (!w) continue;
+    if (w.conflict) { conflicts.push({ key, clause: r.clause.display || r.clause.v, clause_page: docs.clause.span(r.clause.a, r.clause.b).page, prospectus: r.prospectus.display || r.prospectus.v, prospectus_page: docs.prospectus.span(r.prospectus.a, r.prospectus.b).page }); continue; }
+    put(key, w.kind, w.x);
+  }
+  // 部分提領的最低金額放在同一列的細節
+  for (const k of ["clause", "prospectus"]) { const m = docs[k] && T.withdrawalMin(docs[k], q); if (m && fields.withdrawal) { fields.withdrawal.detail = [...(fields.withdrawal.detail || []), ...m.detail.map(([a, b]) => [a, `${b}（${k === "clause" ? "條款" : "說明書"} p.${docs[k].span(m.a, m.b).page}）`])]; break; } }
+  // 範例情境表：帳戶價值 ÷ 已繳保費、第 1 年損耗（固定用 0% 情境）
+  const sur = docs.prospectus && (surrenderFee(docs.prospectus) || (docs.clause && surrenderFee(docs.clause))), ill = sur && illustration(docs.prospectus, { ...q, sur });
+  if (ill) {
+    const r1 = (x) => Math.round(x * 10) / 10, n = (x) => x.toLocaleString("en-US");
+    put("av_ratio", "prospectus", ill, { value: ill.av5, display: `${r1(ill.av5).toFixed(1)}%`, unit: "%", formula: `第 5 年帳戶價值 ${n(ill.z5[0])} ÷ 累計已繳保費 ${n(ill.paid5)} ＝ ${r1(ill.av5).toFixed(1)}%` });
+    put("loss_y1", "prospectus", ill, { value: ill.l1, display: `${r1(ill.l1).toFixed(1)}%`, unit: "%", cells: null, formula: `1 − 第 1 年解約金 ${n(ill.z1[1])} ÷ 已繳保費 ${n(ill.paid1)} ＝ ${r1(ill.l1).toFixed(1)}%` });
+  }
+  return { fields, spans, conflicts };
+}
+
+export function loadProducts() {
+  const ctx = { window: {} }; vm.createContext(ctx); vm.runInContext(readFileSync(resolve(ROOT, "real-data.js"), "utf8"), ctx);
+  const data = JSON.parse(JSON.stringify(ctx.window.REAL_DATA)); globalThis.DATA_FIXES.apply(data); return data;
+}
+
+function main() {
+  const only = process.argv.slice(2).filter((x) => /^P\d+$/.test(x)), data = loadProducts(), pros = JSON.parse(readFileSync(resolve(ROOT, "data/prospectus/prospectus.json"), "utf8"));
+  const list = data.products.filter((p) => p.line === "inv" && (!only.length || only.includes(p.id))), out = {}, quotes = {}, conflicts = {}, count = {}; let docsN = [0, 0];
+  for (const p of list) {
+    const files = { clause: resolve(ROOT, `data/clauses/pdf/${p.id}.pdf`), prospectus: pros[p.id] && pros[p.id].status === "ok" && pros[p.id].file ? resolve(ROOT, pros[p.id].file) : null }, docs = {}, pages = {};
+    for (const k of ["clause", "prospectus"]) if (files[k] && existsSync(files[k])) { pages[k] = pagesOf(files[k], "raw"); if (pages[k].join("").replace(/\s/g, "").length > 500) docs[k] = new Doc(pages[k], k); }
+    if (!docs.clause && !docs.prospectus) continue;
+    docsN = [docsN[0] + !!docs.clause, docsN[1] + !!docs.prospectus];
+    const r = readProduct(p, docs); out[p.id] = r.fields; if (r.conflicts.length) conflicts[p.id] = r.conflicts;
+    for (const k of Object.keys(r.fields)) count[k] = (count[k] || 0) + 1;
+    if (only.length) { console.log(`\n${p.id} ${p.name}`); for (const [k, f] of Object.entries(r.fields)) console.log(`  ${k.padEnd(19)} ${f.display || JSON.stringify(f.rates || f.plans || f.pay)}  〔${f.doc === "clause" ? "條款" : "說明書"} p${f.page}〕`); for (const c of r.conflicts) console.log("  矛盾", JSON.stringify(c)); continue; }
+    const memo = {}, q = {};
+    for (const [k, s] of Object.entries(r.spans)) {
+      const file = files[s.kind], words = (f, a, b, raw) => (memo[[f, a, b, raw]] = memo[[f, a, b, raw]] || wordsOf(f, a, b, raw)), ex = cut(s.excerpt), hl = highlightOf(file, s.page, pages[s.kind].length, ex, words);
+      q[k] = Object.assign({ doc: s.kind, page: s.page, excerpt: ex }, hl ? { hl } : {});
+    }
+    quotes[p.id] = q;
+  }
+  if (only.length) return;
+  const meta = { generated_by: "tools/extract_fields.mjs", products: Object.keys(out).length, clause_docs: docsN[0], prospectus_docs: docsN[1], counts: count, conflicts };
+  const dump = (o) => "{\n" + Object.entries(o).map(([k, v]) => `${JSON.stringify(k)}:${JSON.stringify(v)}`).join(",\n") + "\n}\n";
+  writeFileSync(OUT, dump({ _meta: meta, ...out })); writeFileSync(QUOTES, dump({ _meta: { generated_by: "tools/extract_fields.mjs" }, ...quotes }));
+  console.log(`寫好 ${Object.keys(out).length} 張（條款 ${docsN[0]}、說明書 ${docsN[1]}）；矛盾 ${Object.values(conflicts).flat().length} 格`); console.log(count);
+}
+/** 原文段落最多 700 字，整列取 */
+const cut = (s) => { let o = ""; for (const l of s.split("\n")) { if (o && o.length + l.length > 700) break; o += (o ? "\n" : "") + l.slice(0, 700); } return o; };
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) main();

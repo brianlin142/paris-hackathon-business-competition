@@ -1175,7 +1175,8 @@ html[data-fs="l"] .cx { --cx-fs: 16px; }
 .cx-miss { color: var(--muted); }
 .cx-c.k-mock .cx-v, .cx-c.k-assumption .cx-v { font-style: italic; color: var(--ink-2); }
 .cx-tag { display: inline-block; margin-left: 6px; padding: 0 6px; border-radius: 4px; border: 1px dashed var(--line-strong); color: var(--muted); font-size: 11px; font-style: normal; line-height: 1.6; vertical-align: .1em; white-space: nowrap; }
-.cx-span .cx-v { white-space: nowrap; }
+.cx-tag.cx-sc { border-style: solid; border-color: var(--line); background: var(--surface-2); color: var(--ink-2); font-size: .8em; font-variant-numeric: tabular-nums; }
+.cx-scn { display: inline-block; min-width: 3.2em; font-weight: 700; color: var(--ink); }
 .cx-flash > * { animation: cxFlash 1.6s ease-out; }
 @keyframes cxFlash { 0%, 30% { box-shadow: inset 0 0 0 999px color-mix(in srgb, var(--accent) 18%, transparent); } 100% { box-shadow: inset 0 0 0 999px transparent; } }
 .cx-yr th { font-weight: 400; color: var(--ink-2); padding-left: 38px; font-size: .92em; }
@@ -1185,8 +1186,9 @@ html[data-fs="l"] .cx { --cx-fs: 16px; }
 /* 側邊面板（F61） */
 .cx-sheet .sheet-h h2 { font-size: 19px; }
 .cx-big { font-size: 34px; font-weight: 700; line-height: 1.2; font-variant-numeric: tabular-nums; letter-spacing: .01em; }
+.cx-big.long { font-size: 22px; line-height: 1.4; }
 .cx-big.k-soft { font-style: italic; color: var(--ink-2); }
-.cx-big .cx-tag { font-size: 13px; vertical-align: .5em; }
+.cx-big .cx-tag { font-size: 13px; vertical-align: .5em; letter-spacing: 0; }
 .cx-dl { display: grid; grid-template-columns: 7em 1fr; gap: 10px 16px; margin: 0; font-size: 15px; }
 .cx-dl dt { color: var(--ink-2); }
 .cx-dl dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
@@ -1216,19 +1218,6 @@ html[data-fs="l"] .cx { --cx-fs: 16px; }
 .cx-pdf-hl { position: absolute; z-index: 1; background: rgba(255, 214, 0, .38); mix-blend-mode: multiply; border-radius: 2px; pointer-events: none; animation: cxHl 1.6s ease-out 1; }
 @keyframes cxHl { 0%, 30% { background: rgba(255, 170, 0, .7); box-shadow: 0 0 0 3px rgba(255, 170, 0, .35); } 100% { background: rgba(255, 214, 0, .38); box-shadow: none; } }
 .cx-pdf-msg { color: #fff; margin: auto; font-size: 15px; }
-.cx-chart { margin: 0; }
-.cx-chart svg { width: 100%; height: auto; display: block; }
-.cx-chart text { font-size: 11px; fill: var(--muted); font-family: var(--font); }
-.cx-chart .g { stroke: var(--grid); }
-.cx-chart path { fill: none; stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; }
-.cx-chart path.a { stroke: var(--s2); }
-.cx-chart path.b { stroke: var(--s1); }
-.cx-chart line.be { stroke: var(--ink-2); stroke-dasharray: 4 4; }
-.cx-chart figcaption { display: flex; gap: 16px; font-size: 14px; color: var(--ink-2); margin-top: 6px; }
-.cx-chart .k::before { content: ""; display: inline-block; width: 14px; height: 3px; border-radius: 2px; margin-right: 6px; vertical-align: .25em; background: var(--ink-2); }
-.cx-chart .k.a::before { background: var(--s2); }
-.cx-chart .k.b::before { background: var(--s1); }
-.cx-chart .k.be::before { background: none; border-top: 2px dashed var(--ink-2); height: 0; }
 .cx-ai .md { font-size: 15px; }
 
 /* 相似商品工作台（F72，js/workbench.js） */

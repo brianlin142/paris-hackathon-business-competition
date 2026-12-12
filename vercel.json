@@ -5,7 +5,7 @@
     },
     "api/agent.js": {
       "maxDuration": 300,
-      "includeFiles": "{real-data.js,agent/**,js/compare-core.js,js/data-fixes.js,data/clauses/clauses.json,data/clauses/text.json.br,data/prospectus/prospectus.json}"
+      "includeFiles": "{real-data.js,agent/**,js/compare-core.js,js/data-fixes.js,data/compare-fields.json,data/clauses/clauses.json,data/clauses/text.json.br,data/prospectus/prospectus.json}"
     },
     "api/pdf.js": {
       "includeFiles": "{data/clauses/clauses.json,data/prospectus/prospectus.json,data/pdf-hosted.json}"

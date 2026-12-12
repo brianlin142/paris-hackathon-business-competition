@@ -3,14 +3,16 @@
  *   網址：#compare?ids=P1,P2&wb=<工作台編號>&tab=ins|funds|dev&diff=1（wb：這張表是用哪一次工作台的條件做的，js/workbench.js 的 R.workbenchSaved；
  *         舊連結的 rule=、cat= 不再使用，會被忽略）
  *   欄頭商品名稱：滑鼠移上去（或鍵盤聚焦）出現「開啟條款原文」「尋找相似商品」（F72，js/workbench.js）
- *   分頁：保險商品（比較表）、投資標的（模擬資料）、商品開發（js/pages.js 的規格定位與機制矩陣，R.compareDevTools）
- *   法巴欄固定在欄位名稱右邊；點格子開側邊面板（來源、取位、資料日期、break-even 圖）；字體四段與投影；匯出 Excel／PDF（A3 橫式列印）
+ *   列照險種動態出現（F76，js/compare-core.js）：共通層＋專屬層，混險種時是共通層＋資金效率與風險；有 subs 的列可以展開（逐年、說明書範例的情境與年度）
+ *   分頁：保險商品（比較表）、投資標的（模擬資料，SHOW_FUNDS 關掉，F76）、商品開發（js/pages.js 的規格定位與機制矩陣，R.compareDevTools）
+ *   法巴欄固定在欄位名稱右邊；點格子開側邊面板（來源、頁碼、計算公式、原文）；字體四段與投影；匯出 Excel／PDF（A3 橫式列印）
  *   介面不放說明文字（使用者 2026-12-11）：來源、取位、公式都在點了才開的面板與匯出檔裡。
  * 小助手（js/assistant.js）經 R.compareCtl 操作這一頁。 */
 (function () {
   const R = window.R, API = window.API, esc = R.esc;
   const t = (s, vars) => window.I18N.t(s, vars);
   const CC = window.CompareCore;
+  const SHOW_FUNDS = false;   // 投資標的 16 檔都是模擬資料，比較表不放模擬數據（F76）：分頁與小助手入口先藏起來，有真實標的資料再打開
   const FS_KEY = "radar-font-v1";
   const FS = ["s", "m", "l", "xl"], FS_NAME = { s: "小", m: "中", l: "大", xl: "投影" };
 
@@ -46,7 +48,7 @@
   // 格子裡的資料文字：英文模式查資料字典（I18N.d），但「全球」「台灣」這類短字在字典裡是公司名，先用這裡的意思；
   // 畫面上包 data-i18n-skip，避免全站自動翻譯又換一次
   const VALUE_EN = { 全球: "Global", 台灣: "Taiwan", 美國: "US", 歐洲: "Europe", 亞洲: "Asia", 股票: "Equity", 債券: "Bond", 平衡: "Balanced", 貨幣: "Money market",
-    共同基金: "Mutual fund", 代操帳戶: "Managed account", 貨幣帳戶: "Money market account", 有: "Yes", 無: "No", 不收: "None", 銷售中: "On sale", 停售: "Discontinued" };
+    共同基金: "Mutual fund", 代操帳戶: "Managed account", 貨幣帳戶: "Money market account", 有: "Yes", 無: "None", 不收: "None", 銷售中: "On sale", 停售: "Discontinued" };
   const CUR_EN = { 元: "TWD", 美元: "USD", 歐元: "EUR", 英鎊: "GBP", 加幣: "CAD", 澳幣: "AUD", 紐幣: "NZD", 港幣: "HKD", 日圓: "JPY", 人民幣: "CNY", 南非幣: "ZAR" };
   const tv = (x) => {
     const v = String(x == null ? "" : x);
@@ -58,7 +60,9 @@
     m = v.match(/^([\d.]+) 年$/); if (m) return `${m[1]} yrs`;
     m = v.match(/^([\d.]+) (\S+?)(?:（(?:前 (\d+) 年)?、?(達標免收)?）)?$/);   // 後收定額（F70）：「3 美元（達標免收）」
     if (m && CUR_EN[m[2]]) return `${CUR_EN[m[2]]} ${m[1]}${m[3] || m[4] ? ` (${[m[3] && `first ${m[3]} yrs`, m[4] && "waived above threshold"].filter(Boolean).join(", ")})` : ""}`;
-    return window.I18N.d(v);
+    const d = window.I18N.d(v); if (d !== v) return d;
+    const e = (window.I18N_CELLS || []).reduce((x, [re, to]) => x.replace(re, to), v);   // 片語對照（F76）：有一段翻不出來就整句維持原文
+    return /[\u4e00-\u9fff]/.test(e) ? v : e.replace(/ {2,}/g, " ").trim();
   };
   const val = (x) => `<span class="cx-v" data-i18n-skip>${esc(tv(x))}</span>`;
   const fmtTag = (k) => (k === "mock" ? `<span class="cx-tag">${t("模擬")}</span>` : k === "assumption" ? `<span class="cx-tag">${t("假設")}</span>` : "");
@@ -67,8 +71,8 @@
   R.ROUTES.compare = (v) => {
     exitProjection(true);
     const q = (k) => R.param(k);
-    st.tab = ["ins", "funds", "dev"].includes(q("tab")) ? q("tab") : "ins";
-    st.ids = (q("ids") || "").split(",").map((s) => s.trim()).filter(Boolean);
+    st.tab = ["ins", "funds", "dev"].includes(q("tab")) && (q("tab") !== "funds" || SHOW_FUNDS) ? q("tab") : "ins";
+    st.ids = (q("ids") || "").split(",").map((s) => s.trim()).filter((s) => s && (SHOW_FUNDS || !/^T\d+$/.test(s)));   // 舊的標的連結：當作沒有指定商品
     st.wb = q("wb") || null;
     st.diff = q("diff") === "1";
     if (st.tab === "ins" && st.ids.length < 2) return defaultPick(v);
@@ -89,7 +93,7 @@
   }
 
   // ================= 畫面骨架 =================
-  const TABS = [["ins", "保險商品"], ["funds", "投資標的"], ["dev", "商品開發"]];
+  const TABS = [["ins", "保險商品"], ["funds", "投資標的"], ["dev", "商品開發"]].filter(([k]) => k !== "funds" || SHOW_FUNDS);
   function draw(v) {
     v.classList.add("view-cx");
     v.innerHTML = `<div class="ph cx-ph"><h1>${t("比較表")}</h1>
@@ -213,7 +217,7 @@
     const cls = (p) => `${p.is_self ? "self" : ""} ${pinned && p.id === base ? "pin" : ""}`;
     // 模擬／假設標示（R20）：整列同一種就標在列名，整張表都是就標在左上角，不在每格重複
     const weak = (k) => k === "mock" || k === "assumption";
-    const rowKind = (r) => { const ks = [...new Set(ps.map((p) => r.cells[p.id]).filter((c) => !c.missing).map((c) => c.source.kind))]; return ks.length === 1 && weak(ks[0]) ? ks[0] : null; };
+    const rowKind = (r) => { const ks = [...new Set(ps.map((p) => r.cells[p.id]).filter((c) => !c.missing && !c.na).map((c) => c.source.kind))]; return ks.length === 1 && weak(ks[0]) ? ks[0] : null; };
     const allRows = T.groups.flatMap((g) => g.rows), rk = {};
     allRows.forEach((r) => (rk[r.key] = rowKind(r)));
     const tableKind = allRows.length && allRows.every((r) => rk[r.key] && rk[r.key] === rk[allRows[0].key]) ? rk[allRows[0].key] : null;
@@ -222,22 +226,14 @@
         <button type="button" class="cx-hb" data-similar="${esc(p.id)}">${ICON.find}${t(T.kind === "funds" ? "尋找相似標的" : "尋找相似商品")}</button></div>`;
     const head = `<tr><th class="cx-corner" scope="col">${tableKind ? fmtTag(tableKind) : ""}</th>${ps.map((p) => `<th scope="col" class="cx-h ${cls(p)}">
         <span class="cx-co">${esc(t(p.company_name))}</span><span class="cx-name" tabindex="0">${esc(p.name)}</span>${acts(p)}</th>`).join("")}</tr>`;
-    // 逐年的列收合時直接寫數字：每年都一樣（含都是 0）只寫一個，不一樣寫「第 1 年 → 最後一年」
-    const span = (c) => {
-      const a = c.cells[0], z = c.cells[c.cells.length - 1];
-      if (c.cells.every((x) => x.value === a.value)) return val(a.display);
-      return `<span class="cx-span" title="${esc(`${t("第 {n} 年", { n: a.year })} → ${t("第 {n} 年", { n: z.year })}`)}">${val(a.display)} → ${val(z.display)}</span>`;
-    };
+    const text = (c) => (c.missing || c.na ? `<span class="cx-miss">${esc(t(c.display))}</span>` : val(c.display));
     const cell = (r, p) => {
       const c = r.cells[p.id], k = c.source.kind;
-      const body = c.missing ? `<span class="cx-miss">${esc(t(c.display))}</span>` : r.yearly ? span(c) : val(c.display);
-      return `<td class="cx-c ${cls(p)} ${r.unit ? "num" : ""} k-${k}" data-cell="${esc(r.key)}|${esc(p.id)}" tabindex="0">${body}${c.missing || rk[r.key] ? "" : fmtTag(k)}</td>`;
+      return `<td class="cx-c ${cls(p)} ${r.unit ? "num" : ""} k-${k}" data-cell="${esc(r.key)}|${esc(p.id)}" tabindex="0">${text(c)}${c.tag && !c.missing ? `<span class="cx-tag cx-sc">${esc(c.tag)}</span>` : ""}${c.missing || c.na || rk[r.key] ? "" : fmtTag(k)}</td>`;
     };
-    const yearRows = (r) => Array.from({ length: T.years }, (_, k) => `<tr class="cx-yr ${r.key === "commission_schedule" ? "com" : ""}"><th scope="row" class="cx-rh"><span>${t("第 {n} 年", { n: k + 1 })}</span></th>${ps.map((p) => {
-      const c = r.cells[p.id];
-      if (c.missing) return `<td class="cx-c ${cls(p)}"><span class="cx-miss">—</span></td>`;
-      const x = c.cells[k];
-      return `<td class="cx-c num ${cls(p)} k-${x.source.kind}" data-cell="${esc(r.key)}|${esc(p.id)}|${k}" tabindex="0"><span class="cx-v">${esc(x.display)}</span></td>`; }).join("")}</tr>`).join("");
+    const subRows = (r) => r.subs.map((x) => `<tr class="cx-yr"><th scope="row" class="cx-rh"><span>${x.scenario ? `<b class="cx-scn tnum">${esc(x.scenario)}</b>` : ""}${t("第 {n} 年", { n: x.year })}</span></th>${ps.map((p) => {
+      const c = CC.subCell(r.cells[p.id], x);
+      return `<td class="cx-c num ${cls(p)} k-${c.source.kind}" data-cell="${esc(r.key)}|${esc(p.id)}|${esc(x.id)}" tabindex="0">${text(c)}</td>`; }).join("")}</tr>`).join("");
     let body = "";
     for (const g of T.groups) {
       const rows = g.rows.filter((r) => !st.diff || r.differs);
@@ -246,8 +242,8 @@
       for (const r of rows) {
         const open = !!st.open[r.key];
         const label = `${esc(t(r.label))}${rk[r.key] && !tableKind ? fmtTag(rk[r.key]) : ""}`;
-        body += `<tr class="cx-r ${r.differs ? "diff" : ""} ${r.yearly ? "yearly" : ""}"><th scope="row" class="cx-rh">${r.yearly ? `<button type="button" class="cx-x" data-open="${esc(r.key)}" aria-expanded="${open}">${ICON.caret}<span>${label}</span></button>` : `<span>${label}</span>`}</th>${ps.map((p) => cell(r, p)).join("")}</tr>`;
-        if (r.yearly && open && ps.some((p) => !r.cells[p.id].missing)) body += yearRows(r);   // 全部缺資料就不展開一排「—」
+        body += `<tr class="cx-r ${r.differs ? "diff" : ""} ${r.subs ? "yearly" : ""}"><th scope="row" class="cx-rh">${r.subs ? `<button type="button" class="cx-x" data-open="${esc(r.key)}" aria-expanded="${open}">${ICON.caret}<span>${label}</span></button>` : `<span>${label}</span>`}</th>${ps.map((p) => cell(r, p)).join("")}</tr>`;
+        if (r.subs && open) body += subRows(r);
       }
     }
     if (!body) body = `<tr><td colspan="${ps.length + 1}"><div class="empty">${t("這幾張的欄位都一樣")}</div></td></tr>`;
@@ -263,7 +259,7 @@
     wrap.querySelectorAll("[data-similar]").forEach((b) => (b.onclick = () => R.openWorkbench({ kind: T.kind, base: b.dataset.similar })));
     wrap.querySelectorAll("[data-open]").forEach((b) => (b.onclick = () => { st.open[b.dataset.open] = !st.open[b.dataset.open]; drawTable(v, b.dataset.open); }));
     wrap.querySelectorAll("[data-cell]").forEach((td) => {
-      const open = () => { const [key, pid, yr] = td.dataset.cell.split("|"); openCell(key, pid, yr == null ? null : +yr); };
+      const open = () => { const [key, pid, ...sub] = td.dataset.cell.split("|"); openCell(key, pid, sub.length ? sub.join("|") : null); };
       td.onclick = open; td.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); open(); } };
     });
     drawPrintBits();
@@ -281,7 +277,7 @@
     const T = st.table; if (!T) return null;
     const row = T.groups.flatMap((g) => g.rows).find((r) => r.key === key); if (!row) return null;
     if (st.diff && !row.differs) setDiff(false);
-    if (row.yearly && !st.open[key] && T.products.some((p) => !row.cells[p.id].missing)) { st.open[key] = true; drawTable(document.getElementById("view")); }
+    if (row.subs && !st.open[key]) { st.open[key] = true; drawTable(document.getElementById("view")); }
     const box = document.getElementById("cxTable"), tr = box && box.querySelector(`[data-open="${key}"], [data-cell^="${key}|"]`);
     const r = tr && tr.closest("tr"); if (!r) return null;
     const head = box.querySelector("thead");
@@ -301,40 +297,44 @@
   // ================= 點格子：側邊面板（F61） =================
   let openSeq = 0, quotesP = null;
   const quotes = () => (quotesP = quotesP || API.compareQuotes().then((r) => r.data, () => { quotesP = null; return {}; }));   // 整份只讀一次；讀失敗下次再試
-  async function openCell(key, pid, yr) {
+  async function openCell(key, pid, subId) {
     const T = st.table, row = T.groups.flatMap((g) => g.rows).find((r) => r.key === key), p = T.products.find((x) => x.id === pid);
     if (!row || !p) return;
-    let c = row.cells[pid];
-    if (yr != null && c.cells) c = c.cells[yr];
-    let s = c.source; const k = s.kind, seq = (openSeq += 1);
+    const sub = subId == null ? null : (row.subs || []).find((x) => x.id === subId), c = sub ? CC.subCell(row.cells[pid], sub) : row.cells[pid];
+    let s = c.source; const k = s.kind, seq = (openSeq += 1), has = !c.missing && !c.na;
     // 沒有自帶段落的條款欄位（解約、後收費用以外）讀原文段落資料（F71）；段落在條款還是說明書、第幾頁，以它為準
-    if (st.tab === "ins" && k === "clause" && !c.missing && !s.excerpt) {
+    if (st.tab === "ins" && k === "clause" && has && !s.excerpt) {
       const all = await quotes(), q = all[pid] && all[pid][key] && Object.assign({ doc: "clause" }, all[pid][key]), u = q && p.docs && p.docs[q.doc];
       if (seq !== openSeq) return;   // 等資料時又點了別格：只開最後點的
       if (u) s = Object.assign({}, s, q, { url: `${u.replace(/#.*$/, "")}#page=${q.page}`, label: q.doc === "prospectus" ? s.label.replace(/商品條款$/, "商品說明書") : s.label });
     }
-    const title = `${esc(t(row.label))}${yr != null ? `　${t("第 {n} 年", { n: yr + 1 })}` : ""}`;
+    const title = `${esc(t(row.label))}${sub ? `　${sub.scenario ? `${esc(sub.scenario)}　` : ""}${t("第 {n} 年", { n: sub.year })}` : ""}`;
+    // 項目與順序照規格「格子詳細資料的項目」：原始數值、取位只有程式取過位的數字才有；條款未載明改列查過哪些文件
+    const num = has && c.rounding, DOC = { clause: "商品條款", prospectus: "商品說明書" };
     const dl = [
       [t("商品"), `${esc(t(p.company_name))}｜${esc(p.name)}`],
-      [t("原始數值"), c.missing ? esc(t(c.display)) : Array.isArray(c.value) ? c.value.join("、") : c.value == null ? val(c.display) : val(c.value)],
-      ...(c.unit ? [[t("單位"), esc(t({ "%": "%", "年": "年", TWD: "新台幣（元）" }[c.unit] || c.unit))]] : []),
-      ...(c.rounding ? [[t("取位"), esc(t(c.rounding.scope ? `${c.rounding.scope}：` : "")) + esc(t(c.rounding.method === "整數" ? "取整數" : `${c.rounding.method}到小數第 ${c.rounding.digits} 位`))]] : []),
-      [t("來源類別"), `<span class="cx-kind k-${k}">${esc(t(s.kind_label))}</span>`],
-      [t("來源"), esc(s.label.split(/(?=（有分級)/).map((x) => t(x)).join(""))],
-      ...(s.page != null ? [[t("頁碼"), esc(String(s.page))]] : []),
-      ...(s.as_of ? [[t("資料日期"), `<span class="tnum">${esc(s.as_of)}</span>`]] : []),
+      ...(num ? [[t("原始數值"), Array.isArray(c.value) ? c.value.map((x) => esc(String(x))).join("、") : esc(String(c.value))]] : []),
+      ...(num && c.unit ? [[t("單位"), esc(t({ "%": "%", "年": "年", TWD: "新台幣（元）" }[c.unit] || c.unit))]] : []),
+      ...(num ? [[t("小數取位方式"), esc(t(c.rounding.scope ? `${c.rounding.scope}：` : "")) + esc(t(c.rounding.method === "整數" ? "取整數" : `${c.rounding.method}到小數第 ${c.rounding.digits} 位`))]] : []),
+      ...(has && c.av != null ? [["帳戶價值", c.av], ["解約金", c.cv], ["累計已繳保費", c.paid]].map(([a, b]) => [t(a), `<span class="tnum">${esc(Number(b).toLocaleString("en-US", { maximumFractionDigits: 2 }))}</span>`]) : []),
+      ...(has && c.formula ? [[t("計算公式"), `<span data-i18n-skip>${esc(tv(c.formula))}</span>`]] : []),
+      ...(c.na ? [] : (c.detail || []).map(([a, b]) => [`<span data-i18n-skip>${esc(tv(a))}</span>`, val(b)])),
+      ...(c.conflict ? [[t("兩份文件不一致"), [["clause", c.conflict.clause, c.conflict.clause_page], ["prospectus", c.conflict.prospectus, c.conflict.prospectus_page]].map(([d, x, n]) => `<div>${t(DOC[d])}${n ? `　p.${esc(String(n))}` : ""}：${val(x)}</div>`).join("")]] : []),
+      ...(c.missing && c.checked ? [[t("查過的文件"), c.checked.length ? c.checked.map((x) => esc(t(x))).join("、") : esc(t("尚未收錄文件"))]] : []),
+      ...(has || k === "ai" ? [
+        [t("來源類別"), `<span class="cx-kind k-${k}">${esc(t(s.kind_label))}</span>`],
+        [t("來源"), esc(t(s.label))],
+        ...(s.page != null ? [[t("頁碼"), esc(String(s.page))]] : []),
+        ...(s.as_of ? [[t("資料日期"), `<span class="tnum">${esc(s.as_of)}</span>`]] : []),
+      ] : []),
     ];
-    const chart = (key === "break_even" || key === "surrender_schedule" || key === "commission_schedule") && yr == null ? beChart(T, pid) : "";
-    const formula = key === "break_even" ? T.formulas.break_even : "";   // 解約費率、佣金率「怎麼來的」不放這裡（使用者 2026-12-12 要拿掉），在 ⓘ 說明裡
     const docName = s.doc === "prospectus" ? "說明書" : "條款";
     // 側邊面板不放「打開 PDF」按鈕（使用者 2026-12-12 要拿掉）；有原文段落時，點段落在網站裡的檢視器開到那一頁並畫螢光底（F69）
     const excerpt = s.excerpt ? `<div class="cx-kb"><h3>${t(s.doc === "prospectus" ? "說明書原文" : "條款原文")}</h3><blockquote class="cx-ex-go" role="button" tabindex="0" id="cxExGo"><div class="cx-kb-p">${esc(t(docName))}${s.page ? `　p.${esc(String(s.page))}` : ""}${ICON.doc}</div><p class="cx-ex" data-i18n-skip>${esc(s.excerpt)}</p></blockquote></div>` : "";
     const pdfArgs = { pid, doc: s.doc || "clause", page: s.page, url: s.url, name: `${t(docName)}｜${p.name}` };
     R.openSheet({ title, cls: "cx-sheet", body: `
-      <div class="cx-big ${k === "mock" || k === "assumption" ? "k-soft" : ""}">${c.missing ? `<span class="cx-miss">${esc(t(c.display))}</span>` : `<span data-i18n-skip>${esc(tv(Array.isArray(c.value) ? c.display.split("／")[0] + " …" : c.display))}</span>`}${fmtTag(k)}</div>
+      <div class="cx-big ${String(c.display).length > 14 ? "long" : ""} ${k === "mock" || k === "assumption" ? "k-soft" : ""}">${has ? `<span data-i18n-skip>${esc(tv(c.display))}</span>${c.tag ? `<span class="cx-tag cx-sc">${esc(c.tag)}</span>` : ""}` : `<span class="cx-miss">${esc(t(c.display))}</span>`}${fmtTag(k)}</div>
       <dl class="cx-dl">${dl.map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join("")}</dl>
-      ${formula ? `<div class="cx-formula"><h3>${t(key === "break_even" ? "公式" : "怎麼來的")}</h3><p>${esc(t(formula))}</p></div>` : ""}
-      ${chart}
       ${excerpt || `<div class="cx-kb" id="cxKb"></div>`}` ,
       mount: (el) => {
         if (!excerpt) kbSnippet(el.querySelector("#cxKb"), p, row);
@@ -408,25 +408,8 @@
       return [[x0 / vp.width, y0 / vp.height, x1 / vp.width, y1 / vp.height]]; });
   }
 
-  // break-even 圖：逐年累積解約費率 vs 累積佣金率（兩條線交叉的那一年）
-  function beChart(T, pid) {
-    const rows = T.groups.flatMap((g) => g.rows), su = rows.find((r) => r.key === "surrender_schedule").cells[pid], co = rows.find((r) => r.key === "commission_schedule").cells[pid];
-    if (!su || su.missing || !co || co.missing) return "";
-    const cum = (a) => a.reduce((o, x) => (o.push((o.length ? o[o.length - 1] : 0) + x), o), []);
-    const A = cum(su.value), B = cum(co.value), n = A.length, top = Math.max(...A, ...B) * 1.1 || 1;
-    const W = 520, H = 220, L = 40, Rm = 12, Tm = 14, Bm = 28, X = (i) => L + (i * (W - L - Rm)) / (n - 1), Y = (y) => Tm + (1 - y / top) * (H - Tm - Bm);
-    const line = (arr) => arr.map((y, i) => `${i ? "L" : "M"}${X(i).toFixed(1)},${Y(y).toFixed(1)}`).join("");
-    const be = CC.breakEven(su.value, co.value);
-    const ticks = [0, top / 2, top].map((y) => `<g><line x1="${L}" x2="${W - Rm}" y1="${Y(y)}" y2="${Y(y)}" class="g"/><text x="${L - 6}" y="${Y(y) + 4}" text-anchor="end">${Math.round(y)}%</text></g>`).join("");
-    const xs = A.map((_, i) => `<text x="${X(i)}" y="${H - 8}" text-anchor="middle">${i + 1}</text>`).join("");
-    return `<figure class="cx-chart"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${t("累積解約費率與累積佣金率")}">${ticks}${xs}
-      ${be ? `<line x1="${X(be - 1)}" x2="${X(be - 1)}" y1="${Tm}" y2="${H - Bm}" class="be"/>` : ""}
-      <path d="${line(A)}" class="a"/><path d="${line(B)}" class="b"/></svg>
-      <figcaption><span class="k a">${t("累積解約費率")}</span><span class="k b">${t("累積佣金率")}</span>${be ? `<span class="k be">${t("第 {n} 年", { n: be })}</span>` : ""}</figcaption></figure>`;
-  }
-
   // 本機版有知識庫時，附上條款原文的相關段落（F41）；正式網站回 local_only，什麼都不顯示
-  const KB_Q = { surrender_schedule: "解約費用", surrender_years: "解約費用", surrender_free_from: "解約費用", front_fee: "保費費用", back_fee: "管理費", back_fee_fixed: "管理費", death_type: "身故保險金", min_guarantee: "最低身故", coverage: "給付", distribution: "撥回", bonus: "加值給付", withdrawal: "部分提領" };
+  const KB_Q = { surrender_schedule: "解約費用", front_fee: "保費費用", account_fee: "帳戶管理費", maint_fee: "保單維護費", death_type: "身故保險金", min_guarantee: "最低身故", coverage: "給付", payout: "撥回", bonus: "加值給付", withdrawal: "部分提領" };
   async function kbSnippet(el, p, row) {
     if (!el || st.tab !== "ins" || !KB_Q[row.key]) return;
     try {
@@ -446,9 +429,10 @@
     R.openSheet({ title: t("取位與來源"), body:
       sec("資料日期", `<p class="tnum">${esc(T.as_of || "—")}</p>`)
       + (T.similarity_rule ? sec("相似條件", `<p>${esc(T.similarity_rule.text)}</p>`) : "")
+      + ((T.hidden_same || []).length ? sec("每張都一樣", `<dl class="cx-dl">${T.hidden_same.map((r) => `<dt>${esc(t(r.label))}</dt><dd>${val(r.display)}</dd>`).join("")}</dl>`) : "")
       + sec("取位規則", `<dl class="cx-dl">${T.rounding_rules.map((r) => `<dt>${esc(t(r.scope))}</dt><dd>${esc(t(r.text))}</dd>`).join("")}</dl>`)
       + sec("來源類別", `<div class="cx-kinds">${T.source_kinds.map((k) => `<span class="cx-kind k-${k.kind}">${esc(t(k.label))}</span>`).join("")}</div>`)
-      + (Object.keys(T.formulas).length ? sec("計算方式", `<dl class="cx-dl">${[["break_even", "break-even"], ["surrender", "解約費率"], ["surrender_mock", "解約費率（模擬）"], ["commission", "佣金率"]].filter(([k]) => T.formulas[k]).map(([k, l]) => `<dt>${t(l)}</dt><dd>${esc(t(T.formulas[k]))}</dd>`).join("")}</dl>`) : "") });
+      + (Object.keys(T.formulas).length ? sec("計算方式", `<dl class="cx-dl">${Object.entries(T.formulas).map(([k, v]) => `<dt>${t(CC.FORMULA_LABEL[k] || k)}</dt><dd>${esc(t(v))}</dd>`).join("")}</dl>`) : "") });
   }
 
   // ================= 投影模式（F63） =================
@@ -483,8 +467,7 @@
     wrap.insertAdjacentHTML("afterbegin", `<header class="cx-print-h"><h2>${esc(title)}</h2><span>${t("資料日期")} ${esc(T.as_of || "")}${T.similarity_rule ? `｜${t("相似條件")}：${esc(T.similarity_rule.text)}` : ""}</span></header>`);
     wrap.insertAdjacentHTML("beforeend", `<footer class="cx-print-f">
       <p>${t("取位")}：${T.rounding_rules.map((r) => `${esc(t(r.scope))} ${esc(t(r.text))}`).join("；")}</p>
-      <p>${t("來源類別")}：${T.source_kinds.map((k) => esc(t(k.label))).join("、")}${T.source_kinds.some((k) => k.kind === "mock" || k.kind === "assumption") ? `　${t("標「模擬」「假設」的數字不是真實資料")}` : ""}</p>
-      ${T.formulas.break_even ? `<p>break-even：${esc(t(T.formulas.break_even))}</p>` : ""}</footer>`);
+      <p>${t("來源類別")}：${T.source_kinds.map((k) => esc(t(k.label))).join("、")}${T.source_kinds.some((k) => k.kind === "mock" || k.kind === "assumption") ? `　${t("標「模擬」「假設」的數字不是真實資料")}` : ""}</p></footer>`);
   }
   function printPDF() {
     document.documentElement.classList.add("print-cx");
@@ -500,7 +483,7 @@
     const out = v.querySelector("#cxOut");
     btn.disabled = true;
     out.innerHTML = `<section class="card cx-ai"><span class="thinking">${t("AI 分析中…")}</span></section>`;
-    const rows = T.groups.flatMap((g) => g.rows.filter((r) => !r.yearly).map((r) => `${r.label}：` + T.products.map((p) => { const c = r.cells[p.id]; return `[${p.id}] ${c.display}${c.source.kind === "mock" || c.source.kind === "assumption" ? `（${c.source.kind_label}）` : ""}`; }).join("｜")));
+    const rows = T.groups.flatMap((g) => g.rows.map((r) => `${r.label}：` + T.products.map((p) => { const c = r.cells[p.id]; return `[${p.id}] ${c.display}${c.source.kind === "mock" || c.source.kind === "assumption" ? `（${c.source.kind_label}）` : ""}`; }).join("｜")));
     const prompt = `${R.SYS}\n\n下面是程式產生的比較表（${T.products.length} 張同類商品；標「模擬」「假設」的不是真實資料，不能當事實引用）。請寫給法巴商品開發團隊看（Markdown，300 字內）：\n## 一句話結論\n## 法巴的優勢與劣勢\n## 建議（3 點，具體到欄位）\n每個事實後附商品編號，例如 [${T.products[0].id}]。不要自己算或改數字，條款未載明的不要推測。\n\n商品：\n${T.products.map((p) => `[${p.id}] ${p.company_name}｜${p.full_name}${p.is_self ? "（法巴）" : ""}`).join("\n")}\n\n比較表：\n${rows.join("\n")}`;
     try {
       const res = await R.AI.run({ feature: "D2 比較分析", prompt, cache: false,
@@ -521,9 +504,10 @@
 
   // ================= 給小助手（js/assistant.js）用的操作介面 =================
   R.compareCtl = {
+    hasFunds: SHOW_FUNDS,
     state: () => ({ tab: st.tab, ids: st.ids.slice(), wb: st.wb, diff: st.diff, on: R.current() === "compare" }),
     open: (ids, o = {}) => nav(hashOf({ tab: o.tab || "ins", ids: ids.slice(0, CC.MAX), wb: o.wb || null, diff: false })),
-    openFunds: (ids) => nav(hashOf({ tab: "funds", ids: ids && ids.length >= 2 ? ids : [], wb: null, diff: false })),
+    openFunds: (ids) => SHOW_FUNDS && nav(hashOf({ tab: "funds", ids: ids && ids.length >= 2 ? ids : [], wb: null, diff: false })),
     add: (ids) => { const next = st.ids.concat(ids.filter((x) => !st.ids.includes(x))).slice(0, CC.MAX); go({ ids: next }); return next.length - st.ids.length; },
     remove: (ids) => { const next = st.ids.filter((x) => !ids.includes(x)); if (next.length < CC.MIN) return 0; go({ ids: next }); return st.ids.length - next.length; },
     onlyDiff: (on) => { if (R.current() === "compare") setDiff(on); else { st.diff = !!on; } },

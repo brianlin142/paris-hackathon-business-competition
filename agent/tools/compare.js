@@ -1,6 +1,7 @@
 /* agent/tools/compare.js — 比較表與操作網站的工具（F67，全部唯讀）。
  *   compare_table：呼叫共用核心 js/compare-core.js（F58），跟網頁、匯出同一份數字；2–10 張。
- *   similar_products：依要跟基準相同的屬性（F72，CompareCore.sameAs）或險種、幣別、公司找商品；投資標的也可以。
+ *   similar_products：依要跟基準相同的屬性（F72，CompareCore.sameAs）或險種、幣別、公司找商品。
+ *   投資標的 16 檔都是模擬資料（F76）：kind=funds 的程式留著，但不寫進工具說明與 schema，模型不會用到。
  *   ui_action：操作網站的動作（開比較表、加入／移除、只看差異、字體、投影、匯出、換頁）。只回傳動作描述（ui_action 欄位），
  *              執行迴圈收進 final.actions，由前端照做；只改網址參數與設定，不改資料（R14），所以算唯讀。 */
 import "../../js/compare-core.js";
@@ -12,10 +13,10 @@ const exists = (id) => products().some((p) => p.id === id) || CC.FUNDS.some((f) 
 const err = (e) => ({ error: e.message || String(e), refs: [] });
 
 export const compare_table = {
-  name: "compare_table", readOnly: true,
-  description: "產生比較表（2–10 張，程式算的；跟網頁上的比較表同一份數字）：費用（前收、後收每月費率逐年、後收每月定額；「見條款」是條件太複雜、沒有單一數字）、解約費用收取年限與逐年費率、佣金率、break-even、保障、機制。kind=funds 時比投資標的（T01…，模擬資料）。每格附來源類別（條款、模擬、假設）。",
+  name: "compare_table", readOnly: true, maxChars: 16000,
+  description: "產生比較表（2–10 張，程式算的；跟網頁上的比較表同一份數字）。列照險種出現：同一險種＝共通欄位＋該險種專屬欄位（投資型有帳戶價值比、保費費用、帳戶管理費、保單維護費、保險成本、解約費率、部分提領、身故保障、年金化…），不同險種混在一起＝共通欄位＋資金效率與風險。值都是條款、商品說明書、官網公告印出來的；「條款未載明」＝文件沒寫或兩份文件不一致，不要猜；「無」＝文件寫明不收或不提供；「不適用」＝這個險種沒有這個欄位；not_stated_for_all 是每張都沒載明的欄位。",
   schema: { type: "object", additionalProperties: false, required: ["ids"], properties: {
-    ids: { type: "array", minItems: 2, maxItems: CC.MAX, items: { type: "string" } }, kind: { type: "string", enum: ["insurance", "funds"] }} },
+    ids: { type: "array", minItems: 2, maxItems: CC.MAX, items: { type: "string" } } } },
   run({ ids, kind = "insurance" }) {
     try {
       const t = kind === "funds" ? CC.buildFunds(ids) : CC.build(products(), ids, { meta: site().meta, docs: docs() });
@@ -26,10 +27,10 @@ export const compare_table = {
 
 export const similar_products = {
   name: "similar_products", readOnly: true,
-  description: "找同類商品放進比較表。給 base（基準商品編號，通常是法巴的那張）時，same 是要跟基準相同的屬性（line 險種、sub 細類、cur 幣別、pay 繳費方式、front 前收、surrender 解約費用年限、death 身故型態、min_guar 最低身故保證、dist 撥回、bonus 加值給付、withdrawal 部分提領、banks 上架銀行；省略＝險種、細類、幣別）；沒有 base 時用 line（inv、par、mort、usd）、currency（TWD 或 FX 外幣）、companies（公司代碼）篩選。回傳商品編號（基準或法巴排第一）。投資標的（kind=funds 或 base 是 T 開頭）base 必填，same 可用 type 類型、asset 資產類別、risk 風險等級、region 區域、cur 幣別、stop 停利、rebate 退佣（省略＝資產類別、風險等級）。",
+  description: "找同類商品放進比較表。給 base（基準商品編號，通常是法巴的那張）時，same 是要跟基準相同的屬性（line 險種、sub 細類、cur 幣別、pay 繳費方式、front 前收、surrender 解約費用年限、death 身故型態、min_guar 最低身故保證、dist 撥回、bonus 加值給付、withdrawal 部分提領、banks 上架銀行；省略＝險種、細類、幣別）；沒有 base 時用 line（inv、par、mort、usd）、currency（TWD 或 FX 外幣）、companies（公司代碼）篩選。回傳商品編號（基準或法巴排第一）。",
   schema: { type: "object", additionalProperties: false, properties: {
     base: { type: "string" }, same: { type: "array", maxItems: 12, items: { type: "string" } }, line: { type: "string", enum: Object.keys(CC.LINES) }, currency: { type: "string", enum: ["TWD", "FX"] },
-    companies: { type: "array", items: { type: "string" } }, limit: { type: "integer", minimum: 2, maximum: CC.MAX }, kind: { type: "string", enum: ["insurance", "funds"] } } },
+    companies: { type: "array", items: { type: "string" } }, limit: { type: "integer", minimum: 2, maximum: CC.MAX } } },
   run({ base, same, line, currency, companies, limit = 8, kind }) {
     try {
       if (kind === "funds" || /^T\d+$/.test(base || "")) {
@@ -50,7 +51,6 @@ export const similar_products = {
 
 const ACTIONS = {
   open_compare: "打開比較表（ids 2–10 張）",
-  open_funds: "打開投資標的比較（ids 可省略）",
   add_products: "在目前的比較表加入商品（ids）",
   remove_products: "從目前的比較表移除商品（ids 或 company 公司代碼）",
   only_diff: "只看有差異的欄位（value on／off）",

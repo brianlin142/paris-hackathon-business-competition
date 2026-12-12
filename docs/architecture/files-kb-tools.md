@@ -37,10 +37,13 @@
 | `tools/test_server.mjs` | 伺服器版的測試 SV01–SV07 | 見 ARCHITECTURE 第 7 節 |
 | `tools/test_deploy.mjs` | 版本欄位與部署檢查的測試 DP01–DP03 | 見第 7 節 |
 | `tools/test_agent.mjs` | 模型出口與 agent 的測試（目前 AG04 與 F42） | 見第 7 節 |
-| `tools/test_compare.mjs` | 比較表核心、小助手規則解析、條款 PDF 解析的測試（CP01–CP19） | 見第 7 節 |
+| `tools/test_compare.mjs` | 比較表核心、小助手規則解析、條款 PDF 解析的測試（CP01–CP21） | 見第 7 節 |
 | `tools/clause_quotes.mjs` | 比較表其他條款欄位的原文段落怎麼找（F71），給 `tools/extract_clauses.mjs` 用，不單獨執行 | `findQuotes(pages, p, co)` → `{欄位 key: {page, excerpt}}`；`articles(lines)`（三種條文標題寫法）；`QUOTE_KEYS`；每個欄位一個 `FIND` 規則，段落要寫到那一格的值才給 |
 | `tools/extract_clauses.mjs` | 條款 PDF → `data/clauses/clauses.json`（F68）、`data/clauses/quotes.json`（F71，`quotesOf()`、`writeQuotes()`；條款沒有的用本機的說明書 PDF 補，全部重跑約 3 分鐘）：`node tools/extract_clauses.mjs [--offline]` | 下載到 `data/clauses/pdf/`（不進 git，同一網站間隔 3 秒）；要 `pdftotext`（poppler）；原文段落的螢光底：`wordsOf()`（`pdftotext -bbox` 的字座標）→ `locate()`（一列一列依序找、合成每列方框）→ `highlightOf()`（raw 與一般字序取對得比較完整的，低於六成不給），寫進 `surrender.hl`（F69）；後收費用：`findAdmin()`（費用一覽表裡的保單管理費、保單行政費）、`adminRates()`（每月費率）、`adminFixed()`（每月定額），寫進 `admin`（F70）；匯出 `parseStream`、`parseHorizontal`、`findSurrender`、`articlePages`、`extractFile`、`wordsOf`、`locate`、`highlightOf` 給測試用 |
 | `tools/clause_text.mjs` | 條款 PDF → `data/clauses/text.json.br`（F72）：`node tools/clause_text.mjs` | 讀 `data/clauses/pdf/`（先跑 `extract_clauses.mjs`）；用同一個 `pagesOf()`；brotli 壓縮，13.1 MB → 215 KB |
+| `tools/extract_fields.mjs` | 條款與說明書 PDF → `data/compare-fields.json`、`data/compare-quotes.json`（F76）：`node tools/extract_fields.mjs [P400 …]`（給編號只印不寫檔；全部約 2 分鐘） | 要先有本機的 `data/clauses/pdf/`、`data/prospectus/pdf/` 與 `pdftotext`；`RULES`（欄位 key → 規則）；`choose()`：條款與說明書各抓一次，一樣才填，不一樣記在 `_meta.conflicts`；`readProduct`、`loadProducts` |
+| `tools/fields_fees.mjs` | `extract_fields.mjs` 的費用規則，不單獨執行 | `Doc`（抽字、分頁、找條文）；保費費用、帳戶管理費、保單維護費、轉換、解約費率、部分提領、借款、保險成本、身故保證費用、帳戶價值比與第 1 年損耗；讀不準回 null，不猜 |
+| `tools/fields_terms.mjs` | `extract_fields.mjs` 的保障、年金、投保規則，不單獨執行 | 身故給付型態與下限、最低比率、保額規則、提領對保額、最低保證、加值給付、年金化各列、撥回、幣別、繳費年期、投保年齡、最低保費、追加保費、停效年齡 |
 | `tools/host_pdfs.mjs` | 把正式網站抓不到的 PDF 上傳到 Vercel Blob（F74）：`node tools/host_pdfs.mjs --list`；`node tools/host_pdfs.mjs --pack 資料夾`；`node --env-file=.env tools/host_pdfs.mjs [--dir 資料夾] [--remove]` | `HOSTED`（台灣人壽條款、富邦說明書）、`wanted(products)`、`upload(items, put)`、`match(items, base)`（`--base 網址`：已經在控制台上傳好的，內容跟本機一樣才寫，不用金鑰）；要 PDF（本機下載好的，或 `--pack` 打包給別台電腦、那邊用 `--dir` 讀）與 `BLOB_READ_WRITE_TOKEN`（不印）；檔案不齊就不上傳；寫 `data/pdf-hosted.json` |
 | `tools/test_kb.mjs` | 知識庫檢索 API 的測試（F41） | 見第 7 節；要 `python3` |
 | `tools/probe_ai.mjs` | 實測模型供應商（F42）：`node --env-file=.env tools/probe_ai.mjs [供應商:模型 …]` | 每家測串流、工具呼叫、帶工具結果的第二輪；只印結果、耗時、token，不印金鑰；會真的花額度，不在 commit 前檢查裡 |

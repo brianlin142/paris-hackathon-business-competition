@@ -1,4 +1,4 @@
-/* tools/test_compare.mjs — 比較表共用核心（F58–F67）的測試 CP01–CP15（不需要網路、不需要模型）：node tools/test_compare.mjs
+/* tools/test_compare.mjs — 比較表共用核心（F58–F67）的測試 CP01–CP21（不需要網路、不需要模型）：node tools/test_compare.mjs
  * 對應 docs/plan-比較表.md 第 4 節。只測對外看得到的行為：給一批商品編號，比較表資料長怎樣。用小的假商品，另外用真的 real-data.js 跑一次。 */
 import { existsSync, readFileSync } from "node:fs";
 import { resolve, dirname } from "node:path";
@@ -40,32 +40,27 @@ check("CP01 十進位取位：1.005 取 2 位是 1.01（不受浮點誤差影響
 check("CP01 負數四捨五入跟 Excel 一樣（-2.345 → -2.35）；很小的數不會變 NaN", CC.round(-2.345, { method: "四捨五入", digits: 2 }) === -2.35 && CC.round(1e-7, { method: "四捨五入", digits: 2 }) === 0 && CC.round(1.23456e-5, { method: "四捨五入", digits: 6 }) === 0.000012);
 check("CP01 比較表列出這次用到的取位規則（台幣、外幣）", t.rounding_rules.some((r) => r.scope === "費率（台幣）" && /第 2 位/.test(r.text)) && t.rounding_rules.some((r) => r.scope === "費率（外幣）" && /第 4 位/.test(r.text)));
 
-// ---------- CP02 解約費用：逐年 → 收取年限、第 N 年起免收 ----------
-const s1 = CC.surrenderSchedule(P[0]);
-const lastPaid = s1.rates.map((v) => v > 0).lastIndexOf(true) + 1;
-check("CP02 逐年 10 年、第 1 年＝條款上限 6%", s1.rates.length === 10 && s1.rates[0] === 6);
-check("CP02 收取年限＝最後一個大於 0 的年度；第 N 年起免收＝年限＋1", s1.years === lastPaid && s1.free_from === lastPaid + 1 && s1.rates.slice(lastPaid).every((v) => v === 0), JSON.stringify(s1));
-check("CP02 逐年遞減（不會變高）", s1.rates.every((v, i) => i === 0 || v <= s1.rates[i - 1]));
-check("CP02 同一張商品每次算出來一樣（固定種子）", JSON.stringify(CC.surrenderSchedule(P[0])) === JSON.stringify(s1));
-t = CC.build(P, ["A1", "A3"], { meta: META });
-const [y1, y3] = cellsOf(t, "surrender_years"), [ff1, ff3] = cellsOf(t, "surrender_free_from");
-check("CP02 比較表的收取年限與免收年度跟逐年陣列一致", y1.value === s1.years && ff1.value === s1.free_from && ff1.display === `第 ${s1.free_from} 年起`);
-check("CP02 條款寫「無」解約費用：收取 0 年、第 1 年起免收，來源是條款", y3.value === 0 && ff3.value === 1 && y3.source.kind === "clause");
+// ---------- CP02 解約費用：逐年 → 收取年限、第 N 年起免收（F76 起只用文件印的逐年表，不模擬） ----------
+const SF = { rates: [7.5, 6.5, 5.5, 0, 0, 0, 0, 0, 0, 0], display: "第 1 年 7.5%，收 3 年", doc: "clause", page: 6 };
+const s1 = CC.surrenderSchedule(P[0], null, SF);
+check("CP02 逐年陣列 → 收取年限、第幾年起免收", s1.rates.length === 10 && s1.years === 3 && s1.free_from === 4 && s1.page === 6, JSON.stringify(s1));
+check("CP02 沒有逐年表：不模擬，回 null（就算爬蟲有記上限）", P[0].surrMax === 6 && CC.surrenderSchedule(P[0]) === null && CC.surrenderSchedule(P[0], { surrender: { kind: "unparsed", rates: null } }) === null);
+t = CC.build(P, ["A1", "A3"], { meta: META, docs: { fields: { A1: { surrender_schedule: SF }, A3: { surrender_schedule: { rates: Array(10).fill(0), display: "無", doc: "clause", page: 5 } } } } });
+const [y1, y3] = cellsOf(t, "surrender_schedule");
+check("CP02 格子寫「第 1 年 X%，收 N 年」，年數＝最後一個大於 0 的年度；公式代入同一個年數", y1.display === "第 1 年 7.5%，收 3 年" && y1.cells.map((c) => c.value > 0).lastIndexOf(true) + 1 === 3 && /第 3 年/.test(y1.formula));
+check("CP02 文件寫「無」：顯示無、逐年都是 0，來源是公司文件、帶頁碼", y3.display === "無" && y3.value.every((v) => v === 0) && y3.source.kind === "clause" && y3.source.page === 5 && !y3.missing);
+check("CP02 10 年內都收", CC.build(P, ["A1", "A3"], { meta: META, docs: { fields: { A1: { surrender_schedule: { rates: Array(10).fill(2), doc: "clause", page: 1 } } } } }).groups.flatMap((g) => g.rows).find((r) => r.key === "surrender_schedule").cells.A1.display === "第 1 年 2%，10 年內都收");
 
-// ---------- CP03 break-even ----------
-check("CP03 累積解約費率第一次 ≥ 累積佣金率的年度", CC.breakEven([4, 3, 2, 0], [5, 1, 1, 1]) === 2 && CC.breakEven([6, 0], [5, 1]) === 1);
-check("CP03 10 年內都沒有 → null", CC.breakEven([1, 0, 0, 0, 0, 0, 0, 0, 0, 0], [5, 1, 1, 1, 1, 1, 1, 1, 1, 1]) === null);
-check("CP03 佣金率依繳費方式：躉繳是單筆型、分期繳是分期型（假設）", CC.commissionSchedule(P[0]).kind === "single" && CC.commissionSchedule(P[4]).kind === "regular");
-t = CC.build(P, ["A1", "A5"], { meta: META });
-const be = cellsOf(t, "break_even")[0];
-check("CP03 比較表的 break-even 跟公式算的一樣，並附公式", be.value === CC.breakEven(s1.rates, CC.commissionSchedule(P[0]).rates) && /累積解約費率/.test(be.formula) && /累積解約費率/.test(t.formulas.break_even));
-const fake = mk({ id: "Z9", co: "kgi", name: "低解約費用", surrMax: 0.5 });
-const tz = CC.build([P[0], fake], ["A1", "Z9"], { meta: META }), bz = cellsOf(tz, "break_even")[1];
-check("CP03 10 年內未達：顯示「10 年內未達」、不是缺資料，而且排在最不利", bz.missing === false && bz.display === "10 年內未達" && row(tz, "break_even").worst.includes("Z9"));
+// ---------- CP03 停用的列（F76）：key 保留不改名，但不再出列 ----------
+{
+  const keys = (tt) => tt.groups.flatMap((g) => g.rows.map((r) => r.key)), gone = ["commission_schedule", "break_even", "back_fee", "back_fee_fixed", "surrender_years", "surrender_free_from", "pay", "distribution", "prepay_rule"];
+  check("CP03 佣金率、break-even 與其他停用的列都不在比較表裡", [["A1", "A2"], ["A1", "A5"], ["U1", "U2"], ["A1", "U1"]].every((ids) => !keys(CC.build(P, ids, { meta: META })).some((k) => gone.includes(k))));
+  check("CP03 停用清單留著舊 key", gone.every((k) => k in CC.RETIRED));
+}
 
 // ---------- CP04 缺資料 ----------
 t = CC.build(P, ["A1", "A4"], { meta: META });
-const m1 = cellsOf(t, "front_fee")[1], m2 = cellsOf(t, "surrender_schedule")[1], m3 = cellsOf(t, "back_fee")[0];
+const m1 = cellsOf(t, "front_fee")[1], m2 = cellsOf(t, "surrender_schedule")[1], m3 = cellsOf(t, "account_fee")[0];
 check("CP04 缺資料標 missing、value 是 null（不是 0）、顯示「條款未載明」", [m1, m2, m3].every((c) => c.missing === true && c.value === null && c.display === "條款未載明"));
 check("CP04 缺資料不算差異、不參與 ▲▼", row(t, "front_fee").differs === false && !row(t, "front_fee").best.length);
 
@@ -73,13 +68,9 @@ check("CP04 缺資料不算差異、不參與 ▲▼", row(t, "front_fee").diffe
 t = CC.build(P, ["A1", "A2", "A3", "A4", "A5"], { meta: META });
 const all = t.groups.flatMap((g) => g.rows.flatMap((r) => Object.values(r.cells).flatMap((c) => [c].concat(c.cells || []))));
 check("CP05 每一格（含逐年的每一年）都有來源類別", all.every((c) => c.source && CC.KINDS[c.source.kind] && c.source.kind_label));
-const sch = cellsOf(t, "surrender_schedule")[0];
-check("CP05 解約費率：第 1 年是條款、第 2 年起一定標模擬", sch.cells[0].source.kind === "clause" && sch.cells.slice(1).every((c) => c.source.kind === "mock") && sch.source.kind === "mock");
-check("CP05 佣金率一定標假設、break-even 跟著輸入標模擬", cellsOf(t, "commission_schedule").every((c) => c.source.kind === "assumption") && cellsOf(t, "break_even").filter((c) => !c.missing && c.source.kind !== "clause").length >= 1 && cellsOf(t, "break_even")[0].source.kind === "mock");
+check("CP05 比較表不會出現模擬、假設（有就失敗）", all.every((c) => !["mock", "assumption"].includes(c.source.kind)) && t.source_kinds.every((x) => !["mock", "assumption"].includes(x.kind)));
 check("CP05 條款來源帶網址與資料日期（目前條款＝最新版本的日期）", cellsOf(t, "front_fee")[0].source.url === P[0].src && cellsOf(t, "front_fee")[0].source.as_of === "2026-07-01"
-  && CC.build([mk({ id: "V1", co: "cardif", name: "v", premCharge: 1, versions: [{ d: "2025-01-01" }, { d: "2026-05-01" }] }), P[1]], ["V1", "A2"], { meta: META }).groups[1].rows[0].cells.V1.source.as_of === "2026-05-01");
-check("CP02 很小的上限：收取年限跟逐年費率一致", (() => { const x = CC.surrenderSchedule(mk({ id: "S0", co: "kgi", name: "s", surrMax: 0.004 })); return x.years === x.rates.map((v) => v > 0).lastIndexOf(true) + 1; })());
-check("CP05 比較表列出用到的來源類別（含模擬、假設）", ["clause", "mock", "assumption"].every((k) => t.source_kinds.some((x) => x.kind === k)));
+  && CC.build([mk({ id: "V1", co: "cardif", name: "v", premCharge: 1, versions: [{ d: "2025-01-01" }, { d: "2026-05-01" }] }), P[1]], ["V1", "A2"], { meta: META }).groups.flatMap((g) => g.rows).find((r) => r.key === "front_fee").cells.V1.source.as_of === "2026-05-01");
 check("CP05 停利機制不在保險商品比較表", !t.groups.flatMap((g) => g.rows).some((r) => /停利/.test(r.label)));
 
 // ---------- CP06 找同類（依職位的規則 2026-12-12 停用，改成使用者自己勾，見 CP17） ----------
@@ -113,7 +104,8 @@ const fr = row(t, "front_fee");
 check("CP08 有差異的欄位列在 differing_fields；相同的不列", t.differing_fields.includes("front_fee") && !t.differing_fields.includes("status"));
 check("CP08 前收費用越低越有利：▲ 最低、▼ 最高", fr.best.join() === "A3" && fr.worst.sort().join() === "A1,A2");
 check("CP08 預設基準是法巴：其他商品標比法巴好或差", t.base_id === "A1" && fr.vs_base.A3 === "better" && fr.vs_base.A2 === "same" && !("A1" in fr.vs_base));
-check("CP08 「有」比較有利的欄位（加值給付）", row(t, "bonus").best.join() === "A2");
+check("CP08 「有」比較有利的欄位（加值給付）：文件寫明的「無」才算沒有，沒載明的不比", !row(t, "bonus").best.length && cellsOf(t, "bonus")[0].missing
+  && row(CC.build(P, ["A2", "A1"], { meta: META, docs: { fields: { A1: { bonus: { value: 0, display: "無", doc: "clause", page: 6 } } } } }), "bonus").best.join() === "A2");
 check("CP08 文字欄位不標 ▲▼", !row(t, "company").best.length && !row(t, "company").worst.length);
 t = CC.build(P, ["A2", "A3"], { meta: META });
 check("CP08 沒有法巴商品時沒有基準（只標最有利、最不利）", t.base_id === null && !Object.keys(row(t, "front_fee").vs_base).length && row(t, "front_fee").best.join() === "A3");
@@ -132,13 +124,17 @@ check("CP09 不存在的標的回 not_found", e && e.code === "not_found");
 // ---------- 匯出（F64）：原始值 ----------
 t = CC.build(P, ["A1", "A2"], { meta: META, rule: { id: "wb", name: "相似條件", text: "同險種" } });
 const sheets = CC.exportSheets(t, { exported_at: "2026-12-11 10:00" });
-const main = sheets.find((s) => s.name === "比較表").rows, frow = main.find((r) => r[1] === "前收費用率");
+const main = sheets.find((s) => s.name === "比較表").rows, frow = main.find((r) => r[1] === "保費費用");
 check("匯出：比較表工作表寫原始數值（2.345，不是 2.35%）", frow[4] === 2.345 && frow[5] === 2.345 && typeof frow[4] === "number");
 check("匯出：每列附單位與取位規則", frow[2] === "%" && /第 2 位/.test(frow[3]) && /第 4 位/.test(frow[3]));
-check("匯出：逐年工作表 10 年×3 列（後收費用率、解約費率、佣金率）、來源工作表有模擬與假設、說明工作表有相似條件與 break-even 公式",
-  sheets.find((s) => s.name === "逐年").rows.length === 31 && sheets.find((s) => s.name === "來源").rows.some((r) => r[2] === "模擬") && sheets.find((s) => s.name === "來源").rows.some((r) => r[2] === "假設")
-  && sheets.find((s) => s.name === "說明").rows.some((r) => r[0] === "相似條件" && r[1] === "同險種") && sheets.find((s) => s.name === "說明").rows.some((r) => /break-even/.test(r[0])));
-check("匯出：缺資料寫「條款未載明」", main.find((r) => r[1] === "後收費用率（每月）")[4] === "條款未載明");
+{
+  const F1 = { surrender_schedule: SF, account_fee: { rates: [0.1, 0.1, 0, 0, 0, 0, 0, 0, 0, 0], display: "0.1%／月，收 2 年", unit: "%", doc: "clause", page: 6 }, av_ratio: { value: 97.14, display: "97.1%", unit: "%", doc: "prospectus", page: 3, cond: "50 歲女性，躉繳 USD 5萬", cells: [{ label: "0%", values: [{ year: 1, av: 48714, cv: 45060, paid: 50000 }, { year: 5, av: 48570, cv: 48570, paid: 50000 }] }] } };
+  const sh = CC.exportSheets(CC.build(P, ["A1", "A2"], { meta: META, rule: { id: "wb", name: "相似條件", text: "同險種" }, docs: { fields: { A1: F1 }, prospectus: { A1: { url: "https://example.com/A1_p.pdf", status: "ok", issue: "115-07" } } } })), yr = sh.find((x) => x.name === "逐年").rows, note = sh.find((x) => x.name === "說明").rows, src = sh.find((x) => x.name === "來源").rows;
+  check("匯出：逐年工作表有解約費率、帳戶管理費各 10 年與範例情境的原始金額", yr.filter((r) => r[0] === "解約費率").length === 10 && yr.find((r) => r[0] === "帳戶管理費" && r[1] === 1)[3] === 0.1 && yr.find((r) => r[0] === "範例帳戶價值（0%）" && r[1] === 5)[3] === 48570 && yr.find((r) => r[0] === "範例解約金（0%）" && r[1] === 1)[3] === 45060);
+  check("匯出：來源工作表沒有模擬、假設；帳戶價值比連到說明書那一頁、資料日期用說明書的年月", !src.some((r) => /模擬|假設/.test(r[2])) && src.some((r) => r[4] === "https://example.com/A1_p.pdf#page=3" && r[6] === "2026-07"));
+  check("匯出：說明工作表有相似條件、計算方式與「條款未載明」的意思", note.some((r) => r[0] === "相似條件" && r[1] === "同險種") && note.some((r) => /^計算方式/.test(r[0])) && note.some((r) => r[0] === "條款未載明"));
+}
+check("匯出：缺資料寫「條款未載明」", main.find((r) => r[1] === "帳戶管理費")[4] === "條款未載明");
 
 // ---------- 小助手與 agent 共用：從一句話找公司與險種 ----------
 check("找公司：我們／國泰／富邦", JSON.stringify(CC.findCompanies("把我們的美元利變跟國泰、富邦同類的拉出來比").sort()) === JSON.stringify(["cardif", "cathay", "fubon"]));
@@ -159,8 +155,9 @@ if (tools.error || !tools.REGISTRY || !tools.REGISTRY.has("compare_table")) chec
 else {
   const { REGISTRY } = tools;
   check("CP10 agent 工具 compare_table、similar_products、ui_action 已註冊而且唯讀", ["compare_table", "similar_products", "ui_action"].every((n) => REGISTRY.has(n) && REGISTRY.get(n).readOnly === true));
+  const rtd = CC.build(X.products, sr.ids, { meta: X.meta, docs: (await import("../api/_agent/data.js")).docs() });
   const ct = REGISTRY.get("compare_table").run({ ids: sr.ids });
-  check("CP10 compare_table 用共用核心：數字跟網頁一樣", ct.table && ct.table.rows.find((r) => r.field === "前收費用率").values[rt.products[0].id] === row(rt, "front_fee").cells[rt.products[0].id].display && ct.refs.length === 8);
+  check("CP10 compare_table 用共用核心：數字跟網頁一樣", ct.table && ct.table.rows.find((r) => r.field === "保費費用").values[rt.products[0].id] === row(rtd, "front_fee").cells[rt.products[0].id].display && ct.refs.length === 8);
   check("CP10 compare_table 超過 10 張回錯誤", !!REGISTRY.get("compare_table").run({ ids: X.products.slice(0, 11).map((p) => p.id) }).error);
   const sp = REGISTRY.get("similar_products").run({ base: self.id, same: ["line", "cur"] });
   check("CP10 similar_products 回商品編號與條件", sp.ids && sp.ids[0] === self.id && sp.criteria === "同險種、同幣別" && sp.refs.length === sp.ids.length);
@@ -224,26 +221,24 @@ check("CP12 超額保費帳戶、依繳費次數、A／B 型的表不解析", XC
 check("CP12 表跨頁（下一頁接著讀），頁碼是表開始的那頁", (() => { const r = XC.findSurrender(["前文", "四、解約及部分提領費用\n1.解約費用\n保單年度 解約費用率\n第 1 年 5%\n第 2 年 4%", "第 3 年 3%\n第 4 年及之後 0%\n2.部分提領費用"]); return r && r.page === 2 && JSON.stringify(r.rates) === JSON.stringify([5, 4, 3, 0, 0, 0, 0, 0, 0, 0]) && /^四、解約/.test(r.excerpt); })());
 check("CP12 條文頁碼：標題在「第 N 條」同一列或上一列", JSON.stringify(XC.articlePages(["第一條 保險契約的構成", "保單帳戶價值的部分提領\n第二十一條\n要保人…", "第二十五條 身故保險金的給付"])) === JSON.stringify({ withdrawal: 2, death_type: 3, coverage: 3 }));
 
-// 共用核心吃 docs：有條款附表的用條款、沒有的照舊模擬；格子帶 doc／page／url#page／excerpt
+// 共用核心吃 docs：有條款附表的用條款、沒有的是條款未載明；格子帶 doc／page／url#page／excerpt
 const DOCS = { clauses: {
   A1: { url: P[0].src, status: "ok", surrender: { kind: "table", page: 6, rates: [6, 5, 4, 0, 0, 0, 0, 0, 0, 0], excerpt: "保單年度 解約費用率\n1 6%" }, pageOf: { withdrawal: 4, surrender_schedule: 6 } },
   A3: { url: P[2].src, status: "ok", surrender: { kind: "none", page: 5, rates: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0], excerpt: "1.解約費用 無。" }, pageOf: {} },
   A2: { url: P[1].src, status: "ok", surrender: { kind: "unparsed", page: 7, rates: null, excerpt: "A／B 型" }, pageOf: {} } },
   prospectus: { A2: { url: "https://example.com/A2_instruction.pdf", status: "ok", pageOf: { withdrawal: 9, front_fee: 3 } }, A6: { url: "https://example.com/A6.pdf", status: "error", pageOf: { withdrawal: 2 } } } };
 const td = CC.build(P, ["A1", "A2", "A3", "A6"], { meta: META, docs: DOCS });
-const sy = row(td, "surrender_years").cells, ss = row(td, "surrender_schedule").cells;
-check("CP12 有條款附表：收取年限、逐年費率用條款（不是模擬），連到附表那頁", sy.A1.value === 3 && sy.A1.source.kind === "clause" && ss.A1.cells.every((c) => c.source.kind === "clause") && sy.A1.source.page === 6 && sy.A1.source.url === P[0].src + "#page=6" && sy.A1.source.doc === "clause" && /解約費用率/.test(sy.A1.source.excerpt));
-check("CP12 解析不確定（unparsed）的照舊模擬並標示，不連 PDF", sy.A2.source.kind === "mock" && !sy.A2.source.url && ss.A2.cells.slice(1).every((c) => c.source.kind === "mock"));
-check("CP12 條款寫「無」：逐年 0、收取年限 0，來源是條款", sy.A3.value === 0 && sy.A3.source.kind === "clause" && sy.A3.source.page === 5);
+const ss = row(td, "surrender_schedule").cells;
+check("CP12 有條款附表：逐年費率用條款，連到附表那頁、帶原文", ss.A1.display === "第 1 年 6%，收 3 年" && ss.A1.cells.every((c) => c.source.kind === "clause") && ss.A1.source.page === 6 && ss.A1.source.url === P[0].src + "#page=6" && ss.A1.source.doc === "clause" && /解約費用率/.test(ss.A1.source.excerpt));
+check("CP12 解析不確定（unparsed）的不猜：條款未載明，不連 PDF", ss.A2.missing && ss.A2.value === null && ss.A2.display === "條款未載明" && !ss.A2.cells);
+check("CP12 條款寫「無」：逐年 0，來源是條款", ss.A3.display === "無" && ss.A3.value.every((v) => v === 0) && ss.A3.source.kind === "clause" && ss.A3.source.page === 5);
 const wd = row(td, "withdrawal").cells;
 check("CP12 條文頁碼：條款優先，沒有就用說明書（status ok 才用），都沒有開條款第 1 頁", wd.A1.source.url === P[0].src + "#page=4" && wd.A1.source.doc === "clause"
   && wd.A2.source.url === "https://example.com/A2_instruction.pdf#page=9" && wd.A2.source.doc === "prospectus" && wd.A2.source.page === 9
   && wd.A6.source.url === P[5].src && wd.A6.source.page == null);
 check("CP12 欄頭的條款、說明書網址（說明書 status 不是 ok 就沒有）", td.products.find((p) => p.id === "A2").docs.prospectus === "https://example.com/A2_instruction.pdf" && td.products.find((p) => p.id === "A6").docs.prospectus === null && td.products.find((p) => p.id === "A1").docs.clause === P[0].src);
-const bev = row(td, "break_even").cells;
-check("CP12 break-even：用了條款附表才連 PDF；模擬的不連", bev.A1.source.page === 6 && !bev.A2.source.url);
-check("CP12 沒有 docs 時跟原本一樣（模擬、不帶頁碼）", row(CC.build(P, ["A1", "A2"], { meta: META }), "surrender_years").cells.A1.source.kind === "mock");
-check("CP12 source 物件不共用：改一格的頁碼不影響別列", row(td, "company").cells.A1.source.page !== 6 || row(td, "company").cells.A1.source !== sy.A1.source);
+check("CP12 沒有 docs 時：解約費率是條款未載明（不模擬）", row(CC.build(P, ["A1", "A2"], { meta: META }), "surrender_schedule").cells.A1.missing);
+check("CP12 source 物件不共用：改一格的頁碼不影響別列", row(td, "company").cells.A1.source !== ss.A1.source && row(td, "company").cells.A1.source.page !== 6);
 
 // data/clauses/clauses.json（tools/extract_clauses.mjs 產生）：解析出的表第 1 年都等於爬蟲記的上限，逐年費率完整
 let CL = null; try { CL = JSON.parse(readFileSync(resolve(ROOT, "data/clauses/clauses.json"), "utf8")); } catch (e) { /* 還沒產生 */ }
@@ -255,8 +250,8 @@ else {
     && (v.surrender.kind === "none" ? !(real.get(id).surrMax > 0) : Math.abs(v.surrender.rates[0] - real.get(id).surrMax) < 1e-9) && v.surrender.page > 0), String(tabs.length));
   const tr = CC.build(X.products, ["P400", "P528"], { meta: X.meta, docs: { clauses: CL } });
   if (tools.REGISTRY) { const ag = tools.REGISTRY.get("compare_table").run({ ids: ["P400", "P528"] });
-    check("CP12 agent 的 compare_table 也用條款附表（跟網頁同一份數字）", ag.table && ag.table.rows.find((r) => r.field === "解約費用收取年限").values.P400 === "3 年", JSON.stringify(ag.table && ag.table.rows.find((r) => r.field === "解約費用收取年限"))); }
-  check("CP12 真資料：法巴 P400 解約費用收 3 年、第 4 年起免收（條款第 6 頁）", row(tr, "surrender_years").cells.P400.value === 3 && row(tr, "surrender_free_from").cells.P400.value === 4 && row(tr, "surrender_years").cells.P400.source.page === 6);
+    check("CP12 agent 的 compare_table 也用條款附表（跟網頁同一份數字）", ag.table && /^第 1 年 7\.5%，收 3 年（逐年：/.test(ag.table.rows.find((r) => r.field === "解約費率").values.P400), JSON.stringify(ag.table && ag.table.rows.find((r) => r.field === "解約費率"))); }
+  check("CP12 真資料：法巴 P400 解約費用收 3 年（條款第 6 頁）", row(tr, "surrender_schedule").cells.P400.display === "第 1 年 7.5%，收 3 年" && row(tr, "surrender_schedule").cells.P400.source.page === 6);
 }
 
 // ---------- CP14 投資標的找同類（沒給條件：同資產類別＋同風險等級，spec 47） ----------
@@ -272,7 +267,7 @@ else {
 {
   const docs = { clauses: CL }, A = (id) => CC.attrList(X.products, { base: id, docs }), ids = (o) => CC.sameAs(X.products, { docs, ...o }), by = new Map(X.products.map((p) => [p.id, p]));
   check("CP17 勾選項目帶基準的值；基準沒資料的不能勾", A("P400").find((a) => a.key === "line").value === "投資型" && A("P400").find((a) => a.key === "banks").available === false);
-  check("CP17 沒有附表的解約費用年限（模擬）不給勾", A("P634").find((a) => a.key === "surrender").available === false);
+  check("CP17 沒有逐年表的解約費用年限（依繳費次數）不給勾", A("P634").find((a) => a.key === "surrender").available === false);
   const one = ids({ base: "P400", same: ["line", "cur"] }), two = ids({ base: "P400", same: ["line", "cur", "surrender"] });
   check("CP17 勾愈多愈少、每一張都符合、不含基準", two.total > 0 && two.total < one.total && two.ids.every((id) => one.ids.includes(id)) && one.ids.every((id) => id !== "P400" && by.get(id).line === "inv" && CC.curClass(by.get(id).cur) === "FX"), `${one.total} ${two.total}`);
   check("CP17 建議先選的最多 7 張、每家最多 3 張", one.picked.length === 7 && Object.values(one.picked.reduce((o, id) => (o[by.get(id).co] = (o[by.get(id).co] || 0) + 1, o), {})).every((n) => n <= 3));
@@ -349,7 +344,7 @@ else {
     const tr = CC.build(X.products, ["P400", "P528"], { meta: X.meta, docs: { clauses: CL } }), sc = row(tr, "surrender_schedule").cells.P400;
     check("CP13 共用核心把螢光底位置帶到格子的 source.hl（逐年小格也有）", Array.isArray(sc.source.hl) && sc.source.hl[0].page === 6 && sc.cells.every((x) => Array.isArray(x.source.hl)));
     const tm = CC.build(X.products, ["P634", "P400"], { meta: X.meta, docs: { clauses: CL } });
-    check("CP13 模擬的解約費率不帶螢光底", !row(tm, "surrender_schedule").cells.P634.source.hl);
+    check("CP13 沒有逐年表的商品：條款未載明，不帶螢光底", row(tm, "surrender_schedule").cells.P634.missing && !row(tm, "surrender_schedule").cells.P634.source.hl);
   }
   const PDF = await import("../api/pdf.js");
   const tg = PDF.target("P400", "clause");
@@ -375,26 +370,19 @@ else {
   check("CP15 寫「無」是 none；費用表沒列這一項是 absent；找不到費用表是 null；條件太複雜或讀不出來是 unparsed", fa("二、保單管理費:無").kind === "none" && fa("二、保險成本 詳附表").kind === "absent" && XC.findAdmin(["沒有費用表"]) === null
     && fa("二、保單管理費\n(a)第一張保單:每月為美元3元").kind === "unparsed" && fa("二、保單管理費\n保單年度 1 3\n費率 0.2% 0.1%").kind === "unparsed");
 
-  const A = (admin) => ({ status: "ok", pageOf: {}, admin });
-  const R10 = [0.0167, 0.0167, 0, 0, 0, 0, 0, 0, 0, 0];
-  const docs = { clauses: { A1: A({ kind: "table", page: 6, rates: R10, tiered: true, fixed: { amounts: [["TWD", 100]], waivable: true, years: null }, excerpt: "保單管理費", hl: [{ page: 6, rects: [[0.1, 0.1, 0.2, 0.2]] }] }),
-    A2: A({ kind: "unparsed", page: 9, rates: null, tiered: false, fixed: null, excerpt: "第一張保單" }), A3: A({ kind: "none", page: 5, rates: Array(10).fill(0), tiered: false, fixed: null, excerpt: "保單管理費:無" }), A4: A({ kind: "absent", page: 5, rates: null, tiered: false, fixed: null }) } };
-  const tb = CC.build(P, ["A1", "A2", "A3", "A4"], { meta: META, docs }), b = row(tb, "back_fee").cells, x = row(tb, "back_fee_fixed").cells;
-  check("CP15 每月費率台幣也取 4 位（0.0167% 不會變 0.02%），原始值不變、來源是條款", b.A1.cells[0].display === "0.0167%" && J(b.A1.value) === J(R10) && b.A1.cells.every((c) => c.source.kind === "clause") && b.A1.cells[0].rounding.digits === 4);
-  check("CP15 點格子有頁碼、原文、螢光底；分級的在來源標明", b.A1.source.page === 6 && /#page=6$/.test(b.A1.source.url) && b.A1.source.excerpt === "保單管理費" && b.A1.cells[0].source.hl.length === 1 && /有分級，列最高一級/.test(b.A1.source.label) && !/分級/.test(b.A3.source.label));
-  check("CP15 有收但條件太複雜：顯示「見條款」並連到那一頁，不猜數字", b.A2.missing && b.A2.value === null && b.A2.display === "見條款" && b.A2.source.page === 9 && x.A2.display === "見條款");
-  check("CP15 條款寫「無」是 0；費用表沒列的是「條款未載明」，不是 0", J(b.A3.value) === J(Array(10).fill(0)) && x.A3.display === "不收" && b.A4.missing && b.A4.display === "條款未載明" && x.A4.display === "條款未載明");
-  check("CP15 每月定額寫幣別與條件；後收不混進前收", x.A1.display === "100 元（達標免收）" && row(tb, "front_fee").cells.A1.value === 2.345);
-  const ex = CC.exportSheets(tb), yr = ex.find((s) => s.name === "逐年").rows.filter((r) => r[0] === "後收費用率（每月）");
-  check("CP15 匯出：逐年工作表有每月費率原始值，讀不成數字的寫「見條款」", yr.length === 10 && yr[0].includes(0.0167) && yr[0].includes("見條款"));
-  check("CP15 agent 的精簡版標明分級", /最高一級/.test(CC.compact(tb).rows.find((r) => r.field === "後收費用率（每月）").values.A1) && !/最高一級/.test(CC.compact(tb).rows.find((r) => r.field === "後收費用率（每月）").values.A3));
-  check("CP15 小助手：「看管理費」→ 後收費用率那一列", pa("看管理費", oc).key === "back_fee" && pa("看後收費用", oc).key === "back_fee");
+  // 後收兩列（back_fee、back_fee_fixed）停用，拆成「帳戶管理費」「保單維護費」（F76）；解析器跟 clauses.json 的測試留著
+  const R10 = [0.0167, 0.0167, 0, 0, 0, 0, 0, 0, 0, 0], AF = { A1: { account_fee: { rates: R10, value: 0.0167, unit: "%", display: "0.0167%／月，收 2 年", doc: "clause", page: 6 }, maint_fee: { value: 100, display: "NT$100／月，滿 300 萬免收", doc: "clause", page: 6 } }, A3: { account_fee: { rates: Array(10).fill(0), value: 0, display: "無", doc: "clause", page: 5 } } };
+  const tb = CC.build(P, ["A1", "A3", "A4"], { meta: META, docs: { fields: AF } }), b = row(tb, "account_fee").cells, x = row(tb, "maint_fee").cells;
+  check("CP15 帳戶管理費：每月費率台幣也取 4 位（0.0167% 不會變 0.02%），原始值不變、點格子有頁碼", b.A1.display === "0.0167%／月，收 2 年" && b.A1.cells[0].display === "0.0167%" && J(b.A1.value) === J(R10) && b.A1.cells[0].rounding.digits === 4 && /#page=6$/.test(b.A1.source.url));
+  check("CP15 文件寫「無」跟沒有資料分開；管理費不混進保費費用", b.A3.display === "無" && !b.A3.missing && b.A4.missing && x.A3.missing && x.A1.display === "NT$100／月，滿 300 萬免收" && row(tb, "front_fee").cells.A1.value === 2.345);
+  check("CP15 小助手：「看管理費」→ 帳戶管理費、「看維護費」→ 保單維護費", pa("看管理費", oc).key === "account_fee" && pa("看後收費用", oc).key === "account_fee" && pa("看維護費", oc).key === "maint_fee");
   if (CL) {
     const ad = Object.entries(CL).filter(([k, v]) => k !== "_meta" && v.admin), by = (k) => ad.filter(([, v]) => v.admin.kind === k);
     check("CP15 clauses.json：每張表 10 年都有數字、每月不超過 0.5%、不會愈收愈高、有原文與螢光底", by("table").length > 120 && by("table").every(([, { admin: a }]) => a.rates.length === 10 && a.rates.every((v, i) => v >= 0 && v <= 0.5 && (!i || v <= a.rates[i - 1])) && a.rates[0] > 0 && a.excerpt && a.hl.length), String(by("table").length));
     check("CP15 clauses.json：只有定額的都有金額；讀不出來的不到 5%", by("fixed").every(([, { admin: a }]) => a.fixed.amounts.length && a.fixed.amounts.every(([c, n]) => c && n > 0)) && by("unparsed").length < ad.length * 0.05);
-    const tr = CC.build(X.products, ["P412", "P528", "P657"], { meta: X.meta, docs: { clauses: CL } }), q = row(tr, "back_fee").cells;
-    check("CP15 真資料：法巴 P412 每月 0.1% 收 4 年、國泰 P528 保單行政費 0.1%／0.08%、台灣人壽 P657 分級取最高一級", J(q.P412.value.slice(0, 5)) === J([0.1, 0.1, 0.1, 0.1, 0]) && J(q.P528.value.slice(0, 5)) === J([0.1, 0.1, 0.08, 0.08, 0]) && q.P657.value[0] === 0.216 && /分級/.test(q.P657.source.label));
+    const FL = JSON.parse(readFileSync(resolve(ROOT, "data/compare-fields.json"), "utf8")), two = by("table").filter(([id, v]) => !v.admin.tiered && FL[id] && FL[id].account_fee && FL[id].account_fee.rates);
+    const off = two.filter(([id, v]) => J(v.admin.rates) !== J(FL[id].account_fee.rates)).map(([id]) => id);
+    check("CP15 真資料：帳戶管理費逐年值跟 clauses.json 另一支解析程式讀到的一樣", two.length > 80 && !off.length, two.length + " " + off.join());
   }
 }
 
@@ -450,7 +438,7 @@ else {
     check("CP18 提解／撥回改成「有」的，條款原文都寫到提減或撥回", CL ? (() => { const q = JSON.parse(readFileSync(new URL("../data/clauses/quotes.json", import.meta.url), "utf8")); return di.every(({ id }) => q[id] && q[id].distribution && /提減|撥回|提解/.test(q[id].distribution.excerpt.split("\n").slice(1).join(""))); })() : true);
     check("CP18 優點與機制文字跟著改，不自相矛盾", di.every(({ id }) => now[id].pros.includes("有提解／撥回") && !now[id].pros.includes("條款未見特殊機制") && /提解／撥回/.test(now[id].dividend)));
     const t2 = CC.build(X.products, ["P400", "P528"], { meta: X.meta });
-    if (di.some((f) => f.id === "P400")) check("CP18 比較表：P400 的提解／撥回是「有」，跟國泰 P528 沒有差異", row(t2, "distribution").cells.P400.display === "有" && row(t2, "distribution").differs === false);
+    if (di.some((f) => f.id === "P400")) check("CP18 比較表：P400 的類全委撥回是「有」，跟國泰 P528 沒有差異", row(t2, "payout").cells.P400.display === "有" && row(t2, "payout").differs === false);
   }
   const fr = FIXED.filter((x) => x.field === "front_fee");
   if (fr.length) check("CP18 前收取最高一級（富邦年年吉祥 60%、真豐利 5%，法巴繽紛人生 3%），費用與缺點文字一致", fr.every((f) => now[f.id].premCharge === f.now && now[f.id].fees.front === f.now + "%" && now[f.id].cons.includes(`前置費用 ${f.now}%`) && !now[f.id].cons.includes(`前置費用 ${f.was}%`)), JSON.stringify(fr));
@@ -488,6 +476,79 @@ else {
   } finally { globalThis.fetch = real; delete clauses.P9999; PDF.setHosted(null); }
   const hj = JSON.parse(readFileSync(resolve(ROOT, "data/pdf-hosted.json"), "utf8")), ks = Object.keys(hj);
   check("CP19 data/pdf-hosted.json：空的（還沒上傳）或每一份都有網址", !ks.length || (w.every((x) => /^https:\/\//.test(hj[x.key])) && ks.length === w.length), String(ks.length));
+}
+
+// ---------- CP20 分層（F76，完整版規格 j 節）：同險種＝共通層＋專屬層；混險種＝共通層＋資金效率與風險 ----------
+{
+  const L = [
+    mk({ id: "VA1", co: "cardif", name: "甲變額年金保險" }), mk({ id: "VA2", co: "cathay", name: "乙變額年金保險" }),
+    mk({ id: "VU1", co: "cardif", name: "甲變額萬能壽險", sub: "變額萬能壽險" }), mk({ id: "VU2", co: "kgi", name: "乙變額萬能壽險", sub: "變額萬能壽險" }),
+    mk({ id: "PA1", co: "cardif", name: "甲外幣分紅終身壽險", line: "par", sub: "壽險", cur: "USD" }), mk({ id: "PA2", co: "fubon", name: "乙分紅終身保險", line: "usd", sub: "壽險" }),
+    mk({ id: "AN1", co: "fubon", name: "甲利率變動型年金保險(甲型)", line: "usd", sub: "年金保險" }), mk({ id: "AN2", co: "kgi", name: "乙利率變動型年金保險(乙型)", line: "usd", sub: "年金保險" }),
+    mk({ id: "MO1", co: "cardif", name: "甲定期壽險", line: "mort", sub: "房貸壽險" }), mk({ id: "MO2", co: "chubb", name: "乙定期壽險", line: "mort", sub: "房貸壽險" }),
+    mk({ id: "SA1", co: "cathay", name: "甲利率變動型美元終身壽險", line: "usd", sub: "壽險", cur: "USD" }), mk({ id: "SA2", co: "nanshan", name: "乙美元利率變動型還本終身保險", line: "usd", sub: "壽險", cur: "USD" }),
+    mk({ id: "SA3", co: "nanshan", name: "丙利率變動型增額終身壽險", line: "usd", sub: "壽險", cur: "USD" }), mk({ id: "NP1", co: "nanshan", name: "丁利率變動型終身壽險(不分紅保單)", line: "usd", sub: "壽險", cur: "USD" }),
+  ], by = new Map(L.map((p) => [p.id, p]));
+  const T = (ids, fields) => CC.build(L, ids, { meta: META, docs: fields ? { fields } : {} }), K = (tt) => tt.groups.flatMap((g) => g.rows.map((r) => r.key));
+  const has = (ids, ks) => { const k = K(T(ids)); return ks.every((x) => k.includes(x)); }, no = (ids, ks) => { const k = K(T(ids)); return !ks.some((x) => k.includes(x)); };
+  const lay = (id) => CC.layerOf(by.get(id));
+  check("CP20 層級判斷：名稱含分紅 → par、變額年金 → inv、利率變動型年金 → annuity、房貸壽險 → mortgage、其他利變 → savings", lay("PA1") === "par" && lay("PA2") === "par" && lay("VA1") === "inv" && lay("AN1") === "annuity" && lay("MO1") === "mortgage" && lay("SA1") === "savings");
+  check("CP20 「不分紅」不算分紅", lay("NP1") === "savings");
+  check("CP20 每一列都帶 layer；同一險種只有共通層＋自己那一層，混險種只有共通層＋資金效率", [[["VA1", "VU1"], "inv"], [["PA1", "PA2"], "par"], [["AN1", "AN2"], "annuity"], [["MO1", "MO2"], "mortgage"], [["SA1", "SA2"], "savings"], [["SA1", "PA1"], "efficiency"], [["VA1", "AN1"], "efficiency"]]
+    .every(([ids, l]) => [...new Set(T(ids).groups.flatMap((g) => g.rows.map((r) => r.layer)))].join() === "common," + l));
+  check("CP20 混險種：有第 1 年損耗、保本年、保障槓桿比，沒有任何專屬欄位", has(["VA1", "SA1", "MO1"], ["loss_y1", "payback_year", "leverage"]) && no(["VA1", "SA1", "MO1"], ["av_ratio", "front_fee", "declared_rate", "cv_ratio", "sa_pattern"]));
+  check("CP20 全是分紅：沒有宣告利率與分享金，有解約總額比、紅利型態、情境報酬率", no(["PA1", "PA2"], ["declared_rate", "dividend_option", "bonus_basis", "cv_ratio"]) && has(["PA1", "PA2"], ["par_surrender_ratio", "par_style", "par_scenario_rates"]));
+  const ps = row(T(["PA1", "PA2"], { PA1: { par_scenario_rates: { value: 3, display: "3%", doc: "prospectus", page: 1 } }, PA2: { par_scenario_rates: { value: 5, display: "5%", doc: "prospectus", page: 1 } } }), "par_scenario_rates");
+  check("CP20 情境報酬率不標最有利、最不利", ps.differs && !ps.best.length && !ps.worst.length && !Object.keys(ps.vs_base).length);
+  const VA = ["annuity_min_accum", "annuity_age", "annuity_guarantee", "annuity_cap", "annuity_adjust", "annuity_remainder", "annuity_freq", "annuity_max_age", "account_rule", "gmdb_fee"], LF = ["death_type", "coi", "death_floor", "corridor_mode", "withdrawal_sa", "sa_rule", "lapse_age", "coverage_end"];
+  check("CP20 全是變額萬能壽險：沒有年金化與身故保證費用的列", no(["VU1", "VU2"], VA) && has(["VU1", "VU2"], LF));
+  check("CP20 全是變額年金：沒有保險成本等壽險列，但有最低身故保證", no(["VA1", "VA2"], LF) && has(["VA1", "VA2"], VA.concat("min_guarantee")));
+  const mx = T(["VA1", "VU1"]), na = (k, id) => row(mx, k).cells[id];
+  check("CP20 變額年金＋變額萬能混比：不適用的格子寫「不適用」，不是缺資料", VA.every((k) => na(k, "VU1").na && na(k, "VU1").display === "不適用" && !na(k, "VU1").missing && !na(k, "VA1").na) && LF.every((k) => na(k, "VA1").na && !na(k, "VU1").na));
+  check("CP20 「不適用」不算差異；匯出照寫「不適用」", !row(mx, "coi").differs && CC.exportSheets(mx)[0].rows.find((r) => /^保險成本/.test(r[1])).includes("不適用"));
+  check("CP20 全是利變年金：有保費費用、解約費率；沒有保本年、IRR；年繳保費不出現", has(["AN1", "AN2"], ["front_fee", "surrender_schedule", "annuity_type", "declared_rate"]) && no(["AN1", "AN2"], ["payback_year", "irr", "std_premium"]));
+  check("CP20 全是房貸壽險：沒有提前清償、宣告利率、保本年；有解約金；保費單位是每百萬保額，只出現一次", no(["MO1", "MO2"], ["prepay_rule", "declared_rate", "payback_year"]) && has(["MO1", "MO2"], ["surrender_value", "sa_pattern"]) && K(T(["MO1", "MO2"])).filter((k) => k === "std_premium").length === 1 && /每百萬保額/.test(row(T(["MO1", "MO2"]), "std_premium").unit));
+  check("CP20 全是利變壽險：沒有保費費用、帳戶管理費、解約費率；還本型的列只在有還本型時出現", no(["SA1", "SA3"], ["front_fee", "account_fee", "surrender_schedule", "survival_start", "survival_rate"]) && has(["SA1", "SA2"], ["survival_start", "survival_rate"]) && row(T(["SA1", "SA2"]), "survival_start").cells.SA1.na);
+  const type = (ids, id) => row(T(ids), "product_type").cells[id].value;
+  check("CP20 險種細類分得出利變終身、利變還本、利變增額；每張都一樣時整列不出現，並記在 hidden_same", type(["SA1", "SA2", "SA3"], "SA1") === "利變終身" && type(["SA1", "SA2", "SA3"], "SA2") === "利變還本" && type(["SA1", "SA2", "SA3"], "SA3") === "利變增額" && no(["VA1", "VA2"], ["product_type"]) && T(["VA1", "VA2"]).hidden_same.some((h) => h.key === "product_type" && h.display === "變額年金保險"));
+  check("CP20 有缺值就不藏：一張有值、一張沒載明的列照樣出現", (() => { const tt = T(["VA1", "VA2"], { VA1: { min_guarantee: { value: 0, display: "無", doc: "clause", page: 1 } } }); return !!row(tt, "min_guarantee"); })());
+  const pf = (f) => CC.premiumStructure(by.get("VU1"), f);
+  check("CP20 保費結構從文件的值判斷，不看商品名稱；沒有資料是 null", pf({ topup: { display: "不可" }, pay_term: { display: "躉繳" } }) === "fixed" && pf({ topup: { display: "每次 ≥ USD 150" }, pay_term: { display: "躉繳目標＋超額" } }) === "single_topup" && pf({ topup: { display: "每次 ≥ USD 700" }, pay_term: { display: "彈性繳" } }) === "flexible" && pf(null) === null);
+  const cov = CC.build([mk({ id: "C1", co: "cardif", name: "甲變額萬能壽險", sub: "變額萬能壽險", coverage: "身故保險金、完全失能保險金、祝壽保險金" }), mk({ id: "C2", co: "kgi", name: "乙變額萬能壽險", sub: "變額萬能壽險", coverage: "身故保險金、重大傷病保險金" }), mk({ id: "C3", co: "kgi", name: "丙變額萬能壽險", sub: "變額萬能壽險", coverage: "身故保險金、完全失能保險金" })], ["C1", "C2", "C3"], { meta: META });
+  check("CP20 給付項目只列不是每張都有的", row(cov, "coverage").cells.C2.display === "重大傷病保險金" && row(cov, "coverage").cells.C1.display === "無" && row(cov, "coverage").cells.C1.detail[0][1].includes("祝壽"));
+}
+
+// ---------- CP21 真資料：data/compare-fields.json（tools/extract_fields.mjs 產生） ----------
+{
+  const J = (f) => JSON.parse(readFileSync(resolve(ROOT, f), "utf8")), FD = J("data/compare-fields.json"), QD = J("data/compare-quotes.json"), docs = { clauses: CL, prospectus: J("data/prospectus/prospectus.json"), fields: FD };
+  const ents = Object.entries(FD).filter(([k]) => k !== "_meta"), real = (ids) => CC.build(X.products, ids, { meta: X.meta, docs });
+  const bad1 = ents.flatMap(([id, o]) => Object.entries(o).filter(([, f]) => !["clause", "prospectus"].includes(f.doc) || !(f.page > 0) || !f.display && !f.rates && !f.plans && !f.pay).map(([k]) => id + "." + k));
+  check("CP21 每個值都記了出處（條款或說明書、第幾頁）", ents.length > 250 && !bad1.length, bad1.slice(0, 5).join());
+  const bad2 = ents.flatMap(([id, o]) => Object.entries(o).filter(([k, f]) => !QD[id] || !QD[id][k] || QD[id][k].page !== f.page || QD[id][k].doc !== f.doc || !QD[id][k].excerpt).map(([k]) => id + "." + k));
+  check("CP21 每個值都有原文段落，頁碼與文件跟值一致", !bad2.length, bad2.length + " " + bad2.slice(0, 5).join());
+  const cf = Object.entries(FD._meta.conflicts);
+  check("CP21 兩份文件寫的不一樣：不填值，記下兩邊的內容與頁碼", cf.length > 0 && cf.every(([id, l]) => l.every((c) => !(FD[id] || {})[c.key] && c.clause && c.prospectus && c.clause_page > 0 && c.prospectus_page > 0)));
+  const lo = row(real(["P625", "P529"]), "loan_ratio").cells;
+  check("CP21 凱基 P625 借款成數（條款 30%、說明書 50%）：條款未載明，格子帶矛盾內容與查過的文件", lo.P625.missing && lo.P625.conflict.clause === "30%" && lo.P625.conflict.prospectus === "50%" && lo.P625.checked.join() === "商品條款,商品說明書" && lo.P529.value === 50);
+  const inv = X.products.filter((p) => CC.layerOf(p) === "inv").map((p) => p.id), all = [];
+  for (let i = 0; i < inv.length; i += 10) { const g = inv.slice(i, i + 10); if (g.length > 1) all.push(real(g)); }
+  const av = all.flatMap((tt) => { const r = row(tt, "av_ratio"); return r ? Object.values(r.cells).filter((c) => !c.missing) : []; });
+  check("CP21 帳戶價值比的情境標籤一律是 0%，展開的情境與年度都是文件印的", av.length > 200 && av.every((c) => c.tag === "0%" && c.cells.length && c.cells.every((x) => [1, 3, 5, 10].includes(x.year) && x.paid > 0)));
+  check("CP21 帳戶價值比＝0% 情境第 5 年帳戶價值 ÷ 已繳保費，跟公式、原始金額一致", av.every((c) => { const x = c.cells.find((y) => y.scenario === "0%" && y.year === 5); return x && Math.abs((x.av / x.paid) * 100 - c.value) < 1e-6 && c.formula.includes(c.display); }));
+  const ci = row(real(["P529", "P625"]), "coi").cells.P529;
+  check("CP21 保險成本換算：國泰 P529 原文每年每萬元 27.796 → 每月 2.32", ci.display === "USD 2.32" && Math.abs(ci.value - 27.796 / 12) < 1e-6 && /27\.796/.test(ci.formula));
+  const flat = all.flatMap((tt) => tt.groups.flatMap((g) => g.rows.flatMap((r) => Object.values(r.cells).map((c) => [r, c]))));
+  check("CP21 276 張投資型：沒有模擬、假設；缺值的 value 是 null，顯示「條款未載明」", flat.every(([, c]) => c.source.kind === "clause" && c.display && !/undefined|NaN/.test(c.display) && (!c.missing || (c.value === null && c.display === "條款未載明"))));
+  check("CP21 文字格沒有取位規則，有取位規則的格子原始數值都是數字", flat.every(([, c]) => !c.rounding || [].concat(c.value).every((v) => typeof v === "number")) && flat.filter(([r]) => ["currency", "pay_term", "status"].includes(r.key)).every(([, c]) => !c.rounding));
+  const su = flat.filter(([r, c]) => r.key === "surrender_schedule" && c.cells && c.cells.every((x) => typeof x.value === "number")).map(([, c]) => c);
+  check("CP21 解約費率：顯示的年數＝逐年陣列最後一個大於 0 的年度", su.length > 200 && su.every((c) => { const n = c.value.map((v) => v > 0).lastIndexOf(true) + 1; return c.display === "無" ? n === 0 : n === 10 ? /10 年內都收/.test(c.display) : c.display.endsWith(`收 ${n} 年`); }));
+  const sv = real(["P683", "P740"]);
+  check("CP21 本機沒有文件的險種（利變）：專屬欄位除了官網宣告利率都是「條款未載明」", sv.layer === "savings" && sv.groups.slice(1).flatMap((g) => g.rows).filter((r) => r.key !== "declared_rate").every((r) => Object.values(r.cells).every((c) => c.missing || c.na)));
+  const w = { I18N_EN: {} }; new Function("window", readFileSync(resolve(ROOT, "js/i18n-en.js"), "utf8"))(w);
+  const left = [...new Set(ents.flatMap(([, o]) => Object.values(o).map((f) => f.display || "")))].filter((v) => /[\u4e00-\u9fff]/.test(w.I18N_CELLS.reduce((x, [re, to]) => x.replace(re, to), v)));
+  check("CP21 英文介面：格子內容都翻得完整", !left.length, left.slice(0, 5).join(" | "));
+  const labels = [...new Set(Object.values({ a: ["P400", "P401"], b: ["P679", "P695"], c: ["P683", "P740"], d: ["P677", "P747"], e: ["P400", "P683"] }).flatMap((ids) => real(ids).groups.flatMap((g) => [g.label].concat(g.rows.map((r) => r.label)))))].filter((x) => !(x in w.I18N_EN));
+  check("CP21 英文介面：列名與分組都有翻譯", !labels.length, labels.join("、"));
 }
 
 console.log(`\n${pass} 通過，${bad} 失敗`);

@@ -10,9 +10,10 @@
 
   // ================= 規則解析 =================
   const ROW_WORDS = [
-    ["surrender_schedule", /解約/], ["commission_schedule", /佣金/], ["break_even", /break[\s-]?even|回本|損益兩平/i],
-    ["front_fee", /前收/], ["back_fee", /後收|管理費|行政費/], ["front_fee", /費用/], ["min_guarantee", /最低.{0,4}保證/], ["death_type", /身故|保障/], ["declared_rate", /宣告利率/],
-    ["withdrawal", /提領|撤回/], ["bonus", /加值/], ["distribution", /配息|撥回/],
+    ["surrender_schedule", /解約/], ["commission_schedule", /佣金/], ["break_even", /break[\s-]?even|損益兩平/i], ["payback_year", /回本|保本/],   // 佣金、break-even 已經不出列（F76）：會回「這張表沒有這個欄位」
+    ["av_ratio", /帳戶價值|拿回/], ["coi", /保險成本|危險保費/], ["gmdb_fee", /保證.{0,2}費/], ["maint_fee", /維護費/], ["account_fee", /後收|管理費|行政費/], ["topup", /追加/], ["front_fee", /前收|費用/], ["switch_fee", /轉換/],
+    ["min_guarantee", /最低.{0,4}保證/], ["corridor_mode", /最低比率/], ["death_floor", /保障下限/], ["death_type", /身故|保障/], ["declared_rate", /宣告利率/], ["predetermined_rate", /預定利率/],
+    ["loan_ratio", /借款|貸款成數/], ["withdrawal", /提領|撤回/], ["bonus", /加值/], ["payout", /配息|撥回/], ["annuity_age", /年金化/], ["funds", /連結.{0,3}標的/], ["issue_age", /投保年齡/], ["min_amount", /最低保費|最低保額/],
   ];
   const PAGE_WORDS = [["home", /首頁/], ["intel", /新聞|情報/], ["regs", /法規/], ["market", /市場數據|市場/], ["products", /商品資料庫|商品清單|商品列表/],
     ["companies", /競爭公司|公司頁/], ["collab", /協作|任務|聊天/], ["library", /檔案/], ["assistant", /研究助理/], ["chartlab", /製圖/]];
@@ -45,7 +46,7 @@
     // 6. 找相似（F72）：打開工作台；說了條件就帶進去。點名公司又不是「找…」的（加入國泰的相似商品、跟國泰相似的拉出來比）走下面的加入、開表
     if (/相似|類似/.test(s) && (/^(幫我)?(尋)?找/.test(s) || !C.findCompanies(s).length)) return { type: "workbench", text: /^(幫我)?(找|尋找|開|打開)?(一下)?(跟|和)?(這張|這個|它)?(的)?(相似|類似)的?(商品|標的)?(工作台)?[。！!]?$/.test(s) ? "" : s };
     // 7. 投資標的
-    if (/投資標的|基金|ETF|代操|貨幣帳戶/i.test(s)) return { type: "funds" };
+    if (/投資標的|基金|ETF|代操|貨幣帳戶/i.test(s) && !/連結|利率/.test(s)) return { type: "funds" };
     const companies = C.findCompanies(s);                          // 開比較表用：「我們」＝法巴
     const named = C.findCompanies(s.replace(SELF_WORDS, ""));      // 加入、移除用：只算真的點名的公司
     const row = ROW_WORDS.find(([, re]) => re.test(s));
@@ -194,6 +195,7 @@
     if (it.type === "not_found") return say(t("資料庫沒有這項資料"), "none");
     if (it.type === "font") { R.setFontSize(it.value); return say(t("字體已調成{n}", { n: t({ s: "小", m: "中", l: "大" }[it.value]) }), "act"); }
     if (it.type === "go") { R.go(it.page); return say(t("已打開「{n}」", { n: t(PAGE_NAME[it.page] || it.page) }), "act"); }
+    if (it.type === "funds" && !ctl().hasFunds) return say(t("目前沒有投資標的的真實資料"), "none");   // 模擬的標的先藏起來（F76）
     if (it.type === "funds") return (await doThen(() => ctl().openFunds())) ? say(t("已打開投資標的比較"), "act") : FAIL();
     if (it.type === "open") return openCompare(it);
     if (!(await toCompare())) return FAIL();
@@ -278,7 +280,7 @@
     const on = a.value === true || a.value === "on";
     switch (a.action) {
       case "open_compare": { const w = c.next(); c.open(a.ids || []); return w; }
-      case "open_funds": { const w = c.next(); c.openFunds(a.ids); return w; }
+      case "open_funds": { if (!c.hasFunds) return null; const w = c.next(); c.openFunds(a.ids); return w; }
       case "add_products": { await toCompare(); const w = c.next(); c.add(a.ids || []); return w; }
       case "remove_products": {
         await toCompare();

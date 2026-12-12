@@ -201,3 +201,17 @@ CSV（全部有 `is_mock` bool 欄）：
 - 欄位 key：`company`、`product_type`、`launch`、`currency`、`pay`、`death_type`、`min_guarantee`、`coverage`、`distribution`、`bonus`、`withdrawal`、`front_fee`。沒有 `doc` 是條款；`doc: "prospectus"` 是說明書（條款找不到才用）。`hl` 同上。
 - `data/pdf-hosted.json`（F74）：`{"P635|clause": Blob 網址}`，放在網站檔案空間的 PDF；`tools/host_pdfs.mjs` 寫、`api/pdf.js` 讀。
 - 段落裡要寫到那一格的值才有；沒有這個 key 就是沒有原文可以點。商品改了值要重跑。
+
+### 3.11 比較表的值 `data/compare-fields.json`、`data/compare-quotes.json`（進 git；F76）
+
+`node tools/extract_fields.mjs` 產生（讀本機的條款與說明書 PDF，PDF 不進 git）。不手改；條款改版或規則改了要重跑。
+
+```
+{ "_meta": { generated_by, products, clause_docs, prospectus_docs, counts, conflicts: { 編號: [{ key, clause, clause_page, prospectus, prospectus_page }] } },
+  "P400": { 欄位 key: { display, value?, unit?, detail?: [[標籤, 文字]], formula?, rates?: [10 年], plans?: [{ name, rates }], pay?: [[繳費次數, 費率]], cells?, cond?, doc: "clause"｜"prospectus", page } } }
+```
+
+- 欄位 key 跟比較表的列一樣。沒有這個 key＝文件沒寫、讀不準，或兩份文件不一樣（在 `conflicts`），畫面顯示「條款未載明」。文件寫明不收、不提供的是 `display: "無"`。`surrender_schedule` 只存 `rates`／`plans`／`pay`，沒有 `display`，畫面的字由 `js/compare-core.js` `surrenderCell()` 寫。
+- `av_ratio.cells`：`[{ label: "0%", values: [{ year, av 帳戶價值, cv 解約金, paid 累計已繳保費 }] }]`，只有說明書印的情境，年度 1、3、5、10；`cond` 是範例的年齡、性別、保費。
+- `plans`（A／B 型）、`pay`（依繳費次數）用在解約費率不是單一逐年表的商品。
+- `data/compare-quotes.json`：`{ 編號: { 欄位 key: { doc, page, excerpt, hl } } }`，格式同 `quotes.json`，每個值都有一段。

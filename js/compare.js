@@ -37,7 +37,7 @@
     const tab = o.tab || st.tab, ids = o.ids || st.ids;
     if (tab !== "ins") q.set("tab", tab);
     if (ids && ids.length) q.set("ids", ids.join(","));
-    if ((o.blank === undefined ? st.blank : o.blank) && tab !== "funds" && (ids || []).length < CC.MIN) q.set("new", "1");   // 一鍵清空後從頭挑：不自動帶同類商品
+    if ((o.blank === undefined ? st.blank : o.blank) && tab !== "funds" && (ids || []).length < CC.MIN) q.set("new", "1");   // 空白畫面從頭挑：不自動帶同類商品
     const wb = o.wb === undefined ? (tab === st.tab ? st.wb : null) : o.wb;
     if (wb && ids && ids.length) q.set("wb", wb);
     if ((o.diff === undefined ? st.diff : o.diff)) q.set("diff", "1");
@@ -142,7 +142,7 @@
     loadTable(v);
   }
 
-  // 清空後的畫面：中間一個搜尋框，挑滿 2 張就出比較表
+  // 空白畫面：中間一個搜尋框，挑滿 2 張就出比較表。一鍵清空改回商品資料庫後，只有 #compare?new=1 的舊連結會到這裡
   async function drawBlank(v, panel) {
     const left = CC.MIN - st.ids.length;
     panel.innerHTML = `${st.ids.length ? `<div class="cx-pick" id="cxPick"></div>` : ""}
@@ -157,10 +157,10 @@
     inp.focus({ preventScroll: true });
   }
 
-  // 一鍵清空：比較表和商品資料庫的勾選一起清；提示上的「復原」回到原本那張表
+  // 一鍵清空：比較表和商品資料庫的勾選一起清，回商品資料庫；提示上的「復原」回到原本那張表
   function clearAll() {
     const back = location.hash, n = st.ids.length, picks = R.comparePicks ? R.comparePicks.clear() : [];
-    go({ ids: [], wb: null, diff: false, blank: true });
+    location.hash = "#products";   // 回商品資料庫重挑（使用者 2026-12-12 要求）
     R.toast(t("已清空 {n} 張商品", { n }), { label: t("復原"), fn: () => { if (R.comparePicks) R.comparePicks.restore(picks); location.hash = back.slice(1); } });
   }
 
@@ -277,7 +277,7 @@
     const allRows = T.groups.flatMap((g) => g.rows), rk = {};
     allRows.forEach((r) => (rk[r.key] = rowKind(r)));
     const tableKind = allRows.length && allRows.every((r) => rk[r.key] && rk[r.key] === rk[allRows[0].key]) ? rk[allRows[0].key] : null;
-    // 欄頭商品名稱：滑鼠移上去或鍵盤聚焦時出現兩個按鈕（F72，使用者 2026-12-12）；沒有官網條款的、台灣人壽的開觀測站商品頁（F77），兩個都沒有的不能按
+    // 欄頭商品名稱：滑鼠移上去或鍵盤聚焦時出現兩個按鈕（F72，使用者 2026-12-12）；沒有官網條款的開觀測站的條款 PDF（F77），兩個都沒有的不能按
     const clauseBtn = (p) => {
       const d = p.docs || {}, url = d.registry || d.clause;
       return url ? `<a class="cx-hb" href="${esc(url)}" target="_blank" rel="noopener noreferrer" title="${esc(t(d.registry ? "點擊開啟條款原文（金管會保險業公開資訊觀測站）" : "點擊開啟條款原文"))}">${ICON.doc}${t("開啟條款原文")}</a>`

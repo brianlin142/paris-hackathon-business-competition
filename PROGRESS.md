@@ -15,6 +15,10 @@
 
 ## 紀錄（新的在上）
 
+### 2026-12-12 比較表欄頭商品名稱點了開條款原文
+- 使用者要求：點欄頭的商品名稱開條款原文、滑過提示「點擊開啟條款原文」。`js/compare.js` 加 `nameCell`：有 `p.docs.clause`（`real-data.js` 的 `src`）時是新分頁連結＋`title`；沒有時是一般文字、`title`「尚未收錄條款原文」。原本連到 `#product?id=` 的商品頁連結改掉。`js/i18n-en.js` 加兩個字串。
+- spec 29a 與「點一下跳到 PDF」同步。
+
 ### 2026-12-12 比較表側邊面板拿掉「打開 PDF 第 N 頁」按鈕
 - 使用者要求：側邊面板最上方的「打開條款／說明書 PDF 第 N 頁」「打開 PDF」按鈕刪掉。`js/compare.js` 刪 `openBtn` 與它的點擊事件，`index.html` 刪只給它用的 `.cx-acts` 樣式，`js/i18n-en.js` 刪兩個字串。
 - 格子的 `source.doc`、`source.page`、`source.url`（`#page=N`）資料不變；有「條款原文」段落時，點段落仍在網站裡開 PDF 翻到那一頁（F69）。

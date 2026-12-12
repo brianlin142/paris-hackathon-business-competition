@@ -321,8 +321,12 @@
     const allRows = T.groups.flatMap((g) => g.rows), rk = {};
     allRows.forEach((r) => (rk[r.key] = rowKind(r)));
     const tableKind = allRows.length && allRows.every((r) => rk[r.key] && rk[r.key] === rk[allRows[0].key]) ? rk[allRows[0].key] : null;
+    // 欄頭商品名稱：點了在新分頁開條款原文（使用者 2026-12-12 要求）；沒有條款網址就不做成連結
+    const nameCell = (p) => (p.docs && p.docs.clause)
+      ? `<a class="cx-name" href="${esc(p.docs.clause)}" target="_blank" rel="noopener noreferrer" title="${esc(t("點擊開啟條款原文"))}">${esc(p.name)}</a>`
+      : `<span class="cx-name" title="${esc(t("尚未收錄條款原文"))}">${esc(p.name)}</span>`;
     const head = `<tr><th class="cx-corner" scope="col">${base ? `<button type="button" class="cx-mark" id="cxMark" aria-label="${t("標示方式")}">${t(MARK[markMode])}</button>` : tableKind ? fmtTag(tableKind) : ""}</th>${ps.map((p) => `<th scope="col" class="cx-h ${cls(p)}">
-        <span class="cx-co">${esc(t(p.company_name))}</span>${T.kind === "funds" ? `<span class="cx-name">${esc(p.name)}</span>` : `<a class="cx-name" href="#product?id=${encodeURIComponent(p.id)}">${esc(p.name)}</a>`}</th>`).join("")}</tr>`;
+        <span class="cx-co">${esc(t(p.company_name))}</span>${T.kind === "funds" ? `<span class="cx-name">${esc(p.name)}</span>` : nameCell(p)}</th>`).join("")}</tr>`;
     const mark = (r, p) => {
       if (!r.better || r.yearly) return "";
       const up = markMode === "base" ? r.vs_base[p.id] === "better" : r.best.includes(p.id) && r.best.length < ps.length;

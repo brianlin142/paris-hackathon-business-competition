@@ -4,7 +4,7 @@
   const R = window.R, D = R.D, esc = R.esc;
 
   // ---------- helpers ----------
-  // 戰場熱度：報告中心的週報會用到
+  // 戰場熱度：原本給報告中心的週報用，報告中心已移除，目前沒有頁面呼叫
   const heat = (line) => {
     const recent = R.allNews().filter((n) => n.lines.includes(line) && R.daysAgo(n.d) <= 14);
     const score = recent.filter((n) => n.impact.dir === "neg").reduce((a, n) => a + n.imp, 0);

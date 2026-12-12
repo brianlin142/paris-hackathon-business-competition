@@ -1,9 +1,7 @@
 node_modules/
-.env
-.env.*
-.vercel/
-.vercel
 .env*
+.vercel
+.DS_Store
 __pycache__/
 tools/screenshots/
 !.env.example

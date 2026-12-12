@@ -3,7 +3,7 @@
 原生 JS 單頁網站＋7 支 Vercel Function（AI 代理、AI agent、帳號、團隊共享、檔案、知識庫、PDF 轉送），資料來自另一個 repo 的爬蟲匯出的靜態檔 `real-data.js`。
 
 - 最後更新：2026-12-12
-- 對應 commit：`28b1135`（PDF 可以從控制台上傳到任一個 Blob，F74）之後的「AI 多接一家 NVIDIA（F75）」這個 commit
+- 對應 commit：`df0d36f`（AI 多接一家 NVIDIA，F75 與其後的清理）之後的「小整理：`npm test`、過期的檔頭說明」這個 commit
 - 更新規則見文末。產品規格看 [README.md](README.md)，進度看 [PROGRESS.md](PROGRESS.md)。
 - 目標：只讀 README、PROGRESS、ARCHITECTURE 就能知道程式的最新狀況。
 
@@ -241,7 +241,7 @@
 
 | 檔案 | 用途 |
 |---|---|
-| `package.json` | Node ≥20、`type: module`、`npm run dev`、相依 `@anthropic-ai/sdk` |
+| `package.json` | Node ≥20、`type: module`、`npm run dev`、`npm start`、`npm test`（commit 前的全部檢查，跟 CLAUDE.md 規則 6 同一串）、相依 `@anthropic-ai/sdk` |
 | `package-lock.json` | 鎖定套件版本 |
 | `tools/package.json` | `tools/` 底下預設 CommonJS（給 `tools/test_api.js`） |
 | `Dockerfile`、`.dockerignore`、`deploy/server/compose.yml` | 伺服器版的映像與 compose（F53） |
@@ -341,6 +341,7 @@
 
 | 指令 | 測什麼 |
 |---|---|
+| `npm test` | 依序跑 `scripts/check_architecture.py`、下面的 `test_*`（不含要網路的 `check_deploy.mjs`）與 `kb/tests`，一個失敗就停 |
 | `node tools/test_api.js` | 用 `vm` 載入 `mock/mock-db.js`、`js/api.js`、`js/roles.js`（不載入 `real-db.js`，所以測的是原始模擬資料）：A1 華南投資型占比、A1–A4 警示、安聯版本差異 3 欄、A3 合庫房貸 9 月件數、交辦 PM → 精算、`compare` 錯誤處理等 8 項 |
 | `node tools/test_acct.mjs` | `api/acct.js`＋記憶體資料庫：登入、鎖定、token、個人資料欄位檢查、改密碼規則、管理員權限、重設密碼、稽核、錯誤碼，共 62 項 |
 | `node tools/test_sync.mjs` | `api/sync.js`＋記憶體資料庫：沒 token 401、不能冒名、私訊與任務的可見範圍、已讀只給本人、後寫的贏、增量拉取、格式錯誤 400、太大 413、未知路徑 404、比較表自訂分類 `compare_cats` 共享與格式檢查，共 29 項 |

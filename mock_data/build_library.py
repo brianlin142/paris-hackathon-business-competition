@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""產生「資料庫」頁的模擬內部檔案（全部是模擬資料，不代表法巴或任何銀行的真實數據）。
+"""產生「檔案」頁的模擬內部檔案（全部是模擬資料，不代表法巴或任何銀行的真實數據）。
 
 在專案根目錄執行：python3 mock_data/build_library.py
 輸出：assets/library/ 裡的 xlsx、docx、csv，以及前端用的清單與預覽 js/library-data.js。
@@ -22,7 +22,7 @@ NOTE = "模擬資料，僅供系統展示，不代表公司或任何銀行的實
 STAMP = (2026, 10, 20, 9, 0, 0)  # 固定 zip 內的時間，重跑時檔案不變
 LINES = {"investment": "投資型", "participating": "分紅", "mortgage_term": "房貸壽險", "usd_interest": "美元利變", "annuity": "年金", "health": "健康險"}
 
-# 資料庫頁的資料夾（名稱在 js/library.js）
+# 「檔案」頁的資料夾（名稱在 js/library.js）
 FOLDER_OF = {"bank_sales": "sales", "commission": "sales", "customers": "customers", "campaigns": "customers", "complaints": "customers",
              "products": "product", "proposal": "product", "pricing": "actuarial", "funds": "actuarial", "targets": "admin", "minutes": "admin", "compliance": "admin"}
 
@@ -362,7 +362,7 @@ def main():
         "客訴與解約明細_2026Q3.csv", ("﻿" + buf.getvalue()).encode("utf-8"), sheets=[dict(name="案件明細", rows=rows)])
 
     manifest.sort(key=lambda f: f["updated"], reverse=True)
-    js = "/* js/library-data.js — 資料庫頁的檔案清單與預覽。由 mock_data/build_library.py 產生，請不要手動修改。全部是模擬資料。 */\nwindow.LIBRARY_FILES = " + json.dumps(manifest, ensure_ascii=False, separators=(",", ":")) + ";\n"
+    js = "/* js/library-data.js — 「檔案」頁的檔案清單與預覽。由 mock_data/build_library.py 產生，請不要手動修改。全部是模擬資料。 */\nwindow.LIBRARY_FILES = " + json.dumps(manifest, ensure_ascii=False, separators=(",", ":")) + ";\n"
     (ROOT / "js" / "library-data.js").write_text(js, encoding="utf-8")
     print(f"{len(manifest)} 個檔案 → {OUT.relative_to(ROOT)}；js/library-data.js {len(js.encode()) // 1024} KB")
 

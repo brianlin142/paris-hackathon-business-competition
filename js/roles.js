@@ -1,6 +1,6 @@
 /*
  * js/roles.js － 6 個角色的設定（名稱、部門、首頁區塊順序）
- * 首頁依 ROLE_CONFIG[role].widgets 的順序排版；區塊 key 對應 API.getHome(role).data.widgets 的 key。
+ * 首頁（js/home.js）改版後不再讀 widgets：海報順序在 js/home.js 的 ORDER；widgets 與 API.getHome 目前沒有頁面使用。
  */
 (function () {
   window.ROLE_CONFIG = {

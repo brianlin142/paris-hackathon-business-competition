@@ -15,6 +15,11 @@
 
 ## 紀錄（新的在上）
 
+### 2026-12-12 小整理：`npm test`、過期的檔頭說明
+- `package.json` 加 `npm test`，一個指令跑完 commit 前的全部檢查；新增測試時要同時改這裡和 CLAUDE.md 規則 6。
+- 「資料庫」頁早已改名「檔案」，`js/library.js`、`js/library-data.js`、`mock_data/` 的說明跟著改；`js/roles.js`、`views-intel.js` 過期的註解改成現況。只改註解，網頁行為不變。
+- `.gitignore` 合併重複的 `.env`、`.vercel` 規則，加 `.DS_Store`。
+
 ### 2026-12-12 AI 多接一家 NVIDIA（F75）
 - 原因：Gemini 免費方案每天只有 20 次主力模型，Groq 一分鐘 8,000 token 裝不下條款。使用者給了 NVIDIA 金鑰，要求試小模型。
 - 用工作台的真題比較 5 個模型：`thinkingmachines/inkling-2-mini` 一題 21–52 秒、挑 3–8 張、引用幾乎都查證通過，採用；nemotron 120B、glm-5.3-flash、minimax-m3.1-flash 常想超過 60 秒；nemotron bolt 會編原文。
@@ -370,7 +375,7 @@
 - [ ] **示範帳號公開可登入**：預設密碼 `cardif2026` 寫在 `api/acct.js` 與 `部署說明.md`，正式網址上任何人都能用 `exec@radar.demo`（管理員）登入。複賽影片與公開展示前要決定要不要換密碼。
 - [ ] **`assets/library/` 沒有權限控管**：任何知道網址的人都能下載。現在是模擬檔案；放真實檔案前要改成登入後才能取得。
 - [ ] `data-live.js`、`live.js` 沒有被 `index.html` 載入（舊版爬蟲 Market-Insight-Platform 的匯出），是停用的程式。依規則不刪不改名，要不要標停用或移除請決定。
-- [ ] `R.exportPPTX`（`core.js`）與 `real-db.js` 的週報在報告中心移除後沒有入口；`views-intel.js` 的 `heat` 註解還寫「報告中心的週報會用到」。
+- [ ] `R.exportPPTX`（`core.js`）與 `real-db.js` 的週報在報告中心移除後沒有入口；（`views-intel.js` 的 `heat` 註解 2026-12-12 已改；`R.heat` 也沒有呼叫端。）
 - [ ] `部署說明.md` 部分過時：仍以 Claude 為主要模型、`ANTHROPIC_API_KEY` 為必要步驟、費用估算用 Claude 價格；現在 Ollama Cloud 優先。
 - [x] `.env.example` 只列 `OLLAMA_API_KEY`、`ACCESS_CODE`：2026-11-27 補齊（F35、F36），現在 25 個名稱。
 - [ ] 每日自動更新（爬蟲 repo 的 `update_radar.py`）還沒串 `node tools/translate-data.mjs`，新資料不會自動有英文。
@@ -383,12 +388,12 @@
 - [ ] `tools/test_files.mjs` 沒有測 IndexedDB 附件的搬移（Node 沒有 IndexedDB），要在瀏覽器手動測一次。
 - [ ] `api/sync.js` 的 `pull()` 每次仍讀出所有集合（`hgetall`），伺服器上舊的大型 `library_uploads`（含 b64）在搬移前還是會被讀出來再丟掉；資料量變大時要改成依版本號索引。
 - [ ] 模型抽象層：`api/ai.js` 的 Ollama 網址寫死為 `https://ollama.com/api/chat`，要換成地端模型還不行。
-- [ ] `package.json` 沒有 `test` 指令，也沒有 CI；目前靠 CLAUDE.md 規則在 commit 前手動執行。
-- [ ] 「資料庫」已改名「檔案」，但 `js/library.js`、`js/library-data.js`、`mock_data/README.md`、`部署說明.md` 的說明文字還寫「資料庫頁」。
-- [ ] 首頁改版後沒在用的程式：`API.getHome`（`js/api.js`、`real-db.js` 覆寫）、`ROLE_CONFIG[role].widgets`（`js/roles.js`），以及 `js/components.js` 裡 `renderKpis`、`renderBattlefields`、`renderHandoffBoard`、`renderAiReport`、`renderStack100`、`renderHBar`、`renderRangeChart`、`renderLineChart`、`renderMockBanner` 等沒有頁面呼叫；`js/roles.js`、`js/api.js` 的檔頭說明跟現況不符。要不要標停用請決定。
+- [ ] 沒有 CI；目前靠 CLAUDE.md 規則在 commit 前手動執行（2026-12-12 加了 `npm test`，一次跑完）。
+- [x] （2026-12-12 已改）「資料庫」已改名「檔案」，但 `js/library.js`、`js/library-data.js`、`mock_data/README.md`、`部署說明.md` 的說明文字還寫「資料庫頁」。
+- [ ] 首頁改版後沒在用的程式：`API.getHome`（`js/api.js`、`real-db.js` 覆寫）、`ROLE_CONFIG[role].widgets`（`js/roles.js`），以及 `js/components.js` 裡 `renderKpis`、`renderBattlefields`、`renderHandoffBoard`、`renderAiReport`、`renderStack100`、`renderHBar`、`renderRangeChart`、`renderLineChart`、`renderMockBanner` 等沒有頁面呼叫；`js/api.js` 的檔頭說明跟現況不符（`js/roles.js` 的 2026-12-12 已改）。要不要標停用請決定。
 - [ ] `views-system.js` 檔頭還寫「M 團隊協作」，實際在 `js/collab.js`。
 - [ ] `scripts/check_architecture.py` 只看 git 追蹤的檔案，新檔案要先 `git add` 才會被檢查到。
-- [ ] `.gitignore` 有重複的 `.env` 規則（不影響功能）。
+- [x] `.gitignore` 有重複的 `.env` 規則（不影響功能）：2026-12-12 已合併。
 - [ ] `package.json` 的 `engines` 寫 Node ≥20（伺服器版的映像用 Node 24），但 `npm run dev` 的 `--env-file-if-exists` 要 Node ≥22.9，F41 的 `node:sqlite` 要 ≥22.13（推論，依 Node 版本紀錄）；做 F41 時一起改。
 - [ ] **ballast repo 要配合改**（不從這個 repo 改，提醒 Brian）：`docs/server.md` 的已佔用 port 加 `127.0.0.1:3200`（product-intel-radar）與 tailnet HTTPS `9443`；README 第 11 節「其他專案要不要放這台」改成「已決定：可以，2026-12-02 放了 product-intel-radar」。
 - [ ] Tailscale 存取規則：隊友加入 tailnet 時，grants 要加 `tcp:9443`（Brian 在 Tailscale 網站操作）。

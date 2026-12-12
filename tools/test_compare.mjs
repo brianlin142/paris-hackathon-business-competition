@@ -459,5 +459,31 @@ else {
   check("CP18 網頁在 real-data.js 之後、其他頁面程式之前載入更正", at("real-data.js") > 0 && at("js/data-fixes.js") > at("real-data.js") && at("js/data-fixes.js") < at("real-merge.js"));
 }
 
+// ---------- CP19 放在網站檔案空間的 PDF（F74） ----------
+{
+  const PDF = await import("../api/pdf.js"), H = await import("./host_pdfs.mjs"), { mkdtempSync, writeFileSync: wf, rmSync } = await import("node:fs"), { tmpdir } = await import("node:os");
+  const w = H.wanted(X.products), by = (d) => w.filter((x) => x.doc === d).length;
+  check("CP19 要放的是台灣人壽條款與富邦說明書，都在清單上", by("clause") >= 40 && by("prospectus") === 18 && w.every((x) => PDF.target(x.id, x.doc)), `${by("clause")} ${by("prospectus")}`);
+  const dir = mkdtempSync(resolve(tmpdir(), "cp19-")), file = resolve(dir, "a.pdf"), bad1 = resolve(dir, "b.pdf"), body = Buffer.concat([Buffer.from("%PDF-1.4\n"), Buffer.alloc(2000, 32)]);
+  wf(file, body); wf(bad1, "<html>異常行為阻擋</html>");
+  const calls = [], put = async (path, b, o) => { calls.push([path, o]); return { url: "https://x1.public.blob.vercel-storage.com/" + path }; };
+  const m = await H.upload([{ id: "P635", doc: "clause", key: "P635|clause", file }], put);
+  check("CP19 上傳：路徑固定、重跑會覆蓋、記下網址", m["P635|clause"].endsWith("/insurer-pdf/P635-clause.pdf") && calls[0][1].addRandomSuffix === false && calls[0][1].allowOverwrite === true);
+  check("CP19 不是 PDF 的檔（例如防護頁）不上傳", await H.upload([{ id: "P1", doc: "clause", key: "P1|clause", file: bad1 }], put).then(() => false, () => calls.length === 1));
+  rmSync(dir, { recursive: true });
+  const real = globalThis.fetch, seen = [], clauses = (await import("../api/_agent/data.js")).docs().clauses;
+  try {
+    clauses.P9999 = { status: "ok", url: "https://insurer.example/a.pdf" };   // 本機一定沒有這個檔，才會走到網路
+    globalThis.fetch = async (u) => { seen.push(String(u)); return new Response(body, { status: 200 }); };
+    const go = () => PDF.GET(new Request("http://x/api/pdf?id=P9999&doc=clause"));
+    PDF.setHosted({ "P9999|clause": "https://x1.public.blob.vercel-storage.com/insurer-pdf/P9999-clause.pdf" }); const a = await go();
+    PDF.setHosted({ "P9999|clause": "https://evil.example/x.pdf" }); await go();
+    PDF.setHosted({}); await go();
+    check("CP19 /api/pdf：有放的從檔案空間讀；不是檔案空間的網址不用；沒放的照舊向保險公司抓", a.status === 200 && /blob\.vercel-storage\.com/.test(seen[0]) && seen[1] === "https://insurer.example/a.pdf" && seen[2] === "https://insurer.example/a.pdf", seen.join(" "));
+  } finally { globalThis.fetch = real; delete clauses.P9999; PDF.setHosted(null); }
+  const hj = JSON.parse(readFileSync(resolve(ROOT, "data/pdf-hosted.json"), "utf8")), ks = Object.keys(hj);
+  check("CP19 data/pdf-hosted.json：空的（還沒上傳）或每一份都有網址", !ks.length || (w.every((x) => /^https:\/\//.test(hj[x.key])) && ks.length === w.length), String(ks.length));
+}
+
 console.log(`\n${pass} 通過，${bad} 失敗`);
 process.exit(bad ? 1 : 0);

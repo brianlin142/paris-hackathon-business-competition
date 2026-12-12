@@ -31,12 +31,13 @@
   document.documentElement.dataset.fs = R.fontSize();
 
   // ================= 頁面狀態 =================
-  const st = { tab: "ins", ids: [], wb: null, diff: false, roundingMode: readRoundingMode(), open: {}, table: null, catalog: null };
+  const st = { tab: "ins", ids: [], wb: null, diff: false, blank: false, roundingMode: readRoundingMode(), open: {}, table: null, catalog: null };
   const hashOf = (o = {}) => {
     const q = new URLSearchParams();
     const tab = o.tab || st.tab, ids = o.ids || st.ids;
     if (tab !== "ins") q.set("tab", tab);
     if (ids && ids.length) q.set("ids", ids.join(","));
+    if ((o.blank === undefined ? st.blank : o.blank) && tab !== "funds" && (ids || []).length < CC.MIN) q.set("new", "1");   // 一鍵清空後從頭挑：不自動帶同類商品
     const wb = o.wb === undefined ? (tab === st.tab ? st.wb : null) : o.wb;
     if (wb && ids && ids.length) q.set("wb", wb);
     if ((o.diff === undefined ? st.diff : o.diff)) q.set("diff", "1");
@@ -89,6 +90,8 @@
     st.ids = (q("ids") || "").split(",").map((s) => s.trim()).filter((s) => s && (SHOW_FUNDS || !/^T\d+$/.test(s)));   // 舊的標的連結：當作沒有指定商品
     st.wb = q("wb") || null;
     st.diff = q("diff") === "1";
+    st.blank = q("new") === "1" && st.tab !== "funds" && st.ids.length < CC.MIN;
+    if (st.blank && st.tab === "ins") { st.table = null; st.diff = false; return draw(v); }
     if (st.tab === "ins" && st.ids.length < 2) return defaultPick(v);
     if (st.tab === "funds" && st.ids.length < 2) { location.replace(hashOf({ tab: "funds", ids: ["T01", "T02", "T06", "T09", "T10", "T14"] })); return; }
     draw(v);
@@ -121,6 +124,7 @@
     }));
     const panel = v.querySelector("#cxPanel");
     if (st.tab === "dev") return drawDev(v, panel);
+    if (st.blank) return drawBlank(v, panel);
     panel.innerHTML = `<div class="cx-pick" id="cxPick"></div>
       <div class="cx-bar">
         <div class="cx-bar-r">
@@ -136,6 +140,28 @@
     bindBar(v);
     drawPick(v);
     loadTable(v);
+  }
+
+  // 清空後的畫面：中間一個搜尋框，挑滿 2 張就出比較表
+  async function drawBlank(v, panel) {
+    const left = CC.MIN - st.ids.length;
+    panel.innerHTML = `${st.ids.length ? `<div class="cx-pick" id="cxPick"></div>` : ""}
+      <div class="cx-blank"><h2>${t(st.ids.length ? "再選 {n} 張就能比較" : "選 {n} 張以上商品開始比較", { n: left })}</h2>
+        <div class="cx-blank-s"><input type="search" placeholder="${t("搜尋公司或商品名稱")}" aria-label="${t("搜尋")}"><div class="cx-add-list" role="listbox"></div></div></div>`;
+    st.loading = false; flushReady(true);
+    drawPick(v);
+    let cat; try { cat = await catalog(); } catch (e) { panel.querySelector(".cx-add-list").innerHTML = window.UI.errorHTML(e); return; }
+    if (!panel.isConnected) return;
+    const inp = panel.querySelector(".cx-blank input");
+    bindSearch(inp, panel.querySelector(".cx-blank .cx-add-list"), cat.products)();
+    inp.focus({ preventScroll: true });
+  }
+
+  // 一鍵清空：比較表和商品資料庫的勾選一起清；提示上的「復原」回到原本那張表
+  function clearAll() {
+    const back = location.hash, n = st.ids.length, picks = R.comparePicks ? R.comparePicks.clear() : [];
+    go({ ids: [], wb: null, diff: false, blank: true });
+    R.toast(t("已清空 {n} 張商品", { n }), { label: t("復原"), fn: () => { if (R.comparePicks) R.comparePicks.restore(picks); location.hash = back.slice(1); } });
   }
 
   const ICON = {
@@ -166,23 +192,17 @@
     let cat; try { cat = await catalog(); } catch (e) { box.innerHTML = ""; return; }
     const list = st.tab === "funds" ? cat.funds.map((f) => ({ id: f.id, name: f.name, company_name: f.type_name, is_self: false })) : cat.products;
     const byId = new Map(list.map((x) => [x.id, x]));
-    const canRm = st.ids.length > CC.MIN, canAdd = st.ids.length < CC.MAX;
+    const canRm = st.blank || st.ids.length > CC.MIN, canAdd = !st.blank && st.ids.length < CC.MAX;
     box.innerHTML = `<div class="cx-chips">${st.ids.map((id) => { const p = byId.get(id) || { id, name: id, company_name: "" };
       return `<span class="cx-chip ${p.is_self ? "self" : ""}"><b>${esc(t(p.company_name))}</b><span class="cx-chip-n" title="${esc(p.name)}">${esc(p.name)}</span>${canRm ? `<button type="button" data-rm="${esc(id)}" aria-label="${t("移除")} ${esc(p.name)}">${ICON.x}</button>` : ""}</span>`; }).join("")}
       ${canAdd ? `<div class="cx-add"><button class="btn cx-add-b" type="button" aria-expanded="false">${ICON.plus}${t("加入")}</button>
         <div class="cx-add-pop" hidden><input type="search" placeholder="${t(st.tab === "funds" ? "搜尋標的名稱" : "搜尋公司或商品名稱")}" aria-label="${t("搜尋")}"><div class="cx-add-list" role="listbox"></div></div></div>` : ""}</div>
-      <span class="cx-count tnum">${st.ids.length}／${CC.MAX}</span>`;
+      <div class="cx-pick-r"><span class="cx-count tnum">${st.ids.length}／${CC.MAX}</span>${st.tab === "ins" ? `<button class="btn btn-clear cx-clear" type="button" id="cxClear">${window.UI.clearIcon}${t("一鍵清空")}</button>` : ""}</div>`;
+    const cb = box.querySelector("#cxClear"); if (cb) cb.onclick = clearAll;
     box.querySelectorAll("[data-rm]").forEach((b) => (b.onclick = () => go({ ids: st.ids.filter((x) => x !== b.dataset.rm) })));
     const add = box.querySelector(".cx-add"); if (!add) return;
     const ab = add.querySelector(".cx-add-b"), pop = add.querySelector(".cx-add-pop"), inp = pop.querySelector("input"), lst = pop.querySelector(".cx-add-list");
-    const base = byId.get(st.ids[0]) || {};
-    const draw = () => {
-      const k = inp.value.trim().toLowerCase();
-      const rows = list.filter((x) => !st.ids.includes(x.id) && (!k || `${x.company_name}${x.name}`.toLowerCase().includes(k)))
-        .sort((a, b) => ((b.line === base.line) - (a.line === base.line)) || ((b.sub === base.sub) - (a.sub === base.sub))).slice(0, 40);
-      lst.innerHTML = rows.length ? rows.map((x) => `<button type="button" role="option" data-add="${esc(x.id)}"><b>${esc(t(x.company_name))}</b><span>${esc(x.name)}</span></button>`).join("") : `<div class="cx-add-none">${t("沒有符合的項目")}</div>`;
-      lst.querySelectorAll("[data-add]").forEach((b) => (b.onclick = () => go({ ids: st.ids.concat(b.dataset.add) })));
-    };
+    const draw = bindSearch(inp, lst, list);
     ab.onclick = (e) => {
       e.stopPropagation(); pop.hidden = !pop.hidden; ab.setAttribute("aria-expanded", String(!pop.hidden));
       if (pop.hidden) return;
@@ -190,8 +210,20 @@
       pop.classList.toggle("end", ab.getBoundingClientRect().left + Math.min(440, innerWidth * 0.86) > document.documentElement.clientWidth - 16);
       draw(); inp.focus();
     };
-    inp.oninput = draw;
     inp.onkeydown = (e) => { if (e.key === "Escape") { e.stopPropagation(); pop.hidden = true; ab.focus(); } };
+  }
+  // 搜尋框＋結果清單（「加入」選單與清空後的畫面共用）：點一下就加進比較表；回傳重畫清單的函式
+  function bindSearch(inp, lst, list) {
+    const base = list.find((x) => x.id === st.ids[0]) || {};
+    const draw = () => {
+      const k = inp.value.trim().toLowerCase();
+      const rows = list.filter((x) => !st.ids.includes(x.id) && (!k || `${x.company_name}${x.name}`.toLowerCase().includes(k)))
+        .sort((a, b) => ((b.line === base.line) - (a.line === base.line)) || ((b.sub === base.sub) - (a.sub === base.sub))).slice(0, 40);
+      lst.innerHTML = rows.length ? rows.map((x) => `<button type="button" role="option" data-add="${esc(x.id)}"><b>${esc(t(x.company_name))}</b><span>${esc(x.name)}</span></button>`).join("") : `<div class="cx-add-none">${t("沒有符合的項目")}</div>`;
+      lst.querySelectorAll("[data-add]").forEach((b) => (b.onclick = () => go({ ids: st.ids.concat(b.dataset.add) })));
+    };
+    inp.oninput = draw;
+    return draw;
   }
 
   // 點外面就收起「加入」與「匯出」選單：只掛一次，不隨每次重畫累加
@@ -619,7 +651,7 @@
   // ================= 給小助手（js/assistant.js）用的操作介面 =================
   R.compareCtl = {
     hasFunds: SHOW_FUNDS,
-    state: () => ({ tab: st.tab, ids: st.ids.slice(), wb: st.wb, diff: st.diff, roundingMode: st.roundingMode, on: R.current() === "compare" }),
+    state: () => ({ tab: st.tab, ids: st.ids.slice(), wb: st.wb, diff: st.diff, blank: st.blank, roundingMode: st.roundingMode, on: R.current() === "compare" }),
     open: (ids, o = {}) => nav(hashOf({ tab: o.tab || "ins", ids: ids.slice(0, CC.MAX), wb: o.wb || null, diff: false })),
     openFunds: (ids) => SHOW_FUNDS && nav(hashOf({ tab: "funds", ids: ids && ids.length >= 2 ? ids : [], wb: null, diff: false })),
     add: (ids) => { const next = st.ids.concat(ids.filter((x) => !st.ids.includes(x))).slice(0, CC.MAX); go({ ids: next }); return next.length - st.ids.length; },

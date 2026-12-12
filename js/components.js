@@ -274,9 +274,12 @@
     } finally { sel.disabled = false; }
   });
 
+  // 「一鍵清空」按鈕的圖示（商品資料庫、比較表共用）
+  const clearIcon = `<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 4.2h11M6 4.2V2.5h4v1.7M4 4.2l.6 9.3h6.8l.6-9.3M6.8 6.8v4.2M9.2 6.8v4.2" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+
   window.UI = {
     LINE_COLORS, SPEC_LABEL, SPEC_METRIC, ASSET_CLASS, STATUS, esc, num, fmtDate, fmtDateTime, specValue, lineName, lineChip, roleName,
-    loadingHTML, errorHTML, loadInto,
+    loadingHTML, errorHTML, loadInto, clearIcon,
     renderEventCard, renderDiffTable, renderKpis, renderBattlefields,
     openHandoffDialog, renderHandoffList, renderHandoffBoard, renderAiReport,
     renderLineChart, renderStack100, renderHBar, renderRangeChart, renderMockBanner,

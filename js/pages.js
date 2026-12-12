@@ -22,6 +22,8 @@
   const MAXPICK = (window.CompareCore || {}).MAX || 10;
   const picked = [];
   const pick = (id) => { if (picked.includes(id)) return false; if (picked.length >= MAXPICK) picked.shift(); picked.push(id); return true; };
+  // 一鍵清空：比較表與商品資料庫共用同一份清單，清空時回傳原本的內容給「復原」用
+  R.comparePicks = { clear: () => picked.splice(0), restore: (ids) => { picked.splice(0, picked.length, ...ids); } };
   const compareHref = (ids) => `#compare?ids=${ids.map(encodeURIComponent).join(",")}`;
 
   // ================= 事件詳細 =================
@@ -62,7 +64,7 @@
   // 其他頁面帶篩選條件進商品資料庫（例如競爭公司的「看全部」、利率頁的公司列）
   R.productFilter = (o) => Object.assign(pf, { q: "", company: "", line: "", follow: "", page: 1 }, o);
   R.ROUTES.products = (v) => {
-    v.innerHTML = `<div class="ph"><div class="ph-row"><h1>${t("商品資料庫")}</h1><a class="btn primary lg" id="pGo" href="#compare" role="button">${t("並排比較")}</a></div></div>
+    v.innerHTML = `<div class="ph"><div class="ph-row"><h1>${t("商品資料庫")}</h1><div class="p-acts"><a class="btn primary lg" id="pGo" href="#compare" role="button">${t("並排比較")}</a><button class="btn lg btn-clear" type="button" id="pClear" hidden>${U.clearIcon}${t("一鍵清空")}</button></div></div></div>
       <div class="filters pfilters">
         <div class="field f-q"><label for="pfQ">${t("關鍵字")}</label><input id="pfQ" type="search" value="${esc(pf.q)}" placeholder="${t("輸入商品名稱，例如：美元、變額年金")}"></div>
         <div class="field"><label for="pfCo">${t("公司")}</label><select id="pfCo"><option value="">${t("全部公司")}</option></select></div>
@@ -81,6 +83,11 @@
     v.querySelectorAll("[data-follow]").forEach((b) => (b.onclick = () => { pf.follow = b.dataset.follow; pf.page = 1; v.querySelectorAll("[data-follow]").forEach((x) => x.setAttribute("aria-pressed", String(x === b))); loadProducts(v); }));
     v.querySelector("#pPager").onclick = (e) => { const b = e.target.closest("[data-page]"); if (!b) return; pf.page = +b.dataset.page; loadProducts(v); v.querySelector("#pList").scrollIntoView({ block: "start", behavior: "smooth" }); };
     v.querySelector("#pGo").onclick = (e) => { if (picked.length < 2) e.preventDefault(); };
+    const redraw = () => { if (!v.querySelector("#pList")) return; v.querySelectorAll("[data-pick]").forEach((c) => (c.checked = picked.includes(c.dataset.pick))); updatePicked(v); };
+    v.querySelector("#pClear").onclick = () => {
+      const old = R.comparePicks.clear(); redraw();
+      R.toast(t("已清空 {n} 張商品", { n: old.length }), { label: t("復原"), fn: () => { R.comparePicks.restore(old); redraw(); } });
+    };
     loadProducts(v);
     updatePicked(v);
   };
@@ -91,6 +98,7 @@
     go.href = compareHref(picked);
     go.classList.toggle("disabled", n < 2);
     go.setAttribute("aria-disabled", String(n < 2));
+    v.querySelector("#pClear").hidden = !n;
   }
   function loadProducts(v) {
     const el = v.querySelector("#pList"), pager = v.querySelector("#pPager");

@@ -196,11 +196,13 @@
 
   // ---------- toast / sheet / modal ----------
   let toastTimer;
-  R.toast = (msg) => {
+  // act：提示上的按鈕，例如 { label: "復原", fn }；有按鈕時多停一下
+  R.toast = (msg, act) => {
     let t = document.querySelector(".toast");
     if (!t) { t = document.createElement("div"); t.className = "toast"; t.setAttribute("role", "status"); document.body.appendChild(t); }
     t.textContent = msg; t.hidden = false;
-    clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.hidden = true; }, 2600);
+    if (act) { const b = document.createElement("button"); b.type = "button"; b.textContent = act.label; b.onclick = () => { t.hidden = true; act.fn(); }; t.appendChild(b); }
+    clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.hidden = true; }, act ? 6000 : 2600);
   };
   const layer = () => document.getElementById("layer");
   let lastFocus = null;

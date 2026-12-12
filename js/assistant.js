@@ -171,7 +171,7 @@
   // ================= 執行 =================
   const say = (text, kind) => { log.push({ who: "bot", text, kind }); draw(); };
   const ctl = () => R.compareCtl;
-  const onCompare = () => R.current() === "compare" && ctl() && ctl().state().tab !== "dev";
+  const onCompare = () => R.current() === "compare" && ctl() && ctl().state().tab !== "dev" && !ctl().state().blank;
   let cat = null;
   const catalog = async () => cat || (cat = (await root.API.compareCatalog()).data);
   const names = (ids, list) => ids.map((id) => list.find((p) => p.id === id)).filter(Boolean);

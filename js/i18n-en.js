@@ -1190,6 +1190,7 @@ Object.assign(window.I18N_EN, {
   "瀏覽器儲存空間不足": "Browser storage is full",
   "只看差異": "Differences only", "只顯示差異": "Differences only", "字體大小": "Text size", "小": "Small", "大": "Large", "投影": "Present", "結束投影": "Exit presentation",
   "匯出": "Export", "PDF（A3 橫式）": "PDF (A3 landscape)", "AI 分析": "AI analysis", "取位與來源": "Rounding & sources",
+  "一鍵清空": "Clear all", "已清空 {n} 張商品": "Cleared {n} products", "復原": "Undo", "選 {n} 張以上商品開始比較": "Pick {n} or more products to compare", "再選 {n} 張就能比較": "Pick {n} more to compare",
   "加入": "Add", "沒有符合的項目": "No matches", "搜尋公司或商品名稱": "Search company or product", "搜尋標的名稱": "Search investments", "移除": "Remove",
   "條款未載明": "Not in policy terms", "第 {n} 年": "Year {n}", "這幾張的欄位都一樣": "These products are identical on every field",
   "原始數值": "Raw value", "單位": "Unit", "取位": "Rounding", "來源類別": "Source type", "來源": "Source", "頁碼": "Page", "資料日期": "Data date", "公式": "Formula",

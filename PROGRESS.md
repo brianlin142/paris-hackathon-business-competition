@@ -15,6 +15,13 @@
 
 ## 紀錄（新的在上）
 
+### 2026-12-12 AI 多接一家 NVIDIA（F75）
+- 原因：Gemini 免費方案每天只有 20 次主力模型，Groq 一分鐘 8,000 token 裝不下條款。使用者給了 NVIDIA 金鑰，要求試小模型。
+- 用工作台的真題比較 5 個模型：`thinkingmachines/inkling-2-mini` 一題 21–52 秒、挑 3–8 張、引用幾乎都查證通過，採用；nemotron 120B、glm-5.3-flash、minimax-m3.1-flash 常想超過 60 秒；nemotron bolt 會編原文。
+- `api/_ai/providers.js` 加 `nvidia`（Gemini 後、Groq 前）、`reasoning_effort: low`；換到別家時拿掉 Gemini 的簽章。工作台順序：主要模型 → 短任務備援 → Groq 最後；一次呼叫最多 60 秒（`totalMs`），卡住就換。
+- skill：問「最高、最低」時先看完全部候選的數字（修前會漏掉借款上限 60% 的商品）。「條款沒寫」多查列名的關鍵詞（修前 P412 的自動撥回被誤標成沒寫）。
+- **待辦（Brian）**：在 Vercel 專案 → Settings → Environment Variables 加 `NVIDIA_API_KEY`，再重新部署；如果有設 `AI_PROVIDERS`，要加上 `nvidia`。加之前正式網站照舊用 Gemini → Groq。
+
 ### 2026-12-12 比較表拿掉紅綠小三角形
 - 使用者回饋：格子前面的 ▲▼ 意義不明，刪掉。左上角切換「跟法巴比／最有利／最不利」的按鈕只管三角形，一起刪（`js/compare.js`、`index.html`、`js/i18n-en.js`）。`js/compare-core.js` 的 `best`、`worst`、`vs_base` 保留，agent 還在用。
 

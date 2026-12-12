@@ -4,7 +4,7 @@
 import { createApp, listen } from "./server/app.js";
 import { order as aiOrder } from "./api/_ai/providers.js";
 
-const HAS_KEY = aiOrder().length > 0; // GEMINI_API_KEY、GROQ_API_KEY、OLLAMA_API_KEY、ANTHROPIC_API_KEY 任一個（F42）
+const HAS_KEY = aiOrder().length > 0; // GEMINI_API_KEY、NVIDIA_API_KEY、GROQ_API_KEY、OLLAMA_API_KEY、ANTHROPIC_API_KEY 任一個（F42）
 const PROXY = HAS_KEY || process.env.AI_PROXY === "off" ? "" : (process.env.AI_PROXY || "https://product-intel-radar.vercel.app").replace(/\/$/, "");
 
 const server = await listen(createApp({ mode: "dev", aiProxy: PROXY }));

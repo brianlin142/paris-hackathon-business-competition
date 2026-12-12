@@ -157,17 +157,20 @@
 | F72 | **相似商品工作台**（使用者 2026-12-12 要求，取代 F65）：比較表欄頭商品名稱，滑鼠移上去出現「開啟條款原文」「尋找相似商品」；後者打開浮動視窗，以這張商品為基準。左邊勾選要相同的屬性（12 個，投資標的 7 個，程式馬上篩）或打字說需求（agent 判斷），可以只用一個或一起用；右邊列出符合的商品，可以拿掉，含基準最多 10 張；「建立比較表」。agent（skill `similar`）讀得到 248 張商品的條款全文（`data/clauses/text.json.br`，線上也有），自己解讀需求、挑商品、把勾選欄位沒有的性質逐張並排，放在比較表第一組「AI 讀條款」。程式查證：引用的原文要真的在條款裡、數字要在引用的原文裡，不過的不當事實顯示；點格子看原文、開 PDF 到那一頁。工具列「相似」選單、依職位的規則、自訂分類與分享拿掉 | P0 | 完成（2026-12-12，用真的 Gemini 試過） | CP17 通過；在 `#compare` 勾「險種」「幣別」「解約費用年限」按「建立比較表」→ 8 張；打「身故時保證拿回所繳保費」→ 比較表第一組列出各家保證什麼，點格子看得到條款原文 |
 | F73 | **爬蟲資料的更正**（使用者 2026-12-12 同意）：`real-data.js` 自動產生、不能手改，抽錯的值寫在 `js/data-fixes.js`，網頁、agent、工具讀完資料後套用，全站同一個數字。「提解／撥回」：法巴 110 張、凱基 39 張的條文寫的是「提減(撥回)」「資產提減」，爬蟲記成「無」，改成「有」（條文只寫收益分配的維持「無」）；富邦 18 張說明書寫「投資標的提解的運作」，也改成「有」。前收費用率取最高一級：富邦年年吉祥 15% → 60%、富邦外幣計價真豐利 4% → 5%、法巴繽紛人生 1.5% → 3%。值還是抽錯的那個值才改，爬蟲修好後自動不再生效 | P0 | 完成（2026-12-12） | CP18 通過；`#compare?ids=P400,P528,P596,P583` 提解／撥回都是「有」，P583 前收 60% |
 | F74 | **抓不到的保險公司 PDF 放在網站的檔案空間**（使用者 2026-12-12 同意）：正式網站連台灣人壽會逾時、富邦官網擋自動抓取，這兩家的原文跳轉打不開。台灣人壽條款 41 份、富邦說明書 18 份（共 43 MB）用 `tools/host_pdfs.mjs` 從本機上傳到 Vercel Blob，網址記在 `data/pdf-hosted.json`，`api/pdf.js` 先從那裡讀。`--remove` 可以全部刪掉 | P0 | 進行中（程式完成；等 Brian 上傳，步驟在 `部署說明.md`「檔案儲存」） | CP19 通過；正式網站 `/api/pdf?id=P635&doc=clause`、`/api/pdf?id=P579&doc=prospectus` 回 PDF |
+| F75 | **多一家模型供應商 NVIDIA**（使用者 2026-12-12 給金鑰要求試用）：Gemini 免費方案限流時改用 NVIDIA 上的小模型，Groq 每分鐘 8,000 token 裝不下條款。排在 Gemini 後、Groq 前；思考調低；工作台每次模型呼叫最多 60 秒，卡住就換下一個模型 | P0 | 完成（2026-12-12）；正式網站要在 Vercel 加 `NVIDIA_API_KEY` 才會用到 | `node tools/check_deploy.mjs` 的 AI 順序看得到 nvidia |
 
 **F36 `.env` 預留的名稱**（工程預設，可增加；完整清單與每個名稱的用途在 `.env.example`，第二份 F35 的名稱也合在裡面）：
 
 | 名稱 | 用途 |
 |---|---|
 | `GEMINI_API_KEY` | Google Gemini（主力，免費層；到 Google AI Studio 申請） |
+| `NVIDIA_API_KEY` | NVIDIA（第一備援，免費層；build.nvidia.com，F75） |
 | `GROQ_API_KEY` | Groq（備援，免費層；console.groq.com） |
 | `OLLAMA_API_KEY` | Ollama Cloud（既有；第二備援） |
 | `ANTHROPIC_API_KEY` | Claude（既有，選用） |
-| `AI_PROVIDERS` | 供應商順序，例如 `gemini,groq,ollama`；前一個失敗或 429 就換下一個 |
+| `AI_PROVIDERS` | 供應商順序，例如 `gemini,nvidia,groq,ollama`；前一個失敗或 429 就換下一個 |
 | `GEMINI_MODEL`、`GEMINI_MODEL_QUICK` | 主力模型、短任務模型（值等 Brian 在 AI Studio 看可用的免費模型再填） |
+| `NVIDIA_MODEL`、`NVIDIA_MODEL_QUICK` | NVIDIA 主力模型、短任務與備援模型 |
 | `GROQ_MODEL` | Groq 模型 |
 | `ACCESS_CODE` | 團隊密碼（既有） |
 | `AI_PROXY` | 既有：沒有金鑰時轉給已部署網站 |
@@ -186,7 +189,7 @@
 | 前端按需載入 | SheetJS 0.18.5、PptxGenJS 3.12.0、Mermaid 11.4.1、pdf.js 3.11.174（CDN） | 只有匯出、流程圖、PDF 預覽時才載入，首頁不變慢 |
 | 使用者資料 | 瀏覽器 localStorage／IndexedDB 當快取 | 沒有後端也能完整 demo |
 | AI 伺服器 | Vercel Function `api/ai.js`（Node.js ≥20，NDJSON 串流） | 金鑰只放伺服器；串流讓長報告邊產生邊顯示 |
-| AI 模型 | F42 起依 `AI_PROVIDERS` 順序（預設 Gemini → Groq → Ollama Cloud → Claude，只用有金鑰的），遇到 429 或錯誤自動換。Gemini `gemini-3.5-flash`（主力）／`gemini-3.1-flash-lite`（短任務）；Groq `openai/gpt-oss-120b`／`openai/gpt-oss-20b`；Ollama Cloud DeepSeek V4 Pro（報告）、GLM 5.3 Flash（短任務）、Kimi K3（讀圖）；Claude 當備用（不支援工具呼叫） | Ollama 模型是 2026-10-15 實測繁體中文品質與速度後挑選；Gemini、Groq 有免費層，agent 會呼叫模型很多次。Gemini、Groq 的預設模型 2026-11-27 用 `tools/probe_ai.mjs` 實測串流、工具呼叫、第二輪都可用（`gemini-flash-latest`、`gemini-3.8-flash` 當天 503 忙碌，`gemini-2.5-flash` 已 404）（工程預設） |
+| AI 模型 | F42 起依 `AI_PROVIDERS` 順序（預設 Gemini → NVIDIA → Groq → Ollama Cloud → Claude，只用有金鑰的），遇到 429 或錯誤自動換。Gemini `gemini-3.5-flash`（主力）／`gemini-3.1-flash-lite`（短任務）；NVIDIA `thinkingmachines/inkling-2-mini`（兩種任務都用）；Groq `openai/gpt-oss-120b`／`openai/gpt-oss-20b`；Ollama Cloud DeepSeek V4 Pro（報告）、GLM 5.3 Flash（短任務）、Kimi K3（讀圖）；Claude 當備用（不支援工具呼叫） | Ollama 模型是 2026-10-15 實測繁體中文品質與速度後挑選；Gemini、Groq 有免費層，agent 會呼叫模型很多次。Gemini、Groq 的預設模型 2026-11-27 用 `tools/probe_ai.mjs` 實測串流、工具呼叫、第二輪都可用（`gemini-flash-latest`、`gemini-3.8-flash` 當天 503 忙碌，`gemini-2.5-flash` 已 404）（工程預設） |
 | AI agent（規劃，F43–F51） | 單一 agent：`api/agent.js` 執行迴圈＋工具註冊表 `agent/tools/`＋skills `agent/skills/<名稱>/SKILL.md`＋程式查證 | 見第 10 節的架構原則：強的雲端模型用多代理團隊增益很小、token 多好幾倍；能用程式做的不用 agent |
 | 知識庫（規劃，F37–F41；只在本機） | `kb/`（Python 3 標準函式庫 `sqlite3`）建 `kb/data/kb.db`：SQLite FTS5 trigram 關鍵字索引＋本機 Ollama 的 embedding（工程預設 `bge-m3`）存在同一個檔案；`dev-server.js` 用 Node 內建 `node:sqlite` 讀 | 規模小，不用向量資料庫；中文不用斷詞。2026-11-27 實測 Python 3.10（SQLite 3.37.2）與 Node 24（SQLite 3.51.2）都支援 FTS5 trigram；`node:sqlite` 在 Node 24 仍標實驗性（會印警告） |
 | 帳號與團隊共享 | Vercel Function `api/acct.js`、`api/sync.js`＋Upstash Redis（REST） | 不用另外架伺服器；沒設資料庫時網站自動退回本機模式 |

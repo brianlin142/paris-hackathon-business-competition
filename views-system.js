@@ -121,7 +121,7 @@
         <section class="card" style="margin-top:14px"><div class="card-h"><h3>${T("各供應商")}</h3></div>${R.AI.providerLine() ? `<p class="small muted">${esc(R.AI.providerLine())}</p>` : ""}${Object.keys(a.byProvider || {}).length
           ? `<div class="tw"><table class="t"><thead><tr><th>${T("供應商")}</th><th>${T("次數")}</th><th>${T("輸入 tokens")}</th><th>${T("輸出 tokens")}</th><th>${T("自動切換")}</th></tr></thead><tbody>${Object.entries(a.byProvider).map(([id, p]) => `<tr><td>${esc(R.AI.providerLabel(id))}</td><td>${R.fmt(p.calls)}</td><td>${R.fmt(p.in)}</td><td>${R.fmt(p.out)}</td><td>${R.fmt(p.fallback)}</td></tr>`).join("")}</tbody></table></div>`
           : `<div class="empty">${T("還沒有即時 AI 的紀錄。")}</div>`}</section>
-        <p class="note" style="margin-top:8px">${T("此原型的 AI 透過團隊伺服器依序呼叫 Gemini、Groq、Ollama Cloud（前一家忙碌或失敗就自動換下一家）。上方次數只統計這個瀏覽器；各家的免費額度與費用請到各自的控制台查看。")}</p>`;
+        <p class="note" style="margin-top:8px">${T("此原型的 AI 透過團隊伺服器依序呼叫 Gemini、NVIDIA、Groq、Ollama Cloud（前一家忙碌或失敗就自動換下一家）。上方次數只統計這個瀏覽器；各家的免費額度與費用請到各自的控制台查看。")}</p>`;
       const by = Object.entries(a.by).sort((x, y) => y[1] - x[1]);
       if (by.length) R.hbar(R.$("#useC", el), by.map(([k, n]) => ({ label: k, value: n, color: "var(--accent)" })), { fmt: (x) => R.fmt(x) }); else R.$("#useC", el).innerHTML = `<div class="empty">${T("還沒有 AI 使用紀錄。試試首頁的「依我的角色用 AI 重新挑選」。")}</div>`;
     } else if (tab === "audit") {

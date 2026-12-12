@@ -3,7 +3,7 @@
 原生 JS 單頁網站＋7 支 Vercel Function（AI 代理、AI agent、帳號、團隊共享、檔案、知識庫、PDF 轉送），資料來自另一個 repo 的爬蟲匯出的靜態檔 `real-data.js`。
 
 - 最後更新：2026-12-12
-- 對應 commit：`f9c08f8`（PDF 轉送改從香港機房抓，已還原）之後的「PDF 可以從控制台上傳到任一個 Blob（F74）」這個 commit
+- 對應 commit：`28b1135`（PDF 可以從控制台上傳到任一個 Blob，F74）之後的「AI 多接一家 NVIDIA（F75）」這個 commit
 - 更新規則見文末。產品規格看 [README.md](README.md)，進度看 [PROGRESS.md](PROGRESS.md)。
 - 目標：只讀 README、PROGRESS、ARCHITECTURE 就能知道程式的最新狀況。
 
@@ -13,7 +13,7 @@
  瀏覽器（index.html＋*.js，hash 路由）
    │  localStorage／sessionStorage／IndexedDB（快取與個人資料）
    │
-   ├─ GET/POST /api/ai ──────────────────────────→ api/ai.js ──→ api/_ai/providers.js ──→ 依 AI_PROVIDERS 順序：Gemini → Groq → Ollama Cloud → Claude（前一家失敗自動換）
+   ├─ GET/POST /api/ai ──────────────────────────→ api/ai.js ──→ api/_ai/providers.js ──→ 依 AI_PROVIDERS 順序：Gemini → NVIDIA → Groq → Ollama Cloud → Claude（前一家失敗自動換）
    ├─ /api/v1/...（vercel.json 轉成 /api/acct?p=）────→ api/acct.js ─┐
    ├─ /api/v1/shared/...（轉成 /api/sync?p=）─────────→ api/sync.js ─┼→ api/_acct/store.js ──→ Upstash Redis（REST，中繼資料）
    ├─ /api/v1/files/...（轉成 /api/files?p=）─────────→ api/files.js ┘→ api/_files/blob.js ──→ 發上傳權杖、刪檔
@@ -29,7 +29,7 @@
 | 網頁 | 原生 HTML／CSS／JavaScript（無打包工具、無框架），手寫 SVG 圖表 | 根目錄 `index.html`、`*.js`，`js/` | 所有畫面、路由、本機狀態、示範回覆 |
 | 按需載入的函式庫 | SheetJS 0.18.5、PptxGenJS 3.12.0、Mermaid 11.4.1、pdf.js 3.11.174（CDN） | `core.js` 的 `R.LIB`、`R.loadScript`；`js/library.js` | Excel 匯出與讀取、PPT 匯出、流程圖、PDF 預覽 |
 | AI 代理 | Vercel Function，Node.js ≥20，NDJSON 串流 | `api/ai.js` | 藏金鑰、驗證團隊密碼、檢查訊息格式、串流回傳 |
-| 模型出口（F42） | Gemini、Groq 走 OpenAI 相容的 chat completions（SSE 串流）；Ollama Cloud 走原生 `/api/chat`；Claude 走 `@anthropic-ai/sdk` ^0.131.0 | `api/_ai/providers.js` | 供應商順序、挑模型、失敗自動換下一家、工具呼叫、記錄供應商／模型／token／耗時 |
+| 模型出口（F42） | Gemini、NVIDIA、Groq 走 OpenAI 相容的 chat completions（SSE 串流）；Ollama Cloud 走原生 `/api/chat`；Claude 走 `@anthropic-ai/sdk` ^0.131.0 | `api/_ai/providers.js` | 供應商順序、挑模型、失敗自動換下一家、工具呼叫、記錄供應商／模型／token／耗時 |
 | 帳號 API | Vercel Function，scrypt 密碼雜湊、HMAC 簽章 token | `api/acct.js` | 登入、個人資料、改密碼、管理員改權限與重設密碼、稽核 |
 | 團隊共享 API | Vercel Function，版本號增量同步 | `api/sync.js` | 聊天、任務、成員、圖表、上傳檔案、留言的跨電腦同步與可見範圍 |
 | 資料庫存取 | Upstash Redis REST（沒設定時可用記憶體 `ACCT_MEMORY=1`） | `api/_acct/store.js` | GET／SET／HASH／INCR 的薄包裝 |
@@ -68,7 +68,7 @@
 ├── api/              Vercel Function
 │   ├── _acct/        Redis 存取層、版本
 │   ├── _agent/       agent 執行迴圈、skill 載入、參數驗證、查證
-│   ├── _ai/          模型出口（Gemini、Groq、Ollama、Claude）
+│   ├── _ai/          模型出口（Gemini、NVIDIA、Groq、Ollama、Claude）
 │   ├── _kb/          知識庫檢索（讀 kb/data/kb.db）
 │   └── _files/       檔案儲存（Vercel Blob）
 ├── assets/           靜態檔
@@ -254,7 +254,7 @@
 | `.vscode/settings.json` | Claude Code 不套用 `.gitignore` |
 | `js/api.js` 的 `CONFIG` | `USE_MOCK`、`FASTAPI_BASE`、`SUPABASE_URL`、`SUPABASE_ANON_KEY`（都還沒用） |
 | `api/ai.js` 開頭常數 | `LIMITS`、`IMAGE_TYPES` |
-| `api/_ai/providers.js` 開頭常數 | `PROVIDERS`（各家預設模型：Gemini `gemini-3.5-flash`／`gemini-3.1-flash-lite`、Groq `openai/gpt-oss-120b`／`openai/gpt-oss-20b`、Ollama `deepseek-v4-pro:0813`／`glm-5.3-flash`／讀圖 `kimi-k3`、Claude `claude-opus-5-5`）、`DEFAULT_ORDER`、`OLLAMA_CHOICES`、`MAX_TOKENS` 16000、`FIRST_BYTE_MS` 30 秒（工程預設） |
+| `api/_ai/providers.js` 開頭常數 | `PROVIDERS`（各家預設模型：Gemini `gemini-3.5-flash`／`gemini-3.1-flash-lite`、NVIDIA `thinkingmachines/inkling-2-mini`（兩種任務都用）、Groq `openai/gpt-oss-120b`／`openai/gpt-oss-20b`、Ollama `deepseek-v4-pro:0813`／`glm-5.3-flash`／讀圖 `kimi-k3`、Claude `claude-opus-5-5`）、`DEFAULT_ORDER`、`OLLAMA_CHOICES`、`MAX_TOKENS` 16000、`FIRST_BYTE_MS` 30 秒（工程預設） |
 | `core.js` 的 `R.LIB` | CDN 函式庫網址與版本 |
 | `js/files.js` 的 `BLOB_CLIENT` | `@vercel/blob@2.9.0/client` 的 jsdelivr 網址 |
 | `api/files.js` 的 `MAX_FILE`、`api/sync.js` 的 `PAGE_ITEMS`、`PAGE_BYTES`、`MAX_BYTES` | 單檔 10MB、每批 500 筆或 1MB、各集合單筆上限（工程預設） |
@@ -269,8 +269,9 @@
 | `OLLAMA_MODEL`、`OLLAMA_MODEL_QUICK`、`OLLAMA_MODEL_VISION` | 覆寫報告／短任務／讀圖模型 | `api/_ai/providers.js` |
 | `OLLAMA_MODELS` | 覆寫使用者可選的模型清單（`id\|名稱\|說明,…`） | `api/_ai/providers.js` |
 | `OLLAMA_MODEL_TRANSLATE` | 覆寫資料翻譯用的模型 | `tools/translate-data.mjs` |
-| `AI_PROVIDERS` | 供應商順序（逗號分隔，例如 `gemini,groq,ollama`）；沒設時 `gemini,groq,ollama,anthropic`；只用有金鑰的 | `api/_ai/providers.js`、`dev-server.js`（任一家有金鑰就不轉發） |
+| `AI_PROVIDERS` | 供應商順序（逗號分隔，例如 `gemini,nvidia,groq,ollama`）；沒設時 `gemini,nvidia,groq,ollama,anthropic`；只用有金鑰的 | `api/_ai/providers.js`、`dev-server.js`（任一家有金鑰就不轉發） |
 | `GEMINI_API_KEY`、`GEMINI_MODEL`、`GEMINI_MODEL_QUICK` | Gemini 金鑰、主力與短任務模型（預設 `gemini-3.5-flash`、`gemini-3.1-flash-lite`） | `api/_ai/providers.js` |
+| `NVIDIA_API_KEY`、`NVIDIA_MODEL`、`NVIDIA_MODEL_QUICK` | NVIDIA 金鑰、主力與短任務模型（預設都是 `thinkingmachines/inkling-2-mini`，F75） | `api/_ai/providers.js` |
 | `GROQ_API_KEY`、`GROQ_MODEL` | Groq 金鑰與模型（沒設時主力 `openai/gpt-oss-120b`、短任務 `openai/gpt-oss-20b`；設了兩種任務都用它） | `api/_ai/providers.js` |
 | `OLLAMA_HOST`、`EMBED_MODEL` | 本機 Ollama 位址（預設 `http://localhost:11434`）、embedding 模型（預設 `bge-m3`）（知識庫，只在本機） | `kb/config.py`、`api/_kb/search.js` |
 | `CRAWLER_DB_PATH` | 爬蟲 `intel.db` 路徑（預設 `../Market-Insight-Platform/data/intel.db`，相對網站 repo） | `kb/config.py` |
@@ -346,8 +347,8 @@
 | `node tools/test_files.mjs` | 聊天與檔案同步（README變更_20261127 第 5 節）：用 `vm` 載入真的 `js/files.js`、`js/collab.js`、`js/sync.js`，`fetch` 接到真的 `api/acct.js`、`api/sync.js`、`api/files.js`（記憶體資料庫與 Blob），localStorage 是有容量上限的假實作。CS01 訊息寫入伺服器與「未送出」、CS02 清空本機後歷史仍在、CS03 另一個帳號拉得到與私訊範圍、CS04 回應不含檔案內容、CS05 1,200 則分批、CS06 10MB 上限、CS07 檔案權限、CS08 503／離線後重試不重複與狀態顯示、CS09 舊資料搬移，加上 localStorage 塞滿的回歸測試，共 45 項 |
 | `node tools/test_deploy.mjs` | 版本與部署檢查（README變更第二份第 5 節）：DP01 `GET /api/ai` 帶 `version`（有 `VERCEL_GIT_COMMIT_SHA` 時前 7 碼、沒有時 `dev`、原有欄位不變）、DP02 `auth/status` 同上（另測 CLI 部署回 `cli`）、DP03 用假的 fetch 檢查 `check_deploy.mjs` 的判讀（全部接上、全部沒接、連不上、版本不是最新、沒設團隊密碼）、DP04 伺服器版（預設清單、連不到不算問題、部署位置、正式與伺服器版本比對），共 20 項，不需要網路 |
 | `node tools/check_deploy.mjs` | 線上兩個網址的實際狀態（要網路；只讀） |
-| `node tools/test_agent.mjs` | agent（F43–F45）：每個工具的單元測試（回傳帶網站編號）、AG01 未註冊工具與參數不合 schema 不執行、AG02 預算上限（12 次、6 萬 token、同一輪超過的不執行、最後一輪不給工具）、AG03 資料區與寫入工具只存草稿、AG05 查證（不存在的編號、找不到的數字、有數字沒出處；跑完 agent 會送 `verify` 事件）、SK01 skill 載入驗證（未註冊工具、缺欄位、輸出格式不存在、repo 裡的 SKILL.md 全部通過）、SK02 按需載入（初始只有名稱與描述、`use_skill` 後才有全文、工具範圍縮小、使用者直接選 skill）、中途換供應商（跳過 Gemini、沿用上一輪的供應商、已查到資料後失敗改交目前結果）、`api/agent.js` 的 `GET` 與 NDJSON 串流、400／401／503；全形出處統一、標題不查證；F47、F48（`reg_impact_products`、`final.data` 附比較表、`brief` 查證所有文字欄位、新 skill 都通過驗證、系統提示有日期）；429 等一下再試（`retryAfterOf`、≤20 秒才等）。模型出口（README變更第三份第 6 節）：供應商順序（只有 Ollama 金鑰時跟改版前一樣、`AI_PROVIDERS`、沒金鑰跳過）；AG04 429、金鑰錯、503／500、連不上、逾時都換下一家，全部失敗回第一家的代碼，已送出文字後不換；模型選擇（短任務、使用者選的那家先試、舊的 Ollama id、有圖片跳過 Groq）；工具呼叫（分段參數、Gemini thought_signature 帶回、Ollama 原生格式、要工具時跳過 Claude）；`api/ai.js` 的 `GET` 欄位與不含金鑰、`POST` 串流格式不變與最後一行的供應商資訊、400／401／503 照舊；Gemini 並行工具呼叫的簽章、同一家備援模型與逾時不再試。共 99 項，用假的模型與假的 fetch |
-| `node tools/test_compare.mjs` | 比較表核心（`js/compare-core.js`、`agent/tools/compare.js`）：CP01 取位（台幣、外幣不同位數、原始值不變、負數與極小極大值）、CP02 逐年解約費率（固定種子、遞減、收取年限一致）、CP03 break-even 與「10 年內未達」、CP04 缺資料不參與 ▲▼、CP05 來源類別（R20）、CP06 找同類（依職位的規則已拿掉）、CP07 上限 10 張、CP08 差異與最有利最不利、CP09 投資標的、CP10 agent 工具與網頁同一份數字、CP11 小助手的規則解析（`js/assistant.js` 的 `parse()`，含「我們」「加值」「字體大小」等容易誤判的說法）、CP12 條款 PDF（`tools/extract_clauses.mjs` 的直式／橫式／跨頁／相容字／不解析的表、條文頁碼；核心用條款附表與頁碼、說明書只在 `status` 是 ok 時用、break-even 用了附表才連 PDF；`clauses.json` 每張表第 1 年等於爬蟲的上限；agent 與網頁同一份）、CP13 原文段落的螢光底（`locate()` 跨頁、不畫頁尾；`clauses.json` 的 `hl`；核心帶 `source.hl`）與 `api/pdf.js` 只送清單上的檔、CP14 投資標的找同類（錯誤、agent 同一份），CP15 後收費用（F70：各公司寫法、分級、定額、「無」／沒列／讀不出來分開、取位、來源、匯出、真資料），CP16 其他條款欄位的原文（F71：三種條文寫法、對不上值就不給、`quotes.json` 的頁碼與螢光底與 PDF 清單、前收費率與幣別），CP17 相似商品工作台（F72：勾選篩選、條款全文搜尋與閱讀、原文與數字查證、AI 讀條款那一組、匯出、假模型走完整條 agent 路），CP18 爬蟲資料的更正（F73：只動名單上的商品、爬蟲修好就不再改、原文對得上、網頁與 agent 一樣），CP19 放在檔案空間的 PDF（F74），加上匯出與找公司／險種，共 193 項 |
+| `node tools/test_agent.mjs` | agent（F43–F45）：每個工具的單元測試（回傳帶網站編號）、AG01 未註冊工具與參數不合 schema 不執行、AG02 預算上限（12 次、6 萬 token、同一輪超過的不執行、最後一輪不給工具）、AG03 資料區與寫入工具只存草稿、AG05 查證（不存在的編號、找不到的數字、有數字沒出處；跑完 agent 會送 `verify` 事件）、SK01 skill 載入驗證（未註冊工具、缺欄位、輸出格式不存在、repo 裡的 SKILL.md 全部通過）、SK02 按需載入（初始只有名稱與描述、`use_skill` 後才有全文、工具範圍縮小、使用者直接選 skill）、中途換供應商（跳過 Gemini、沿用上一輪的供應商、已查到資料後失敗改交目前結果）、`api/agent.js` 的 `GET` 與 NDJSON 串流、400／401／503；全形出處統一、標題不查證；F47、F48（`reg_impact_products`、`final.data` 附比較表、`brief` 查證所有文字欄位、新 skill 都通過驗證、系統提示有日期）；429 等一下再試（`retryAfterOf`、≤20 秒才等）。模型出口（README變更第三份第 6 節）：供應商順序（只有 Ollama 金鑰時跟改版前一樣、`AI_PROVIDERS`、沒金鑰跳過）；AG04 429、金鑰錯、503／500、連不上、逾時都換下一家，全部失敗回第一家的代碼，已送出文字後不換；模型選擇（短任務、使用者選的那家先試、舊的 Ollama id、有圖片跳過 Groq）；工具呼叫（分段參數、Gemini thought_signature 帶回、Ollama 原生格式、要工具時跳過 Claude）；`api/ai.js` 的 `GET` 欄位與不含金鑰、`POST` 串流格式不變與最後一行的供應商資訊、400／401／503 照舊；Gemini 並行工具呼叫的簽章、同一家備援模型與逾時不再試；NVIDIA 的順序與參數、卡住換下一家（F75）。共 104 項，用假的模型與假的 fetch |
+| `node tools/test_compare.mjs` | 比較表核心（`js/compare-core.js`、`agent/tools/compare.js`）：CP01 取位（台幣、外幣不同位數、原始值不變、負數與極小極大值）、CP02 逐年解約費率（固定種子、遞減、收取年限一致）、CP03 break-even 與「10 年內未達」、CP04 缺資料不參與 ▲▼、CP05 來源類別（R20）、CP06 找同類（依職位的規則已拿掉）、CP07 上限 10 張、CP08 差異與最有利最不利、CP09 投資標的、CP10 agent 工具與網頁同一份數字、CP11 小助手的規則解析（`js/assistant.js` 的 `parse()`，含「我們」「加值」「字體大小」等容易誤判的說法）、CP12 條款 PDF（`tools/extract_clauses.mjs` 的直式／橫式／跨頁／相容字／不解析的表、條文頁碼；核心用條款附表與頁碼、說明書只在 `status` 是 ok 時用、break-even 用了附表才連 PDF；`clauses.json` 每張表第 1 年等於爬蟲的上限；agent 與網頁同一份）、CP13 原文段落的螢光底（`locate()` 跨頁、不畫頁尾；`clauses.json` 的 `hl`；核心帶 `source.hl`）與 `api/pdf.js` 只送清單上的檔、CP14 投資標的找同類（錯誤、agent 同一份），CP15 後收費用（F70：各公司寫法、分級、定額、「無」／沒列／讀不出來分開、取位、來源、匯出、真資料），CP16 其他條款欄位的原文（F71：三種條文寫法、對不上值就不給、`quotes.json` 的頁碼與螢光底與 PDF 清單、前收費率與幣別），CP17 相似商品工作台（F72：勾選篩選、條款全文搜尋與閱讀、原文與數字查證、AI 讀條款那一組、匯出、假模型走完整條 agent 路），CP18 爬蟲資料的更正（F73：只動名單上的商品、爬蟲修好就不再改、原文對得上、網頁與 agent 一樣），CP19 放在檔案空間的 PDF（F74），加上匯出與找公司／險種，共 194 項 |
 | `node tools/test_kb.mjs` | 知識庫檢索 API（F41）：用 `python3` 的 `kb.index` 建小型 `kb.db`，檢查 Node 端 `api/_kb/search.js` 跟 Python 端的結果一致（5 個查詢＋篩選）、KB05 RRF、KB04 商品全名第一、條款頁碼、沒有向量時只用關鍵字並標示；`api/kb.js` 的 `search`、`doc`、404、400、團隊密碼、在 Vercel 上與沒有知識庫時回 `local_only`。共 18 項 |
 | `python3 -m unittest discover -s kb/tests -t .` | 知識庫（README變更第三份第 6 節）：KB01 假 `intel.db` 建兩次第二次 0 筆、改一筆只重做那一筆、來源對照（網址相同帶網站編號、不重複收、非保險業不收、舊新聞照網址抓全文、條款對到網站商品）、抓不到全文退回摘要並記原因、沒有模型時下次補知識卡；KB02 知識卡驗證（原文沒有的數字、不在清單的公司／戰場／類別丟掉、長度上限、資料區）；KB03 切段（段落上限、出處路徑、條款依條文帶頁碼、太長分部分）；KB04 混合檢索（商品全名第一、條款頁碼、向量服務關閉時只用關鍵字、假向量的混合排序）；KB05 RRF 跟手算一致；抓網頁（robots.txt、同網域間隔 3 秒、快取）；真資料發現的問題（Big5 網頁解碼、`<pre>` 內文、`stats()` 在新版 SQLite）。共 25 項，不需要網路、模型、Ollama |
 | `node --env-file=.env tools/probe_ai.mjs` | 實際呼叫各家模型（要網路、花額度；只印結果） |

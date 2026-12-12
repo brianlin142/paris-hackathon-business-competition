@@ -59,6 +59,9 @@ export function numsOf(s) {
 const claimed = (s) => numsOf(String(s || "").normalize("NFKC").replace(PCT, (_, x) => ` ${cn(x)}% `).replace(CJK, " "));
 const numbersOk = (value, source) => { const have = new Set(numsOf(source)); return claimed(value).every((n) => have.has(n)); };
 
+// 列名本身的關鍵詞也要查（「自動撥回機制」→ 撥回）：模型給的說法可能太窄
+const GENERIC = /自動|機制|條件|方式|規則|規定|期限|期間|費用|費率|比例|金額|上限|下限|門檻|處理|程序|影響|給付|主動|最高|最低|次數|時點|範圍|有無|[^\p{Script=Han}]+/gu;
+export const labelTerms = (label) => String(label || "").normalize("NFKC").split(GENERIC).filter((x) => x && x.length >= 2);
 const NONE = /^(無|沒有|未提及|未載明|條款未載明|條款沒寫|none|no|n\/a|not (stated|mentioned|specified))[。.]?$/i;
 export function finish(res, { kind, base, scope, evidence }) {
   const arr = (x) => (Array.isArray(x) ? x.filter((y) => y && typeof y === "object") : []);
@@ -84,7 +87,7 @@ export function finish(res, { kind, base, scope, evidence }) {
       if (!c) continue;                                                        // agent 沒比這一張：畫面顯示「未比對」
       const value = String(c.value || "").trim();
       if (!value || NONE.test(value)) {                                        // 「條款沒寫」也要查證：這個性質的說法在全文裡一個都找不到才算，不然是 AI 沒讀到
-        const gone = terms.length > 0 && !searchDoc(id, terms);
+        const gone = terms.length > 0 && !searchDoc(id, terms.concat(labelTerms(r.label)));
         cells[id] = { status: gone ? "absent" : "unverified" };
         if (!gone) flagged.push({ id, problem: `「${r.label}」說條款沒寫，但沒有查證過` });
         continue;

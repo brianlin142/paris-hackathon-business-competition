@@ -305,7 +305,7 @@
     }
     R.save(); R.renderAIChip();
   };
-  const ERR = { rate_limited: "AI 請求太頻繁或已達用量上限，請稍後再試。", overloaded: "AI 服務目前忙碌中，請稍後再試。", server_auth: "伺服器的 AI 金鑰無效，請管理者檢查 GEMINI_API_KEY、GROQ_API_KEY、OLLAMA_API_KEY（或 ANTHROPIC_API_KEY）。", no_credit: "AI 供應商的額度用完了，請管理者加值或換一家供應商。", timeout: "AI 太久沒有回應，請再試一次。", refused: "AI 無法處理這段內容，請換個說法。", bad_request: "內容太長或格式有誤，請縮短後再試。", invalid_json: "AI 回覆格式無法解析，請再試一次。", empty_completion: "AI 沒有產生內容，請簡化問題。", upstream_error: "連線中斷，請再試一次。" };
+  const ERR = { rate_limited: "AI 請求太頻繁或已達用量上限，請稍後再試。", overloaded: "AI 服務目前忙碌中，請稍後再試。", server_auth: "伺服器的 AI 金鑰無效，請管理者檢查 GEMINI_API_KEY、NVIDIA_API_KEY、GROQ_API_KEY、OLLAMA_API_KEY（或 ANTHROPIC_API_KEY）。", no_credit: "AI 供應商的額度用完了，請管理者加值或換一家供應商。", timeout: "AI 太久沒有回應，請再試一次。", refused: "AI 無法處理這段內容，請換個說法。", bad_request: "內容太長或格式有誤，請縮短後再試。", invalid_json: "AI 回覆格式無法解析，請再試一次。", empty_completion: "AI 沒有產生內容，請簡化問題。", upstream_error: "連線中斷，請再試一次。" };
   const toImage = (file) => new Promise((res, rej) => {
     if (file.size > 3 * 1024 * 1024) return rej({ code: "image_too_large" });
     const fr = new FileReader();

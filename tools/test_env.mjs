@@ -33,7 +33,7 @@ const names = ex.map((e) => e.name);
 check(".env.example 名稱不重複", new Set(names).size === names.length);
 check(".env.example 每個名稱都有一行用途說明", ex.every((e) => e.desc.length > 4), ex.filter((e) => e.desc.length <= 4).map((e) => e.name).join(", "));
 check(".env.example 所有值都是空的（R1）", [...filledNames(exText).values()].every((v) => v === false));
-const need = ["GEMINI_API_KEY", "GROQ_API_KEY", "OLLAMA_API_KEY", "ANTHROPIC_API_KEY", "AI_PROVIDERS", "GEMINI_MODEL", "GEMINI_MODEL_QUICK", "GROQ_MODEL",
+const need = ["GEMINI_API_KEY", "NVIDIA_API_KEY", "NVIDIA_MODEL", "NVIDIA_MODEL_QUICK", "GROQ_API_KEY", "OLLAMA_API_KEY", "ANTHROPIC_API_KEY", "AI_PROVIDERS", "GEMINI_MODEL", "GEMINI_MODEL_QUICK", "GROQ_MODEL",
   "ACCESS_CODE", "AI_PROXY", "OLLAMA_HOST", "EMBED_MODEL", "CRAWLER_DB_PATH", "KB_DB_PATH", // 第三份 F36
   "OLLAMA_MODEL", "OLLAMA_MODEL_QUICK", "OLLAMA_MODEL_VISION", "OLLAMA_MODELS", "KV_REST_API_URL", "KV_REST_API_TOKEN", "AUTH_SECRET", "BLOB_READ_WRITE_TOKEN"]; // 第二份 F35
 const lack = need.filter((n) => !names.includes(n));

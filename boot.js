@@ -87,7 +87,7 @@
       <p class="note">${T("本瀏覽器累計 AI 呼叫")} ${S.ai.calls} ${T("次，可在「後台管理 › AI 用量」查看。")}</p>${AI.needCode ? `<div class="row"><button class="btn" id="aiOut">${T("登出（清除這台裝置的密碼）")}</button></div>` : ""}`
     : AI.server && AI.needCode
     ? `<p>${T("目前是")}<b>${T("示範模式")}</b>${T("。輸入團隊密碼後，所有 AI 功能都會改為即時產生；密碼只會存在這個瀏覽器。")}</p><form class="row" id="aiForm"><input type="password" id="aiCode" placeholder="${T("團隊密碼")}" autocomplete="current-password" style="flex:1;min-width:0"><button class="btn primary" type="submit">${T("登入")}</button></form><p class="note" id="aiMsg"></p>`
-    : `<p>${T("目前是")}<b>${T("示範模式")}</b>${T("：沒有連上 AI 伺服器，AI 功能會顯示預先產生的示範回覆（畫面會標示「示範回覆」）。")}</p><p class="note">${AI.server ? "" : T("部署到 Vercel 並設定 GEMINI_API_KEY、GROQ_API_KEY 或 OLLAMA_API_KEY（任一個）後，AI 功能就會改為即時產生。直接用瀏覽器打開 index.html 時只能使用示範模式。")}</p>`,
+    : `<p>${T("目前是")}<b>${T("示範模式")}</b>${T("：沒有連上 AI 伺服器，AI 功能會顯示預先產生的示範回覆（畫面會標示「示範回覆」）。")}</p><p class="note">${AI.server ? "" : T("部署到 Vercel 並設定 GEMINI_API_KEY、NVIDIA_API_KEY、GROQ_API_KEY 或 OLLAMA_API_KEY（任一個）後，AI 功能就會改為即時產生。直接用瀏覽器打開 index.html 時只能使用示範模式。")}</p>`,
     mount: (el) => {
       const f = el.querySelector("#aiForm");
       if (f) {

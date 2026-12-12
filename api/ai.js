@@ -1,7 +1,7 @@
 /* api/ai.js — AI 代理伺服器（Vercel Function）
  * 前端把 prompt 送到這裡，這裡用藏在環境變數裡的 API 金鑰呼叫模型，再把文字以串流回傳。
- * 模型呼叫都經過 api/_ai/providers.js（F42）：依 AI_PROVIDERS 的順序（沒設時 gemini,groq,ollama,anthropic）用有金鑰的供應商，
- * 前一家失敗或 429 就換下一家。金鑰：GEMINI_API_KEY、GROQ_API_KEY、OLLAMA_API_KEY、ANTHROPIC_API_KEY。
+ * 模型呼叫都經過 api/_ai/providers.js（F42）：依 AI_PROVIDERS 的順序（沒設時 gemini,nvidia,groq,ollama,anthropic）用有金鑰的供應商，
+ * 前一家失敗或 429 就換下一家。金鑰：GEMINI_API_KEY、NVIDIA_API_KEY、GROQ_API_KEY、OLLAMA_API_KEY、ANTHROPIC_API_KEY。
  * ACCESS_CODE（團隊密碼，建議設定）
  * 回傳格式（NDJSON，一行一個 JSON）：{"t":"文字片段"} … 最後 {"done":true,"stop":"end_turn","provider","model","usage","ms","fallback"} 或 {"error":"代碼"}
  */

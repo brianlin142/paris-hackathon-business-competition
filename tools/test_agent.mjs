@@ -1,13 +1,13 @@
 /* tools/test_agent.mjs — 模型出口與 agent 的測試（不需要網路、不花額度）：node tools/test_agent.mjs
  * 對應 docs/changes/README變更_20261127_第三份_知識庫與Agent.md 第 6 節。目前：AG04 供應商切換＋模型出口（F42）的其他行為。
  * AG01–AG03、AG05、SK01、SK02 之後做 F43–F45 時加在這裡。全部用假的 fetch（固定腳本）。 */
-for (const k of ["AI_PROVIDERS", "GEMINI_API_KEY", "GEMINI_MODEL", "GEMINI_MODEL_QUICK", "GROQ_API_KEY", "GROQ_MODEL", "OLLAMA_API_KEY", "OLLAMA_MODEL", "OLLAMA_MODEL_QUICK", "OLLAMA_MODEL_VISION", "OLLAMA_MODELS", "ANTHROPIC_API_KEY", "ACCESS_CODE"]) delete process.env[k];
+for (const k of ["AI_PROVIDERS", "GEMINI_API_KEY", "GEMINI_MODEL", "GEMINI_MODEL_QUICK", "NVIDIA_API_KEY", "NVIDIA_MODEL", "NVIDIA_MODEL_QUICK", "GROQ_API_KEY", "GROQ_MODEL", "OLLAMA_API_KEY", "OLLAMA_MODEL", "OLLAMA_MODEL_QUICK", "OLLAMA_MODEL_VISION", "OLLAMA_MODELS", "ANTHROPIC_API_KEY", "ACCESS_CODE"]) delete process.env[k];
 const P = await import("../api/_ai/providers.js");
 const ai = await import("../api/ai.js");
 
 let pass = 0, bad = 0;
 const check = (name, cond, extra = "") => { if (cond) { pass++; console.log("✓", name); } else { bad++; console.log("✗", name, extra); } };
-const keys = (o) => { for (const k of ["GEMINI_API_KEY", "GROQ_API_KEY", "OLLAMA_API_KEY", "ANTHROPIC_API_KEY", "AI_PROVIDERS"]) delete process.env[k]; Object.assign(process.env, o); };
+const keys = (o) => { for (const k of ["GEMINI_API_KEY", "NVIDIA_API_KEY", "GROQ_API_KEY", "OLLAMA_API_KEY", "ANTHROPIC_API_KEY", "AI_PROVIDERS"]) delete process.env[k]; Object.assign(process.env, o); };
 const FAKE = { GEMINI_API_KEY: "fake-gem-111", GROQ_API_KEY: "fake-groq-222", OLLAMA_API_KEY: "fake-oll-333" };
 console.log = ((log) => (...a) => { if (!String(a[0]).startsWith("[ai]")) log(...a); })(console.log); // 安靜：不印每次呼叫的紀錄
 console.error = () => {};
@@ -21,7 +21,7 @@ const err = (status, body) => new Response(JSON.stringify(body || { error: { mes
 let calls = [];
 const route = (handlers) => { calls = []; globalThis.fetch = async (url, init = {}) => {
   const body = init.body ? JSON.parse(init.body) : null;
-  const who = url.includes("generativelanguage") ? "gemini" : url.includes("groq") ? "groq" : url.includes("ollama.com") ? "ollama" : "other";
+  const who = url.includes("generativelanguage") ? "gemini" : url.includes("nvidia") ? "nvidia" : url.includes("groq") ? "groq" : url.includes("ollama.com") ? "ollama" : "other";
   calls.push({ who, url, body, auth: (init.headers || {}).authorization });
   const h = handlers[who];
   if (!h) throw new TypeError("fetch failed");
@@ -40,6 +40,22 @@ keys({ GROQ_API_KEY: "x", AI_PROVIDERS: "gemini,groq" });
 check("順序：AI_PROVIDERS 裡沒有金鑰的供應商跳過", P.order().join() === "groq");
 keys({});
 check("順序：沒有任何金鑰 → 空的", P.order().length === 0);
+
+// ---------- F75 NVIDIA ----------
+keys({ ...FAKE, NVIDIA_API_KEY: "fake-nv-444" });
+check("F75 有 NVIDIA 金鑰：排在 Gemini 後、Groq 前", P.order().join() === "gemini,nvidia,groq,ollama");
+route({ gemini: () => err(429), nvidia: () => openaiText("回答") });
+let nv = await P.complete({ messages: msgs });
+check("F75 Gemini 限流 → 換 NVIDIA，帶 max_tokens 與低思考", nv.provider === "nvidia" && calls[1].body.reasoning_effort === "low" && calls[1].body.max_tokens === P.MAX_TOKENS && calls[0].body.reasoning_effort === undefined && calls[1].auth === "Bearer fake-nv-444");
+const stall = (b, init) => new Response(new ReadableStream({ start(c) { c.enqueue(new TextEncoder().encode(": 還在想\n\n")); init.signal.addEventListener("abort", () => c.error(Object.assign(new Error("aborted"), { name: "AbortError" }))); } }), { status: 200 });
+route({ gemini: stall, nvidia: () => openaiText("接手") });
+nv = await P.complete({ messages: msgs, totalMs: 80 });
+const order4 = P.plan({ tools: [{ name: "a" }], backup: true }).map((x) => x.model).join();
+check("F75 工作台的順序：主要模型 → 備援 → Groq（裝不下條款）最後", order4 === ["gemini-3.5-flash", "thinkingmachines/inkling-2-mini", "deepseek-v4-pro:0813", "gemini-3.1-flash-lite", "glm-5.3-flash", "openai/gpt-oss-120b", "openai/gpt-oss-20b"].join(), order4);
+route({ gemini: () => err(429), nvidia: () => openaiText("好") });
+await P.complete({ messages: [{ role: "assistant", content: "", tool_calls: [{ id: "x", type: "function", function: { name: "a", arguments: "{}" }, extra_content: { google: { thought_signature: "S" } } }] }, { role: "tool", tool_call_id: "x", content: "{}" }] });
+check("F75 換到別家時拿掉 Gemini 的簽章，送給 Gemini 的照舊", calls[0].body.messages[0].tool_calls[0].extra_content && !calls[1].body.messages[0].tool_calls[0].extra_content);
+check("F75 開始回應後卡住：超過 totalMs 就換下一家", nv.provider === "nvidia" && nv.text === "接手" && nv.attempts[0].code === "timeout", JSON.stringify(nv.attempts));
 
 // ---------- AG04 供應商切換 ----------
 keys(FAKE);

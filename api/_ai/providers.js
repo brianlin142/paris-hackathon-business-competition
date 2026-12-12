@@ -1,7 +1,7 @@
 /* api/_ai/providers.js — 模型出口（F42）：所有模型呼叫都經過這裡。
- * 依 AI_PROVIDERS 的順序（沒設時 gemini,groq,ollama,anthropic）挑「有金鑰的」供應商；
+ * 依 AI_PROVIDERS 的順序（沒設時 gemini,nvidia,groq,ollama,anthropic）挑「有金鑰的」供應商；
  * 前一家失敗（429、5xx、金鑰錯、連不上、逾時…）而且還沒送出任何文字時，自動換下一家。
- * 支援工具呼叫（給 api/agent.js）：Gemini、Groq 用 OpenAI 相容介面，Ollama 用原生 /api/chat；Claude 目前不支援工具。
+ * 支援工具呼叫（給 api/agent.js）：Gemini、NVIDIA、Groq 用 OpenAI 相容介面，Ollama 用原生 /api/chat；Claude 目前不支援工具。
  * 訊息格式統一用 OpenAI 的寫法：{role:"system"|"user"|"assistant"|"tool", content, tool_calls?, tool_call_id?, name?}
  * 回傳 { text, toolCalls:[{id,name,args}], stop, provider, model, usage:{in,out}, ms, attempts }；失敗 throw { code, attempts }。 */
 import Anthropic from "@anthropic-ai/sdk";
@@ -15,16 +15,24 @@ const EFFORT = { quick: "low", default: "medium" };
 // 預設模型：2026-11-27 用 tools/probe_ai.mjs 實測工具呼叫與串流可用（見 docs/plan-知識庫與Agent.md）
 export const PROVIDERS = {
   gemini: {
-    label: "Google Gemini", kind: "openai", keyEnv: "GEMINI_API_KEY", tools: true, vision: true,
+    label: "Google Gemini", kind: "openai", keyEnv: "GEMINI_API_KEY", tools: true, vision: true, signed: true, // signed：工具呼叫帶 thought_signature
     base: "https://generativelanguage.googleapis.com/v1beta/openai",
     model: () => env("GEMINI_MODEL") || "gemini-3.5-flash",          // 實測：串流、工具呼叫、第二輪都可用
     quick: () => env("GEMINI_MODEL_QUICK") || "gemini-3.1-flash-lite", // gemini-flash-latest、3.8-flash 當天 503 忙碌；2.5-flash 已 404
   },
   groq: {
-    label: "Groq", kind: "openai", keyEnv: "GROQ_API_KEY", tools: true, vision: false,
+    label: "Groq", kind: "openai", keyEnv: "GROQ_API_KEY", tools: true, vision: false, small: true, // small：每分鐘 token 少，長內容會被拒
     base: "https://api.groq.com/openai/v1",
     model: () => env("GROQ_MODEL") || "openai/gpt-oss-120b",
     quick: () => env("GROQ_MODEL") || "openai/gpt-oss-20b",
+  },
+  nvidia: {
+    label: "NVIDIA", kind: "openai", keyEnv: "NVIDIA_API_KEY", tools: true, vision: false,
+    extra: { max_tokens: MAX_TOKENS, reasoning_effort: "low" }, // 不給 max_tokens 有的模型會被切短；不調低思考每次要 10–60 秒（2026-12-12 實測）
+    base: "https://integrate.api.nvidia.com/v1",
+    // 2026-12-12 用工作台的真題比過：inkling-2-mini 一題 21–52 秒、引用幾乎都對；nemotron 120B、glm-5.3-flash、minimax 常想超過 60 秒；nemotron bolt 會編原文
+    model: () => env("NVIDIA_MODEL") || "thinkingmachines/inkling-2-mini",
+    quick: () => env("NVIDIA_MODEL_QUICK") || env("NVIDIA_MODEL") || "thinkingmachines/inkling-2-mini",
   },
   ollama: {
     label: "Ollama Cloud", kind: "ollama", keyEnv: "OLLAMA_API_KEY", tools: true, vision: true,
@@ -35,7 +43,7 @@ export const PROVIDERS = {
   },
   anthropic: { label: "Claude", kind: "anthropic", keyEnv: "ANTHROPIC_API_KEY", tools: false, vision: true, model: () => CLAUDE, quick: () => CLAUDE },
 };
-const DEFAULT_ORDER = ["gemini", "groq", "ollama", "anthropic"];
+const DEFAULT_ORDER = ["gemini", "nvidia", "groq", "ollama", "anthropic"];
 
 // Ollama 的可選模型（AI 連線狀態視窗）；可用 OLLAMA_MODELS="id|名稱|說明,…" 覆寫
 const OLLAMA_CHOICES = [
@@ -99,8 +107,9 @@ function withTimeout(signal, ms) {
   const ac = new AbortController();
   const onAbort = () => ac.abort();
   if (signal) { if (signal.aborted) ac.abort(); else signal.addEventListener("abort", onAbort, { once: true }); }
-  const t = setTimeout(() => { ac.timedOut = true; ac.abort(); }, ms);
-  return { signal: ac.signal, ac, clear: () => clearTimeout(t), done: () => { clearTimeout(t); if (signal) signal.removeEventListener("abort", onAbort); } };
+  const stop = () => { ac.timedOut = true; ac.abort(); };
+  let t = setTimeout(stop, ms);
+  return { signal: ac.signal, ac, extend: (more) => { clearTimeout(t); if (more > 0) t = setTimeout(stop, more); }, done: () => { clearTimeout(t); if (signal) signal.removeEventListener("abort", onAbort); } };
 }
 async function* lines(body) {
   const dec = new TextDecoder(); let buf = "";
@@ -117,12 +126,13 @@ const parseArgs = (a) => { if (a && typeof a === "object") return a; try { retur
 const toOpenAITools = (tools) => tools.map((t) => ({ type: "function", function: { name: t.name, description: t.description || "", parameters: t.schema || t.parameters || { type: "object", properties: {} } } }));
 
 async function callOpenAI(p, model, { messages, images, tools, onText, onOpen, signal }) {
-  const msgs = messages.map((m) => ({ ...m }));
+  // thought_signature 只有 Gemini 認得，換到別家時拿掉，免得被當成不認得的欄位擋下
+  const msgs = messages.map((m) => (m.tool_calls && !p.signed ? { ...m, tool_calls: m.tool_calls.map(({ extra_content, ...c }) => c) } : { ...m }));
   if (images && images.length) {
     const last = msgs[msgs.length - 1];
     last.content = [{ type: "text", text: String(last.content) }, ...images.map((im) => ({ type: "image_url", image_url: { url: "data:" + im.media_type + ";base64," + im.data } }))];
   }
-  const body = { model, messages: msgs, stream: true, stream_options: { include_usage: true } };
+  const body = { model, messages: msgs, stream: true, stream_options: { include_usage: true }, ...(p.extra || {}) };
   if (tools && tools.length) body.tools = toOpenAITools(tools);
   const res = await fetch(p.base + "/chat/completions", { method: "POST", signal, headers: { "content-type": "application/json", authorization: "Bearer " + env(p.keyEnv) }, body: JSON.stringify(body) });
   if (!res.ok) { const t = await res.text().catch(() => ""); throw fail(codeFor(res.status, t), res.status, redact(t), res.status === 429 ? retryAfterOf(res, t) : 0); }
@@ -230,7 +240,7 @@ export const toolMessage = (call, content) => ({ role: "tool", tool_call_id: cal
 const foreignToolCalls = (messages) => (messages || []).some((m) => m.role === "assistant" && (m.tool_calls || []).length && !m.tool_calls.some((c) => c.extra_content && c.extra_content.google));
 
 /** 這次要試的 [供應商, 模型] 清單。picked 是使用者在介面選的模型 id（choices() 裡的）。
- *  backup：同一家的短任務模型排在主要模型後面當備援（Gemini 免費方案每個模型各算每分鐘次數，F72）；avoid：不要再試的「供應商:模型」（全部都在裡面就照常試）。 */
+ *  backup（工作台，F72）：各家主要模型 → 各家短任務模型當備援（Gemini 免費方案每個模型各算次數）→ 裝不下長內容的（small）；avoid：不要再試的「供應商:模型」（全部都在裡面就照常試）。 */
 export function plan({ tier, images, picked, tools, only, prefer, messages, backup, avoid } = {}) {
   const hasImg = Boolean(images && images.length), wantTools = Boolean(tools && tools.length);
   let ids = order().filter((id) => (!hasImg || PROVIDERS[id].vision) && (!wantTools || PROVIDERS[id].tools));
@@ -250,13 +260,18 @@ export function plan({ tier, images, picked, tools, only, prefer, messages, back
   };
   if (pick && ids.includes(pick.provider)) ids = [pick.provider].concat(ids.filter((id) => id !== pick.provider));
   if (prefer && ids.includes(prefer)) ids = [prefer].concat(ids.filter((id) => id !== prefer)); // agent：同一次執行優先沿用上一輪成功的供應商
-  const all = ids.flatMap((id) => [...new Set([modelFor(id), ...(backup && !hasImg ? [PROVIDERS[id].quick()] : [])])].map((model) => ({ provider: id, model })));
+  let all = ids.map((id) => ({ provider: id, model: modelFor(id) }));
+  if (backup && !hasImg) {
+    const big = ids.filter((id) => !PROVIDERS[id].small), quick = (list) => list.map((id) => ({ provider: id, model: PROVIDERS[id].quick() })), small = ids.filter((id) => PROVIDERS[id].small);
+    all = [...all.filter((x) => big.includes(x.provider)), ...quick(big), ...all.filter((x) => small.includes(x.provider)), ...quick(small)].filter((x, i, a) => a.findIndex((y) => y.provider === x.provider && y.model === x.model) === i);
+  }
   const left = avoid && avoid.size ? all.filter((x) => !avoid.has(`${x.provider}:${x.model}`)) : all;
   return left.length ? left : all;
 }
 
+// 開始回應後整段最多等多久（totalMs，0 是不限）：agent 的工作台用，卡住就換下一個模型，不會等到 Vercel 300 秒
 /** 呼叫模型；前一家失敗而且還沒送出文字時換下一家。onText(片段) 收到串流文字。 */
-export async function complete({ messages, tier, images, picked, tools, onText, signal, only, route, prefer, firstByteMs = FIRST_BYTE_MS, retried = false, backup, avoid } = {}) {
+export async function complete({ messages, tier, images, picked, tools, onText, signal, only, route, prefer, firstByteMs = FIRST_BYTE_MS, totalMs = 0, retried = false, backup, avoid } = {}) {
   const steps = route || plan({ tier, images, picked, tools, only, prefer, messages, backup, avoid }); // route：直接指定 [{provider, model}]（tools/probe_ai.mjs 用）
   if (!steps.length) throw Object.assign(fail("no_key", 503, ""), { attempts: [] });
   const attempts = [], t0 = Date.now();
@@ -265,7 +280,7 @@ export async function complete({ messages, tier, images, picked, tools, onText, 
     const p = PROVIDERS[provider], t = withTimeout(signal, firstByteMs), t1 = Date.now();
     let sent = false;
     try {
-      const r = await CALL[p.kind](p, model, { messages, images, tools, tier, signal: t.signal, onOpen: t.clear, onText: (s) => { sent = true; onText && onText(s); } });
+      const r = await CALL[p.kind](p, model, { messages, images, tools, tier, signal: t.signal, onOpen: () => t.extend(totalMs ? totalMs - (Date.now() - t1) : 0), onText: (s) => { sent = true; onText && onText(s); } });
       t.done();
       attempts.push({ provider, model, ok: true, ms: Date.now() - t1 });
       const out = { ...r, provider, model, ms: Date.now() - t0, attempts };

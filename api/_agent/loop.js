@@ -15,6 +15,7 @@ import { verify } from "./verify.js";
 
 export const BUDGET = { toolCalls: 12, tokens: 60000, ms: 240000 }; // 工程預設
 export const MAX_RESULT_CHARS = 8000;                                // 每個工具結果交給模型的上限（工程預設）
+export const CALL_MS = 60000;                                        // 有備援模型時，一次模型呼叫最多 60 秒（工程預設）
 export const DEFAULT_SKILL = "research";
 
 const today = () => new Date().toISOString().slice(0, 10);
@@ -73,7 +74,7 @@ export async function runAgent({ request, skill, complete = defaultComplete, reg
   const avoid = new Set();   // 這次執行裡逾時過的模型不再試，不然每一步都要再等一次
   const ask = async (o) => {
     const note = (list) => { for (const a of list || []) if (a.code === "timeout") avoid.add(`${a.provider}:${a.model}`); };
-    try { const r = await complete({ ...o, signal, picked, prefer, ...(backup ? { backup, avoid } : {}) }); if (backup) note(r.attempts); return r; }
+    try { const r = await complete({ ...o, signal, picked, prefer, ...(backup ? { backup, avoid, totalMs: CALL_MS } : {}) }); if (backup) note(r.attempts); return r; }
     catch (e) { if (backup) note(e.attempts); throw e; }
   };
   const sk = skills || loadAll().skills;

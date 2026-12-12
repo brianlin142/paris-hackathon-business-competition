@@ -464,7 +464,7 @@
   // similarSame({ kind, base, same:[key] }) → 勾選的屬性都跟基準相同的 { base_id, ids, picked, total, text }（F72）
   async function mockSimilarSame(o = {}) { const docs = await compareDocs(); return ok(wrapCore(() => core().sameAs(realProducts(), Object.assign({}, o, { docs })))); }
   // compareExport(table, { title, exported_at }) → R.exportXLSX 用的 sheets（原始數值、逐年、來源、說明）
-  function mockCompareExport(table, o = {}) { return ok(wrapCore(() => core().exportSheets(table, o))); }
+  function mockCompareExport(table, o = {}) { return ok(wrapCore(() => core().exportSheets(table, Object.assign({ site: new URL(".", location.href).href }, o)))); }
   // compareCatalog() → 比較表挑商品用的清單：{ products:[{id,name,company,company_name,line,line_name,cur,sub,src,is_self}], funds:[…] }
   function mockCompareCatalog() {
     const C = core();

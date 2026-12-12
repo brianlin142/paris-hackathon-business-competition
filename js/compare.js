@@ -374,9 +374,10 @@
     let s = c.source; const k = s.kind, seq = (openSeq += 1), has = !c.missing && !c.na, lang = curLang();
     // 沒有自帶段落的條款欄位（解約、後收費用以外）讀原文段落資料（F71）；段落在條款還是說明書、第幾頁，以它為準
     if (st.tab === "ins" && k === "clause" && has && !s.excerpt) {
-      const all = await quotes(), q = all[pid] && all[pid][key] && Object.assign({ doc: "clause" }, all[pid][key]), u = q && p.docs && p.docs[q.doc];
+      const all = await quotes(), q = all[pid] && all[pid][key] && Object.assign({ doc: "clause" }, all[pid][key]), u = q && p.docs && (q.doc === "registry" ? s.url : p.docs[q.doc] || (q.doc === "clause" && p.docs.registry));
       if (seq !== openSeq) return;   // 等資料時又點了別格：只開最後點的
-      if (u) s = Object.assign({}, s, q, { url: `${u.replace(/#.*$/, "")}#page=${q.page}`, label: q.doc === "prospectus" ? s.label.replace(/商品條款$/, "商品說明書") : s.label });
+      if (u && q.doc === "registry") s = Object.assign({}, s, q);   // 觀測站的值（F79）：連到觀測站那一個分頁
+      else if (u) s = Object.assign({}, s, q, { url: `${u.replace(/#.*$/, "")}#page=${q.page}`, label: q.doc === "prospectus" ? s.label.replace(/商品條款$/, "商品說明書") : s.label });
     }
     const title = `${esc(t(row.label))}${sub ? `　${sub.scenario ? `${esc(sub.scenario)}　` : ""}${t("第 {n} 年", { n: sub.year })}` : ""}`;
     // 項目與順序照規格「格子詳細資料的項目」：原始數值、取位只有程式取過位的數字才有；條款未載明改列查過哪些文件
@@ -419,7 +420,7 @@
     ];
     const docName = s.doc === "prospectus" ? "說明書" : "條款";
     // 側邊面板不放「打開 PDF」按鈕，也不印原文段落（使用者 2026-12-12 要求）：有原文的只放一個連結，點了在網站裡的檢視器開到那一頁並畫螢光底（F69）
-    const link = s.excerpt ? srcLink(s.doc === "prospectus" ? "說明書原文" : "條款原文") : "";
+    const reg = s.doc === "registry", link = s.excerpt ? srcLink(reg ? "觀測站原文" : s.doc === "prospectus" ? "說明書原文" : "條款原文") : "";
     const pdfArgs = { pid, doc: s.doc || "clause", page: s.page, url: s.url, name: `${t(docName)}｜${p.name}` };
     R.openSheet({ title, cls: "cx-sheet", body: `
       <div class="cx-big ${String(c.display).length > 14 ? "long" : ""} ${k === "mock" || k === "assumption" ? "k-soft" : ""}">${has ? `<span data-i18n-skip>${esc(tv(c.display))}</span>${c.tag ? `<span class="cx-tag cx-sc">${esc(c.tag)}</span>` : ""}` : `<span class="cx-miss">${esc(t(c.display))}</span>`}${fmtTag(k)}</div>
@@ -427,7 +428,8 @@
       <div class="cx-src" id="cxSrc">${link}</div>`,
       mount: (el) => {
         const box = el.querySelector("#cxSrc");
-        if (link) loadPdf(pid, pdfArgs.doc).then((d) => d.getPage(Math.min(s.page || 1, d.numPages))).catch(() => {});   // 面板一開就先讀，點連結時多半已經好了（F78）
+        if (link && reg) { box.firstElementChild.onclick = () => window.open(s.url, "_blank", "noopener"); return; }
+        if (link) loadPdf(pid, pdfArgs.doc, s.url).then((d) => d.getPage(Math.min(s.page || 1, d.numPages))).catch(() => {});   // 面板一開就先讀，點連結時多半已經好了（F78）
         if (link) box.firstElementChild.onclick = () => openPdf(Object.assign({}, pdfArgs, { hl: s.hl, find: k === "ai" ? s.excerpt : null }));
         else kbLink(box, p, row);
       } });
@@ -455,7 +457,8 @@
   }
   const pdfHead = (pid, doc, priority) => keep(pdfHeads, `${pid}|${doc}`, 12, () => pdfPart(pid, doc, 0, 0, priority).catch((e) => { if (e.code === "blocked") pdfBlocked.add(`${pid}|${doc}`); throw e; }));
   /** 商品文件 → pdf.js 的文件物件；同一份只開一次（換格子再開不用重讀）。 */
-  const loadPdf = (pid, doc) => keep(pdfDocs, `${pid}|${doc}`, 4, async () => {
+  const loadPdf = (pid, doc, url) => keep(pdfDocs, `${pid}|${doc}`, 4, async () => {
+    if (/^data\/clauses\/insinfo\//.test(url || "")) { await R.loadScript(R.LIB.pdf); const lib = window.pdfjsLib; lib.GlobalWorkerOptions.workerSrc = R.LIB.pdfw; return lib.getDocument({ url: url.replace(/#.*$/, "") }).promise; }   // 觀測站條款就在網站裡（F77）：直接讀，不經 /api/pdf
     const [head] = await Promise.all([pdfHead(pid, doc), R.loadScript(R.LIB.pdf)]);
     const lib = window.pdfjsLib; lib.GlobalWorkerOptions.workerSrc = R.LIB.pdfw;
     if (head.size <= PDF_HEAD) return lib.getDocument({ data: head.buf.slice() }).promise;   // slice：pdf.js 會把資料整塊移走
@@ -490,7 +493,7 @@
     (hl || []).forEach((h) => { marks[h.page] = h.rects; });
     try {
       const ready = (async () => {
-        pdf = await loadPdf(pid, doc); n = pdf.numPages; target = Math.min(Math.max(1, page || 1), n);
+        pdf = await loadPdf(pid, doc, url); n = pdf.numPages; target = Math.min(Math.max(1, page || 1), n);
         const pp = await pdf.getPage(target); vp0 = pp.getViewport({ scale: 1 });
         // 沒有事先算好的位置（工作台的引用原文，F72）：在那一頁的文字裡找，畫螢光底；找不到就只開到那一頁
         if (find && !(hl && hl.length)) { const rs = await findRects(pp, find).catch(() => []); if (rs.length) marks[target] = rs; }

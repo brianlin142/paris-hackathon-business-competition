@@ -3,7 +3,7 @@
 原生 JS 單頁網站＋7 支 Vercel Function（AI 代理、AI agent、帳號、團隊共享、檔案、知識庫、PDF 轉送），資料來自另一個 repo 的爬蟲匯出的靜態檔 `real-data.js`。
 
 - 最後更新：2026-12-13
-- 對應 commit：`38ad442`（小助手開的比較表跟直接打開的一樣）之後的「大份說明書第一次開更快（F78）」這個 commit
+- 對應 commit：`38ccfcb`（大份說明書第一次開更快，F78）之後的「非投資型商品的比較表填上值」（F79）這個 commit
 - 更新規則見文末。產品規格看 [README.md](README.md)，進度看 [PROGRESS.md](PROGRESS.md)。
 - 目標：只讀 README、PROGRESS、ARCHITECTURE 就能知道程式的最新狀況。
 
@@ -161,7 +161,7 @@
    - 「建立比較表」：條件與 AI 讀條款的欄位存 `radar-compare-wb-v1`，`R.compareCtl.open(ids, { wb })` → `loadTable()` 讀 `R.workbenchSaved(wb)` → `CompareCore.withExtra()` 把「AI 讀條款」放在第一組；點格子的「條款原文」連結 → `openPdf({ find })` 在那一頁的文字裡找位置畫螢光底。
 5. 匯出：Excel → `API.compareExport` → A10；PDF → `html.print-cx` → `window.print()`（A3 橫式，頁首頁尾印資料日期、相似條件、取位模式與規則、來源類別）。AI 分析 → `API.compare` 準備資料＋A7。投影 → 全螢幕＋`html.projecting`（Esc 離開）。字級 → `radar-font-v1`。
 6. 條款資料（F68，離線、手動）：`node tools/extract_clauses.mjs` 下載 `real-data.js` 每個商品的條款 PDF 到 `data/clauses/pdf/`（不進 git；同一網站間隔 3 秒）→ `pdftotext`（NFKC）→ 解約費用附表（直式、橫式、跨頁；超額保費、依繳費次數、A／B 型不解析）、保單管理費／行政費（F70）與條文標題頁碼 → 原文段落在 PDF 上的方框（`pdftotext -bbox`，F69）→ `data/clauses/clauses.json`（進 git）；同一次執行用 `tools/clause_quotes.mjs` 的 `findQuotes()` 找其他欄位的原文（條款沒有的用 `data/prospectus/pdf/` 的說明書補）→ `data/clauses/quotes.json`（進 git，F71）；`node tools/clause_text.mjs` 把同一批條款 PDF 的全文寫成 `data/clauses/text.json.br`（進 git，F72）。爬蟲加了新商品兩支都要重跑並 commit。
-   - 比較表的值（F76，離線、手動）：`node tools/extract_fields.mjs`（約 2 分鐘）讀本機的條款與說明書 PDF → `tools/fields_fees.mjs`、`tools/fields_terms.mjs` 的規則兩份文件各抓一次 → 一樣才填，不一樣記在 `_meta.conflicts` → `data/compare-fields.json`、`data/compare-quotes.json`。`node tools/extract_fields.mjs P400` 只印不寫檔。
+   - 比較表的值（F76、F79，離線、手動）：`node tools/extract_fields.mjs`（約 5 分鐘）讀本機的條款與說明書 PDF → `tools/fields_fees.mjs`、`tools/fields_terms.mjs` 的規則兩份文件各抓一次 → 一樣才填，不一樣記在 `_meta.conflicts` → `data/compare-fields.json`、`data/compare-quotes.json`。非投資型（F79）：`data/clauses/insinfo/` 的條款 PDF＋本機 `prospectus.db` 的觀測站資料 → `tools/fields_trad.mjs` → 同兩個檔；沒有資料庫時沿用上次的值。`node tools/extract_fields.mjs P400` 只印不寫檔。
 
 **B8 市場數據 `#market`** — `views-market.js` `R.ROUTES.market` → `R.marketItems()` 從 `REAL_DATA.market`、`rates` 組出各卡片，依 `GROUPS` 分類收合（展開狀態存 `radar-market-open`）→ `charts.js` 畫圖（期間按鈕、拖曳放大、勾選線條）→ 「匯出」A10；`#market?item=rates` 直接打開宣告利率卡（舊 `#rates` 會轉來這裡）。
 
@@ -332,7 +332,7 @@
 | R18 不碰 ballast | `deploy/server/compose.yml` 的專案名 `product-intel-radar`、沒有 volume；伺服器上放在 `~/product-intel-radar`、port 3200／9443 | `tools/test_server.mjs` SV05（沒有 `ballast` 字樣、沒有 volume） |
 | R19 Vercel 和伺服器部署同一個 commit | `scripts/server_update.sh` 確認網站回報的版本；`tools/check_deploy.mjs` `crossCheck()` | `tools/test_deploy.mjs`；線上用 `node tools/check_deploy.mjs` |
 | R20 比較表的模擬與假設數字要標示 | 只剩投資標的比較（`buildFunds()`，分頁先藏起來）；`js/compare.js` 的標籤、匯出的來源類別照舊 | `tools/test_compare.mjs` CP09 |
-| R21 比較表只填文件印出來的值 | `tools/extract_fields.mjs` 每個值記文件與頁碼、兩份文件不一樣就不填；`js/compare-core.js` `missCell()` 顯示「條款未載明」並帶查過的文件與矛盾內容；沒有任何模擬的函式 | `tools/test_compare.mjs` CP02、CP05、CP21 |
+| R21 比較表只填文件印出來的值 | `tools/extract_fields.mjs` 每個值記文件與頁碼、兩份文件不一樣就不填；`js/compare-core.js` `missCell()` 顯示「條款未載明」並帶查過的文件與矛盾內容；沒有任何模擬的函式 | `tools/test_compare.mjs` CP02、CP05、CP21、CP25 |
 | R16 知識庫資料不進 git | `.gitignore` 的 `kb/data/`、`kb/.venv/`；`scripts/check_architecture.py` | `tools/test_env.mjs`（EN01） |
 | 部署：正式網站接上資料庫與 AI、跑最新版 | `api/_acct/version.js`、`api/ai.js` `GET`、`api/acct.js` `auth/status` 回報狀態與版本 | `tools/test_deploy.mjs`（DP01–DP03）；線上用 `node tools/check_deploy.mjs` |
 | 文件規則：每個檔案與資料表都寫進本文件 | — | `scripts/check_architecture.py` |

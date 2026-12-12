@@ -20,7 +20,7 @@ export const setSite = (s) => { _site = s; };
 let _docs = null;
 const readJSON = (rel) => { try { return JSON.parse(readFileSync(resolve(ROOT, rel), "utf8")); } catch { return null; } };
 export function docs() {
-  if (!_docs) _docs = { clauses: readJSON("data/clauses/clauses.json"), prospectus: readJSON("data/prospectus/prospectus.json"), fields: readJSON("data/compare-fields.json") };
+  if (!_docs) _docs = { clauses: readJSON("data/clauses/clauses.json"), prospectus: readJSON("data/prospectus/prospectus.json"), fields: readJSON("data/compare-fields.json"), registry: readJSON("data/prospectus/insinfo-links.json"), registryPdf: readJSON("data/clauses/insinfo.json") };
   return _docs;
 }
 export const LINES = { inv: "投資型", par: "分紅", mort: "房貸壽險", usd: "美元利變／年金" };

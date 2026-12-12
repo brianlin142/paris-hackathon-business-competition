@@ -1,20 +1,24 @@
-/* tools/extract_fields.mjs — 條款與商品說明書 PDF → data/compare-fields.json（比較表共通層、投資型專屬層的值；F76）
+/* tools/extract_fields.mjs — 條款與商品說明書 PDF → data/compare-fields.json（比較表的值；投資型 F76，非投資型 F79）
  *                            與 data/compare-quotes.json（每個值的原文段落與螢光底）
  *
  *   node tools/extract_fields.mjs             讀已下載的 PDF，全部重新產生
  *   node tools/extract_fields.mjs P400 P529   只印這幾張的結果，不寫檔（核對用）
  *
  * 輸入：real-data.js 的投資型商品；條款 data/clauses/pdf/（tools/extract_clauses.mjs 下載）、說明書 data/prospectus/pdf/（data/prospectus/prospectus.json）。PDF 不進 git。
+ *       非投資型（分紅、利變壽險、利變年金、房貸）：條款 data/clauses/insinfo/（進 git）、觀測站揭露 data/prospectus/prospectus.db（scripts/fetch_insinfo.py，不進 git）；
+ *       沒有資料庫時，非投資型沿用上次產生的值，只更新投資型。
  * 原則（比較表規格「資料填寫原則」）：只寫文件上印出來的值；同一條規則在條款與說明書各讀一次，兩份都讀到時要一樣，不一樣就不寫、記在 _meta.conflicts；
- * 讀不到的不寫，比較表顯示「條款未載明」。規則在 tools/fields_fees.mjs、tools/fields_terms.mjs。輸出格式見 docs/architecture/data.md。 */
+ * 讀不到的不寫，比較表顯示「條款未載明」。規則在 tools/fields_fees.mjs、tools/fields_terms.mjs、tools/fields_trad.mjs（非投資型）。輸出格式見 docs/architecture/data.md。 */
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import vm from "node:vm";
 import "../js/data-fixes.js";
+import "../js/compare-core.js";
 import { highlightOf, pagesOf, wordsOf } from "./extract_clauses.mjs";
 import { Doc, frontFee, surrenderFee, switchFee, withdrawalFee, accountFee, maintFee, coiTable, illustration } from "./fields_fees.mjs";
 import * as T from "./fields_terms.mjs";
+import { TRAD, loadRegistry } from "./fields_trad.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const OUT = resolve(ROOT, "data/compare-fields.json"), QUOTES = resolve(ROOT, "data/compare-quotes.json");
@@ -65,13 +69,47 @@ export function readProduct(p, docs) {
   }
   return { fields, spans, conflicts };
 }
+/** 非投資型一張商品 → { fields, spans }。來源三種：條款（page）、觀測站（doc:"registry"、sec 分頁號）、條款全文沒有這一項給付（basis:"absent_in_full_clause"，沒有頁碼） */
+export function readTrad(p, doc, reg) {
+  const fields = {}, spans = {}, q = { ...p, _layer: globalThis.CompareCore.layerOf(p) };
+  for (const [key, fn] of Object.entries(TRAD)) {
+    const x = fn(doc, q, reg); if (!x) continue;
+    const f = {}; for (const k of KEEP) { const v = x[k]; if (v != null && !(Array.isArray(v) && !v.length)) f[k] = v; }
+    if (x.absent) { fields[key] = Object.assign(f, { doc: "clause", basis: "absent_in_full_clause" }); continue; }
+    if (x.sec) { fields[key] = Object.assign(f, { doc: "registry", sec: x.sec }); spans[key] = { kind: "registry", sec: x.sec, excerpt: x.excerpt }; continue; }
+    const at = doc.span(x.a, Math.max(x.b, x.a + 1)); fields[key] = Object.assign(f, { doc: "clause", page: at.page }); spans[key] = { kind: "clause", page: at.page, excerpt: at.excerpt };
+  }
+  return { fields, spans };
+}
 
 export function loadProducts() {
   const ctx = { window: {} }; vm.createContext(ctx); vm.runInContext(readFileSync(resolve(ROOT, "real-data.js"), "utf8"), ctx);
   const data = JSON.parse(JSON.stringify(ctx.window.REAL_DATA)); globalThis.DATA_FIXES.apply(data); return data;
 }
 
-function main() {
+/** 非投資型全部商品 → { fields, quotes, counts }；沒有觀測站資料庫時沿用上次產生的 */
+async function tradAll(data, only) {
+  const list = data.products.filter((p) => p.line !== "inv" && (!only.length || only.includes(p.id))), fields = {}, quotes = {}, counts = {}; if (!list.length) return { fields, quotes, counts };
+  const reg = await loadRegistry(resolve(ROOT, "data/prospectus/prospectus.db"));
+  if (!reg) {
+    console.warn("沒有 data/prospectus/prospectus.db：非投資型沿用上次產生的值（要更新先跑 scripts/fetch_insinfo.py）"); if (only.length) return { fields, quotes, counts };
+    const F0 = JSON.parse(readFileSync(OUT, "utf8")), Q0 = JSON.parse(readFileSync(QUOTES, "utf8")); for (const p of list) { if (F0[p.id]) fields[p.id] = F0[p.id]; if (Q0[p.id]) quotes[p.id] = Q0[p.id]; }
+  } else for (const p of list) {
+    const file = resolve(ROOT, `data/clauses/insinfo/${p.id}.pdf`); if (!existsSync(file) || !reg[p.id]) continue;
+    const pages = pagesOf(file, "raw"), r = readTrad(p, new Doc(pages, "clause"), reg[p.id]); fields[p.id] = r.fields;
+    if (only.length) { console.log(`\n${p.id} ${p.name}`); for (const [k, f] of Object.entries(r.fields)) console.log(`  ${k.padEnd(19)} ${f.display || JSON.stringify(f.rates)}  〔${f.basis ? "條款全文沒有" : f.doc === "clause" ? `條款 p${f.page}` : `觀測站 ${f.sec}`}〕`); continue; }
+    const memo = {}, words = (f, a, b, raw) => (memo[[f, a, b, raw]] = memo[[f, a, b, raw]] || wordsOf(f, a, b, raw)), q = {};
+    for (const [k, s] of Object.entries(r.spans)) {
+      const ex = cut(s.excerpt); if (s.kind === "registry") { q[k] = { doc: "registry", sec: s.sec, excerpt: ex }; continue; }
+      const hl = highlightOf(file, s.page, pages.length, ex, words); q[k] = Object.assign({ doc: "clause", page: s.page, excerpt: ex }, hl ? { hl } : {});
+    }
+    quotes[p.id] = q;
+  }
+  for (const f of Object.values(fields)) for (const k of Object.keys(f)) counts[k] = (counts[k] || 0) + 1;
+  return { fields, quotes, counts };
+}
+
+async function main() {
   const only = process.argv.slice(2).filter((x) => /^P\d+$/.test(x)), data = loadProducts(), pros = JSON.parse(readFileSync(resolve(ROOT, "data/prospectus/prospectus.json"), "utf8"));
   const list = data.products.filter((p) => p.line === "inv" && (!only.length || only.includes(p.id))), out = {}, quotes = {}, conflicts = {}, count = {}; let docsN = [0, 0];
   for (const p of list) {
@@ -89,11 +127,11 @@ function main() {
     }
     quotes[p.id] = q;
   }
-  if (only.length) return;
-  const meta = { generated_by: "tools/extract_fields.mjs", products: Object.keys(out).length, clause_docs: docsN[0], prospectus_docs: docsN[1], counts: count, conflicts };
+  const trad = await tradAll(data, only); if (only.length) return;
+  const meta = { generated_by: "tools/extract_fields.mjs", products: Object.keys(out).length, clause_docs: docsN[0], prospectus_docs: docsN[1], counts: count, trad_products: Object.keys(trad.fields).length, trad_counts: trad.counts, conflicts };
   const dump = (o) => "{\n" + Object.entries(o).map(([k, v]) => `${JSON.stringify(k)}:${JSON.stringify(v)}`).join(",\n") + "\n}\n";
-  writeFileSync(OUT, dump({ _meta: meta, ...out })); writeFileSync(QUOTES, dump({ _meta: { generated_by: "tools/extract_fields.mjs" }, ...quotes }));
-  console.log(`寫好 ${Object.keys(out).length} 張（條款 ${docsN[0]}、說明書 ${docsN[1]}）；矛盾 ${Object.values(conflicts).flat().length} 格`); console.log(count);
+  writeFileSync(OUT, dump({ _meta: meta, ...out, ...trad.fields })); writeFileSync(QUOTES, dump({ _meta: { generated_by: "tools/extract_fields.mjs" }, ...quotes, ...trad.quotes }));
+  console.log(`寫好 ${Object.keys(out).length} 張（條款 ${docsN[0]}、說明書 ${docsN[1]}）、非投資型 ${Object.keys(trad.fields).length} 張；矛盾 ${Object.values(conflicts).flat().length} 格`); console.log(count);
 }
 /** 原文段落最多 700 字，整列取 */
 const cut = (s) => { let o = ""; for (const l of s.split("\n")) { if (o && o.length + l.length > 700) break; o += (o ? "\n" : "") + l.slice(0, 700); } return o; };

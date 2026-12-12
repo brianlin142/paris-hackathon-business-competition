@@ -28,7 +28,7 @@
 | `package-lock.json` | 套件鎖定檔 | npm 產生 |
 | `vercel.json` | Vercel 設定 | `api/ai.js` 最長 300 秒；`api/agent.js` 最長 300 秒、`includeFiles` 帶上 `real-data.js`、`agent/**`、`js/compare-core.js`、`data/clauses/clauses.json`、`data/prospectus/prospectus.json`（比較表工具用）；`api/pdf.js` 的 `includeFiles` 帶上這兩份 JSON（F69）；rewrites（順序有關係）：`/api/kb/:path*` → `/api/kb?p=`、`/api/v1/shared/:path*` → `/api/sync?p=`、`/api/v1/files/:path*` → `/api/files?p=`、`/api/v1/:path*` → `/api/acct?p=` |
 | `.env.example` | 環境變數範本 | 29 個名稱分 7 組（AI 供應商、帳號與團隊共享、檔案儲存、知識庫、本機開發、伺服器版），每個名稱上面一行寫用途與申請位置，不寫值（同第 5 節）；`.env` 名稱跟它一樣；`tools/check_env.mjs` 從這裡讀名稱、分組與說明 |
-| `.gitignore` | git 排除 | `node_modules/`、`.env*`（保留 `.env.example`）、`.vercel`、`__pycache__/`、`tools/screenshots/`、`kb/data/`（R16）、`kb/.venv/`（知識庫的 Python 虛擬環境）、`data/clauses/pdf/`（條款 PDF 原檔只在本機） |
+| `.gitignore` | git 排除 | `node_modules/`、`.env*`（保留 `.env.example`）、`.vercel`、`__pycache__/`、`tools/screenshots/`、`kb/data/`（R16）、`kb/.venv/`（知識庫的 Python 虛擬環境）、`data/prospectus/pdf/`、`data/prospectus/prospectus.db`、`data/prospectus/cache/`（說明書原檔、資料庫、網頁快取只在本機）、`data/clauses/pdf/`（條款 PDF 原檔只在本機） |
 | `Dockerfile` | 伺服器版（ballast-server）的映像（F53） | `node:24-bookworm-slim`（官方 LTS，多架構）；`npm ci --omit=dev`；`ARG GIT_COMMIT_SHA` → `ENV`（F56）；`HOST=0.0.0.0`、`PORT=3000`；`USER node`；`CMD node server/start.js` |
 | `.dockerignore` | 不進映像的檔案（F53、SV06） | `.env`、`.env.*`（保留 `.env.example`）、`node_modules/`、`kb/data/`、`kb/.venv/`、`.git/`、`.claude/`、`.vscode/`、`.vercel/`、`__pycache__/`、`tools/screenshots/`、`data/clauses/pdf/` |
 | `.vercelignore` | 部署排除 | `.env*`、`dev-server.js`、`部署說明.md`、`.DS_Store`、`商品情報雷達_後端交接/`；`server/`、`deploy/`、`Dockerfile`、`.dockerignore`（伺服器版用的檔案） |
@@ -69,6 +69,10 @@
 | `data/` | 本 repo 自己產生的資料 | |
 | `data/clauses/` | 條款 PDF 解析結果（`tools/extract_clauses.mjs` 產生，F68） | `pdf/` 不進 git |
 | `data/clauses/clauses.json` | 給比較表讀的條款資料 `{商品編號: {url, status, pages, surrender, pageOf}}` | 格式見 `data.md` 3.10；網頁（`js/api.js`）與 agent（`api/_agent/data.js`）都讀 |
+| `data/prospectus/` | 商品說明書資料庫（`scripts/fetch_prospectus.py` 產生） | `pdf/`、`prospectus.db`、`cache/` 不進 git |
+| `data/prospectus/README.md` | 欄位說明、怎麼重建、每家公司覆蓋率、找不到的原因 | |
+| `data/prospectus/prospectus.json` | 給前端讀的索引 `{商品編號: {url, file, issue, filing, pages, status, note?, pageOf}}` | `status`：`ok`／`not_found`／`error`；`pageOf`：`{比較表欄位key: 說明書頁碼}` |
+| `data/prospectus/field_keywords.json` | 比較表欄位 → 找頁碼的關鍵字 | 改了執行 `--build-only` 重算 `pageOf` |
 
 ### 2.5 `docs/`
 
@@ -82,6 +86,7 @@
 | `docs/plan-知識庫與Agent.md` | F36–F51 的計畫：進度、已驗證的前提、各階段要新增的檔案、測試、工程預設、要 Brian 做的事 | 2026-11-27；F36 已完成 |
 | `docs/plan-部署到ballast-server.md` | F52–F57 的計畫：進度、已確認的前提（ballast 伺服器文件、登入不用 cookie、上傳沒有回呼、本機 Docker 實測）、做法、第一次部署 | 2026-12-02 |
 | `docs/plan-比較表.md` | F58–F67 的計畫：步驟與進度、共用核心的資料模型、資料來源與類別、break-even 與取位的工程預設、spec 9 個待確認的工程預設、測試 CP01–CP10、限制 | 2026-12-11 |
+| `docs/plan-商品說明書資料庫.md` | 商品說明書資料庫的計畫：存放結構、`prospectus.db` 資料表、去哪裡找、抓取規則 | 2026-12-11；從 main 2 複製過來 |
 | `docs/功能建議_20261206.md` | Chris 提的三個功能建議：快捷鍵叫出的 agent 小對話框、比較表依業師 Andy 的細節調整、小數位數取法不同的痛點 | 2026-12-06；還不是 README 變更文件，未整合、未實作 |
 | `docs/changes/` | 處理完的 README 變更文件與初始化指令 [整批] | 整合進 README 後從根目錄搬來（CLAUDE.md 第 1 條）；檔名不改；內容是當時的紀錄，不再修改 |
 | `docs/architecture/` | ARCHITECTURE.md 拆出來的細節 | 由 `scripts/check_architecture.py` 一起檢查 |
@@ -116,8 +121,9 @@
 
 | 路徑 | 用途 | 重點 |
 |---|---|---|
-| `scripts/` | 文件檢查、伺服器版的更新腳本 | |
+| `scripts/` | 文件檢查、伺服器版的更新腳本、商品說明書下載 | |
 | `scripts/server_update.sh` | 伺服器版的更新（F54）：`scripts/server_update.sh [--no-pull]` | 在伺服器的 `~/product-intel-radar` 執行：等 Docker → `git pull --ff-only`（`--no-pull` 跳過）→ `export GIT_COMMIT_SHA` → `docker compose -f deploy/server/compose.yml build`（失敗時舊容器照常跑）→ `up -d` → 等 `running healthy`（`HEALTHY_WAIT_SECONDS` 120，工程預設）→ 打 `http://127.0.0.1:3200/api/ai` 確認版本等於這次的 commit；log `/tmp/product-intel-radar-server.log`；不印 `.env` |
+| `scripts/fetch_prospectus.py` | 商品說明書資料庫：`python3 scripts/fetch_prospectus.py [--co cardif,…] [--refresh] [--reindex] [--build-only]` | 讀 `real-data.js` 的 `products`；各公司 finder（`find_cardif`：a211 系列頁的 `Vie_SPM_{代碼}.pdf`；`find_cathay`：商品頁的 `{代碼}_instruction.pdf`；`find_fubon`：公開資訊清單取商品代號→商品頁「保險商品說明書下載」；`find_kgi`：商品頁「商品說明書」＝`copy-of-copy-of-clause/`；`find_taiwanlife`：API 被防火牆擋，記 blocked）；同網域間隔 2 秒、`robots.txt`、網頁快取 7 天；`pdftotext` 抽每頁文字，用前兩頁核對商品名稱、抽發行年月與文號；寫 `data/prospectus/prospectus.db`、`prospectus.json`（`pageOf` 依 `field_keywords.json` 預先算）；只用標準函式庫＋poppler |
 | `scripts/check_architecture.py` | 檢查本文件跟 repo 一致 | 用 `git ls-files -z` 比對第 2 節第一欄；檢查 `[整批]` 資料夾沒有程式碼；檢查第 3 節寫到所有資料表與資料鍵；檢查 `.env`（`.env.example` 以外）與 `kb/data/` 沒被追蹤（EN01、R16）；目錄地圖的列從 ARCHITECTURE.md 第 2 節與 `docs/architecture/files-*.md` 讀，資料名稱在 ARCHITECTURE.md 與 `docs/architecture/*.md` 任一處出現就算（`arch_parts()`） |
 
 ### 2.13 `server/`

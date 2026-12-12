@@ -155,6 +155,18 @@ CSV（全部有 `is_mock` bool 欄）：
 | `chunks_fts` | FTS5（`path`、`text`；`tokenize='trigram'`；外部內容表 `chunks`） | 關鍵字索引 |
 | `vectors` | `chunk_id` int PK、`model` str、`dim` int、`vec` blob（float32） | 本機 Ollama 的 embedding；沒裝 Ollama 時是空的 |
 
+### 3.9 商品說明書 `data/prospectus/prospectus.db`（SQLite；只在本機，不進 git）
+
+`scripts/fetch_prospectus.py` 產生；給前端的精簡版是 `data/prospectus/prospectus.json`（進 git），格式見 `data/prospectus/README.md`。
+
+| 資料表 | 欄位 | 重點 |
+|---|---|---|
+| `docs` | `sha256` PK、`co`、`title`（第一頁商品名稱）、`issue_ym`（發行年月，民國，如 `115-07`）、`filing_no`（備查／核准文號）、`doc_url`、`source_page`、`local_path`、`bytes`、`pages`、`fetched_at` | 一份說明書一列；同一份對多個商品只存一次 |
+| `product_docs` | `product_id` PK（`real-data.js` 的 `P…`）、`co`、`product_name`、`sha256`（找不到時空）、`status`（`ok`／`not_found`／`error`）、`note`（找不到的原因）、`checked_at` | |
+| `pages` | `sha256`、`page`、`text` | 每頁全文（`pdftotext -layout`） |
+| `pages_fts` | FTS5（`text`；`sha256`、`page` 不索引；`tokenize='trigram'`） | 全文搜尋；3 字以上的詞 |
+| `fetches` | `url` PK、`sha256`、`note`、`fetched_at` | 抓過的 PDF 網址，重跑時不重抓 |
+
 ### 3.10 條款資料 `data/clauses/clauses.json`（進 git；F68）
 
 `tools/extract_clauses.mjs` 從條款 PDF（`data/clauses/pdf/`，不進 git）產生。網頁 `js/api.js` 與 agent `api/_agent/data.js` 讀它，傳給 `CompareCore.build(…, { docs: { clauses, prospectus } })`。

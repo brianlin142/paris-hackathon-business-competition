@@ -1,0 +1,19 @@
+{
+ "_說明": "比較表欄位（js/compare-core.js 的 key）→ 在說明書裡找頁碼用的關鍵字，依序試；第一個在封面、目錄以外命中的頁就是 pageOf。改這份後執行 python3 scripts/fetch_prospectus.py --build-only 重算。",
+ "fields": {
+  "currency": ["計價幣別", "幣別"],
+  "pay": ["繳費方式", "繳別", "保險費之交付"],
+  "front_fee": ["保費費用", "前置費用", "保險費費用"],
+  "back_fee": ["保單管理費", "帳戶管理費", "管理費"],
+  "surrender_years": ["解約費用", "解約費用率"],
+  "surrender_free_from": ["解約費用", "解約費用率"],
+  "surrender_schedule": ["解約費用率", "解約費用"],
+  "death_type": ["身故保險金", "身故給付", "喪葬費用保險金"],
+  "min_guarantee": ["最低身故", "最低保證"],
+  "coverage": ["給付項目", "保險給付"],
+  "declared_rate": ["宣告利率"],
+  "distribution": ["提解", "撥回", "資產撥回"],
+  "bonus": ["加值給付", "加值金", "回饋金"],
+  "withdrawal": ["部分提領", "部分贖回"]
+ }
+}

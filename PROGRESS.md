@@ -15,6 +15,13 @@
 
 ## 紀錄（新的在上）
 
+### 2026-12-12 商品說明書資料庫（說明書 PDF 索引）
+- 照 `docs/plan-商品說明書資料庫.md` 新增 `scripts/fetch_prospectus.py`：從官網找「保險商品說明書」PDF、用第一頁商品名稱核對、抽發行年月與文號、每頁全文進 `prospectus.db`（`pages_fts`），預先算比較表欄位的頁碼（`pageOf`，關鍵字在 `data/prospectus/field_keywords.json`）。
+- 結果 222／376（法巴 118／135、國泰 48／51、凱基 38／49、富邦 18／45；台灣人壽官網防火牆擋、其他 8 家沒有條款網址，都是 0）；236 份 PDF、約 1.35 GB 只在本機。逐家覆蓋率與找不到的原因見 `data/prospectus/README.md`。
+- 只有 `data/prospectus/prospectus.json`（比較表 F68 讀它）、`README.md`、`field_keywords.json` 進 git；`pdf/`、`prospectus.db`、`cache/` 在 `.gitignore`。
+- `docs/changes/spec-比較表功能.md` 補上 29a、29b、「點一下跳到 PDF」小節、測試一條、待確認第 10 條。
+- 整合時的判斷：spec 寫欄頭商品名下有「條款」「說明書」連結，但程式已依使用者要求拿掉（a25a47b），以程式為準，spec 那行加註；說明書頁碼目前只在條款沒有頁碼時才用（F68 的做法）。
+
 ### 2026-12-12 比較表欄頭拿掉「條款」「說明書」按鈕
 - 使用者要求：欄頭商品名稱下的「條款」「說明書」兩個按鈕拿掉。`js/compare.js` 刪 `docLinks`，`index.html` 刪 `.cx-docs`／`.cx-doc` 樣式（含投影、列印的隱藏規則），`js/i18n-en.js` 刪不再用到的「尚未收錄」。
 - 商品的 `docs` 資料、側邊面板的「打開條款／說明書 PDF 第 N 頁」、條款原文、小助手都不變；PDF 改從側邊面板打開。

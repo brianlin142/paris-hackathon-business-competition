@@ -1,7 +1,8 @@
 /* api/pdf.js — 條款／說明書 PDF 轉送（F69：比較表在網站裡開 PDF、畫螢光底）
  *   GET /api/pdf?id=P400&doc=clause|prospectus            → 整份 application/pdf（超過 MAX 回 too_large）
  *   GET /api/pdf?id=…&doc=…&part=0                         → 第一段（HEAD 位元組），x-pdf-size 是整份大小
- *   GET /api/pdf?id=…&doc=…&part=k&size=整份大小            → 第 k 段（每段 PART）；大小跟第一段不一樣回 409（檔案換過）
+ *   GET /api/pdf?id=…&doc=…&part=k&size=整份大小&kb=1536    → 第 k 段（每段 PART）；大小跟第一段不一樣回 409（檔案換過）。
+ *     kb 是每段幾 KB，跟 PART 不同回 400：瀏覽器與 CDN 會留著舊的段落，以後改 PART 時網址才會跟著變，不會拿到舊的。
  * 分段是給檢視器用的（F78）：大檔只抓要看的那幾頁，也不受 Vercel 4.5 MB 上限。段落編號放在網址裡，CDN 才會快取（帶 Range 標頭的請求不快取）。
  * 只送 data/clauses/clauses.json 與 data/prospectus/prospectus.json 裡記的那一份（不收任意網址）。
  * 本機有下載好的檔（data/clauses/pdf/<id>.pdf、說明書的 file 欄）就直接讀；沒有（Vercel 上）時，放在網站檔案空間的（data/pdf-hosted.json，F74）從那裡讀，
@@ -15,7 +16,7 @@ import { docs } from "./_agent/data.js";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 export const MAX = 4.4 * (1 << 20);   // Vercel 函式回應上限 4.5 MB；超過就請使用者開原檔
-export const HEAD = 1280 * 1024, PART = 512 * 1024;   // 第一段放得下每一份條款（最大 1.2 MB）；js/compare.js 的 PDF_HEAD、PDF_PART 要一樣
+export const HEAD = 1280 * 1024, PART = 1536 * 1024, HEDGE = 1200;   // 第一段放得下每一份條款（最大 1.2 MB）；js/compare.js 的 PDF_HEAD、PDF_PART 要一樣
 // 正式網站（Vercel）連不到的：台灣人壽逾時、富邦擋自動抓取（F74）。沒放到檔案空間的直接回 blocked，不讓使用者空等 10 秒
 const BLOCKED = /^https:\/\/www\.(taiwanlife|fubon)\.com\//i;
 const UA = { "user-agent": "Mozilla/5.0 (compatible; product-intel-radar)" };
@@ -44,10 +45,20 @@ export function target(id, doc) {
   return x && x.status === "ok" && x.url ? { url: x.url, local: resolve(ROOT, "data/clauses/pdf", id + ".pdf") } : null;
 }
 
+/** 有時候某一個連線會卡住 5 秒以上、其他的 1 秒內就回來（2026-12-13 在法巴的說明書量到）：HEDGE 毫秒沒回應或失敗就再問一次，先成功的先用，最多兩次。 */
+async function hedged(run, wait = HEDGE) {
+  const ctl = [new AbortController(), new AbortController()]; let timer, done = false;
+  const go = (i) => run(ctl[i].signal).then((r) => { if (!done) { done = true; ctl[1 - i].abort(); } return r; });   // 先成功的留著，取消另一個
+  const first = go(0), second = new Promise((res, rej) => {
+    let asked = false; const again = () => { clearTimeout(timer); if (asked || done) return; asked = true; go(1).then(res, rej); };
+    timer = setTimeout(again, wait); first.then(() => clearTimeout(timer), again);
+  });
+  try { return await Promise.any([first, second]); } catch (e) { throw e.errors ? e.errors[0] : e; }
+}
 /** 從網址抓第 k 段 → { buf, size }；對方不支援分段（回 200 整份）就自己切。 */
-async function fetchPart(from, k) {
+async function fetchPart(from, k, signal) {
   const [a, b] = span(k);
-  const up = await fetch(from, { headers: { ...UA, range: `bytes=${a}-${b - 1}` }, redirect: "follow", signal: AbortSignal.timeout(20000) });
+  const up = await fetch(from, { headers: { ...UA, range: `bytes=${a}-${b - 1}` }, redirect: "follow", signal: AbortSignal.any([signal, AbortSignal.timeout(20000)]) });
   if (!up.ok) throw new Error("upstream_" + up.status);
   const buf = Buffer.from(await up.arrayBuffer());
   if (up.status !== 206) return { buf: buf.subarray(a, b), size: buf.length };
@@ -64,7 +75,7 @@ async function getPart(id, doc, t, k, want) {
   if (t.local) { try { const b = await readFile(t.local); if (isPdf(b)) return send({ buf: b.subarray(...span(k)), size: b.length }); } catch {} }
   const own = hosted(id, doc);
   if (!own && process.env.VERCEL && BLOCKED.test(t.url)) return err(502, "blocked");
-  try { return send(await fetchPart(own || t.url, k)); } catch (e) { console.error("[pdf]", own || t.url, "part", k, e.message); return err(502, "upstream_error"); }
+  try { return send(await hedged((signal) => fetchPart(own || t.url, k, signal))); } catch (e) { console.error("[pdf]", own || t.url, "part", k, e.message); return err(502, "upstream_error"); }
 }
 
 export async function GET(req) {
@@ -72,7 +83,7 @@ export async function GET(req) {
   if (!t) return err(404, "not_found");
   if (u.searchParams.has("part")) {
     const k = +u.searchParams.get("part"), want = +u.searchParams.get("size");
-    if (!Number.isInteger(k) || k < 0 || (k > 0 && !(Number.isInteger(want) && span(k)[0] < want))) return err(400, "bad_part");
+    if (!Number.isInteger(k) || k < 0 || (k > 0 && !(Number.isInteger(want) && span(k)[0] < want && +u.searchParams.get("kb") === PART / 1024))) return err(400, "bad_part");
     return getPart(id, doc, t, k, want);
   }
   if (t.local) { try { const b = await readFile(t.local); if (isPdf(b)) return pdf(b); } catch {} }

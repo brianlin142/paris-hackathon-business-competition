@@ -3,6 +3,7 @@
 import { readFileSync } from "node:fs";
 import { resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
+import "../../js/data-fixes.js";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 let _site = null;
@@ -10,6 +11,7 @@ export function site() {
   if (!_site) {
     const t = readFileSync(resolve(ROOT, "real-data.js"), "utf8");
     _site = JSON.parse(t.slice(t.indexOf("{"), t.lastIndexOf("}") + 1));
+    globalThis.DATA_FIXES.apply(_site);   // 爬蟲抽錯的值，跟網頁同一份更正（F73）
   }
   return _site;
 }

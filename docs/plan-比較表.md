@@ -22,6 +22,7 @@
 | 12 | 「相似」補上 spec 46、47：通路同客群、投資標的的相似規則（`FUND_RULES`、`similarFunds()`、CP14） | 完成（2026-12-12） |
 | 13 | 後收費用：條款附表的保單管理費、保單行政費（F70，`findAdmin()`、`clauses.json` 的 `admin`、`back_fee` 改逐年、新增 `back_fee_fixed`、CP15） | 完成（2026-12-12） |
 | 14 | 其他條款欄位的原文段落與螢光底（F71，`tools/clause_quotes.mjs`、`data/clauses/quotes.json`、`API.compareQuotes`、CP16） | 完成（2026-12-12） |
+| 15 | 更正爬蟲抽錯的提解／撥回與前收費用率（F73，`js/data-fixes.js`、CP18） | 完成（2026-12-12） |
 
 ## 2. 做法
 
@@ -109,6 +110,7 @@ spec 待確認 5 的候選公式：**第一個「累積解約費率 ≥ 累積�
 | CP10 | agent 工具 `compare_table`、`similar_products`、`ui_action` 與 skill `operate` 通過驗證；執行迴圈把動作放進 `final.actions` |
 | CP15 | 後收費用：各公司寫法的解析、分級、定額、「無」／沒列／讀不出來分開；核心取位、來源、匯出；真資料 |
 | CP16 | 其他條款欄位的原文：三種條文寫法、對不上值就不給、`quotes.json` 的頁碼、螢光底、PDF 清單、前收費率與幣別 |
+| CP18 | 爬蟲資料的更正：只動名單上的、爬蟲修好就不再改、網頁與 agent 一樣 |
 | CP11–CP14 | 小助手規則解析；條款附表與頁碼；PDF 螢光底與轉送；「相似」的同客群與投資標的規則 |
 
 畫面（熱度格、投影、點格子、快捷鍵）用本機無頭 Chrome 實測。

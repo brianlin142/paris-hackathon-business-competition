@@ -12,6 +12,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import "../js/data-fixes.js";
 import { findQuotes } from "./clause_quotes.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -337,7 +338,8 @@ async function fetchAll(products, log) {
 // ---------- 主程式 ----------
 function loadProducts() {
   const t = readFileSync(resolve(ROOT, "real-data.js"), "utf8");
-  return JSON.parse(t.slice(t.indexOf("{"), t.lastIndexOf("}") + 1)).products;
+  const data = JSON.parse(t.slice(t.indexOf("{"), t.lastIndexOf("}") + 1)); globalThis.DATA_FIXES.apply(data);   // 原文要對到更正後的值（F73）
+  return data.products;
 }
 async function main() {
   const offline = process.argv.includes("--offline");

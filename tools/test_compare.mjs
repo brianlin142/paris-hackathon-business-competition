@@ -4,6 +4,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import "../js/compare-core.js";
+import "../js/data-fixes.js";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const CC = globalThis.CompareCore;
@@ -149,7 +150,8 @@ check("找公司：我們／國泰／富邦", JSON.stringify(CC.findCompanies("�
 check("找險種：美元利變 → usd、投資型 → inv", CC.findLine("我們的美元利變") === "usd" && CC.findLine("投資型商品") === "inv" && CC.findLine("今天天氣") === null);
 
 // ---------- 真的 real-data.js ----------
-const txt = readFileSync(resolve(ROOT, "real-data.js"), "utf8"), X = JSON.parse(txt.slice(txt.indexOf("{"), txt.lastIndexOf("}") + 1));
+const txt = readFileSync(resolve(ROOT, "real-data.js"), "utf8"), X = JSON.parse(txt.slice(txt.indexOf("{"), txt.lastIndexOf("}") + 1)), RAW = JSON.parse(JSON.stringify(X));
+const FIXED = globalThis.DATA_FIXES.apply(X);   // 跟網頁、agent 一樣先更正（F73）
 const self = X.products.find((p) => p.co === "cardif" && p.line === "inv" && p.surrMax != null);
 const sr = CC.similar(X.products, { base: self.id, rule: "pm", limit: 8 });
 check("real-data：法巴投資型商品用商品 PM 規則找到 8 張同類，至少 3 家公司", sr.ids.length === 8 && new Set(sr.ids.map((id) => X.products.find((p) => p.id === id).co)).size >= 3, JSON.stringify(sr.ids));
@@ -377,13 +379,35 @@ else {
     check("CP16 螢光底在那一頁附近、座標在頁面內；沒有螢光底的不到 3%", !badHl.length && noHl.length < all.length * 0.03, `壞 ${badHl.length}，沒有 ${noHl.length}`);
     const badDoc = all.filter(({ id, q }) => { const d = q.doc ? PRO[id] : CL[id]; return !d || d.status !== "ok" || (d.pages && q.page > d.pages); });
     check("CP16 每一段的 PDF 都在清單上（條款或說明書），頁碼不超過總頁數", !badDoc.length, badDoc.slice(0, 5).map((x) => x.id + x.k).join(","));
-    const sq = (s) => String(s).normalize("NFKC").replace(/\s/g, ""), ff = all.filter((x) => x.k === "front_fee"), badFf = ff.filter(({ id, q }) => { const v = +byId[id].premCharge; return v ? !new RegExp(`${String(v).replace(".", "\\.")}(?:\\.0+|0*)?%`).test(sq(q.excerpt)) : !/無|0%|免收|不收/.test(q.excerpt); });
+    const sq = (s) => String(s).normalize("NFKC").replace(/\s/g, ""), ff = all.filter((x) => x.k === "front_fee"), badFf = ff.filter(({ id, q }) => { const v = +byId[id].premCharge; return v ? !new RegExp(`${String(v).replace(".", "\\.")}(?:\\.0+|0*)?%`).test(sq(q.excerpt)) : !/無|0%|免收|不收|未另外收取/.test(q.excerpt); });
     check("CP16 前收費用的原文都寫到那個費率", ff.length > 200 && !badFf.length, badFf.map((x) => x.id).join(","));
     const NM = { USD: /美元|美金/, TWD: /新[臺台]幣/ }, badC = all.filter(({ id, k, q }) => k === "currency" && NM[byId[id].cur] && !NM[byId[id].cur].test(sq(q.excerpt)));
     check("CP16 計價幣別的原文都寫到那個幣別", !badC.length, badC.map((x) => x.id).join(","));
     const miss = X.products.filter((p) => CL[p.id] && CL[p.id].status === "ok" && !(Q[p.id] && Q[p.id].company && Q[p.id].coverage));
     check("CP16 有條款 PDF 的商品幾乎都有公司與給付項目的原文", miss.length < 248 * 0.05, miss.map((p) => p.id).join(","));
   }
+}
+
+// ---------- CP18 爬蟲資料的更正（F73） ----------
+{
+  const J = JSON.stringify, raw = Object.fromEntries(RAW.products.map((p) => [p.id, p])), now = Object.fromEntries(X.products.map((p) => [p.id, p])), AP = globalThis.DATA_FIXES.apply;
+  const di = FIXED.filter((f) => f.field === "distribution"), other = X.products.filter((p) => J(p) !== J(raw[p.id]) && !FIXED.some((f) => f.id === p.id));
+  check("CP18 只動到更正名單上的商品；再套一次不會再改", !other.length && AP(X).length === 0, other.map((p) => p.id).join(","));
+  check("CP18 爬蟲自己修好、或值變成別的，就不再改", (() => { const d = JSON.parse(J(RAW)); d.products.forEach((p) => { if (p.premCharge != null) p.premCharge = 20; if (p.feat) p.feat.dist = true; }); return AP(d).length === 0 && d.products.every((p) => p.premCharge == null || p.premCharge === 20); })());
+  check("CP18 沒有資料、欄位缺的不會壞掉", AP(null).length === 0 && AP({}).length === 0 && AP({ products: [{ name: "x" }] }).length === 0);
+  if (di.length) {
+    check("CP18 提解／撥回改成「有」的，條款原文都寫到提減或撥回", CL ? (() => { const q = JSON.parse(readFileSync(new URL("../data/clauses/quotes.json", import.meta.url), "utf8")); return di.every(({ id }) => q[id] && q[id].distribution && /提減|撥回|提解/.test(q[id].distribution.excerpt.split("\n").slice(1).join(""))); })() : true);
+    check("CP18 優點與機制文字跟著改，不自相矛盾", di.every(({ id }) => now[id].pros.includes("有提解／撥回") && !now[id].pros.includes("條款未見特殊機制") && /提解／撥回/.test(now[id].dividend)));
+    const t2 = CC.build(X.products, ["P400", "P528"], { meta: X.meta });
+    if (di.some((f) => f.id === "P400")) check("CP18 比較表：P400 的提解／撥回是「有」，跟國泰 P528 沒有差異", row(t2, "distribution").cells.P400.display === "有" && row(t2, "distribution").differs === false);
+  }
+  const fr = FIXED.filter((x) => x.field === "front_fee");
+  if (fr.length) check("CP18 前收取最高一級（富邦年年吉祥 60%、真豐利 5%，法巴繽紛人生 3%），費用與缺點文字一致", fr.every((f) => now[f.id].premCharge === f.now && now[f.id].fees.front === f.now + "%" && now[f.id].cons.includes(`前置費用 ${f.now}%`) && !now[f.id].cons.includes(`前置費用 ${f.was}%`)), JSON.stringify(fr));
+  if (fr.length && CL) check("CP18 前收不低於原文段落裡的最高費率", (() => { const q = JSON.parse(readFileSync(new URL("../data/clauses/quotes.json", import.meta.url), "utf8")); return X.products.every((p) => { const e = q[p.id] && q[p.id].front_fee; return !e || Math.max(0, ...[...e.excerpt.matchAll(/(\d+(?:\.\d+)?)\s*%/g)].map((m) => +m[1])) <= p.premCharge; }); })());
+  const { site } = await import("../api/_agent/data.js"), S = Object.fromEntries(site().products.map((p) => [p.id, p]));
+  check("CP18 agent 讀到的商品跟網頁更正後的一樣", X.products.every((p) => J(p) === J(S[p.id])));
+  const html = readFileSync(resolve(ROOT, "index.html"), "utf8"), at = (s) => html.indexOf(`<script src="${s}">`);
+  check("CP18 網頁在 real-data.js 之後、其他頁面程式之前載入更正", at("real-data.js") > 0 && at("js/data-fixes.js") > at("real-data.js") && at("js/data-fixes.js") < at("real-merge.js"));
 }
 
 console.log(`\n${pass} 通過，${bad} 失敗`);

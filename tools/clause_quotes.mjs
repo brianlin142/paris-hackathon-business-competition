@@ -129,7 +129,13 @@ const FIND = {
     const ex = L.slice(a, b + 1).map((l) => l.t).join("\n");
     return { page: L[a].page, excerpt: ex };
   },
-  distribution(L, A, p) { const art = A.find((a) => /收益分配|撥回|提解|提減/.test(a.title)); return art ? passage(L, art.from, art.to, { min: 120 }) : null; },
+  distribution(L, A, p) { const art = A.find((a) => /收益分配|撥回|提解|提減/.test(a.title)); if (!art) {   // 說明書沒有條文標題，寫成「4.投資標的之收益分配或提解的運作:(保險單條款第十二條)」
+      const i = p.feat && p.feat.dist ? L.findIndex((l) => /(?:收益分配|提解|撥回)(?:的|之)運作/.test(sq(l.t))) : -1;
+      return i < 0 ? null : passageWith(L, { from: i, to: Math.min(L.length, i + 30) }, /實際分配|專屬帳戶|個人帳戶/, 520);
+    }
+    // 「有」的要列到內文真的寫到提減／撥回那一段，不是只有標題
+    if (p.feat && p.feat.dist) for (let min = 120; min < 600; min += 60) { const q = passage(L, art.from, art.to, { min, max: 700 }); if (q && /提減|撥回|提解/.test(q.excerpt.split("\n").slice(1).join(""))) return q; }
+    return passage(L, art.from, art.to, { min: 120 }); },
   bonus(L, A, p) {
     if (!(p.feat && p.feat.bonus)) return null;
     const re = /加值給付|加值回饋|投資獎勵|附加價值|回饋金|忠誠|紅利加給|優惠給付/;
@@ -143,7 +149,7 @@ const FIND = {
   },
   front_fee(L, A, p) {
     if (p.premCharge == null) return null;
-    const v = +p.premCharge, num = v ? new RegExp(`(?:^|[^\\d.])${String(v).replace(".", "\\.")}${Number.isInteger(v) ? "(?:\\.0+)?" : "0*"} ?%`) : /保費費用[^。]{0,12}無|(?:^|[^\d.])0%|免收|不收/;
+    const v = +p.premCharge, num = v ? new RegExp(`(?:^|[^\\d.])${String(v).replace(".", "\\.")}${Number.isInteger(v) ? "(?:\\.0+)?" : "0*"} ?%`) : /保費費用[^。]{0,12}無|(?:^|[^\d.])0%|免收|不收|未另外收取/;
     const ends = /^(?:[二三四五六七八]、|[2-9](?:、|\.(?!\d))) ?\S/;   // 下一個項目；「2.5% 1.5%」不是項目
     const c = [];
     L.forEach((l, i) => { if (/^(?:[一二三]、|[(]?\d[).、]|)\s?保費費用/.test(l.t) && !/係指/.test(l.t)) c.push(i); });

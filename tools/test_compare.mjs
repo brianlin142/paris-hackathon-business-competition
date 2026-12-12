@@ -188,6 +188,7 @@ const pa = (q, ctx) => parse(q, ctx) || {};
 const o = pa("把我們的美元利變跟國泰、富邦同類的拉出來比");
 check("CP11 「把我們的美元利變跟國泰、富邦同類的拉出來比」→ 開比較表：法巴、國泰、富邦，美元利變，外幣", o.type === "open" && ["cardif", "cathay", "fubon"].every((c) => o.companies.includes(c)) && o.line === "usd" && o.cur === "FX", JSON.stringify(o));
 check("CP11 「只看差異」→ 只看差異開；「顯示全部欄位」→ 關", pa("只看差異").type === "diff" && pa("只看差異").on === true && pa("顯示全部欄位").on === false);
+check("CP11 「只顯示差異」（開關上的文字）→ 開；「取消只顯示差異」→ 關", pa("只顯示差異").type === "diff" && pa("只顯示差異").on === true && pa("取消只顯示差異").on === false);
 check("CP11 「只看解約費用」→ 跳到解約費率那一列（不是只看差異）", pa("只看解約費用").type === "focus" && pa("只看解約費用").key === "surrender_schedule");
 check("CP11 「放大字」→ 字體大；「字小一點」→ 小", pa("放大字").value === "l" && pa("字小一點").value === "s");
 check("CP11 「匯出 PDF」→ pdf；「匯出 Excel」→ xlsx", pa("匯出 PDF").format === "pdf" && pa("匯出 Excel").format === "xlsx" && pa("幫我列印").format === "pdf");

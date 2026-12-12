@@ -36,8 +36,8 @@
     // 3. 匯出
     if (/匯出|下載|輸出|存成|列印|印出|印成|export/i.test(s)) return { type: "export", format: /pdf|列印|印/i.test(s) ? "pdf" : "xlsx" };
     // 4. 只看差異
-    if (/(取消|關掉|關閉|不要)只看差異|(顯示|看)(全部|所有)(欄位)?/.test(s)) return { type: "diff", on: false };
-    if (/只看.{0,2}(差異|不同|不一樣)|差異就好|有差的/.test(s)) return { type: "diff", on: true };
+    if (/(取消|關掉|關閉|不要)只(看|顯示)差異|(顯示|看)(全部|所有)(欄位)?/.test(s)) return { type: "diff", on: false };
+    if (/只(看|顯示).{0,2}(差異|不同|不一樣)|差異就好|有差的/.test(s)) return { type: "diff", on: true };
     // 5. 字體（「字體大小」這個詞本身不算放大；先看小、再看中、最後看大）
     const f = s.replace(/字(體|型)?(的)?大小/g, "字");
     if (/縮小|調小|改小|成小|小一點|字小|小字|字太大/.test(f)) return { type: "font", value: "s" };

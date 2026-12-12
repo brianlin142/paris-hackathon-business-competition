@@ -1190,7 +1190,7 @@ Object.assign(window.I18N_EN, {
   "已刪除分類": "Group deleted", "已複製分類連結": "Group link copied", "新增分類": "New group", "例如：主打銀行通路的美元商品": "e.g. USD products sold through banks",
   "不限": "Any", "躉繳": "Single premium", "彈性繳": "Flexible", "分期繳": "Regular premium", "上架銀行": "Banks", "儲存並套用": "Save and apply",
   "分享分類": "Share group", "分享連結格式不對": "This share link is not valid", "沒有符合這個分類的商品": "No products match this group", "瀏覽器儲存空間不足": "Browser storage is full",
-  "只看差異": "Differences only", "字體大小": "Text size", "小": "Small", "大": "Large", "投影": "Present", "結束投影": "Exit presentation",
+  "只看差異": "Differences only", "只顯示差異": "Differences only", "字體大小": "Text size", "小": "Small", "大": "Large", "投影": "Present", "結束投影": "Exit presentation",
   "匯出": "Export", "PDF（A3 橫式）": "PDF (A3 landscape)", "AI 分析": "AI analysis", "取位與來源": "Rounding & sources",
   "加入": "Add", "沒有符合的項目": "No matches", "搜尋公司或商品名稱": "Search company or product", "搜尋標的名稱": "Search investments", "移除": "Remove",
   "標示方式": "Marking", "跟法巴比": "vs Cardif", "最有利／最不利": "Best / worst", "較有利": "Better", "較不利": "Worse",

@@ -138,7 +138,7 @@
       <div class="cx-bar">
         <div class="cx-bar-l"><label class="cx-rule"><span>${t("相似")}</span><select id="cxRule"></select></label>${st.tab === "ins" ? `<button class="btn icon-btn ghost" type="button" id="cxShare" aria-label="${t("分享分類")}" title="${t("分享分類")}" hidden>${ICON.share}</button>` : ""}</div>
         <div class="cx-bar-r">
-          <label class="switch cx-sw"><input type="checkbox" id="cxDiff" ${st.diff ? "checked" : ""}><span class="switch-ui"></span>${t("只看差異")}</label>
+          <label class="switch cx-sw"><input type="checkbox" id="cxDiff" ${st.diff ? "checked" : ""}><span class="switch-ui"></span>${t("只顯示差異")}</label>
           <div class="seg cx-fs" role="group" aria-label="${t("字體大小")}">${FS.slice(0, 3).map((k) => `<button type="button" data-fs-set="${k}" aria-pressed="${R.fontSize() === k}">${t(FS_NAME[k])}</button>`).join("")}</div>
           <button class="btn" type="button" id="cxProj">${ICON.proj}${t("投影")}</button>
           <div class="cx-menu" id="cxExp"><button class="btn" type="button" aria-haspopup="true" aria-expanded="false">${ICON.down}${t("匯出")}</button>

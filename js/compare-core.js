@@ -651,20 +651,76 @@
   const val1 = (s) => { const x = tokens(s); return x.length ? x.join("、") : null; };
   const eqBy = (f) => ({ text: f, same: (p, b, d) => f(p, d) != null && f(p, d) === f(b, d) });
   const surY = (p, d) => { const f = d && d.fields && d.fields[p.id], s = surrenderSchedule(p, d && d.clauses && d.clauses[p.id], f && f.surrender_schedule); return !s || s.years == null ? null : s.years ? `${s.years} 年` : "不收"; };
-  const ATTRS = [
-    { key: "line", label: "險種", text: (p) => LINES[p.line] || null, same: (p, b) => p.line === b.line },
-    { key: "sub", label: "險種細類", text: (p) => val1(p.sub), same: (p, b) => overlap(tokens(p.sub), tokens(b.sub)) },
-    { key: "cur", label: "幣別", text: (p) => CUR_NAME[curClass(p.cur)], same: (p, b) => curClass(p.cur) === curClass(b.cur) },
-    { key: "pay", label: "繳費方式", text: (p) => [...new Set(payTokens(p))].join("、") || null, same: (p, b) => overlap(payTokens(p), payTokens(b)) },
-    Object.assign({ key: "front", label: "前收費用" }, eqBy((p) => (p.premCharge == null ? null : p.premCharge > 0 ? "有收" : "免收"))),
-    Object.assign({ key: "surrender", label: "解約費用年限" }, eqBy(surY)),
-    Object.assign({ key: "death", label: "身故給付型態" }, eqBy((p) => (blank(p.deathType) ? null : String(p.deathType)))),
-    Object.assign({ key: "min_guar", label: "最低身故保證" }, eqBy((p) => (blank(p.minGuar) ? null : String(p.minGuar)))),
-    Object.assign({ key: "dist", label: "提解／撥回" }, eqBy((p) => yn(p.feat && p.feat.dist))),
-    Object.assign({ key: "bonus", label: "加值給付" }, eqBy((p) => yn(p.feat && p.feat.bonus))),
-    Object.assign({ key: "withdrawal", label: "部分提領" }, eqBy((p) => yn(p.feat && p.feat.wd))),
-    { key: "banks", label: "上架銀行", text: (p) => (p.banks && p.banks.length ? p.banks.join("、") : null), same: (p, b) => overlap(p.banks || [], b.banks || []) },
-  ];
+  // 文件抓到的值（compare-fields.json）：跟比較表的格子同一份；沒有時 old(p) 用商品資料的舊欄位。f 回傳 null＝這張沒有可以比的值
+  const byField = (key, f, old) => eqBy((p, d) => { const x = d && d.fields && d.fields[p.id] && d.fields[p.id][key]; return x ? f(x.display || "", x) : old ? old(p) : null; });
+  const asIs = (s) => s || null;
+  const has = (s) => (/^(無|未提供)$/.test(s) ? "無" : "有");
+  const listBy = (key, f) => { const g = (p, d) => { const x = d && d.fields && d.fields[p.id] && d.fields[p.id][key]; return x ? [...new Set(f(x.display || "", p))] : []; }; return { text: (p, d) => g(p, d).join("、") || null, same: (p, b, d) => overlap(g(p, d), g(b, d)) }; };   // 一張有好幾種（繳費年期、保本年）：有一種一樣就算
+  const minTier = (s) => {   // 最低保費分級：金額相近的才比得到；每月、每年的照原文
+    const m = s.match(/^(?:目標 |定期 )?(NT\$|USD )([\d,.]+)(萬?)(?: 等值)?$/); if (!m) return s || null;
+    const n = Number(m[2].replace(/,/g, "")) * (m[3] ? 1e4 : 1);
+    return m[1] === "NT$" ? (n <= 1e5 ? "NT$10萬以內" : n <= 3e5 ? "NT$10萬–30萬" : "超過 NT$30萬") : n <= 5000 ? "USD 5,000 以內" : n <= 1e4 ? "USD 5,000–1萬" : "超過 USD 1萬";
+  };
+  const surY1 = (p, d) => { const f = d && d.fields && d.fields[p.id], s = surrenderSchedule(p, d && d.clauses && d.clauses[p.id], f && f.surrender_schedule), v = s && s.rates ? s.rates[0] : null; return v == null ? null : v === 0 ? "不收" : v <= 5 ? "5% 以內" : v <= 8 ? "5%–8%" : "超過 8%"; };
+  const G = (group, list) => list.map((a) => Object.assign({ group }, a));
+  const A = (key, label, o) => Object.assign({ key, label }, o);
+  // 分組照比較表的順序；標籤用比較表同一列的名稱；值跟格子同一份資料，寫成可以比的分級（例如「收 4 年」「最高 50%」）
+  const ATTRS = [].concat(
+    G("基本", [
+      A("line", "險種", { text: (p) => LINES[p.line] || null, same: (p, b) => p.line === b.line }),
+      A("sub", "險種細類", { text: (p) => val1(p.sub), same: (p, b) => overlap(tokens(p.sub), tokens(b.sub)) }),
+      A("cur", "幣別", { text: (p) => CUR_NAME[curClass(p.cur)], same: (p, b) => curClass(p.cur) === curClass(b.cur) }),
+      A("pay", "繳費方式", { text: (p) => [...new Set(payTokens(p))].join("、") || null, same: (p, b) => overlap(payTokens(p), payTokens(b)) }),
+      A("pay_term", "繳費年期", listBy("pay_term", (s, p) => (p.line === "inv" ? [] : s.split("／")).filter((x) => /^(躉繳|\d+ 年)$/.test(x)))),
+      A("min_amount", "最低保費", byField("min_amount", minTier)),
+      A("issue_age", "最高投保年齡", byField("issue_age", (s, x) => (x.value == null ? null : `${x.value} 歲`))),
+      A("coverage_end", "保險期間", byField("coverage_end", (s) => (/^至 \d+ 歲$/.test(s) ? s : null))),
+      A("banks", "上架銀行", { text: (p) => (p.banks && p.banks.length ? p.banks.join("、") : null), same: (p, b) => overlap(p.banks || [], b.banks || []) }),
+    ]),
+    G("費用", [
+      A("front", "前收費用", byField("front_fee", (s) => (s === "無" ? "免收" : "有收"), (p) => (p.premCharge == null ? null : p.premCharge > 0 ? "有收" : "免收"))),
+      A("account_fee", "帳戶管理費", byField("account_fee", (s, x) => { if (!x.rates) return null; const n = x.rates.filter((v) => v > 0).length; return !n ? "不收" : n === x.rates.length ? "每年收" : `收 ${n} 年`; })),
+      A("maint_fee", "保單維護費", byField("maint_fee", (s) => (s === "無" ? "不收" : /免收/.test(s) && !/第 1 年免收/.test(s) ? "符合條件免收" : "有收"))),
+      A("switch_fee", "免費轉換次數", byField("switch_fee", (s) => { const m = s.match(/每年 (\d+) 次免費/); return m ? `每年 ${m[1]} 次` : s === "無" ? "不收費" : "無"; })),
+    ]),
+    G("解約與提領", [
+      A("surrender", "解約費用年限", eqBy(surY)),
+      A("surrender_y1", "第 1 年解約費率", eqBy(surY1)),
+      A("withdrawal", "部分提領費用", byField("withdrawal", (s) => (/^同解約費率/.test(s) ? "同解約費率" : (s.match(/^每年 \d+ 次免費/) || [s])[0] || null))),
+      A("topup", "追加保費", byField("topup", (s) => (s === "不可" ? "不可" : "可"))),
+      A("loan_ratio", "保單借款成數", byField("loan_ratio", (s) => { const n = (s.match(/[\d.]+(?=%)/g) || []).map(Number); return n.length ? `最高 ${Math.max(...n)}%` : null; })),
+      A("surrender_value", "解約金", byField("surrender_value", asIs)),
+    ]),
+    G("保障與給付", [
+      A("death", "身故給付型態", eqBy((p) => (blank(p.deathType) ? null : String(p.deathType)))),
+      A("min_guar", "最低身故保證", byField("min_guarantee", has, (p) => (blank(p.minGuar) ? null : String(p.minGuar)))),
+      A("bonus", "加值給付", byField("bonus", has, (p) => yn(p.feat && p.feat.bonus))),
+      A("dist", "提解／撥回", byField("payout", () => "有", (p) => yn(p.feat && p.feat.dist))),
+      A("extra_benefits", "附加給付", listBy("extra_benefits", (s) => (s === "未提供" ? ["無"] : s.split("・")))),
+      A("survival_benefit", "生存金", byField("survival_benefit", has)),
+      A("sa_pattern", "保額型態", byField("sa_pattern", (s) => s.replace(/ [A-Z／]+$/, "") || null)),
+      A("coverage", "給付項目", byField("coverage", asIs)),
+      A("discount", "高保額折扣", byField("discount", has)),
+    ]),
+    G("利率與紅利", [
+      A("predetermined_rate", "預定利率", listBy("predetermined_rate", (s) => s.match(/[\d.]+%/g) || [])),
+      A("declared", "宣告利率", eqBy((p) => (p.declared == null ? null : `${p.declared}%`))),
+      A("payback_year", "保本年", listBy("payback_year", (s) => s.match(/第 [\d–]+ 年內|第 \d+–\d+ 年|第 \d+ 年仍未回本|\d+ 年內未回本/g) || [])),
+      A("dividend_option", "增值回饋分享金給付方式", byField("dividend_option", asIs)),
+      A("par_style", "紅利型態", byField("par_style", asIs)),
+      A("par_dividend_option", "紅利給付方式", byField("par_dividend_option", asIs)),
+      A("par_bonus_start", "紅利開始年度", byField("par_bonus_start", asIs)),
+      A("par_distribution_ratio", "分配比例", byField("par_distribution_ratio", asIs)),
+    ]),
+    G("年金化", [
+      A("annuity_min_accum", "最短累積期", byField("annuity_min_accum", asIs)),
+      A("annuity_age", "最晚年金化年齡", byField("annuity_age", (s, x) => (x.value == null ? null : `${x.value} 歲`))),
+      A("annuity_guarantee", "最短保證期間", byField("annuity_guarantee", (s) => { const m = s.match(/^\d+/); return m ? `${m[0]} 年` : null; })),
+      A("annuity_adjust", "年金金額調整", byField("annuity_adjust", asIs)),
+      A("annuity_remainder", "未支領年金餘額", byField("annuity_remainder", asIs)),
+      A("annuity_max_age", "最高給付年齡", byField("annuity_max_age", asIs)),
+    ]),
+  );
   const FUND_ATTRS = [
     Object.assign({ key: "type", label: "類型" }, eqBy((f) => FUND_TYPES[f.type])),
     Object.assign({ key: "asset", label: "資產類別" }, eqBy((f) => f.asset)),
@@ -681,10 +737,10 @@
     if (!b) throw err("not_found", (kind === "funds" ? "找不到投資標的 " : "找不到商品 ") + id);
     return b;
   }
-  /** 工作台的勾選項目：[{ key, label, value 基準的值, available }]。opts：{ kind, base, docs } */
+  /** 工作台的勾選項目：[{ key, label, group 分組（投資標的沒有）, value 基準的值, available }]；available false＝基準沒有這項資料，畫面不列。opts：{ kind, base, docs } */
   function attrList(products, { kind = "insurance", base, docs } = {}) {
     const b = baseOf(products, kind, base);
-    return attrsOf(kind).map((a) => { const v = a.text(b, docs); return { key: a.key, label: a.label, value: v, available: v != null }; });
+    return attrsOf(kind).map((a) => { const v = a.text(b, docs); return { key: a.key, label: a.label, group: a.group || null, value: v, available: v != null }; });
   }
   /** 勾選的屬性都跟基準相同的全部商品（不限張數；接近的排前面）。opts：{ kind, base, same:[屬性 key], docs }；same 空的＝不限。
    *  回傳 { base_id, ids（不含基準）, picked（建議先選的，最多 7 張、每家最多 3 張）, total, text }。 */
@@ -799,7 +855,7 @@
 
   root.CompareCore = {
     MAX, MIN, YEARS, MISSING_TEXT, KINDS, COMPANIES, LINES, ROUNDING, FORMULAS, FORMULA_LABEL, LAYERS, RETIRED, NA_TEXT, DEFAULT_CRITERIA, DEFAULT_FUND_CRITERIA, FUNDS, FUND_TYPES, CRIT_LABEL,
-    curClass, round, coName, surrenderSchedule, layerOf, invKind, premiumStructure, groupsFor, subCell, build, buildFunds, similar, similarFunds, ruleDescribe, matches, attrList, sameAs, withExtra,
+    curClass, round, coName, surrenderSchedule, layerOf, invKind, premiumStructure, groupsFor, subCell, build, buildFunds, similar, similarFunds, ruleDescribe, matches, attrList, ATTR_KEYS: ATTRS.map((a) => ({ key: a.key, label: a.label })), sameAs, withExtra,
     exportSheets, compact, findCompanies, findLine,
   };
 })(typeof window !== "undefined" ? window : globalThis);

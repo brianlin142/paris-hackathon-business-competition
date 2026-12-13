@@ -1,6 +1,6 @@
 /* js/workbench.js — 相似商品工作台（F72）：比較表欄頭「尋找相似商品」打開的浮動視窗。
  *   R.openWorkbench({ kind:"insurance"|"funds", base 基準編號, text? })
- *   左邊：打字說需求（agent 讀條款判斷，skill similar）＋勾選要跟基準相同的屬性（程式篩，馬上有結果）；兩個可以只用一個，也可以一起用（先勾選縮小範圍，agent 在範圍內找）。
+ *   左邊：打字說需求（agent 讀條款判斷，skill similar）＋勾選要跟基準相同的屬性（照比較表分組，只列這張商品有資料的；程式篩，馬上有結果）；兩個可以只用一個，也可以一起用（先勾選縮小範圍，agent 在範圍內找）。
  *   右邊：符合的商品，可以取消勾選；基準固定在第一張，含基準最多 10 張。agent 挑的點開看理由，點「條款原文」連結開 PDF 到那一頁。
  *   「建立比較表」：打了字還沒找過時，先找再直接建表。這次的條件與 agent 讀條款比出來的欄位存在瀏覽器（radar-compare-wb-v1，最近 20 次），
  *   網址帶 wb=<編號>；R.workbenchSaved(id) 給 js/compare.js 把那些欄位加進比較表（CompareCore.withExtra）。
@@ -30,12 +30,15 @@
     const keyOf = () => JSON.stringify([[...S.same].sort(), S.need.trim()]);
     const fresh = () => S.hit && S.hit.key === keyOf();
 
-    const attrHTML = (a) => `<button type="button" class="wb-at" data-at="${a.key}" aria-pressed="false" ${a.available ? "" : "disabled"} title="${esc(a.available ? a.value : t("這張商品沒有這項資料"))}"><i aria-hidden="true"></i><b>${esc(t(a.label))}</b><span data-i18n-skip>${esc(a.available ? (window.I18N.d ? window.I18N.d(a.value) : a.value) : "—")}</span></button>`;
+    const attrHTML = (a) => { const v = a.value.split("、").map(R.cellText).join(window.I18N.lang === "en" ? ", " : "、"); return `<button type="button" class="wb-at" data-at="${a.key}" aria-pressed="false" title="${esc(v)}"><i aria-hidden="true"></i><b>${esc(t(a.label))}</b><span data-i18n-skip>${esc(v)}</span></button>`; };
+    const groups = [];   // 照比較表的分組；這張商品沒有資料的屬性不列
+    for (const a of attrs.filter((x) => x.available)) { const g = groups[groups.length - 1]; if (g && g.label === a.group) g.list.push(a); else groups.push({ label: a.group, list: [a] }); }
+    const groupHTML = (g) => `<div class="wb-ats" role="group" aria-label="${esc(t(g.label || "要相同的屬性"))}">${g.label ? `<h3>${esc(t(g.label))}</h3>` : ""}${g.list.map(attrHTML).join("")}</div>`;
     R.openSheet({ modal: true, cls: "wb", title: `${t(funds ? "尋找相似標的" : "尋找相似商品")}<span class="wb-base" data-i18n-skip>${esc(b.name)}</span>`,
       body: `<div class="wb-l">
           <form class="wb-ask" id="wbF"><textarea id="wbT" rows="3" maxlength="1000" aria-label="${t("說說你覺得什麼叫相似")}" placeholder="${t(funds ? "例如：波動小、費用低的美元標的" : "例如：身故時保證拿回所繳保費、停效寬限期比較長的")}">${esc(text)}</textarea>
             <button class="btn" type="submit" id="wbGo">${t("尋找")}</button></form>
-          <div class="wb-ats" role="group" aria-label="${t("要相同的屬性")}">${attrs.map(attrHTML).join("")}</div></div>
+          ${groups.map(groupHTML).join("")}</div>
         <div class="wb-r"><div class="wb-rh" id="wbH"></div><div class="wb-list" id="wbL"></div>
           <div class="wb-ft"><button class="btn primary lg" type="button" id="wbB">${t("建立比較表")}</button></div></div>`,
       mount: (el) => {

@@ -69,6 +69,7 @@
     const e = (window.I18N_CELLS || []).reduce((x, [re, to]) => x.replace(re, to), v);   // 片語對照（F76）：有一段翻不出來就整句維持原文
     return /[\u4e00-\u9fff]/.test(e) ? v : e.replace(/ {2,}/g, " ").trim();
   };
+  R.cellText = tv;   // 相似商品工作台的勾選項目也用同一份對照（F72）
   const val = (x) => `<span class="cx-v" data-i18n-skip>${esc(tv(x))}</span>`;
   const fmtTag = (k) => (k === "mock" ? `<span class="cx-tag">${t("模擬")}</span>` : k === "assumption" ? `<span class="cx-tag">${t("假設")}</span>` : "");
   const srcLabel = (s) => {

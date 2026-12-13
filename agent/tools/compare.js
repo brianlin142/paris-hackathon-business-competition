@@ -11,6 +11,7 @@ import { site, docs } from "../../api/_agent/data.js";
 const CC = globalThis.CompareCore;
 const products = () => site().products;
 const exists = (id) => products().some((p) => p.id === id) || CC.FUNDS.some((f) => f.id === id);
+const SAME = CC.ATTR_KEYS.map((a) => `${a.key} ${a.label}`).join("、");   // 可以要求相同的屬性，跟工作台同一份（F72）
 const err = (e) => ({ error: e.message || String(e), refs: [] });
 
 export const compare_table = {
@@ -28,9 +29,9 @@ export const compare_table = {
 
 export const similar_products = {
   name: "similar_products", readOnly: true,
-  description: "找同類商品放進比較表。給 base（基準商品編號，通常是法巴的那張）時，same 是要跟基準相同的屬性（line 險種、sub 細類、cur 幣別、pay 繳費方式、front 前收、surrender 解約費用年限、death 身故型態、min_guar 最低身故保證、dist 撥回、bonus 加值給付、withdrawal 部分提領、banks 上架銀行；省略＝險種、細類、幣別）；沒有 base 時用 line（inv、par、mort、usd）、currency（TWD 或 FX 外幣）、companies（公司代碼）篩選。回傳商品編號（基準或法巴排第一）。",
+  description: `找同類商品放進比較表。給 base（基準商品編號，通常是法巴的那張）時，same 是要跟基準相同的屬性（${SAME}；那張商品沒有資料的不能用；省略＝險種、細類、幣別）；沒有 base 時用 line（inv、par、mort、usd）、currency（TWD 或 FX 外幣）、companies（公司代碼）篩選。回傳商品編號（基準或法巴排第一）。`,
   schema: { type: "object", additionalProperties: false, properties: {
-    base: { type: "string" }, same: { type: "array", maxItems: 12, items: { type: "string" } }, line: { type: "string", enum: Object.keys(CC.LINES) }, currency: { type: "string", enum: ["TWD", "FX"] },
+    base: { type: "string" }, same: { type: "array", maxItems: CC.ATTR_KEYS.length, items: { type: "string" } }, line: { type: "string", enum: Object.keys(CC.LINES) }, currency: { type: "string", enum: ["TWD", "FX"] },
     companies: { type: "array", items: { type: "string" } }, limit: { type: "integer", minimum: 2, maximum: CC.MAX } } },
   run({ base, same, line, currency, companies, limit = 8, kind }) {
     try {

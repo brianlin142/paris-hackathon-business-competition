@@ -343,6 +343,21 @@ else {
   check("CP17 勾愈多愈少、每一張都符合、不含基準", two.total > 0 && two.total < one.total && two.ids.every((id) => one.ids.includes(id)) && one.ids.every((id) => id !== "P400" && by.get(id).line === "inv" && CC.curClass(by.get(id).cur) === "FX"), `${one.total} ${two.total}`);
   check("CP17 建議先選的最多 7 張、每家最多 3 張", one.picked.length === 7 && Object.values(one.picked.reduce((o, id) => (o[by.get(id).co] = (o[by.get(id).co] || 0) + 1, o), {})).every((n) => n <= 3));
   check("CP17 每個能勾的屬性都查得動；不認得的屬性、基準沒資料的屬性回清楚的錯誤", A("P528").filter((a) => a.available).every((a) => ids({ base: "P528", same: [a.key] }).total >= 0) && throws(() => ids({ base: "P400", same: ["nope"] })).code === "bad_request" && throws(() => ids({ base: "P400", same: ["banks"] })).code === "bad_request");
+  {   // 勾選項目用比較表同一份資料（compare-fields.json），照比較表分組
+    const full = { clauses: CL, fields: JSON.parse(readFileSync(resolve(ROOT, "data/compare-fields.json"), "utf8")) }, L = (id) => CC.attrList(X.products, { base: id, docs: full }).filter((a) => a.available), v = (id, k) => (L(id).find((a) => a.key === k) || {}).value;
+    const avg = (line) => { const ps = X.products.filter((p) => p.line === line); return ps.reduce((n, p) => n + L(p.id).length, 0) / ps.length; };
+    check("CP17 勾選項目夠用：投資型平均 18 個以上，分紅、美元利變 10 個以上", avg("inv") >= 18 && avg("par") >= 10 && avg("usd") >= 10, [avg("inv"), avg("par"), avg("usd")].map((n) => n.toFixed(1)).join(" "));
+    const gs = CC.attrList(X.products, { base: "P400", docs: full }).map((a) => a.group);
+    check("CP17 每個項目都有分組，同一組排在一起，key 不重複", gs.every(Boolean) && gs.filter((g, i) => g !== gs[i - 1]).length === new Set(gs).size && new Set(CC.ATTR_KEYS.map((a) => a.key)).size === CC.ATTR_KEYS.length);
+    const off = X.products.filter((p) => { const f = full.fields[p.id] || {}; return (f.min_guarantee && v(p.id, "min_guar") !== (f.min_guarantee.display === "未提供" ? "無" : "有")) || (f.bonus && v(p.id, "bonus") !== (f.bonus.display === "未提供" ? "無" : "有")); });
+    check("CP17 最低身故保證、加值給付跟比較表的格子一致", !off.length, off.slice(0, 5).map((p) => p.id).join());
+    const fee = CC.sameAs(X.products, { base: "P400", same: ["line", "account_fee", "loan_ratio"], docs: full });
+    check("CP17 費用與借款成數篩得準", fee.total > 0 && fee.ids.every((id) => v(id, "account_fee") === v("P400", "account_fee") && v(id, "loan_ratio") === v("P400", "loan_ratio")), String(fee.total));
+    const par = X.products.filter((p) => p.line === "par" && /、/.test(v(p.id, "pay_term") || ""))[0], pt = CC.sameAs(X.products, { base: par.id, same: ["pay_term"], docs: full }), want = v(par.id, "pay_term").split("、");
+    check("CP17 一張有好幾種繳費年期時，有一種一樣就算", pt.total > 0 && pt.ids.every((id) => v(id, "pay_term").split("、").some((x) => want.includes(x))), `${par.id} ${pt.total}`);
+    if (tools.REGISTRY) { const lc = tools.REGISTRY.get("list_candidates"), r = lc.run({ limit: 50 }), r2 = lc.run({ limit: 50, offset: r.next_offset });
+      check("CP17 list_candidates 的結果不超過上限，接得到下一批", JSON.stringify(r).length < lc.maxChars && r.products.length > 0 && r.next_offset === r.products.length && r2.products[0].id !== r.products[0].id, `${JSON.stringify(r).length} ${r.products.length}`); }
+  }
   const fs = CC.sameAs(null, { kind: "funds", base: "T06", same: ["asset", "risk"] });
   check("CP17 投資標的也能勾屬性", JSON.stringify(fs.ids) === JSON.stringify(["T08", "T09", "T11"]) && CC.attrList(null, { kind: "funds", base: "T06" }).every((a) => a.available));
 

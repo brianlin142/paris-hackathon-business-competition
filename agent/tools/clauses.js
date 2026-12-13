@@ -14,7 +14,7 @@ const known = (ctx, id) => site().products.some((p) => p.id === id) && (!ctx || 
 
 export const list_candidates = {
   name: "list_candidates", readOnly: true, maxChars: 14000,
-  description: "列出這次可以挑的候選（使用者勾選的條件已經篩過），帶結構化欄位（險種、細類、幣別、繳費方式、前收、解約費用年限、身故型態、撥回、加值給付、部分提領、上架銀行、有沒有條款全文）。可再用 line、currency、companies、query（名稱關鍵字）縮小；一次最多 50 張，用 offset 看後面的。投資標的也用這個。",
+  description: "列出這次可以挑的候選（使用者勾選的條件已經篩過），帶結構化欄位（跟工作台的勾選項目同一份：險種、幣別、最低保費、各項費用、解約與提領、保障、年金化、利率與紅利…，沒有資料的不列；clause 是有沒有條款全文）。可再用 line、currency、companies、query（名稱關鍵字）縮小；一次最多 50 張，太長會少回幾張並給 next_offset，用 offset 看後面的。投資標的也用這個。",
   schema: { type: "object", additionalProperties: false, properties: { line: { type: "string", enum: Object.keys(CC.LINES) }, currency: { type: "string", enum: ["TWD", "FX"] },
     companies: { type: "array", items: { type: "string" } }, query: { type: "string", maxLength: 40 }, has_clause: { type: "boolean" }, offset: { type: "integer", minimum: 0 }, limit: { type: "integer", minimum: 1, maximum: 50 } } },
   run({ line, currency, companies, query, has_clause, offset = 0, limit = 30 }, ctx) {
@@ -23,8 +23,10 @@ export const list_candidates = {
       return { total: fs.length, note: "投資標的是模擬資料", products: fs.map((f) => ({ ...f, type: CC.FUND_TYPES[f.type] })), refs: fs.map((f) => f.id) };
     }
     const hit = pool(ctx).filter((p) => (!line || p.line === line) && (!currency || CC.curClass(p.cur) === currency) && (!companies || !companies.length || companies.includes(p.co)) && (!query || p.name.includes(query)) && (has_clause == null || hasText(p.id) === has_clause));
-    const rows = hit.slice(offset, offset + limit);
-    return { total: hit.length, offset, products: rows.map((p) => ({ ...label(p), clause: hasText(p.id), ...specs(p) })), refs: rows.map((p) => p.id) };
+    const rows = []; let n = 0;   // 依字數裝滿就停（不切斷 JSON）
+    for (const p of hit.slice(offset, offset + limit)) { const r = { ...label(p), clause: hasText(p.id), ...specs(p) }; n += JSON.stringify(r).length + 1; if (n > 13000) break; rows.push(r); }
+    const next = offset + rows.length;
+    return { total: hit.length, offset, products: rows, ...(next < hit.length ? { next_offset: next } : {}), refs: rows.map((r) => r.id) };
   },
 };
 

@@ -1229,10 +1229,11 @@ Object.assign(window.I18N_EN, {
   // 相似商品工作台（F72）
   "尋找相似商品": "Find similar products", "尋找相似標的": "Find similar investments", "找相似商品": "Find similar products",
   "說說你覺得什麼叫相似": "Describe what similar means to you", "例如：身故時保證拿回所繳保費、停效寬限期比較長的": "e.g. guarantees premiums back on death, with a longer grace period", "例如：波動小、費用低的美元標的": "e.g. low-volatility, low-fee USD funds",
-  "尋找": "Find", "要相同的屬性": "Attributes that must match", "這張商品沒有這項資料": "No data for this product", "建立比較表": "Build comparison", "已選 {n}／{m}": "{n}/{m} selected", "符合 {n}": "{n} match",
+  "尋找": "Find", "要相同的屬性": "Attributes that must match", "建立比較表": "Build comparison", "已選 {n}／{m}": "{n}/{m} selected", "符合 {n}": "{n} match",
   "前收費用": "Front-end charge", "解約費用年限": "Surrender charge period", "退佣": "Rebate", "相似條件": "Similarity criteria", "沒有符合的商品": "No matching products", "為什麼相似": "Why it is similar", "數字未查證": "Number not verified",
   "AI 讀條款": "AI reading of policy wording", "AI 讀條款整理": "AI summary of policy wording", "AI 讀條款中…": "AI is reading the policy wording…", "搜尋條款：{w}": "Searching wording: {w}", "讀條款：{w}": "Reading: {w}",
   "未比對": "Not compared", "未能查證": "Could not verify", "AI 還沒連上": "AI is not connected", "連上 AI": "Connect AI", "再試一次": "Try again", "AI 這次沒有找出來": "The AI did not find an answer this time",
+  "基本": "Basics", "利率與紅利": "Rates & dividends", "最高投保年齡": "Max. issue age", "免費轉換次數": "Free switches", "第 1 年解約費率": "Year-1 surrender charge", "部分提領費用": "Partial withdrawal charge", "最晚年金化年齡": "Latest annuitization age", "最短保證期間": "Shortest guarantee period",
   "AI 看不懂這個需求，換個說法試試": "The AI could not understand this request. Try other words.", "已打開相似商品工作台": "Opened the similar-products workbench",
   // 比較表取位規則與各公司小數點對照（DecimalRules / #compare）
   "名稱": "Name", "AI 分析中…": "AI analyzing…", "%": "%", "年": "Years", "新台幣（元）": "TWD", "怎麼來的": "How it's derived",
@@ -1290,6 +1291,10 @@ window.I18N_CELLS = [
   [/([\d.,]+)\s*萬/g, (m, n) => Number((parseFloat(n.replace(/,/g, "")) * 10000).toFixed(2)).toLocaleString("en-US")],
   // 非投資型（F79）：整句片語先換，共用的詞留給後面
   [/未提供/g, "Not offered"], [/^每期 ≥ (NT\$[\d,]+)$/g, "≥ $1 per payment"], [/^(\d+) 年（保證續保）$/g, "$1 yr (guaranteed renewable)"], [/意外身故・重大燒燙傷・失能安養/g, "Accidental death, severe burns, disability care"], [/退未滿期保費/g, "Unearned premium refunded"], [/本身是附約/g, "Is itself a rider"], [/續保至 (\d+) 歲/g, "Renewable to age $1"], [/身故由要保人指定；失能為本人/g, "Death: named by policyholder; disability: the insured"], [/^有$/g, "Yes"], [/分期 (?=\d)/g, "Regular "],
+  // 相似商品工作台的勾選項目（F72）：整格比對
+  [/^有收$/g, "Charged"], [/^(?:免收|不收)$/g, "Not charged"], [/^不收費$/g, "No charge"], [/^符合條件免收$/g, "Can be waived"], [/^收 (\d+) 年$/g, "Charged for $1 yrs"], [/^每年收$/g, "Charged every year"], [/^每年 (\d+) 次$/g, "$1 a year"], [/^每年 (\d+) 次免費$/g, "$1 free per year"],
+  [/^可$/g, "Allowed"], [/^彈性$/g, "Flexible"], [/^分期$/g, "Regular"], [/^最高 ([\d.]+%)$/g, "Up to $1"], [/^(NT\$|USD )?([\d,.]+%?) ?以內$/g, (m, c, n) => `Up to ${c || ""}${n}`], [/^超過 (?=[\dNU])/g, "Over "],
+  [/^甲型（保額與帳戶價值取大）$/g, "Type A (greater of sum assured and account value)"], [/^乙型（保額加帳戶價值）$/g, "Type B (sum assured plus account value)"], [/^甲型（保額與帳戶價值取大）；乙型（保額加帳戶價值）$/g, "Type A (greater of sum assured and account value); Type B (sum assured plus account value)"],
   [/平準・遞減/g, "Level, decreasing"], [/年利率 (.+?) 本息攤還/g, "Amortized at $1 a year"], [/不低於已繳保費/g, "Not below premiums paid"], [/身故・完全失能/g, "Death, total disability"],
   [/（依保單年度）/g, " (by policy year)"], [/（依起始年齡）/g, " (by start age)"], [/減額繳清/g, "Reduced paid-up"], [/展期/g, "Extended term"], [/美元收付，不得轉台幣保單/g, "Paid in USD; cannot convert to TWD policy"], [/不得轉台幣保單/g, "Cannot convert to TWD policy"], [/定期 (\d+(?:[／–]\d+)+) 年/g, "Installments over $1 yrs"], [/定額（每年領固定金額到領完）/g, "Fixed amount each year until used up"],
   [/增額分紅保額＋額外分紅保額/g, "Reversionary + special bonus"], [/增額分紅保額＋終極紅利/g, "Reversionary + terminal bonus"], [/年度紅利/g, "Annual dividend"], [/終期紅利/g, "terminal dividend"], [/滿期紅利/g, "maturity dividend"], [/增加保額/g, "Added to sum assured"], [/身故・失能・解約・祝壽/g, "Death, disability, surrender, maturity"], [/身故・解約・祝壽/g, "Death, surrender, maturity"], [/^滿期$/g, "Maturity"], [/最可能 (?=\d)/g, "Most likely "],

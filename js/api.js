@@ -179,7 +179,7 @@
     });
   }
 
-  // 市場同類商品（規格定位、機制矩陣用）：同險種（可再限險種細類）、銷售中，每張附最新規格
+  // 市場同類商品（規格定位用）：同險種（可再限險種細類）、銷售中，每張附最新規格
   function mockMarketPeers(f = {}) {
     let rows = db().products.filter((p) => (!f.line || p.line === f.line) && p.status !== "discontinued").map((p) => {
       const vs = versionsOf(p.id);

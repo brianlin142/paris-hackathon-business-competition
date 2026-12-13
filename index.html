@@ -991,7 +991,7 @@ input[type=date] { border: 1px solid var(--line-strong); background: var(--surfa
 .ai-read .ai-read-t { margin: 6px 0 10px; line-height: 1.7; }
 .ai-read .ai-read-act { margin: 8px 0 6px; padding-left: 1.2em; line-height: 1.7; }
 .chip.crit { background: var(--crit-soft); border-color: var(--crit); }
-/* 商品開發：規格定位、機制矩陣（js/pages.js 並排比較頁） */
+/* 商品開發：規格定位（js/pages.js） */
 .pos-t td { vertical-align: middle; }
 .pos-bar { position: relative; height: 18px; }
 .pos-bar .pos-range { position: absolute; left: 0; right: 0; top: 8px; height: 2px; background: var(--line-strong); }
@@ -1003,9 +1003,6 @@ input[type=date] { border: 1px solid var(--line-strong); background: var(--surfa
 .pos-share span { display: block; height: 100%; background: var(--accent); }
 .chip.warn { background: var(--warn-soft); border-color: var(--warn); }
 .chip.good { background: var(--good-soft); border-color: var(--good); }
-.mx-t .mx-c { background: color-mix(in srgb, var(--accent) calc(var(--a) * 100%), transparent); }
-.mx-t tr.self th { color: var(--self); font-weight: 700; }
-.mx-t tr.mx-total th, .mx-t tr.mx-total td { border-top: 2px solid var(--line-strong); font-weight: 600; }
 
 /* ---------- 個人帳戶（auth.js、js/account.js） ---------- */
 .avatar.lg { width: 56px; height: 56px; font-size: 22px; }
@@ -1326,10 +1323,16 @@ html[data-fs="l"] .cx { --cx-fs: 16px; }
 
 /* 投影模式（F63）：只留比較表 */
 html.projecting .mainbar, html.projecting .cx-ph, html.projecting .cx-pick, html.projecting .cx-bar, html.projecting #cxOut, html.projecting .site-foot, html.projecting .tour, html.projecting .asst-fab { display: none !important; }
-html.projecting .view { padding: 0; max-width: none; zoom: 1 !important; }
-html.projecting .cx-panel { border: 0; border-radius: 0; padding: 0; box-shadow: none; }
-html.projecting .cx-wrap { margin: 0; }
-html.projecting .cx { --rmax: 400px; --cw: 300px; --cx-fs: 30px; max-height: 100vh; border-radius: 0; }
+/* 四邊留白；底下多留一點放「結束投影」，不蓋住表格 */
+html.projecting { --pj-x: clamp(16px, 3.2vw, 64px); --pj-t: clamp(16px, 4.4vh, 56px); --pj-b: 84px; }
+html.projecting .view { padding: var(--pj-t) var(--pj-x) var(--pj-b); max-width: none; zoom: 1 !important; }
+html.projecting .cx-panel { background: none; border: 0; border-radius: 0; padding: 0; box-shadow: none; }
+html.projecting .cx-wrap { margin: 0; border: 1px solid var(--line); border-radius: 18px; overflow: hidden; box-shadow: 0 2px 16px rgba(19,26,23,.06); }
+html.projecting .cx { --rmax: 400px; --cw: 300px; --cx-fs: 30px; max-height: calc(100vh - var(--pj-t) - var(--pj-b) - 2px); border-radius: 0; }
+html.projecting .cx-t :is(th, td) { padding-left: 24px; padding-right: 24px; }
+html.projecting .cx-t .cx-yr th { padding-left: 56px; }
+html.projecting .cx-g th span { left: 24px; }
+html.projecting .cx-proj-x { right: var(--pj-x); bottom: 20px; }
 html.projecting .cx-t.dense { --cw: 260px; }
 html.projecting .cx-tag { font-size: 18px; }
 .cx-proj-x { position: fixed; right: 24px; bottom: 24px; z-index: 70; display: inline-flex; align-items: center; gap: 8px; font-size: 16px; padding: 11px 18px; border-radius: 999px; background: var(--surface); border: 1px solid var(--line-strong); box-shadow: 0 8px 24px rgba(0,0,0,.28); }

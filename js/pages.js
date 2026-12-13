@@ -3,7 +3,7 @@
  *   #event?id=     事件詳細：完整事件卡＋相關商品＋交辦紀錄
  *   #products      商品清單：依公司、險種、已追蹤公司篩選，勾選 2–10 張並排比較
  *   #product?id=   商品詳細：規格表、版本紀錄與差異、相關事件
- *   #compare 比較表在 js/compare.js；這裡留商品開發用的規格定位與機制矩陣（R.compareDevTools）
+ *   #compare 比較表在 js/compare.js；這裡留商品開發用的規格定位（R.compareDevTools）
  * 資料只透過 window.API 取得。
  */
 (function () {
@@ -220,9 +220,9 @@
     }));
   }
 
-  // 並排比較（#compare）在 js/compare.js（F59，2026-12-11 改版）；下面的規格定位、機制矩陣在比較表的「商品開發」分頁用（R.compareDevTools）
+  // 並排比較（#compare）在 js/compare.js（F59，2026-12-11 改版）；下面的規格定位在比較表的「商品開發」分頁用（R.compareDevTools）
 
-  // ================= 商品開發：規格定位、機制矩陣 =================
+  // ================= 商品開發：規格定位 =================
   // 資料是各公司官網條款的規則抽取（投資型）；草案的調整只存在這個瀏覽器分頁，不會寫回資料
   const NUMS = [["fee_front_pct", "前置費用率", "%", "front_fee"], ["surrender_max_pct", "解約費用上限", "%", "surrender_rate"]];
   const MECHS = [["has_distribution", "提解／撥回"], ["has_stop_profit", "停利機制"], ["has_bonus", "加值給付"],
@@ -247,13 +247,13 @@
   };
 
   async function devTools(v, ids, go) {
-    const pos = v.querySelector("#posBody"), mx = v.querySelector("#mxBody");
+    const pos = v.querySelector("#posBody");
     if (!pos) return;
-    pos.innerHTML = mx.innerHTML = U.loadingHTML();
+    pos.innerHTML = U.loadingHTML();
     let all;
     try { all = (await API.marketPeers({ line: "investment" })).data.filter((p) => p.specs.product_type); }
-    catch (e) { pos.innerHTML = mx.innerHTML = U.errorHTML(e); return; }
-    if (!all.length) { pos.innerHTML = mx.innerHTML = `<div class="empty">${t("沒有投資型商品的條款資料")}</div>`; return; }
+    catch (e) { pos.innerHTML = U.errorHTML(e); return; }
+    if (!all.length) { pos.innerHTML = `<div class="empty">${t("沒有投資型商品的條款資料")}</div>`; return; }
     const types = Object.entries(all.reduce((a, p) => ((a[p.specs.product_type] = (a[p.specs.product_type] || 0) + 1), a), {})).sort((a, b) => b[1] - a[1]).map((x) => x[0]);
     // 起點：比較清單裡的法巴商品 → 其他商品的險種細類裡的第一張法巴商品
     const inCmp = all.filter((p) => ids.includes(p.id));
@@ -306,7 +306,7 @@
         <p class="note" style="margin-top:6px">${t("比較對象：銷售中的{type} {n} 張（各公司官網條款，規則抽取）。灰色長條是最低到最高，色塊是中間 50%，細線是中位數，圓點是草案。草案只存在這個分頁，不會寫回資料。", { type: dev.type, n: N })}</p>
         ${near.length ? `<div class="stack" style="gap:6px;margin-top:12px"><b class="small">${t("和草案最接近的競品")}</b><div class="row" style="gap:8px;flex-wrap:wrap">${near.map(({ p }) => `<a class="chip btnlike" href="#product?id=${encodeURIComponent(p.id)}">${esc(p.company_name)}｜${esc(p.name)}</a>`).join("")}
           <button class="btn sm" type="button" id="dvCmp">${t("把這 {n} 張放進比較", { n: near.length })}</button></div></div>` : ""}`;
-      pos.querySelector("#dvType").onchange = (e) => { dev.type = e.target.value; dev.baseId = (selfs()[0] || {}).id || ""; dev.draft = draftFrom(all.find((p) => p.id === dev.baseId)); drawPos(); drawMx(); };
+      pos.querySelector("#dvType").onchange = (e) => { dev.type = e.target.value; dev.baseId = (selfs()[0] || {}).id || ""; dev.draft = draftFrom(all.find((p) => p.id === dev.baseId)); drawPos(); };
       pos.querySelector("#dvBase").onchange = (e) => { dev.baseId = e.target.value; dev.draft = draftFrom(all.find((p) => p.id === dev.baseId)); drawPos(); };
       pos.querySelector("#dvReset").onclick = () => { dev.draft = draftFrom(all.find((p) => p.id === dev.baseId)); drawPos(); };
       pos.querySelectorAll("[data-num]").forEach((el) => (el.onchange = () => { const x = el.value.trim(); dev.draft[el.dataset.num] = x === "" || isNaN(+x) ? null : +x; drawPos(); }));
@@ -314,25 +314,7 @@
       pos.querySelector("[data-cur]").onchange = (e) => { dev.draft.cur = e.target.value; drawPos(); };
       const c = pos.querySelector("#dvCmp"); if (c) c.onclick = () => go([dev.baseId].filter(Boolean).concat(near.map((x) => x.p.id)).slice(0, 4));
     };
-
-    const drawMx = () => {
-      const peers = peersOf();
-      const cos = Object.values(peers.reduce((a, p) => ((a[p.company_id] = a[p.company_id] || { id: p.company_id, name: p.company_name, ps: [] }).ps.push(p), a), {}))
-        .sort((a, b) => (b.id === "cardif") - (a.id === "cardif") || b.ps.length - a.ps.length);
-      const cols = [["fee0", "免收前置費用", (p) => p.specs.fee_front_pct === 0]].concat(MECHS.map(([k, l]) => [k, l, (p) => p.specs[k] === "有"]))
-        .concat([["fx", "外幣計價", (p) => curKind(p.specs.currencies) !== "twd"], ["multi", "多幣別", (p) => curKind(p.specs.currencies) === "multi"]]);
-      const medOf = (ps, k) => { const v2 = ps.map((p) => p.specs[k]).filter((x) => typeof x === "number").sort((a, b) => a - b); return v2.length ? q(v2, 0.5) : null; };
-      const cell = (ps, f) => { const has = ps.filter(f), pct = ps.length ? has.length / ps.length : 0;
-        return `<td class="num mx-c" style="--a:${(pct * 0.55).toFixed(2)}" title="${esc(has.slice(0, 6).map((p) => p.name).join("、") + (has.length > 6 ? "…" : ""))}">${has.length ? `${has.length}<span class="small muted">（${Math.round(pct * 100)}%）</span>` : `<span class="muted">—</span>`}</td>`; };
-      const row = (c, total) => `<tr class="${c.id === "cardif" ? "self" : ""} ${total ? "mx-total" : ""}"><th scope="row">${esc(c.name)}</th><td class="num">${c.ps.length}</td>${cols.map(([, , f]) => cell(c.ps, f)).join("")}
-        <td class="num">${fmtMetric(medOf(c.ps, "fee_front_pct"), "front_fee")}</td><td class="num">${fmtMetric(medOf(c.ps, "surrender_max_pct"), "surrender_rate")}</td></tr>`;
-      const gaps = cols.filter(([, , f]) => peers.filter(f).length / (peers.length || 1) < 0.15).map(([, l]) => t(l));
-      mx.innerHTML = `<div class="row small" style="margin-bottom:8px">${t("險種細類")}${t("：")}<b>${esc(dev.type)}</b><span class="note">${t("（跟上方規格定位同步）")}</span></div>
-        <div class="tw"><table class="t mx-t"><thead><tr><th scope="col">${t("公司")}</th><th scope="col" class="num">${t("張數")}</th>${cols.map(([, l]) => `<th scope="col" class="num">${t(l)}</th>`).join("")}<th scope="col" class="num">${t("前置費用中位數(%)")}</th><th scope="col" class="num">${t("解約上限中位數(%)")}</th></tr></thead>
-          <tbody>${cos.map((c) => row(c)).join("")}${row({ id: "all", name: t("市場合計"), ps: peers }, true)}</tbody></table></div>
-        <p class="note" style="margin-top:6px">${t("格子顏色越深，該公司有這個機制的商品比例越高；滑過格子看商品名稱。")}${gaps.length ? t("市場上少於 15% 商品有的機制：{g}，可能是差異化機會，也可能沒有需求。", { g: gaps.join("、") }) : ""}</p>`;
-    };
-    drawPos(); drawMx();
+    drawPos();
   }
   R.compareDevTools = devTools;
 })();

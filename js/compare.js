@@ -4,7 +4,7 @@
  *         舊連結的 rule=、cat= 不再使用，會被忽略）
  *   欄頭商品名稱：滑鼠移上去（或鍵盤聚焦）出現「開啟條款原文」「尋找相似商品」（F72，js/workbench.js）
  *   列照險種動態出現（F76，js/compare-core.js）：共通層＋專屬層，混險種時是共通層＋資金效率與風險；有 subs 的列可以展開（逐年、說明書範例的情境與年度）
- *   分頁：保險商品（比較表）、投資標的（模擬資料，SHOW_FUNDS 關掉，F76）、商品開發（js/pages.js 的規格定位與機制矩陣，R.compareDevTools）
+ *   分頁：保險商品（比較表）、投資標的（模擬資料，SHOW_FUNDS 關掉，F76）、商品開發（js/pages.js 的規格定位，R.compareDevTools）
  *   法巴欄固定在欄位名稱右邊；點格子開側邊面板（來源、頁碼、計算公式、原文）；字體四段與投影；匯出 Excel／PDF（A3 橫式列印）
  *   介面不放說明文字（使用者 2026-12-11）：來源、取位、公式都在點了才開的面板與匯出檔裡。
  * 小助手（js/assistant.js）經 R.compareCtl 操作這一頁。 */
@@ -803,11 +803,10 @@
     btn.disabled = false;
   }
 
-  // ================= 商品開發分頁（原本並排比較下方的規格定位、機制矩陣） =================
+  // ================= 商品開發分頁（原本並排比較下方的規格定位） =================
   function drawDev(v, panel) {
     panel.classList.add("cx-dev");
-    panel.innerHTML = `<section class="card" id="cmpPos"><div class="card-h"><h2>${t("規格定位：草案 vs 市場")}</h2></div><div id="posBody"></div></section>
-      <section class="card" id="cmpMx"><div class="card-h"><h2>${t("機制矩陣")}</h2></div><div id="mxBody"></div></section>`;
+    panel.innerHTML = `<section class="card" id="cmpPos"><div class="card-h"><h2>${t("規格定位：草案 vs 市場")}</h2></div><div id="posBody"></div></section>`;
     if (R.compareDevTools) R.compareDevTools(v, st.ids, (ids) => go({ tab: "ins", ids }));
   }
 

@@ -31,7 +31,7 @@
   document.documentElement.dataset.fs = R.fontSize();
 
   // ================= 頁面狀態 =================
-  const st = { tab: "ins", ids: [], wb: null, diff: false, blank: false, roundingMode: readRoundingMode(), open: {}, table: null, catalog: null };
+  const st = { tab: "ins", ids: [], wb: null, diff: false, blank: false, roundingMode: readRoundingMode(), open: {}, chipsOpen: false, table: null, catalog: null };
   const hashOf = (o = {}) => {
     const q = new URLSearchParams();
     const tab = o.tab || st.tab, ids = o.ids || st.ids;
@@ -187,18 +187,33 @@
   }
 
   // ---------- 挑商品：已選的 chip（可移除）＋加入（搜尋） ----------
+  const CHIPS_MAX = 3;
   async function drawPick(v) {
     const box = v.querySelector("#cxPick"); if (!box) return;
     let cat; try { cat = await catalog(); } catch (e) { box.innerHTML = ""; return; }
     const list = st.tab === "funds" ? cat.funds.map((f) => ({ id: f.id, name: f.name, company_name: f.type_name, is_self: false })) : cat.products;
     const byId = new Map(list.map((x) => [x.id, x]));
     const canRm = st.blank || st.ids.length > CC.MIN, canAdd = !st.blank && st.ids.length < CC.MAX;
-    box.innerHTML = `<div class="cx-chips">${st.ids.map((id) => { const p = byId.get(id) || { id, name: id, company_name: "" };
+    const more = st.ids.length - CHIPS_MAX;   // 超過 3 張就收起來，按「⋯」展開
+    if (more <= 0) st.chipsOpen = false;
+    const own = (id) => (byId.get(id) || {}).is_self, shown = st.ids.filter(own).concat(st.ids.filter((id) => !own(id)));   // 法巴排最前面，跟表格的欄一樣
+    box.innerHTML = `<div class="cx-chips ${st.chipsOpen ? "" : "fold"}">${shown.map((id) => { const p = byId.get(id) || { id, name: id, company_name: "" };
       return `<span class="cx-chip ${p.is_self ? "self" : ""}"><b>${esc(t(p.company_name))}</b><span class="cx-chip-n" title="${esc(p.name)}">${esc(p.name)}</span>${canRm ? `<button type="button" data-rm="${esc(id)}" aria-label="${t("移除")} ${esc(p.name)}">${ICON.x}</button>` : ""}</span>`; }).join("")}
+      ${more > 0 ? `<button class="btn cx-more" type="button" aria-expanded="${st.chipsOpen}"></button>` : ""}
       ${canAdd ? `<div class="cx-add"><button class="btn cx-add-b" type="button" aria-expanded="false">${ICON.plus}${t("加入")}</button>
         <div class="cx-add-pop" hidden><input type="search" placeholder="${t(st.tab === "funds" ? "搜尋標的名稱" : "搜尋公司或商品名稱")}" aria-label="${t("搜尋")}"><div class="cx-add-list" role="listbox"></div></div></div>` : ""}</div>
       <div class="cx-pick-r"><span class="cx-count tnum">${st.ids.length}／${CC.MAX}</span>${st.tab === "ins" ? `<button class="btn btn-clear cx-clear" type="button" id="cxClear">${window.UI.clearIcon}${t("一鍵清空")}</button>` : ""}</div>`;
     const cb = box.querySelector("#cxClear"); if (cb) cb.onclick = clearAll;
+    const mb = box.querySelector(".cx-more");
+    if (mb) {
+      const paint = () => {
+        box.querySelector(".cx-chips").classList.toggle("fold", !st.chipsOpen);
+        const l = st.chipsOpen ? t("收起") : t("展開其他 {n} 張商品", { n: more });
+        mb.textContent = st.chipsOpen ? l : "⋯"; mb.title = l; mb.setAttribute("aria-label", l); mb.setAttribute("aria-expanded", String(st.chipsOpen));
+      };
+      mb.onclick = () => { st.chipsOpen = !st.chipsOpen; paint(); };
+      paint();
+    }
     box.querySelectorAll("[data-rm]").forEach((b) => (b.onclick = () => go({ ids: st.ids.filter((x) => x !== b.dataset.rm) })));
     const add = box.querySelector(".cx-add"); if (!add) return;
     const ab = add.querySelector(".cx-add-b"), pop = add.querySelector(".cx-add-pop"), inp = pop.querySelector("input"), lst = pop.querySelector(".cx-add-list");
@@ -206,8 +221,8 @@
     ab.onclick = (e) => {
       e.stopPropagation(); pop.hidden = !pop.hidden; ab.setAttribute("aria-expanded", String(!pop.hidden));
       if (pop.hidden) return;
-      // 靠右邊時往左展開，不把整頁撐寬
-      pop.classList.toggle("end", ab.getBoundingClientRect().left + Math.min(440, innerWidth * 0.86) > document.documentElement.clientWidth - 16);
+      // 靠右邊時往左移，留在畫面裡、不把整頁撐寬
+      pop.style.left = `${Math.min(0, document.documentElement.clientWidth - 16 - Math.min(440, innerWidth * 0.86) - add.getBoundingClientRect().left)}px`;
       draw(); inp.focus();
     };
     inp.onkeydown = (e) => { if (e.key === "Escape") { e.stopPropagation(); pop.hidden = true; ab.focus(); } };

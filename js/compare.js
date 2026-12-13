@@ -329,7 +329,7 @@
       body += `<tr class="cx-g"><th colspan="${ps.length + 1}" scope="rowgroup"><span>${esc(t(g.label))}</span></th></tr>`;
       body += rows.map(rowHTML).join("");
     }
-    if (none.length) body += `<tr class="cx-g cx-none"><th colspan="${ps.length + 1}" scope="rowgroup"><span><button type="button" class="cx-x" data-open="${NONE}" aria-expanded="${!!st.open[NONE]}">${ICON.caret}${t("條款未載明的 {n} 個欄位", { n: none.length })}</button></span></th></tr>${st.open[NONE] ? none.map(rowHTML).join("") : ""}`;
+    if (none.length) body += `<tr class="cx-g cx-none"><th colspan="${ps.length + 1}" scope="rowgroup"><span><button type="button" class="cx-x" data-open="${NONE}" aria-expanded="${!!st.open[NONE]}">${ICON.caret}${t("條款未載明（{n}）", { n: none.length })}</button></span></th></tr>${st.open[NONE] ? none.map(rowHTML).join("") : ""}`;
     if (!body) body = `<tr><td colspan="${ps.length + 1}"><div class="empty">${t("這幾張的欄位都一樣")}</div></td></tr>`;
     wrap.innerHTML = `<div class="cx" id="cxTable" style="--n:${ps.length}"><table class="cx-t ${ps.length >= 9 ? "dense" : ""}"><thead>${head}</thead><tbody>${body}</tbody></table></div>`;
     const box = wrap.querySelector("#cxTable");

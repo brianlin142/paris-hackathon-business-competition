@@ -284,6 +284,7 @@
   // anchor：展開／收合的那一列的 key，重畫後讓它留在畫面上原本的位置（不然表格捲動會歸零、整個跳走）
   function drawTable(v, anchor) {
     const T = st.table, wrap = v.querySelector("#cxWrap"); if (!wrap) return;
+    stopMotion();
     const old = wrap.querySelector("#cxTable"), keep = old && { top: old.scrollTop, left: old.scrollLeft, win: window.scrollY };
     const sel = anchor ? `[data-open="${CSS.escape(anchor)}"]` : null;
     const was = sel && old && old.querySelector(sel), wasY = was ? was.getBoundingClientRect().top : null;
@@ -340,13 +341,77 @@
       now.focus({ preventScroll: true });
     }
     wrap.querySelectorAll("[data-similar]").forEach((b) => (b.onclick = () => R.openWorkbench({ kind: T.kind, base: b.dataset.similar })));
-    wrap.querySelectorAll("[data-open]").forEach((b) => (b.onclick = () => { st.open[b.dataset.open] = !st.open[b.dataset.open]; drawTable(v, b.dataset.open); }));
+    wrap.querySelectorAll("[data-open]").forEach((b) => (b.onclick = () => toggleRows(v, b)));
     wrap.querySelectorAll("[data-cell]").forEach((td) => {
       const open = () => { const [key, pid, ...sub] = td.dataset.cell.split("|"); openCell(key, pid, sub.length ? sub.join("|") : null); };
       td.onclick = open; td.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); open(); } };
     });
     drawPrintBits();
     st.loading = false; flushReady();
+  }
+
+  // ================= 展開／收合的動態 =================
+  // 展開：下面的列讓開、新的列淡入，同時捲到看得見新的列（不然在表格最底下點了像沒反應）。收合倒著做，做完才重畫。
+  const FOLD_MS = 320, FOLD_EASE = "cubic-bezier(.3333,1,.6667,1)", easeOut = (x) => 1 - (1 - x) ** 3;   // 兩個是同一條曲線：捲動和列的移動才會同步
+  const calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+  let stopMotion = () => {};   // 停掉正在跑的動態；每次重畫前都會叫
+  /** 按鈕那一列展開出來的列，和它們後面的列。 */
+  function foldRows(btn) {
+    const tr = btn.closest("tr"), after = []; for (let n = tr.nextElementSibling; n; n = n.nextElementSibling) after.push(n);
+    const end = btn.dataset.open === NONE ? -1 : after.findIndex((n) => !n.classList.contains("cx-yr")), cut = end < 0 ? after.length : end;
+    return { tr, kids: after.slice(0, cut), rest: after.slice(cut) };
+  }
+  /** 表格捲到 top、頁面再捲 winBy；使用者自己捲動就不再跟他搶。done 一定會叫到（除非被 stopMotion 停掉）。 */
+  function glide(box, top, winBy, anims, done) {
+    const from = box.scrollTop, win = window.scrollY, t0 = performance.now(); let raf = 0, free = false;
+    const put = (x) => { if (free) return; box.scrollTop = from + (top - from) * x; if (winBy) window.scrollTo(window.scrollX, win + winBy * x); };
+    const letGo = () => { free = true; };
+    const step = (now) => { const x = Math.min(1, Math.max(0, (now - t0) / FOLD_MS)); put(easeOut(x)); if (x < 1) raf = requestAnimationFrame(step); };
+    const off = () => { cancelAnimationFrame(raf); clearTimeout(timer); ["wheel", "touchstart"].forEach((e) => window.removeEventListener(e, letGo)); stopMotion = () => {}; };
+    const timer = setTimeout(() => { off(); put(1); if (done) done(); }, FOLD_MS + 20);
+    ["wheel", "touchstart"].forEach((e) => window.addEventListener(e, letGo, { passive: true }));
+    stopMotion = () => { off(); anims.forEach((a) => a.cancel()); };
+    raf = requestAnimationFrame(step);
+  }
+  const foldOpt = { duration: FOLD_MS, easing: FOLD_EASE };
+  function toggleRows(v, btn) {
+    const key = btn.dataset.open, open = (st.open[key] = !st.open[key]), was = v.querySelector("#cxTable"), h0 = was.offsetHeight;
+    if (!open && !calm()) return foldUp(v, btn, was);
+    drawTable(v, key);
+    if (open) unfold(v.querySelector("#cxTable"), key, h0);
+  }
+  function unfold(box, key, h0) {
+    const btn = box.querySelector(`[data-open="${CSS.escape(key)}"]`); if (!btn) return;
+    const { tr, kids, rest } = foldRows(btn); if (!kids.length) return;
+    const rect = (el) => el.getBoundingClientRect(), b = rect(box), k = b.height / box.offsetHeight || 1;   // k：字級用 zoom 放大時，畫面上的像素和捲動的像素不一樣
+    const first = rect(tr), last = rect(kids[kids.length - 1]).bottom, floor = b.top + (box.clientTop + box.clientHeight) * k;
+    // 先捲表格：看得到最後一列為止，但按的那一列不能捲到表頭（或網站頁首）後面；表格底下還在畫面外的，再捲頁面；字級放大時表格比視窗高，還看不到的再由表格、頁面補
+    const bar = document.querySelector(".mainbar"), barY = bar && bar.offsetHeight ? Math.max(0, rect(bar).bottom) : 0, seen = window.innerHeight - 16;
+    const most = Math.max(0, Math.min(first.top - Math.max(rect(box.querySelector("thead th")).bottom, barY), (box.scrollHeight - box.clientHeight - box.scrollTop) * k));
+    let by = Math.min(Math.max(0, last - floor), most);
+    const lack = () => Math.max(0, Math.min(last - by, floor) - winBy - seen);   // 還在視窗底下多少
+    let winBy = 0; winBy = Math.max(0, Math.min(lack(), b.top - barY));
+    by = Math.min(most, by + lack());
+    winBy += Math.max(0, Math.min(lack(), first.top - by - winBy - barY));
+    const top = box.scrollTop + by / k;
+    if (calm()) { box.scrollTop = top; window.scrollBy(0, winBy); return; }
+    const h = (last - first.bottom) / k, anims = [btn.querySelector(".cx-caret").animate([{ transform: "rotate(0deg)" }, { transform: "rotate(90deg)" }], foldOpt)];
+    kids.forEach((n, i) => anims.push(n.animate([{ opacity: 0, transform: "translateY(-6px)" }, { opacity: 1, transform: "none" }], { ...foldOpt, delay: Math.min(i * 22, 180), fill: "backwards" })));
+    rest.forEach((n) => anims.push(n.animate([{ transform: `translateY(${-h}px)` }, { transform: "none" }], foldOpt)));
+    if (box.offsetHeight - h0 > 1) anims.push(box.animate([{ height: `${h0}px` }, { height: `${box.offsetHeight}px` }], foldOpt));
+    glide(box, top, winBy, anims);
+  }
+  function foldUp(v, btn, box) {
+    const key = btn.dataset.open, { tr, kids, rest } = foldRows(btn), done = () => drawTable(v, key);
+    stopMotion();
+    if (!kids.length) return done();
+    const rect = (el) => el.getBoundingClientRect(), k = rect(box).height / box.offsetHeight || 1, h = (rect(kids[kids.length - 1]).bottom - rect(tr).bottom) / k;
+    const full = box.scrollHeight - h, view = Math.min(box.clientHeight, full), top = Math.max(0, Math.min(box.scrollTop, full - view)), anims = [], opt = { ...foldOpt, fill: "forwards" };
+    btn.setAttribute("aria-expanded", "false");
+    kids.forEach((n) => anims.push(n.animate([{ opacity: 1 }, { opacity: 0 }], { ...opt, duration: FOLD_MS * 0.6 })));
+    rest.forEach((n) => anims.push(n.animate([{ transform: "none" }, { transform: `translateY(${-h}px)` }], opt)));
+    if (box.clientHeight - view > 1) anims.push(box.animate([{ height: `${box.offsetHeight}px` }, { height: `${box.offsetHeight - box.clientHeight + view}px` }], opt));
+    glide(box, top, 0, anims, done);
   }
 
   // 給小助手：等比較表畫好（換商品、做完工作台後要等下一次畫好）

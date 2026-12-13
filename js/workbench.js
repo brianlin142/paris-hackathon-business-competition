@@ -61,7 +61,7 @@
           $("#wbB").disabled = !can;
           L.querySelectorAll("input[data-id]:not([disabled])").forEach((x) => (x.onchange = () => { if (x.checked) S.sel.add(x.dataset.id); else S.sel.delete(x.dataset.id); draw(); }));
           L.querySelectorAll("[data-why]").forEach((x) => (x.onclick = () => { const id = x.dataset.why; S.open.has(id) ? S.open.delete(id) : S.open.add(id); draw(); }));
-          L.querySelectorAll("[data-q]").forEach((x) => (x.onclick = () => { const k = S.hit.ai.picks.find((y) => y.id === x.dataset.q), p = byId.get(k.id); R.openClausePdf({ pid: k.id, doc: "clause", page: k.page, url: p.src ? `${p.src.replace(/#.*$/, "")}#page=${k.page}` : "", name: `${t("條款")}｜${p.name}`, find: k.quote }); }));
+          L.querySelectorAll("[data-q]").forEach((x) => (x.onclick = () => { const k = S.hit.ai.picks.find((y) => y.id === x.dataset.q), p = byId.get(k.id); R.openClausePdf({ pid: k.id, doc: "clause", page: k.page, url: p.src ? `${p.src.replace(/#.*$/, "")}#page=${k.page}` : "", name: `${t("條款")}｜${p.name}`, find: k.quote, want: k.reason }); }));
           const lg = L.querySelector("#wbLogin"); if (lg) lg.onclick = () => { R.closeLayer(); R.aiSheet(); };
           const rt = L.querySelector("#wbRetry"); if (rt) rt.onclick = () => find();
         };

@@ -500,8 +500,8 @@
       ] : []),
     ];
     const docName = s.doc === "prospectus" ? "說明書" : "條款";
-    // 側邊面板不放「打開 PDF」按鈕，也不印原文段落（使用者 2026-12-12 要求）：有原文的只放一個連結，點了在網站裡的檢視器開到那一頁並畫螢光底（F69）
-    const reg = s.doc === "registry", link = s.excerpt ? srcLink(reg ? "觀測站原文" : s.doc === "prospectus" ? "說明書原文" : "條款原文") : "";
+    // 側邊面板不放「打開 PDF」按鈕，也不印原文段落（使用者 2026-12-12 要求）：有原文的只放一個連結，點了在網站裡的檢視器開到那一頁，用螢光筆畫出那個數字或關鍵詞（F69、F80）
+    const reg = s.doc === "registry", none = c.basis === "absent_in_full_clause" && !s.hl, link = s.excerpt && !none ? srcLink(reg ? "觀測站原文" : s.doc === "prospectus" ? "說明書原文" : "條款原文") : "";
     const pdfArgs = { pid, doc: s.doc || "clause", page: s.page, url: s.url, name: `${t(docName)}｜${p.name}` };
     R.openSheet({ title, cls: "cx-sheet", body: `
       <div class="cx-big ${String(c.display).length > 14 ? "long" : ""} ${k === "mock" || k === "assumption" ? "k-soft" : ""}">${has ? `<span data-i18n-skip>${esc(tv(c.display))}</span>${c.tag ? `<span class="cx-tag cx-sc">${esc(c.tag)}</span>` : ""}` : `<span class="cx-miss">${esc(t(c.display))}</span>`}${fmtTag(k)}</div>
@@ -511,8 +511,8 @@
         const box = el.querySelector("#cxSrc");
         if (link && reg) { box.firstElementChild.onclick = () => window.open(s.url, "_blank", "noopener"); return; }
         if (link) loadPdf(pid, pdfArgs.doc, s.url).then((d) => d.getPage(Math.min(s.page || 1, d.numPages))).catch(() => {});   // 面板一開就先讀，點連結時多半已經好了（F78）
-        if (link) box.firstElementChild.onclick = () => openPdf(Object.assign({}, pdfArgs, { hl: s.hl, find: k === "ai" ? s.excerpt : null }));
-        else kbLink(box, p, row);
+        if (link) box.firstElementChild.onclick = () => openPdf(Object.assign({}, pdfArgs, { hl: (sub && s.sub && s.sub[sub.id]) || s.hl, find: k === "ai" ? s.excerpt : null, want: k === "ai" && has ? c.display : "" }));
+        else if (!none) kbLink(box, p, row);   // 「未提供」是全文都沒有：沒有哪一句可以給
       } });
   }
 
@@ -561,8 +561,8 @@
     return task.promise;
   }, (d) => d.destroy());
 
-  // 先畫要看的那一頁，其他頁捲到附近才讀；hl 是原文段落的螢光底（0–1 比例座標）。打不開或超過 PDF_WAIT 就給「開原檔」。
-  async function openPdf({ pid, doc, page, url, name, hl, find }) {
+  // 先畫要看的那一頁，其他頁捲到附近才讀；hl 是要用螢光筆畫的數字或關鍵詞（0–1 比例座標，F80）。打不開或超過 PDF_WAIT 就給「開原檔」。
+  async function openPdf({ pid, doc, page, url, name, hl, find, want }) {
     const raw = url ? url.replace(/#.*$/, "") : "";
     if (raw && pdfBlocked.has(`${pid}|${doc}`)) { window.open(url, "_blank", "noopener"); return; }   // 已經知道這裡打不開：直接開保險公司的原檔
     const orig = (cls) => (raw ? `<a class="btn ${cls}" href="${esc(url)}" target="_blank" rel="noopener noreferrer">${t("開原檔")} ↗</a>` : "");
@@ -572,12 +572,13 @@
     const alive = () => document.body.contains(view);
     let pdf, n, target, vp0, timer; const marks = {};
     (hl || []).forEach((h) => { marks[h.page] = h.rects; });
+    const hits = Object.keys(marks).map(Number), goal = hits.length && !marks[page] ? Math.min(...hits) : page;   // 要畫的字可能在段落的下一頁
     try {
       const ready = (async () => {
-        pdf = await loadPdf(pid, doc, url); n = pdf.numPages; target = Math.min(Math.max(1, page || 1), n);
+        pdf = await loadPdf(pid, doc, url); n = pdf.numPages; target = Math.min(Math.max(1, goal || 1), n);
         const pp = await pdf.getPage(target); vp0 = pp.getViewport({ scale: 1 });
-        // 沒有事先算好的位置（工作台的引用原文，F72）：在那一頁的文字裡找，畫螢光底；找不到就只開到那一頁
-        if (find && !(hl && hl.length)) { const rs = await findRects(pp, find).catch(() => []); if (rs.length) marks[target] = rs; }
+        // 沒有事先算好的位置（工作台的引用原文，F72）：在那一頁的文字裡找，只畫跟 want 一樣的數字或詞；找不到就只開到那一頁
+        if (find && !(hl && hl.length)) { const rs = await findRects(pp, find, want).catch(() => []); if (rs.length) marks[target] = rs; }
       })();
       await Promise.race([ready, new Promise((_, no) => { timer = setTimeout(() => no(new Error("timeout")), PDF_WAIT); })]);
     } catch (e) {
@@ -591,7 +592,8 @@
     view.innerHTML = "";
     for (let i = 1; i <= n; i++) {
       const d = document.createElement("div"), sl = { d, done: false }; d.className = "cx-pdf-page"; d.dataset.n = i; d.style.width = W + "px"; size(sl, vp0);   // 先照要看的那一頁的大小排，讀到那一頁再改
-      d.innerHTML = (marks[i] || []).map(([x0, y0, x1, y1]) => `<i class="cx-pdf-hl" style="left:${x0 * 100}%;top:${y0 * 100}%;width:${(x1 - x0) * 100}%;height:${(y1 - y0) * 100}%"></i>`).join("");
+      const ms = marks[i] || [], tm = PEN.timing(ms.map((r) => r[2] - r[0]));   // 一筆接一筆，由左往右畫，全部不到 1 秒
+      d.innerHTML = ms.map(([x0, y0, x1, y1], k) => `<i class="cx-pdf-hl" style="left:${x0 * 100}%;top:${y0 * 100}%;width:${(x1 - x0) * 100}%;height:${(y1 - y0) * 100}%;--d:${tm[k][0]}ms;--t:${tm[k][1]}ms"></i>`).join("");
       view.appendChild(d); slots.push(sl);
     }
     const draw = async (i) => {
@@ -601,33 +603,40 @@
         const vp1 = pp.getViewport({ scale: 1 }), h0 = sl.d.offsetHeight, above = sl.d.offsetTop + h0 <= view.scrollTop; size(sl, vp1);
         if (above) view.scrollTop += sl.d.offsetHeight - h0;   // 上面的頁變高變矮時，正在看的地方不跳
         const vp = pp.getViewport({ scale: W / vp1.width * Math.min(window.devicePixelRatio || 1, 2) }), c = document.createElement("canvas"); c.width = vp.width; c.height = vp.height;
-        sl.d.prepend(c); await pp.render({ canvasContext: c.getContext("2d"), viewport: vp }).promise;
+        sl.d.prepend(c); await pp.render({ canvasContext: c.getContext("2d"), viewport: vp }).promise; sl.ready = true; stroke(sl);
       } catch (e) { sl.done = false; const c = sl.d.querySelector("canvas"); if (c) c.remove(); }   // 這一頁沒讀到：再捲過來時重試
     };
+    // 字畫好、而且捲到看得見了，才開始畫螢光筆（F80）
+    const stroke = (sl) => { if (sl.ready && sl.seen) sl.d.classList.add("pen"); };
+    const pens = new IntersectionObserver((es) => es.forEach((e) => { if (!e.isIntersecting) return; const sl = slots[+e.target.parentNode.dataset.n - 1]; pens.unobserve(e.target); sl.seen = true; stroke(sl); }), { root: view });
     const show = () => { const y = view.scrollTop + view.clientHeight / 3; let cur = 1; slots.forEach((sl, i) => { if (sl.d.offsetTop <= y) cur = i + 1; }); pg.textContent = t("第 {n} 頁／共 {m} 頁", { n: cur, m: n }); };
     view.addEventListener("scroll", show, { passive: true });
-    // 捲到螢光底那一塊（在畫面上方約四分之一）；沒有螢光底就捲到那一頁的頂端
+    // 捲到第一個要畫的字（在畫面上方約四分之一）；沒有要畫的就捲到那一頁的頂端
     const sl = slots[target - 1], first = (marks[target] || [])[0];
     view.scrollTop = sl.d.offsetTop + (first ? first[1] * sl.d.offsetHeight - view.clientHeight / 4 : -12);
     show();
+    slots.forEach((x) => { const i = x.d.querySelector(".cx-pdf-hl"); if (i) pens.observe(i); });
     await draw(target); if (!alive()) return;   // 要看的那一頁先畫完，再畫旁邊的
     const io = new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) draw(+e.target.dataset.n); }), { root: view, rootMargin: "800px 0px" });
     slots.forEach((x) => io.observe(x.d));
   }
 
   R.openClausePdf = openPdf;
-  // 在一頁 PDF 的文字裡找一段話（不管空白、全半形），回傳每一小段文字的位置（0–1 比例）；跨頁時找得到的開頭也算
-  const sq = (s) => String(s || "").normalize("NFKC").replace(/\s+/g, "");
-  async function findRects(pp, text) {
+  // 在一頁 PDF 的文字裡找一段話（不管空白、全半形），回傳裡面跟 want 一樣的數字或詞的位置（0–1 比例；PEN.words）；跨頁時找得到的開頭也算
+  const sq = PEN.sq;
+  async function findRects(pp, text, want0) {
     const vp = pp.getViewport({ scale: 1 }), items = (await pp.getTextContent()).items.filter((x) => x.str && x.str.trim()), want = sq(text.split(/…|\.{3,}/)[0]);
     let all = ""; const at = items.map((x) => { const a = all.length; all += sq(x.str); return [a, all.length]; });
     let i = -1, len = want.length;
     for (; len >= 8; len = Math.floor(len * 0.7)) { i = all.indexOf(want.slice(0, len)); if (i >= 0) break; }
     if (i < 0) return [];
-    return items.flatMap((x, k) => { const [a, b] = at[k]; if (b <= i || a >= i + len) return [];
-      const n = Math.max(1, b - a), f0 = Math.max(0, i - a) / n, f1 = Math.min(b, i + len), [, , , , tx, ty] = x.transform, h = x.height || Math.abs(x.transform[3]) || 10;
-      const [x0, y0] = vp.convertToViewportPoint(tx + x.width * f0, ty + h * 0.9), [x1, y1] = vp.convertToViewportPoint(tx + x.width * ((f1 - a) / n), ty - h * 0.2);
-      return [[x0 / vp.width, y0 / vp.height, x1 / vp.width, y1 / vp.height]]; });
+    const out = [];
+    for (const [p, q] of PEN.words(all.slice(i, i + len), want0)) items.forEach((x, k) => { const [a, b] = at[k], s = Math.max(a, i + p), e = Math.min(b, i + q); if (e <= s) return;
+      const ed = PEN.edges(sq(x.str)), [, , , , tx, ty] = x.transform, h = x.height || Math.abs(x.transform[3]) || 10;
+      const [x0, y0] = vp.convertToViewportPoint(tx + x.width * ed[s - a][0], ty + h * 0.9), [x1, y1] = vp.convertToViewportPoint(tx + x.width * ed[e - a - 1][1], ty - h * 0.2);
+      const r = [x0 / vp.width, y0 / vp.height, x1 / vp.width, y1 / vp.height], l = out[out.length - 1];
+      if (l && l.p === p && Math.abs(l[1] - r[1]) < (r[3] - r[1]) / 2 && r[0] - l[2] < 0.02) l[2] = r[2]; else out.push(Object.assign(r, { p })); });   // 同一個詞被切成好幾段：接成一筆
+    return out;
   }
 
   // 本機版有知識庫時，找這張商品條款裡的相關段落，放同樣的「條款原文」連結（F41）；正式網站回 local_only，什麼都不顯示
@@ -642,7 +651,7 @@
       const h = (j.results || []).find((x) => x.site_id === p.id && x.page != null);   // 別張商品的段落不算
       if (!el.isConnected || !h) return;
       el.innerHTML = srcLink("條款原文");
-      el.firstElementChild.onclick = () => openPdf({ pid: p.id, doc: "clause", page: h.page, url: `${url.replace(/#.*$/, "")}#page=${h.page}`, name: `${t("條款")}｜${p.name}`, find: h.text });
+      el.firstElementChild.onclick = () => openPdf({ pid: p.id, doc: "clause", page: h.page, url: `${url.replace(/#.*$/, "")}#page=${h.page}`, name: `${t("條款")}｜${p.name}`, find: h.text, want: KB_Q[row.key] });
     } catch (e) { /* 沒有知識庫：不放連結 */ }
   }
 

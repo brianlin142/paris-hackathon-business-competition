@@ -498,6 +498,44 @@ else {
   }
 }
 
+// ---------- CP26 條款原文的螢光筆只畫數字與關鍵詞（F80） ----------
+{
+  const { numbers, cn, findMarks, rectsOf, pickText, flat } = await import("./marks.mjs"); await import("../js/pen.js");
+  const PEN = globalThis.PEN, pick = (k, f, t, o) => pickText(t, findMarks(k, f, t, o).main).join("|"), J = (f) => JSON.parse(readFileSync(resolve(ROOT, f), "utf8"));
+  check("CP26 中文數字：二十、一一○、一點七五、一百一十一、伍佰", cn("二十") === 20 && cn("一一○") === 110 && cn("一點七五") === 1.75 && cn("一百一十一") === 111 && cn("伍佰") === 500);
+  check("CP26 數字帶單位；「1 6.8%」不會黏成 16.8%", numbers(flat("保單年度\n1 6.8%").t).some((x) => x.v === 6.8 && x.u === "%") && numbers("百分之二十")[0].u === "%" && numbers("第六保單週年")[0].u === "年");
+  check("CP26 只畫那個數字，不畫整句", pick("loan_ratio", { display: "50%" }, "要保人得申請保險單借款,其可借金額上限為保單帳戶價值之50%。\n達保單帳戶價值之80%時,應以書面通知。") === "50%"
+    && pick("annuity_guarantee", { display: "10／15／20 年" }, "四、保證期間:應選擇「保證期間」為十年、十五年或二十\n年。要保人得於三十日前變更。") === "十年|十五年|二十年");
+  check("CP26 沒有數字的值畫關鍵詞；寫「無」的只畫「無」", pick("pay_term", { display: "彈性繳" }, "要保人得彈性交付保險費,但須符合規定。") === "彈性交付保險費" && pick("front_fee", { display: "無" }, "1.保費費用 無。\n二、保險相關費用") === "無");
+  check("CP26 找不到就不畫，不拿整段充數", findMarks("loan_ratio", { display: "50%" }, "本契約不得借款。").main.length === 0);
+  const tb = "1.解約費用 如下表\n保單年度 解約費用率\n1 7.5%\n2 6.5%\n第 3 年(含)以後 0%", y = findMarks("surrender_schedule", { rates: [7.5, 6.5, 0, 0, 0, 0, 0, 0, 0, 0] }, tb);
+  check("CP26 逐年費率：整格畫收費的那幾個，每一年的小格各自對到自己的數字", pickText(tb, y.main).join() === "7.5%,6.5%" && pickText(tb, y.sub.y2).join() === "6.5%" && pickText(tb, y.sub.y9).join() === "0%");
+  const ab = "A 型 B 型\n第 1 年 7% 7.5%\n第 2 年 5% 7.3%\n第 3 年以後 0% 0%", z = findMarks("surrender_schedule", { plans: [{ name: "A 型", rates: [7, 5, 0, 0, 0, 0, 0, 0, 0, 0] }, { name: "B 型", rates: [7.5, 7.3, 0, 0, 0, 0, 0, 0, 0, 0] }] }, ab);
+  check("CP26 A／B 型並列的表：同一年兩型都畫", pickText(ab, z.sub.y2).join() === "5%,7.3%");
+  const W = { words: [{ page: 2, x0: 100, y0: 100, x1: 200, y1: 110, t: "上限為帳戶價值之五十" }, { page: 2, x0: 60, y0: 120, x1: 70, y1: 130, t: "年" }], size: { 2: [1000, 1000] } }, b = rectsOf(W, "上限為帳戶價值之五十\n年", [[8, 11]]);
+  check("CP26 位置切在字上：同一個字串只框到那兩個字，換行的分成兩筆", b.length === 1 && b[0].rects.length === 2 && Math.abs(b[0].rects[0][0] - 0.18) < 0.002 && Math.abs(b[0].rects[0][2] - 0.2) < 0.002 && b[0].rects[1][0] < 0.061, JSON.stringify(b));
+  const pw = (q, v) => PEN.words(q, v).map(([i, j]) => PEN.sq(q).slice(i, j)).join("|");
+  check("CP26 沒有事先算好位置的引用：畫一樣的數字（含中文數字），沒有數字就畫一樣的詞", pw("自第五保單年度起,每年提領十二次免收", "第 5 年起每年 12 次") === "第五保單年度|十二次" && pw("按百分之八十計算", "80%") === "百分之八十" && pw("年金給付期間不得終止契約", "可以在年金給付期間解約嗎") === "年金給付期間" && PEN.words("", "x").length === 0);
+  check("CP26 螢光筆一筆接一筆，不管幾筆都在 1 秒內畫完", [1, 2, 5, 12, 40].every((n) => { const s = PEN.timing(Array.from({ length: n }, (_, i) => 0.02 + (i % 3) * 0.1)); return s.length === n && s.every(([d, l], i) => l > 0 && (!i || Math.abs(d - s[i - 1][0] - s[i - 1][1]) <= 2)) && s[n - 1][0] + s[n - 1][1] < 1000; }));
+
+  // 真資料：每一個點得到「條款原文」的格子都有要畫的字，而且都是短的（不是整句、整張表）
+  const Q0 = J("data/clauses/quotes.json"), Q1 = J("data/compare-quotes.json"), docs = { clauses: CL, prospectus: J("data/prospectus/prospectus.json"), fields: J("data/compare-fields.json"), registry: J("data/prospectus/insinfo-links.json"), registryPdf: J("data/clauses/insinfo.json") };
+  const OLD = { pay_term: "pay", payout: "distribution" }, quote = (id, k) => (Q1[id] && Q1[id][k]) || (Q0[id] && (Q0[id][k] || Q0[id][OLD[k]])) || null, cells = [], layer = {};
+  X.products.forEach((p) => (layer[CC.layerOf(p)] = layer[CC.layerOf(p)] || []).push(p.id));
+  for (const ids of Object.values(layer)) for (let i = 0; i < ids.length; i += 10) { const g = ids.slice(i, i + 10); if (g.length < 2) g.push(g[0] === "P400" ? "P401" : "P400"); for (const r of CC.build(X.products, g, { meta: X.meta, docs }).groups.flatMap((x) => x.rows)) for (const id of g) { const c = r.cells[id]; if (c.missing || c.na || c.source.kind !== "clause") continue;
+    const s = c.source.excerpt ? c.source : quote(id, r.key); if (s && s.doc !== "registry") cells.push({ id, k: r.key, c, s }); } }
+  const gone = cells.filter(({ c, s }) => !(s.hl && s.hl.length) && c.basis !== "absent_in_full_clause");
+  check("CP26 真資料：有原文的格子 99% 以上都有要畫的字", cells.length > 7000 && gone.length < cells.length * 0.01, `${cells.length} 格，沒有 ${gone.length}：${gone.slice(0, 8).map((x) => x.id + "." + x.k)}`);
+  const ws = cells.flatMap(({ id, k, s }) => (s.hl || []).flatMap((h) => h.rects.map((r) => [r[2] - r[0], id + "." + k]))), wide = ws.filter(([w]) => w > 0.45);
+  check("CP26 真資料：每一筆都只有幾個字寬（一半在頁寬 7% 以內，沒有一筆超過 45%）", ws.length > 10000 && !wide.length && ws.map(([w]) => w).sort((p, q) => p - q)[ws.length >> 1] < 0.07, `${ws.length} ${wide.slice(0, 5).map((x) => x[1])}`);
+  const many = cells.filter(({ s }) => (s.hl || []).reduce((n, h) => n + h.rects.length, 0) > 24);
+  check("CP26 真資料：一格最多 24 筆", !many.length, many.slice(0, 5).map((x) => x.id + "." + x.k).join());
+  const ys = cells.filter(({ k, c }) => k === "surrender_schedule" && c.cells && c.cells[0].value > 0), noY = ys.filter(({ s }) => !(s.sub && s.sub.y1));
+  check("CP26 真資料：解約費率的第 1 年小格有自己的位置", ys.length > 200 && noY.length < ys.length * 0.02, `${ys.length} ${noY.map((x) => x.id)}`);
+  const bad = cells.flatMap(({ id, k, s }) => [s.hl || [], ...Object.values(s.sub || {})].flat().filter((h) => !(h.page >= s.page && h.page <= s.page + 1) || h.rects.some((r) => r.length !== 4 || r.some((v) => v < 0 || v > 1) || r[0] >= r[2] || r[1] >= r[3])).map(() => id + "." + k));
+  check("CP26 真資料：位置都在那一頁或下一頁、座標在頁面內", !bad.length, bad.slice(0, 5).join());
+}
+
 // ---------- CP18 爬蟲資料的更正（F73） ----------
 {
   const J = JSON.stringify, raw = Object.fromEntries(RAW.products.map((p) => [p.id, p])), now = Object.fromEntries(X.products.map((p) => [p.id, p])), AP = globalThis.DATA_FIXES.apply;

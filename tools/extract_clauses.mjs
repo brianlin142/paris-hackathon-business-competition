@@ -1,5 +1,5 @@
 /* tools/extract_clauses.mjs — 條款 PDF → data/clauses/clauses.json（比較表的逐年解約費率、頁碼、原文段落；F68）
- *                            與 data/clauses/quotes.json（其他條款欄位的原文段落與螢光底，規則在 tools/clause_quotes.mjs；F71）
+ *                            與 data/clauses/quotes.json（其他條款欄位的原文段落與螢光筆位置，規則在 tools/clause_quotes.mjs；F71、F80）
  *
  *   node tools/extract_clauses.mjs            下載還沒抓過的條款 PDF（同一網站間隔 3 秒），再全部重新解析
  *   node tools/extract_clauses.mjs --offline  不連網，只解析已下載的 PDF
@@ -14,6 +14,7 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import "../js/data-fixes.js";
 import { findQuotes } from "./clause_quotes.mjs";
+import { findMarks, marksOn } from "./marks.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const PDF_DIR = resolve(ROOT, "data/clauses/pdf");
@@ -215,7 +216,7 @@ export function findAdmin(pages) {
   return null;
 }
 
-// ---------- 原文段落在 PDF 上的位置（點段落開 PDF 時畫螢光底；F69） ----------
+// ---------- 原文段落在 PDF 上的位置（F69）與螢光筆要畫的字（F80） ----------
 const ENT = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" };
 const unent = (s) => s.replace(/&(#\d+|amp|lt|gt|quot|apos);/g, (_, e) => e[0] === "#" ? String.fromCharCode(+e.slice(1)) : ENT[e]);
 /** pdftotext -bbox 的字：[{ page, x0, y0, x1, y1, t }]，t 已 NFKC、去空白；另回各頁寬高。 */
@@ -224,7 +225,9 @@ export function wordsOf(file, from, to, raw = true) {
   const words = [], size = {}; let page = from - 1;
   for (const m of html.matchAll(/<page width="([\d.]+)" height="([\d.]+)"|<word xMin="([\d.]+)" yMin="([\d.]+)" xMax="([\d.]+)" yMax="([\d.]+)">([^<]*)<\/word>/g)) {
     if (m[1]) { size[++page] = [+m[1], +m[2]]; continue; }
-    const t = norm(unent(m[7])).replace(/\s/g, ""); if (t) words.push({ page, x0: +m[3], y0: +m[4], x1: +m[5], y1: +m[6], t });
+    const o = [...unent(m[7])].filter((c) => /\S/.test(c)), t = norm(o.join("")).replace(/\s/g, ""); if (!t) continue;
+    const w = { page, x0: +m[3], y0: +m[4], x1: +m[5], y1: +m[6], t }, cs = o.map((c) => [c, norm(c).replace(/\s/g, "").length]); if (cs.reduce((n, x) => n + x[1], 0) === t.length) w.cs = cs;   // cs：原本的字（全形數字比半形寬）與正規化後佔幾個字，marks.mjs 切字寬用
+    words.push(w);
   }
   return { words, size };
 }
@@ -251,7 +254,7 @@ export function locate({ words, size }, excerpt) {
   const hl = Object.entries(byPage).map(([page, rows]) => { const [W, H] = size[page]; return { page: +page, rects: rows.sort((a, b) => a.y0 - b.y0 || a.x0 - b.x0).map((r) => [f((r.x0 - 2) / W), f((r.y0 - 2) / H), f((r.x1 + 2) / W), f((r.y1 + 2) / H)]) }; });
   return { hl, cover: total ? found / total : 0 };
 }
-/** 段落在第 page 頁（表可能跨到下一頁）的螢光底位置；raw 跟一般兩種字序取找得比較完整的。找不到大半就不給。 */
+/** 段落在第 page 頁（表可能跨到下一頁）的位置，整列的方框；raw 跟一般兩種字序取找得比較完整的。找不到大半就不給。F80 起螢光筆不用這個（整段塗滿），只拿來確認段落真的在那一頁。 */
 export function highlightOf(file, page, pages, excerpt, words = wordsOf) {
   let best = null;
   for (const raw of [true, false]) {
@@ -294,22 +297,41 @@ export function extractFile(file) {
   for (const mode of ["raw", "layout", "plain"]) { s = findSurrender(mode === "raw" ? raw : pagesOf(file, mode)); if (s) break; }
   if (s) r.surrender = { kind: "table", page: s.page, rates: s.rates, rule: s.rule, excerpt: s.excerpt.slice(0, 700) };
   else { const n = findNone(raw); if (n) r.surrender = { kind: "none", page: n.page, rates: Array(YEARS).fill(0), rule: null, excerpt: n.excerpt.slice(0, 400) }; }
-  if (r.surrender) { const hl = highlightOf(file, r.surrender.page, raw.length, r.surrender.excerpt); if (hl) r.surrender.hl = hl; }
+  if (r.surrender) Object.assign(r.surrender, penOf(file, raw.length, "surrender_schedule", r.surrender, r.surrender));
   const a = findAdmin(raw);
   if (a) {
     r.admin = a;
-    if (a.excerpt) { const hl = highlightOf(file, a.page, raw.length, a.excerpt); if (hl) a.hl = hl; } else delete a.excerpt;
+    if (a.excerpt) Object.assign(a, penOf(file, raw.length, a.kind === "fixed" ? "maint_fee" : "account_fee", a.kind === "none" ? { display: "無" } : a.kind === "fixed" ? { display: a.fixed.amounts.slice(0, 1).map(([c, n]) => `${c} ${n}`).join() } : a.rates ? { rates: a.rates, display: `${a.rates[0]}%` } : {}, a)); else delete a.excerpt;
   }
   r.pageOf = articlePages(raw);
   if (r.surrender) for (const k of ["surrender_years", "surrender_free_from", "surrender_schedule", "break_even"]) r.pageOf[k] = r.surrender.page;
   return { ...r, status: "ok" };
 }
 
-/** 其他條款欄位的原文段落＋螢光底（F71）：{ 欄位 key: { page, excerpt, hl } }。螢光底對不到的段落不給。 */
+/** 一格的值在原文段落裡是哪幾個字 → { hl, sub? }（F80，規則在 tools/marks.mjs）；對不到回 {}。s：{ page, excerpt, ctx? }，有 ctx（多帶幾列、知道規則讀到哪裡）就用 ctx */
+export function penOf(file, pages, key, field, s, words = wordsOf) {
+  const c = s.ctx || { text: s.excerpt }, x = marksOn(file, s.page, pages, c, findMarks(key, field, c.text, c), words); if (!x) return {};
+  return Object.assign(x.hl.length ? { hl: x.hl } : {}, Object.keys(x.sub).length ? { sub: x.sub } : {});
+}
+const lit = (s) => new RegExp(String(s).normalize("NFKC").replace(/\s+/g, "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+/** 舊段落的欄位（值來自 real-data.js）→ penOf 的 [key, field] */
+function oldField(k, p) {
+  const list = (s) => String(s || "").split(/[／/、,，]/).filter((x) => x.trim() && x !== "—").map(lit);
+  if (k === "product_type") return [k, { words: [...list(p.sub), ...(list(p.sub).length ? [/變額(?:年金|萬能|壽)(?:壽險|保險|險)?/] : [])].slice(0, 1) }];
+  if (k === "launch") { const [y, m, d] = p.versions[0].d.split("-").map(Number); return [k, { words: [new RegExp(`(?:${y - 1911}|${y})(?:年|[./])0?${m}(?:月|[./])0?${d}日?`)] }]; }
+  if (k === "coverage") return [k, { words: list(p.coverage) }];
+  if (k === "distribution") return ["payout", { words: p.feat && p.feat.dist ? [/撥回|提減|提解/, /收益分配/] : [/收益分配/] }];
+  if (k === "bonus") return [k, { words: [/加值給付|加值回饋金?|投資獎勵|附加價值|[^,。、]{0,2}回饋金|忠誠|紅利加給|優惠給付/] }];
+  if (k === "withdrawal") return [k, { words: [/(?:申請)?部分提領|部分提取|部分贖回/] }];
+  if (k === "min_guarantee") return [k, p.minGuar === "有" ? { words: [/保證最低身故[^,。:]{0,4}|最低身故(?:給付|保證)|身故保證/] } : { words: [/返還(?:當時(?:之|的)?)?保單帳戶價值|保單帳戶價值|保險金額/] }];
+  if (k === "death_type") return [k, /型（/.test(p.deathType) && /甲型|乙型/.test(p.deathType) ? { display: p.deathType } : { words: [/保單帳戶價值返還|返還(?:保單)?帳戶價值|保單帳戶價值/] }];
+  return [{ pay: "pay_term" }[k] || k, { display: k === "front_fee" ? (+p.premCharge ? `${p.premCharge}%` : "無") : k === "pay" ? p.pay : k === "currency" ? p.cur : p.name }];
+}
+/** 其他條款欄位的原文段落＋螢光筆（F71、F80）：{ 欄位 key: { page, excerpt, hl } }。在那一頁找不到大半的段落不給。 */
 export function quotesOf(file, p) {
   const pages = pagesOf(file, "raw"), memo = {}, out = {};
   const words = (f, a, b, raw) => (memo[[a, b, raw]] = memo[[a, b, raw]] || wordsOf(f, a, b, raw));   // 同一頁好幾個欄位用，只跑一次 pdftotext
-  for (const [k, q] of Object.entries(findQuotes(pages, p, CO_NAME[p.co] || p.co))) { const hl = highlightOf(file, q.page, pages.length, q.excerpt, words); if (hl) out[k] = { page: hl[0].page, excerpt: q.excerpt, hl }; }
+  for (const [k, q] of Object.entries(findQuotes(pages, p, CO_NAME[p.co] || p.co))) { const at = highlightOf(file, q.page, pages.length, q.excerpt, words); if (at) out[k] = { page: at[0].page, excerpt: q.excerpt, ...penOf(file, pages.length, ...oldField(k, p), { page: at[0].page, excerpt: q.excerpt }, words) }; }
   return out;
 }
 
@@ -358,7 +380,7 @@ async function main() {
   const v = Object.entries(out).filter(([k]) => k !== "_meta").map(([, x]) => x);
   Object.assign(out._meta, { products: v.length, pdf: v.filter((x) => x.status === "ok").length, tables: v.filter((x) => x.surrender && x.surrender.kind === "table").length, none: v.filter((x) => x.surrender && x.surrender.kind === "none").length });
   mkdirSync(dirname(OUT), { recursive: true });
-  writeFileSync(OUT, JSON.stringify(out, null, 1).replace(/\[[-\d.,\snul]*\]/g, (a) => a.replace(/\s+/g, "")) + "\n");   // 數字陣列寫成一列
+  writeFileSync(OUT, JSON.stringify(out, (k, v) => (k === "sub" ? "@@" + JSON.stringify(v) + "@@" : v), 1).replace(/"@@(.*?)@@"/g, (_, x) => JSON.parse(`"${x}"`)).replace(/\[[-\d.,\snul]*\]/g, (a) => a.replace(/\s+/g, "")) + "\n");   // 數字陣列寫成一列
   console.log(`\n${OUT.replace(ROOT + "/", "")}：${JSON.stringify(out._meta)}`);
   writeQuotes(all, out);
 }

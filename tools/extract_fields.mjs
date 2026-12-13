@@ -1,5 +1,5 @@
 /* tools/extract_fields.mjs — 條款與商品說明書 PDF → data/compare-fields.json（比較表的值；投資型 F76，非投資型 F79）
- *                            與 data/compare-quotes.json（每個值的原文段落與螢光底）
+ *                            與 data/compare-quotes.json（每個值的原文段落與螢光筆位置 hl；逐年、情境小格的在 sub）
  *
  *   node tools/extract_fields.mjs             讀已下載的 PDF，全部重新產生
  *   node tools/extract_fields.mjs P400 P529   只印這幾張的結果，不寫檔（核對用）
@@ -15,7 +15,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import vm from "node:vm";
 import "../js/data-fixes.js";
 import "../js/compare-core.js";
-import { highlightOf, pagesOf, wordsOf } from "./extract_clauses.mjs";
+import { pagesOf, penOf, wordsOf } from "./extract_clauses.mjs";
 import { NONE, NOT_OFFERED, Doc, frontFee, surrenderFee, switchFee, withdrawalFee, accountFee, maintFee, coiTable, illustration } from "./fields_fees.mjs";
 import * as T from "./fields_terms.mjs";
 import { TRAD, loadRegistry } from "./fields_trad.mjs";
@@ -56,7 +56,7 @@ export function readProduct(p, docs) {
   const fields = {}, spans = {}, conflicts = [];
   const put = (key, kind, x, extra = {}) => {
     const at = docs[kind].span(x.a, Math.max(x.b, x.a + 1)), f = {}; for (const k of KEEP) { const v = k in extra ? extra[k] : x[k]; if (v != null && !(Array.isArray(v) && !v.length)) f[k] = v; }
-    fields[key] = Object.assign(f, { doc: kind, page: at.page }); spans[key] = { kind, page: at.page, excerpt: at.excerpt };
+    fields[key] = Object.assign(f, { doc: kind, page: at.page }); spans[key] = { kind, page: at.page, excerpt: at.excerpt, ctx: docs[kind].around(x.a, Math.max(x.b, x.a + 1)) };
   };
   // real-data 只寫「FX」的外幣商品：先從文件找幣別，後面的金額才知道是哪一種
   const fx = /^FX$/.test(p.cur) ? ["clause", "prospectus"].map((k) => docs[k] && RULES.currency(docs[k], p)).find(Boolean) : null;
@@ -89,7 +89,7 @@ export function readTrad(p, doc, reg) {
     const f = {}; for (const k of KEEP) { const v = x[k]; if (v != null && !(Array.isArray(v) && !v.length)) f[k] = v; }
     if (x.absent) { fields[key] = Object.assign(f, { doc: "clause", basis: "absent_in_full_clause" }); continue; }
     if (x.sec) { fields[key] = Object.assign(f, { doc: "registry", sec: x.sec }); spans[key] = { kind: "registry", sec: x.sec, excerpt: x.excerpt }; continue; }
-    const at = doc.span(x.a, Math.max(x.b, x.a + 1)); fields[key] = Object.assign(f, { doc: "clause", page: at.page }); spans[key] = { kind: "clause", page: at.page, excerpt: at.excerpt };
+    const at = doc.span(x.a, Math.max(x.b, x.a + 1)); fields[key] = Object.assign(f, { doc: "clause", page: at.page }); spans[key] = { kind: "clause", page: at.page, excerpt: at.excerpt, ctx: doc.around(x.a, Math.max(x.b, x.a + 1)) };
   }
   return { fields, spans };
 }
@@ -113,7 +113,7 @@ async function tradAll(data, only) {
     const memo = {}, words = (f, a, b, raw) => (memo[[f, a, b, raw]] = memo[[f, a, b, raw]] || wordsOf(f, a, b, raw)), q = {};
     for (const [k, s] of Object.entries(r.spans)) {
       const ex = cut(s.excerpt); if (s.kind === "registry") { q[k] = { doc: "registry", sec: s.sec, excerpt: ex }; continue; }
-      const hl = highlightOf(file, s.page, pages.length, ex, words); q[k] = Object.assign({ doc: "clause", page: s.page, excerpt: ex }, hl ? { hl } : {});
+      q[k] = { doc: "clause", page: s.page, excerpt: ex, ...penOf(file, pages.length, k, r.fields[k], s, words) };
     }
     quotes[p.id] = q;
   }
@@ -134,8 +134,8 @@ async function main() {
     if (only.length) { console.log(`\n${p.id} ${p.name}`); for (const [k, f] of Object.entries(r.fields)) console.log(`  ${k.padEnd(19)} ${f.display || JSON.stringify(f.rates || f.plans || f.pay)}  〔${f.doc === "clause" ? "條款" : "說明書"} p${f.page}〕`); for (const c of r.conflicts) console.log("  矛盾", JSON.stringify(c)); continue; }
     const memo = {}, q = {};
     for (const [k, s] of Object.entries(r.spans)) {
-      const file = files[s.kind], words = (f, a, b, raw) => (memo[[f, a, b, raw]] = memo[[f, a, b, raw]] || wordsOf(f, a, b, raw)), ex = cut(s.excerpt), hl = highlightOf(file, s.page, pages[s.kind].length, ex, words);
-      q[k] = Object.assign({ doc: s.kind, page: s.page, excerpt: ex }, hl ? { hl } : {});
+      const file = files[s.kind], words = (f, a, b, raw) => (memo[[f, a, b, raw]] = memo[[f, a, b, raw]] || wordsOf(f, a, b, raw)), ex = cut(s.excerpt);
+      q[k] = { doc: s.kind, page: s.page, excerpt: ex, ...penOf(file, pages[s.kind].length, k, r.fields[k], s, words) };   // 「未提供」又沒有哪幾個字可以指的沒有 hl，畫面不放連結
     }
     quotes[p.id] = q;
   }

@@ -69,9 +69,9 @@
 | `data/` | 本 repo 自己產生的資料 | |
 | `data/clauses/` | 條款 PDF 解析結果（`tools/extract_clauses.mjs` 產生，F68） | `pdf/` 不進 git |
 | `data/clauses/clauses.json` | 給比較表讀的條款資料 `{商品編號: {url, status, pages, surrender, admin, pageOf}}` | 格式見 `data.md` 3.10；網頁（`js/api.js`）與 agent（`api/_agent/data.js`）都讀 |
-| `data/clauses/quotes.json` | 比較表其他條款欄位的原文段落與螢光底 `{商品編號: {欄位 key: {doc?, page, excerpt, hl?}}}`（F71） | 格式見 `data.md` 3.10；只有網頁（`js/api.js` `compareQuotes`）讀 |
+| `data/clauses/quotes.json` | 比較表其他條款欄位的原文段落與螢光筆位置 `{商品編號: {欄位 key: {doc?, page, excerpt, hl?}}}`（F71） | 格式見 `data.md` 3.10；只有網頁（`js/api.js` `compareQuotes`）讀 |
 | `data/compare-fields.json` | 比較表的值（條款、說明書、觀測站抓的，每個值帶文件與頁碼或分頁；F76、F79） | 格式見 `data.md` 3.11；`tools/extract_fields.mjs` 產生，不手改；網頁（`js/api.js`）與 agent（`api/_agent/data.js`）都讀 |
-| `data/compare-quotes.json` | 上面每個值的原文段落與螢光底（F76） | 格式見 `data.md` 3.11；只有網頁（`js/api.js` `compareQuotes`）讀，優先於 `data/clauses/quotes.json` |
+| `data/compare-quotes.json` | 上面每個值的原文段落與螢光筆位置（F76、F80） | 格式見 `data.md` 3.11；只有網頁（`js/api.js` `compareQuotes`）讀，優先於 `data/clauses/quotes.json` |
 | `data/clauses/text.json.br` | 條款全文（F72；`tools/clause_text.mjs` 產生） | 格式見 `data.md` 3.10；只有 agent（`api/_agent/clauses.js`）讀 |
 | `data/pdf-hosted.json` | 放在網站檔案空間的保險公司 PDF `{"商品編號\|clause或prospectus": 網址}`（F74） | `tools/host_pdfs.mjs` 寫；`api/pdf.js` 讀 |
 | `data/prospectus/` | 商品說明書資料庫（`scripts/fetch_prospectus.py` 產生） | `pdf/`、`prospectus.db`、`cache/` 不進 git |

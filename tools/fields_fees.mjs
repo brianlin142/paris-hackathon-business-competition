@@ -26,6 +26,13 @@ export class Doc {
   }
   /** 第 i 個字在哪：[頁（0 起）, 第幾列] */
   at(i) { let lo = 0, hi = this.seg.length - 1; while (lo < hi) { const k = (lo + hi + 1) >> 1; if (this.seg[k][0] <= i) lo = k; else hi = k - 1; } return [this.seg[lo][1], this.seg[lo][2]]; }
+  /** 給 tools/marks.mjs 找要畫哪幾個字用：[a, b) 前後多帶幾列（規則讀到的範圍有時在值的前一列就停了）→ { text, win, ex }；win 是 [a, b)、ex 是它那幾整列，都是 text 去掉空白後的 [起, 訖) */
+  around(a, b, before = 3, after = 14) {
+    const S = this.seg, idx = (i) => { let lo = 0, hi = S.length - 1; while (lo < hi) { const k = (lo + hi + 1) >> 1; if (S[k][0] <= i) lo = k; else hi = k - 1; } return lo; };
+    const i0 = idx(a), i1 = idx(b - 1); let s = i0, e = i1; while (s > 0 && i0 - s < before && S[s - 1][1] === S[i0][1]) s--; while (e + 1 < S.length && e - i1 < after && S[e + 1][1] <= S[i0][1] + 1) e++;
+    const n0 = S[s][0], end = (k) => (k + 1 < S.length ? S[k + 1][0] : this.t.length);
+    return { text: S.slice(s, e + 1).map(([, p, l]) => this.pages[p].split("\n")[l].replace(/\s+/g, " ").trim()).join("\n"), win: [a - n0, b - n0], ex: [S[i0][0] - n0, end(i1) - n0] };
+  }
   /** [a, b) 這段文字 → { page, excerpt }（excerpt 是那一頁的原文整列；跨頁時只取第一頁） */
   span(a, b) {
     const [p, l0] = this.at(a), [q, e] = this.at(b - 1), l1 = q === p ? e : Infinity;

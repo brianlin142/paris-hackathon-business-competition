@@ -11,7 +11,7 @@
  *   文件沒載明、兩份文件矛盾、或還沒有文件 → missing「條款未載明」，不模擬、不推估；文件明寫不收或不提供才是「無」；完整文件裡沒有這一項給付或選擇權是「未提供」；格子的 basis 記依據（explicit、absent_in_full_clause）。
  * 跳到 PDF（F68，spec 29a、29b）：opts.docs = { clauses, prospectus, fields }；格子的 source 多帶 doc（"clause"／"prospectus"）、page，
  *   url 有頁碼時結尾是 #page=N；解約費用相關的格子另帶 excerpt（條款附表原文段落）。
- *   有 hl 時是原文段落在 PDF 上的螢光底位置 [{ page, rects:[[x0,y0,x1,y1] 0–1 比例] }]（F69，網頁內 PDF 檢視器用）。
+ *   有 hl 時是那個數字或關鍵詞在 PDF 上的位置 [{ page, rects:[[x0,y0,x1,y1] 0–1 比例] }]，逐年小格的在 sub（小格編號 → 同樣格式；F69、F80，網頁內 PDF 檢視器的螢光筆用）。
  */
 (function (root) {
   "use strict";
@@ -163,7 +163,7 @@
       if (full(field.rates)) return out(field.rates, at);
       if (field.plans || field.pay) return Object.assign({ rates: null, years: null, free_from: null, plans: field.plans || null, pay: field.pay || null }, at);
     }
-    if (cs && (cs.kind === "table" || cs.kind === "none") && full(cs.rates)) return out(cs.rates, { doc: "clause", page: cs.page || null, excerpt: cs.excerpt || null, hl: cs.hl || null });
+    if (cs && (cs.kind === "table" || cs.kind === "none") && full(cs.rates)) return out(cs.rates, { doc: "clause", page: cs.page || null, excerpt: cs.excerpt || null, hl: cs.hl || null, sub: cs.sub || null });
     return null;
   }
   const trim = (v) => String(+(+v).toFixed(4));
@@ -195,6 +195,7 @@
     const s = source("clause", `${coName(c.p.co)}${pros ? "商品說明書" : "商品條款"}`, { url: pageUrl(url, at.page), page: at.page, as_of: pros ? issueDate(c.pros && c.pros.issue) : lastVer(c.p) || filedOn(c), doc: at.doc || "clause" });
     if (at.excerpt) s.excerpt = at.excerpt;
     if (at.hl) s.hl = at.hl;
+    if (at.sub) s.sub = at.sub;
     return s;
   }
 

@@ -3,7 +3,7 @@
 原生 JS 單頁網站＋7 支 Vercel Function（AI 代理、AI agent、帳號、團隊共享、檔案、知識庫、PDF 轉送），資料來自另一個 repo 的爬蟲匯出的靜態檔 `real-data.js`。
 
 - 最後更新：2026-12-13
-- 對應 commit：`bdb5df7`（大份說明書無損壓小、放到網站檔案空間，F78）之後的「相似商品工作台：可以勾的條件變多」（F72）這個 commit
+- 對應 commit：`49055c1`（比較表欄頭的選單每一欄同寬、置中，F72）之後的「比較表：欄位名稱欄依最長的名稱決定寬度」（F59）這個 commit
 - 更新規則見文末。產品規格看 [README.md](README.md)，進度看 [PROGRESS.md](PROGRESS.md)。
 - 目標：只讀 README、PROGRESS、ARCHITECTURE 就能知道程式的最新狀況。
 

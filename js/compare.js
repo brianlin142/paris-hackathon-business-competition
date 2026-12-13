@@ -282,6 +282,14 @@
   }
 
   const NONE = "_none", noValue = (r) => Object.values(r.cells).every((c) => c.missing || c.na);
+  // 欄位名稱欄的寬度（單位 em，字級放大也適用）：最長的名稱＋留白，最少 12em。用全部的列算，切「只顯示差異」或展開時欄寬不會跳
+  function labelEm(T) {
+    const g = document.createElement("canvas").getContext("2d");
+    g.font = `500 100px ${getComputedStyle(document.body).fontFamily}`;
+    const w = T.groups.flatMap((x) => x.rows).map((r) => g.measureText(t(r.label)).width / 100 + (r.subs ? 1.4 : 0));   // 可展開的列前面有箭頭
+    return Math.max(12, Math.max(0, ...w) + 3.8).toFixed(2);   // 3.8em＝左右內距＋約 2em 留白
+  }
+
   // anchor：展開／收合的那一列的 key，重畫後讓它留在畫面上原本的位置（不然表格捲動會歸零、整個跳走）
   function drawTable(v, anchor) {
     const T = st.table, wrap = v.querySelector("#cxWrap"); if (!wrap) return;
@@ -332,7 +340,7 @@
     }
     if (none.length) body += `<tr class="cx-g cx-none"><th colspan="${ps.length + 1}" scope="rowgroup"><span><button type="button" class="cx-x" data-open="${NONE}" aria-expanded="${!!st.open[NONE]}">${ICON.caret}${t("條款未載明（{n}）", { n: none.length })}</button></span></th></tr>${st.open[NONE] ? none.map(rowHTML).join("") : ""}`;
     if (!body) body = `<tr><td colspan="${ps.length + 1}"><div class="empty">${t("這幾張的欄位都一樣")}</div></td></tr>`;
-    wrap.innerHTML = `<div class="cx" id="cxTable" style="--n:${ps.length}"><table class="cx-t ${ps.length >= 9 ? "dense" : ""}"><thead>${head}</thead><tbody>${body}</tbody></table></div>`;
+    wrap.innerHTML = `<div class="cx" id="cxTable" style="--n:${ps.length};--lab:${labelEm(T)}"><table class="cx-t ${ps.length >= 9 ? "dense" : ""}"><thead>${head}</thead><tbody>${body}</tbody></table></div>`;
     const box = wrap.querySelector("#cxTable");
     if (keep) { box.scrollTop = keep.top; box.scrollLeft = keep.left; window.scrollTo(window.scrollX, keep.win); }
     const now = wasY != null && box.querySelector(sel);

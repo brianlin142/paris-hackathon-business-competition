@@ -1152,7 +1152,8 @@ html[data-fs="xl"] .view { zoom: 1.32; }
 .cx-wrap > .loading, .cx-wrap > .callout, .cx-wrap > .empty { margin: 20px; }
 
 /* 表格：表頭、欄位名稱、法巴欄固定（F59） */
-.cx { --rh: 216px; --cw: 158px; --cx-fs: 15px; overflow: auto; max-height: calc(100vh - 150px); position: relative; border-radius: 0 0 14px 14px; }
+/* --rh 欄位名稱欄：最長的名稱＋留白（--lab，js/compare.js 的 labelEm）；商品多、沒有空間時最寬 --rmax */
+.cx { --rmax: 216px; --rh: min(var(--lab, 14.4) * var(--cx-fs), max(var(--rmax), min(100vw - 80px, 1414px) - var(--n) * var(--cw))); --cw: 158px; --cx-fs: 15px; overflow: auto; max-height: calc(100vh - 150px); position: relative; border-radius: 0 0 14px 14px; }
 html[data-fs="s"] .cx { --cx-fs: 14px; }
 html[data-fs="l"] .cx { --cx-fs: 16px; }
 .cx-t { border-collapse: separate; border-spacing: 0; font-size: var(--cx-fs); min-width: 100%; table-layout: fixed; width: calc(var(--rh) + var(--n) * var(--cw)); }
@@ -1163,7 +1164,7 @@ html[data-fs="l"] .cx { --cx-fs: 16px; }
 .cx-t thead th:first-child { z-index: 5; }
 .cx-t .pin { position: sticky; left: var(--rh); z-index: 2; box-shadow: inset -1px 0 0 var(--line-strong), 6px 0 10px -8px rgba(19,26,23,.25); }
 .cx-t thead th.pin { z-index: 4; }
-.cx-t col, .cx-h, .cx-c { width: var(--cw); }
+.cx-h, .cx-c { width: auto; }   /* 多出來的寬度只分給商品欄，欄位名稱欄不跟著變寬 */
 .cx-h { font-weight: 400; }
 .cx-h .cx-co { display: block; font-size: .82em; font-weight: 700; color: var(--ink-2); letter-spacing: .02em; margin-bottom: 2px; }
 .cx-h .cx-name { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; color: var(--ink); font-weight: 500; text-decoration: none; line-height: 1.4; }
@@ -1328,7 +1329,7 @@ html.projecting .mainbar, html.projecting .cx-ph, html.projecting .cx-pick, html
 html.projecting .view { padding: 0; max-width: none; zoom: 1 !important; }
 html.projecting .cx-panel { border: 0; border-radius: 0; padding: 0; box-shadow: none; }
 html.projecting .cx-wrap { margin: 0; }
-html.projecting .cx { --rh: 400px; --cw: 300px; --cx-fs: 30px; max-height: 100vh; border-radius: 0; }
+html.projecting .cx { --rmax: 400px; --cw: 300px; --cx-fs: 30px; max-height: 100vh; border-radius: 0; }
 html.projecting .cx-t.dense { --cw: 260px; }
 html.projecting .cx-tag { font-size: 18px; }
 .cx-proj-x { position: fixed; right: 24px; bottom: 24px; z-index: 70; display: inline-flex; align-items: center; gap: 8px; font-size: 16px; padding: 11px 18px; border-radius: 999px; background: var(--surface); border: 1px solid var(--line-strong); box-shadow: 0 8px 24px rgba(0,0,0,.28); }

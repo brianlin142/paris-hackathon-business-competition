@@ -519,9 +519,10 @@
   // ================= 網站裡的 PDF 檢視器（F69、F78） =================
   // 經 /api/pdf 轉送（pdf.js 不能跨網域讀保險公司的檔）。分段抓：第一段放得下整份條款；更大的檔（說明書最大 18 MB）只抓要看的那幾頁用到的段落。
   const PDF_HEAD = 1280 * 1024, PDF_PART = 1536 * 1024, PDF_WAIT = 30000;   // 前兩個跟 api/pdf.js 的 HEAD、PART 一樣
+  const PDF_V = 2;   // 換過檔案空間裡的 PDF（F74、F78）就加 1：瀏覽器會留舊的段落 7 天，網址不變會跟新的接不起來
   const pdfHeads = new Map(), pdfDocs = new Map(), pdfBlocked = new Set();   // key 是「商品|文件」；pdfBlocked 是正式網站抓不到的（F74）
   async function pdfPart(pid, doc, k, size, priority = "auto") {
-    const url = `/api/pdf?id=${encodeURIComponent(pid)}&doc=${encodeURIComponent(doc)}&part=${k}${k ? `&size=${size}&kb=${PDF_PART / 1024}` : ""}`;
+    const url = `/api/pdf?id=${encodeURIComponent(pid)}&doc=${encodeURIComponent(doc)}&part=${k}${k ? `&size=${size}&kb=${PDF_PART / 1024}` : ""}&v=${PDF_V}`;
     const get = async () => {
       const r = await fetch(url, { priority });
       if (!r.ok) { const j = await r.json().catch(() => ({})); throw Object.assign(new Error(j.error || "http"), { code: j.error }); }

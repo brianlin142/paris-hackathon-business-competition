@@ -3,7 +3,7 @@
 原生 JS 單頁網站＋7 支 Vercel Function（AI 代理、AI agent、帳號、團隊共享、檔案、知識庫、PDF 轉送），資料來自另一個 repo 的爬蟲匯出的靜態檔 `real-data.js`。
 
 - 最後更新：2026-12-13
-- 對應 commit：`76ae925`（條款原文的螢光筆只畫對應的數字與關鍵詞，F80）之後的「比較表：收合列標題改成「條款未載明（N）」」這個 commit
+- 對應 commit：`73b9fbb`（比較表：收合列標題改成「條款未載明（N）」）之後的「大份說明書壓小、放到網站檔案空間」（F78）這個 commit
 - 更新規則見文末。產品規格看 [README.md](README.md)，進度看 [PROGRESS.md](PROGRESS.md)。
 - 目標：只讀 README、PROGRESS、ARCHITECTURE 就能知道程式的最新狀況。
 
@@ -34,7 +34,7 @@
 | 團隊共享 API | Vercel Function，版本號增量同步 | `api/sync.js` | 聊天、任務、成員、圖表、上傳檔案、留言的跨電腦同步與可見範圍 |
 | 資料庫存取 | Upstash Redis REST（沒設定時可用記憶體 `ACCT_MEMORY=1`） | `api/_acct/store.js` | GET／SET／HASH／INCR 的薄包裝 |
 | 檔案 API | Vercel Function | `api/files.js` | 檔案上傳權杖（10MB 上限）、刪「檔案」頁上傳、記憶體模式的上傳與下載 |
-| PDF 轉送（F69） | Vercel Function | `api/pdf.js` | 比較表在網站裡開條款／說明書 PDF（pdf.js 不能跨網域讀）；只送 `clauses.json`、`prospectus.json` 記的檔；`data/pdf-hosted.json` 有記的從 Vercel Blob 讀（F74：台灣人壽、富邦）；分段抓（F78），大檔不受 Vercel 回應上限 |
+| PDF 轉送（F69） | Vercel Function | `api/pdf.js` | 比較表在網站裡開條款／說明書 PDF（pdf.js 不能跨網域讀）；只送 `clauses.json`、`prospectus.json` 記的檔；`data/pdf-hosted.json` 有記的從 Vercel Blob 讀（F74：台灣人壽、富邦；F78：壓小的大份說明書 211 份）；分段抓（F78），大檔不受 Vercel 回應上限 |
 | 檔案儲存 | Vercel Blob（`@vercel/blob` 2.9.0；`access: public`）；沒設定時可用記憶體 `ACCT_MEMORY=1` | `api/_files/blob.js`、`js/files.js` | 聊天附件與「檔案」頁上傳的檔案本體 |
 | 網站伺服器（F52） | Node.js `http`；路由在 `server/app.js`（唯一的清單） | `dev-server.js`（`npm run dev`）、`server/start.js`（`npm start`，伺服器版） | 提供靜態檔、照 `vercel.json` 的路由轉給 `api/*.js`、`/healthz`；開發模式沒有金鑰時把 AI 轉給正式站；伺服器版信任 tailscale serve 的代理標頭 |
 | 伺服器版的容器（F53） | Docker（`node:24-bookworm-slim`，amd64）＋compose | `Dockerfile`、`deploy/server/compose.yml`、`scripts/server_update.sh` | 在 ballast-server 跑同一份網站，主機只綁 `127.0.0.1:3200`，對外經 `tailscale serve --https=9443` |

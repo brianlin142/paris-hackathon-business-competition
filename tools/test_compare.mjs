@@ -572,6 +572,8 @@ else {
   const it = [{ id: "P635", doc: "clause", key: "P635|clause", file }, { id: "P636", doc: "clause", key: "P636|clause", file }], B = "https://x1.public.blob.vercel-storage.com";
   const mt = await H.match(it, B + "/insurer-pdf/x", async (u) => (u === B + "/P635-clause.pdf" ? new Response(body) : u.includes("P636") ? new Response("別的內容") : new Response("", { status: 404 })));
   check("CP19 控制台上傳的：內容跟本機一樣才算，放在最上層或 insurer-pdf/ 都找得到", mt.map["P635|clause"] === B + "/P635-clause.pdf" && mt.bad.join() === "P636|clause", JSON.stringify(mt));
+  const si = H.slimItems(["P511-prospectus.pdf", "P400-clause.pdf", "P99999-prospectus.pdf", ".DS_Store", "P511-prospectus.pdf.tmp"], "/d");
+  check("CP19 壓小的說明書（F78）：只收清單上的說明書，放在 insurer-pdf/slim/", si.map((x) => x.key).join() === "P511|prospectus" && (await H.upload([{ ...si[0], file }], put, () => {}, true))["P511|prospectus"].endsWith("/insurer-pdf/slim/P511-prospectus.pdf"));
   rmSync(dir, { recursive: true });
   const real = globalThis.fetch, seen = [], clauses = (await import("../api/_agent/data.js")).docs().clauses;
   try {
@@ -584,7 +586,9 @@ else {
     check("CP19 /api/pdf：有放的從檔案空間讀；不是檔案空間的網址不用；沒放的照舊向保險公司抓", a.status === 200 && /blob\.vercel-storage\.com/.test(seen[0]) && seen[1] === "https://insurer.example/a.pdf" && seen[2] === "https://insurer.example/a.pdf", seen.join(" "));
   } finally { globalThis.fetch = real; delete clauses.P9999; PDF.setHosted(null); }
   const hj = JSON.parse(readFileSync(resolve(ROOT, "data/pdf-hosted.json"), "utf8")), ks = Object.keys(hj);
-  check("CP19 data/pdf-hosted.json：空的（還沒上傳）或每一份都有網址", !ks.length || (w.every((x) => /^https:\/\//.test(hj[x.key])) && ks.length === w.length), String(ks.length));
+  check("CP19 data/pdf-hosted.json：空的（還沒上傳）或每一份都有網址，而且都在清單上", !ks.length || (w.every((x) => hj[x.key]) && ks.every((k) => PDF.target(...k.split("|")) && /^https:\/\/[a-z0-9.-]+\.blob\.vercel-storage\.com\/insurer-pdf\//.test(hj[k]))), String(ks.length));
+  const mg = H.merge({ "P1|clause": "a", "P2|prospectus": "x/slim/2" }, { "P2|prospectus": "x/2", "P3|prospectus": "x/slim/3", "P1|clause": "b" });
+  check("CP19 重新上傳原檔不會蓋掉壓小的版本，其他的照樣更新", mg["P1|clause"] === "b" && mg["P2|prospectus"] === "x/slim/2" && mg["P3|prospectus"] === "x/slim/3");
 }
 
 // ---------- CP20 分層（F76，完整版規格 j 節）：同險種＝共通層＋專屬層；混險種＝共通層＋資金效率與風險 ----------

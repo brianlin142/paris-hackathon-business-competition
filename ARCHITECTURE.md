@@ -3,7 +3,7 @@
 原生 JS 單頁網站＋7 支 Vercel Function（AI 代理、AI agent、帳號、團隊共享、檔案、知識庫、PDF 轉送），資料來自另一個 repo 的爬蟲匯出的靜態檔 `real-data.js`。
 
 - 最後更新：2026-12-13
-- 對應 commit：`38ccfcb`（大份說明書第一次開更快，F78）之後的「非投資型商品的比較表填上值」（F79）這個 commit
+- 對應 commit：`dc51acd`（非投資型商品的比較表填上值，F79）之後的「台灣人壽、富邦的 PDF 在網站裡打得開」（F74）這個 commit
 - 更新規則見文末。產品規格看 [README.md](README.md)，進度看 [PROGRESS.md](PROGRESS.md)。
 - 目標：只讀 README、PROGRESS、ARCHITECTURE 就能知道程式的最新狀況。
 

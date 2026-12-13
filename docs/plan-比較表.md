@@ -24,7 +24,7 @@
 | 14 | 其他條款欄位的原文段落與螢光底（F71，`tools/clause_quotes.mjs`、`data/clauses/quotes.json`、`API.compareQuotes`、CP16） | 完成（2026-12-12） |
 | 15 | 更正爬蟲抽錯的提解／撥回與前收費用率（F73，`js/data-fixes.js`、CP18） | 完成（2026-12-12） |
 | 16 | 相似商品工作台（F72，取代步驟 6、12；計畫見 [plan-相似商品工作台.md](plan-相似商品工作台.md)） | 完成（2026-12-12） |
-| 17 | 台灣人壽、富邦的 PDF 放到網站檔案空間（F74，`tools/host_pdfs.mjs`、`data/pdf-hosted.json`、CP19） | 程式完成，等 Brian 上傳 |
+| 17 | 台灣人壽、富邦的 PDF 放到網站檔案空間（F74，`tools/host_pdfs.mjs`、`data/pdf-hosted.json`、CP19） | 完成（2026-12-13 上傳 59 份） |
 | 18 | 列照險種出現、只填文件印的值（F76，`docs/changes/spec-比較表功能_20261212完整版.md`；`tools/extract_fields.mjs`、`data/compare-fields.json`、`data/compare-quotes.json`、CP20、CP21）。第 2 節的模擬、佣金率、break-even 寫法已停用 | 完成 |
 | 19 | PDF 開得快：分段抓、先畫要看的那一頁、先讀（F78，`api/pdf.js` 的 `part`、`js/compare.js` 的 `loadPdf()`、CP23） | 完成（2026-12-12） |
 | 20 | 非投資型的值：觀測站條款 PDF＋法定揭露（F79，`tools/fields_trad.mjs`、CP25） | 完成（2026-12-13） |

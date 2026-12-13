@@ -212,7 +212,7 @@ CSV（全部有 `is_mock` bool 欄）：
 ```
 
 - 欄位 key：`company`、`product_type`、`launch`、`currency`、`pay`、`death_type`、`min_guarantee`、`coverage`、`distribution`、`bonus`、`withdrawal`、`front_fee`。沒有 `doc` 是條款；`doc: "prospectus"` 是說明書（條款找不到才用）。`hl` 同上。
-- `data/pdf-hosted.json`（F74）：`{"P635|clause": Blob 網址}`，放在網站檔案空間的 PDF；`tools/host_pdfs.mjs` 寫、`api/pdf.js` 讀。
+- `data/pdf-hosted.json`（F74）：`{"P635|clause": Blob 網址}`，放在網站檔案空間的 PDF，59 份（台灣人壽條款 41、富邦說明書 18）；`tools/host_pdfs.mjs` 寫、`api/pdf.js` 讀。
 - 段落裡要寫到那一格的值才有；沒有這個 key 就是沒有原文可以點。商品改了值要重跑。
 
 ### 3.11 比較表的值 `data/compare-fields.json`、`data/compare-quotes.json`（進 git；F76、F79）

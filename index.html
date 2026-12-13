@@ -1169,10 +1169,10 @@ html[data-fs="l"] .cx { --cx-fs: 16px; }
 .cx-h .cx-name { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; color: var(--ink); font-weight: 500; text-decoration: none; line-height: 1.4; }
 /* 欄頭：滑鼠移上去或鍵盤聚焦才出現的兩個按鈕（F72）；用 :focus-visible，滑鼠點過留下的焦點不算，移開就收起來 */
 .cx-h .cx-name { cursor: default; }
-.cx-hact { position: absolute; left: 6px; right: 6px; top: calc(100% - 8px); z-index: 6; display: flex; flex-direction: column; gap: 2px; padding: 5px; min-width: 156px; background: var(--surface); border: 1px solid var(--line-strong); border-radius: 10px; box-shadow: var(--shadow); opacity: 0; visibility: hidden; transform: translateY(-4px); transition: opacity .12s, transform .12s, visibility 0s .12s; font-size: 14px; }
+.cx-hact { position: absolute; left: 6px; right: 6px; top: calc(100% - 8px); z-index: 6; display: flex; flex-direction: column; gap: 2px; padding: 5px; background: var(--surface); border: 1px solid var(--line-strong); border-radius: 10px; box-shadow: var(--shadow); opacity: 0; visibility: hidden; transform: translateY(-4px); transition: opacity .12s, transform .12s, visibility 0s .12s; font-size: 14px; }
 .cx-h:hover .cx-hact, .cx-h:has(:focus-visible) .cx-hact { opacity: 1; visibility: visible; transform: none; transition: opacity .12s .08s, transform .12s .08s, visibility 0s .08s; }
-.cx-h:last-child .cx-hact { left: auto; }
-.cx-hb { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border: 0; border-radius: 7px; background: none; color: var(--ink); font: inherit; text-align: left; text-decoration: none; white-space: nowrap; cursor: pointer; }
+.cx-t.dense .cx-hact { left: 2px; right: 2px; }
+.cx-hb { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border: 0; border-radius: 7px; background: none; color: var(--ink); font: inherit; text-align: left; text-decoration: none; white-space: normal; cursor: pointer; }
 .cx-hb svg { flex: none; color: var(--ink-2); }
 .cx-hb:hover:not(:disabled), .cx-hb:focus-visible { background: var(--accent-soft); color: var(--accent); }
 .cx-hb:disabled { color: var(--muted); cursor: default; }
@@ -1359,6 +1359,8 @@ html.projecting .cx-tag { font-size: 18px; }
 }
 @media (max-width: 760px) {
   .cx { --rh: 132px; --cw: 132px; }
+  .cx-t .cx-hact { left: 2px; right: 2px; padding: 4px; }
+  .cx-hb { padding: 8px 5px; gap: 6px; }
   .cx-chip { max-width: 100%; }
   .cx-pick { flex-direction: column-reverse; align-items: stretch; }
   .cx-pick-r { justify-content: space-between; }

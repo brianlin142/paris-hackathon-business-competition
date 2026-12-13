@@ -775,8 +775,19 @@
     const ruleSummary = T.rounding_rules.map((r) => `${esc(isEn ? (r.scopeEn || r.scope) : r.scope)} ${esc(isEn ? (r.textEn || r.text) : r.text)}`).join(isEn ? "; " : "；");
     wrap.insertAdjacentHTML("afterbegin", `<header class="cx-print-h"><h2>${esc(title)}</h2><span>${t("資料日期")} ${esc(T.as_of || "")}${T.similarity_rule ? `｜${t("相似條件")}：<span data-i18n-skip>${esc(simText(T.similarity_rule.text))}</span>` : ""}</span></header>`);
     wrap.insertAdjacentHTML("beforeend", `<footer class="cx-print-f">
-      <p>${t("取位模式")}：${esc(modeLabel)}｜${t("取位")}：<span data-i18n-skip>${ruleSummary}</span></p>
-      <p>${t("來源類別")}：${T.source_kinds.map((k) => esc(t(k.label))).join(isEn ? ", " : "、")}${T.source_kinds.some((k) => k.kind === "mock" || k.kind === "assumption") ? `　${t("標「模擬」「假設」的數字不是真實資料")}` : ""}</p></footer>`);
+      <p class="cx-rnd">${t("取位模式")}：${esc(modeLabel)}${ruleSummary ? `｜${t("取位")}：<span data-i18n-skip>${ruleSummary}</span>` : ""}</p>
+      <section class="cx-src"><h2>${t("附錄：資料來源")}</h2><ol>${sourceItems(T, isEn)}</ol>${T.source_kinds.some((k) => k.kind === "mock" || k.kind === "assumption") ? `<p>${t("標「模擬」「假設」的數字不是真實資料")}</p>` : ""}</section></footer>`);
+  }
+  // 資料來源：印出來的列用到的每一份文件（全名、文號或日期、頁碼），文件名稱可以點開原檔
+  function sourceItems(T, isEn) {
+    const rows = T.groups.flatMap((g) => g.rows).filter((r) => !st.diff || r.differs), sep = isEn ? ", " : "、", seen = new Set();
+    return CC.sourceDocs(T, rows).map((d) => {
+      const name = d.doc ? `<span data-i18n-skip>《${esc(d.title)}》</span>${d.doc === "registry" ? "" : esc(t(d.name))}` : d.banks && !isEn ? esc(d.banks + d.name.replace(/^銀行/, "")) : `${d.banks ? `<span data-i18n-skip>${esc(d.banks)}</span> ` : ""}${esc(t(d.name))}`;
+      const link = d.doc && d.url ? `<a href="${esc(d.url)}" target="_blank" rel="noopener noreferrer">${name}</a>` : name;
+      const meta = [d.filing && `<span data-i18n-skip>${esc(d.filing)}</span>`, d.date && esc(t(d.doc === "clause" ? "{d} 版" : d.doc === "prospectus" ? "{d} 發行" : d.doc === "registry" ? "{d} 備查" : "{d}", { d: d.date }))].filter(Boolean);
+      const li = `${d.doc === "registry" ? `${esc(t(d.name))}${isEn ? ": " : "："}` : ""}${link}${d.parts.length ? `${isEn ? " – " : "－"}${d.parts.map((x) => esc(t(x))).join(sep)}` : ""}${meta.length ? (isEn ? ` (${meta.join(", ")})` : `（${meta.join("，")}）`) : ""}${d.pages.length ? (isEn ? `, p. ${d.pages.join(", ")}` : `，第 ${d.pages.join("、")} 頁`) : ""}`;
+      return seen.has(li) ? "" : seen.add(li) && `<li>${li}</li>`;   // 好幾張商品共用同一份上架清單時只列一次
+    }).join("");
   }
   function printPDF() {
     document.documentElement.classList.add("print-cx");

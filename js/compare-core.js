@@ -193,6 +193,7 @@
     if (at.doc === "registry") return source("clause", "保險業公開資訊觀測站", { url: registryUrl(c.registry, at.sec), as_of: filedOn(c), doc: "registry" });
     const pros = at.doc === "prospectus", url = pros ? c.pros && c.pros.url : c.src || c.registryPdf;
     const s = source("clause", `${coName(c.p.co)}${pros ? "商品說明書" : "商品條款"}`, { url: pageUrl(url, at.page), page: at.page, as_of: pros ? issueDate(c.pros && c.pros.issue) : lastVer(c.p) || filedOn(c), doc: at.doc || "clause" });
+    if (pros && c.pros && c.pros.filing) s.filing = c.pros.filing;
     if (at.excerpt) s.excerpt = at.excerpt;
     if (at.hl) s.hl = at.hl;
     if (at.sub) s.sub = at.sub;
@@ -380,7 +381,7 @@
   function withDoc(cell, key, c) {
     if (cell.missing || cell.na || cell.source.doc || cell.source.kind !== "clause" || cell.source.label !== c.base.label || !c.src) return cell;
     const k = OLD_KEY[key] || key, cp = c.clause && c.clause.pageOf && c.clause.pageOf[k], pp = c.pros && c.pros.pageOf && c.pros.pageOf[k];
-    const d = cp ? { doc: "clause", page: cp, url: pageUrl(c.src, cp) } : pp ? { doc: "prospectus", page: pp, url: pageUrl(c.pros.url, pp) } : { doc: "clause", page: null, url: c.src };
+    const d = cp ? { doc: "clause", page: cp, url: pageUrl(c.src, cp) } : pp ? { doc: "prospectus", page: pp, url: pageUrl(c.pros.url, pp), as_of: issueDate(c.pros.issue), filing: c.pros.filing || null } : { doc: "clause", page: null, url: c.src };
     cell.source = Object.assign({}, cell.source, d);
     return cell;
   }
@@ -826,6 +827,35 @@
     return [{ name: "比較表", rows: main }].concat(table.kind === "insurance" ? [{ name: "逐年", rows: yearly }] : []).concat([{ name: "來源", rows: src }, { name: "說明", rows: note }]);
   }
 
+  // 觀測站的分頁名稱；第 1 頁的附件（成本分析、紅利公式）另外寫名稱
+  const REG_TABS = { 1: "基本資訊", 2: "承保範圍與不保事項", 3: "保單紅利", 5: "保單價值準備金與解約金", 6: "職業拒保", 7: "預定附加費用率", 8: "理賠申請" };
+  const REG_FILES = { par_surrender_ratio: "保險商品成本分析", cv_ratio: "保險商品成本分析", payback_year: "保險商品成本分析", loss_y1: "保險商品成本分析",
+    predetermined_rate: "保單紅利之計算公式", par_style: "保單紅利之計算公式", par_distribution_ratio: "保單紅利之計算公式" };
+  const DOC_NAMES = { clause: "保單條款", prospectus: "商品說明書", registry: "保險業公開資訊觀測站" };
+  /** 文件封面上的商品全名：沒寫公司的補上公司 */
+  const docTitle = (p) => { const n = p.full_name || p.name, co = p.company === "cardif" ? "法商法國巴黎人壽" : p.company_name; return n.includes(p.company === "cardif" ? "巴黎人壽" : co) ? n : co + n; };
+  /** 資料來源清單（PDF 附錄）：表上有值的格子用到的每一份文件，一份一筆，依商品、文件種類排。rows 不給就是整張表。
+   *  → [{ product, doc, title 商品全名, name 文件種類, parts 觀測站的分頁, filing 文號, date, pages, url }]；不是文件的來源（銀行上架清單、官網宣告利率、模擬）只有 name */
+  function sourceDocs(table, rows) {
+    const list = rows || table.groups.flatMap((g) => g.rows), order = ["clause", "prospectus", "registry"], out = [];
+    for (const p of table.products) {
+      const docs = new Map();
+      for (const r of list) {
+        const c = r.cells[p.id]; if (!c || c.missing || c.na) continue;
+        const s = c.source, doc = DOC_NAMES[s.doc] ? s.doc : null, name = doc ? DOC_NAMES[doc] : s.label, k = doc || name;
+        if (!docs.has(k)) docs.set(k, { product: p.id, doc, title: doc ? docTitle(p) : null, name, parts: [], filing: null, date: null, pages: [], url: null });
+        const d = docs.get(k), sec = doc === "registry" ? +((s.url || "").match(/life5-1-(\d)/) || [0, 1])[1] : 0, part = sec && ((sec === 1 && REG_FILES[r.key]) || REG_TABS[sec]);
+        if (part && !d.parts.includes(part)) d.parts.push(part);
+        if (s.page && !d.pages.includes(s.page)) d.pages.push(s.page);
+        if (r.key === "banks" && !doc) d.banks = c.value;
+        d.filing = d.filing || s.filing || null; d.date = d.date || s.as_of || null; d.url = d.url || (s.url ? s.url.replace(/#.*$/, "") : null);
+      }
+      const rank = (d) => (d.doc ? order.indexOf(d.doc) : order.length);
+      out.push(...[...docs.values()].sort((a, b) => rank(a) - rank(b)).map((d) => Object.assign(d, { pages: d.pages.sort((a, b) => a - b) })));
+    }
+    return out;
+  }
+
   /** 給 agent 的精簡版：每列只有顯示文字與來源類別，模型看得懂、不會太長。 */
   function compact(table) {
     const none = (r) => table.products.every((p) => r.cells[p.id].missing || r.cells[p.id].na);   // 整列都沒有值：只列欄位名稱，不重複寫「條款未載明」
@@ -856,6 +886,6 @@
   root.CompareCore = {
     MAX, MIN, YEARS, MISSING_TEXT, KINDS, COMPANIES, LINES, ROUNDING, FORMULAS, FORMULA_LABEL, LAYERS, RETIRED, NA_TEXT, DEFAULT_CRITERIA, DEFAULT_FUND_CRITERIA, FUNDS, FUND_TYPES, CRIT_LABEL,
     curClass, round, coName, surrenderSchedule, layerOf, invKind, premiumStructure, groupsFor, subCell, build, buildFunds, similar, similarFunds, ruleDescribe, matches, attrList, ATTR_KEYS: ATTRS.map((a) => ({ key: a.key, label: a.label })), sameAs, withExtra,
-    exportSheets, compact, findCompanies, findLine,
+    exportSheets, sourceDocs, compact, findCompanies, findLine,
   };
 })(typeof window !== "undefined" ? window : globalThis);

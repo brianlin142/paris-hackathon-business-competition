@@ -757,5 +757,21 @@ else {
   check("CP23 瀏覽器與伺服器的分段大小一樣", m && +m[1] * 1024 === PDF.HEAD && +m[2] * 1024 === PDF.PART);
 }
 
+// ---------- CP27 資料來源清單（F64，PDF 附錄） ----------
+{
+  const rd = (f) => JSON.parse(readFileSync(resolve(ROOT, f), "utf8"));
+  const docs = { clauses: rd("data/clauses/clauses.json"), prospectus: rd("data/prospectus/prospectus.json"), fields: rd("data/compare-fields.json"), registry: rd("data/prospectus/insinfo-links.json"), registryPdf: rd("data/clauses/insinfo.json") };
+  const tb = CC.build(X.products, ["P400", "P538"], { meta: X.meta, docs }), ls = CC.sourceDocs(tb), of = (id, doc) => ls.filter((d) => d.product === id && d.doc === doc);
+  const c4 = of("P400", "clause"), s4 = of("P400", "prospectus");
+  check("CP27 同一份文件只列一筆，有商品全名、文號、日期、頁碼（由小到大不重複）", c4.length === 1 && s4.length === 1 && c4[0].title === "法商法國巴黎人壽享富足外幣變額年金保險(乙型)" && /^\d{4}-\d\d-\d\d$/.test(c4[0].date) && s4[0].filing === docs.prospectus.P400.filing && s4[0].date === "2026-07"
+    && c4[0].pages.length > 1 && c4[0].pages.every((n, i, a) => !i || n > a[i - 1]) && !c4[0].url.includes("#"), JSON.stringify([c4, s4]));
+  const used = (id) => new Set(tb.groups.flatMap((g) => g.rows).map((r) => r.cells[id]).filter((c) => !c.missing && !c.na).map((c) => c.source.doc));
+  check("CP27 表上有值的格子用到的文件都在清單裡，沒用到的不列", ["P400", "P538"].every((id) => [...used(id)].every((d) => of(id, d).length === 1) && ls.filter((x) => x.product === id && x.doc).every((x) => used(id).has(x.doc))));
+  const only = tb.groups.flatMap((g) => g.rows).filter((r) => r.key === "surrender_schedule");
+  check("CP27 只看差異時只算印出來的列；全部「條款未載明」的列不算", CC.sourceDocs(tb, only).every((d) => d.doc === "clause" && d.pages.length === 1) && CC.sourceDocs(tb, tb.groups.flatMap((g) => g.rows).filter((r) => Object.values(r.cells).every((c) => c.missing || c.na))).length === 0);
+  const tr = CC.sourceDocs(CC.build(X.products, ["P682", "P711"], { meta: X.meta, docs })), reg = tr.find((d) => d.product === "P682" && d.doc === "registry"), shelf = tr.find((d) => d.product === "P682" && !d.doc);
+  check("CP27 非投資型：補上公司全名、觀測站列出分頁與成本分析、上架清單寫出銀行", tr[0].title === "法商法國巴黎人壽鴻運滿億分紅終身保險(定期給付型)" && tr.find((d) => d.product === "P711").title.startsWith("凱基人壽恆給利") && reg.parts.includes("保險商品成本分析") && reg.parts.includes("預定附加費用率") && shelf.banks && shelf.name === "銀行官網上架清單", JSON.stringify(tr));
+}
+
 console.log(`\n${pass} 通過，${bad} 失敗`);
 process.exit(bad ? 1 : 0);

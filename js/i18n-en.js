@@ -1270,6 +1270,9 @@ Object.assign(window.I18N_EN, {
   "保額": "Sum assured", "保額型態": "Sum assured pattern", "遞減方式": "Decrease method", "遞減型保底": "Decreasing floor", "保額上限（貸款倍數）": "Max. sum assured (loan multiple)", "保費與給付": "Premium & benefits", "保費（每百萬保額）": "Premium (per 1M sum assured)", "解約金": "Surrender value", "附約": "Riders", "期滿年齡上限": "Max. age at maturity", "免體檢上限": "Non-medical limit", "受益人安排": "Beneficiary arrangement",
   "醫療與健康": "Medical & health", "住院雜費額度": "Hospital expense limit", "手術定義": "Surgery definition", "等待期": "Waiting period", "保證續保": "Guaranteed renewal", "最高續保年齡": "Max. renewal age",
   "資金效率與風險": "Capital efficiency & risk", "第 1 年損耗": "Year-1 loss", "保障槓桿比": "Protection leverage",
+  // PDF 附錄的資料來源清單（F64）
+  "附錄：資料來源": "Appendix: Sources", "保單條款": "Policy terms", "保險業公開資訊觀測站": "Insurance public information site (ins-info.ib.gov.tw)", "{d} 版": "version {d}", "{d} 發行": "issued {d}", "{d} 備查": "filed {d}", "基本資訊": "Basic information", "保險商品成本分析": "Product cost analysis", "保單紅利之計算公式": "Dividend formula",
+  "承保範圍與不保事項": "Coverage and exclusions", "保單價值準備金與解約金": "Policy reserve and surrender value", "職業拒保": "Excluded occupations", "理賠申請": "Claims",
   "小數取位方式": "Decimal rounding", "計算公式": "Formula", "查過的文件": "Documents checked", "判斷依據": "Basis", "條款與商品說明書都沒有這項給付": "Neither the policy terms nor the prospectus includes this benefit", "完整條款裡沒有這一項": "The full policy terms do not include this", "尚未收錄文件": "No documents collected yet", "商品條款": "Policy terms", "商品說明書": "Prospectus", "兩份文件不一致": "Documents disagree", "帳戶價值": "Account value", "累計已繳保費": "Premiums paid to date", "每張都一樣": "Same for every product",
   "保險成本": "Cost of insurance", "比值": "Ratio", "比值：": "Ratio: ", "保險成本：": "Cost of insurance: ", "目前沒有投資標的的真實資料": "There is no real fund data yet",
   "說明書範例 0% 情境：第 5 年帳戶價值 ÷ 累計已繳保費": "Prospectus example, 0% scenario: year-5 account value ÷ premiums paid to date",

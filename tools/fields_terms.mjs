@@ -1,6 +1,6 @@
 /* tools/fields_terms.mjs — 讀條款與商品說明書：保障、年金、投保規則、標的（F76；由 tools/extract_fields.mjs 呼叫）
  * 規則的寫法同 tools/fields_fees.mjs：讀不到或讀不確定回 null，不猜。 */
-import { num, N, CUR, CURS, trim0, comma, money, NONE, mainCur, pick, pcts, range, feeAmounts, feeTable, docCurrency } from "./fields_fees.mjs";
+import { num, N, CUR, CURS, trim0, comma, money, NOT_OFFERED, mainCur, pick, pcts, range, feeAmounts, feeTable, docCurrency } from "./fields_fees.mjs";
 
 const isVA = (p) => /年金/.test(p.sub);
 const isLife = (p) => !isVA(p);
@@ -60,8 +60,8 @@ export function corridorMode(doc, p) {
 }
 export function minGuaranteeLife(doc, p) {
   const d = deathTypes(doc, p); if (!d) return null;
-  if (!d.types.some((x) => x.paid)) return { a: d.a, b: d.b, v: 0, value: "無", display: NONE };
-  return { a: d.a, b: d.b, v: 1, value: "有", display: perType(d.types, (x) => (x.paid ? "已繳保費−提領" : NONE)) };
+  if (!d.types.some((x) => x.paid)) return { a: d.a, b: d.b, v: 0, absent: true };
+  return { a: d.a, b: d.b, v: 1, value: "有", display: perType(d.types, (x) => (x.paid ? "已繳保費−提領" : doc.kind === "clause" ? NOT_OFFERED : "條款未載明")) };
 }
 export function withdrawalSa(doc, p) {
   const d = deathTypes(doc, p); if (!d) return null;
@@ -89,7 +89,7 @@ export function minGuaranteeVA(doc, p) {
   if (!h) {   // 條款沒有這項保證：開始日前身故只返還保單帳戶價值
     if (/保證最低身故|身故保證費用/.test(doc.t)) return null;
     const r = doc.find(/(?:被保險人之身故若發生於年金給付開始日前者|年金給付開始日前[^。]{0,20}身故[^。]{0,8}),[^。]{0,80}返還[^。]{0,60}保單帳戶價值/) || doc.find(/身故若發生於年金給付開始日前者,[^。]{0,160}計算保單帳戶價值並返還予/) || doc.find(/年金給付開始日前[^。]{0,60}(?:返還|給付)[^。]{0,60}保單帳戶價值/);
-    return r && { a: r.a, b: r.b, v: 0, value: "無", display: NONE };
+    return r && { a: r.a, b: r.b, v: 0, absent: true };
   }
   const s = doc.t.slice(h.b, h.b + 700), parts = s.split(/\(二\)乙型:係指/), pct = (x) => { const y = x.slice(0, 130).split("但要保人")[0], m = y.match(/之([一二三四五六七八九]十|\d+)%/); return m ? num(m[1]) : 100; };
   const net = /^要保人投資於附保證投資標的之淨保險費/.test(s), plans = /甲型/.test(h.m[0]);
@@ -100,7 +100,7 @@ export function minGuaranteeVA(doc, p) {
 /** 身故保證費用：「投保年齡 男 女」的表（每月 %）。格子寫 50 歲男性 */
 export function gmdbFee(doc, p) {
   if (!isVA(p)) return null;
-  if (!/保證最低身故|身故保證費用/.test(doc.t)) { const tb = feeTable(doc); return tb && { a: tb.a, b: tb.a + 40, v: 0, value: 0, display: NONE, absent: true }; }
+  if (!/保證最低身故|身故保證費用/.test(doc.t)) { const tb = feeTable(doc); return tb && { a: tb.a, b: tb.a + 40, v: 0, absent: true }; }
   const c = doc.find(/投保時選擇撥回型投資帳戶者/);   // 法巴 P409、P410：撥回型的表只有 55 歲以上
   if (c) {
     const raw = doc.raw(c.a, c.a + 260).replace(/\s+/g, ""), ms = [...raw.matchAll(/(5?5?\d\d)~(\d)?(\d)?/g)], m = raw.match(/55~59(0\.\d{4})%(0\.\d{4})%/) || raw.match(/55~5(0\.\d{4})%(0\.\d{4})%9/) || raw.match(/55~59?(0\.\d{4})%?(0\.\d{4})%/);
@@ -213,8 +213,13 @@ export function loanRatio(doc) {
   return n > 0 && n <= 100 ? { a: h.a, b: h.b, v: n, value: n, display: `${n}%`, detail: [...(w ? [["通知門檻", `未償還本息超過帳戶價值 ${num(w[1] || w[2])}%`]] : []), ...(a ? [["年金給付期間", "不得借款"]] : [])] } : null;
 }
 export function bonus(doc, p) {
-  if (!/加值給付|加值回饋|忠誠|回饋金/.test(doc.t)) { const tb = feeTable(doc); return tb && { a: tb.a, b: tb.a + 40, v: 0, value: 0, display: NONE, absent: true }; }
+  if (!/加值給付|加值回饋|忠誠|回饋金/.test(doc.t)) { const tb = doc.find(/保險契約各項權利義務皆詳列於保單條款/) || feeTable(doc); return tb && { a: tb.a, b: tb.a + 40, v: 0, absent: true }; }
   let h;
+  // 法巴 P446、P447：依目標保險費累積繳費次數給，後面幾段才有
+  if ((h = doc.find(/目標保險費累積繳費次數加值給付率第\d+次\(含\)及?以下0%((?:第\d+次至第\d+次\d+(?:\.\d+)?%)+)第\d+次\(含\)及?以上0%/))) {
+    const r = [...h.m[1].matchAll(/第(\d+)次至第(\d+)次([\d.]+)%/g)].map((m) => [+m[1], +m[2], +m[3]]);
+    return { a: h.a, b: h.b, v: r, value: Math.max(...r.map((x) => x[2])), display: `目標保費第 ${r[0][0]}–${r[r.length - 1][1]} 次繳費給 ${r[0][2]}–${r[r.length - 1][2]}%`, detail: r.map((x) => [`第 ${x[0]}–${x[1]} 次`, `當期目標保費的 ${x[2]}%`]) };
+  }
   if ((h = doc.find(/加值給付金之給付比例保單週年日第(.)年至第(.)年第(..?)年起給付比例([\d.]+)%([\d.]+)%/))) return { a: h.a, b: h.b, v: [+h.m[4], +h.m[5]], value: +h.m[5], display: `第 ${num(h.m[1])}–${num(h.m[2])} 年 ${h.m[4]}%，第 ${num(h.m[3])} 年起 ${h.m[5]}%` };
   if ((h = doc.find(/自第(.)保單週年日\(含\)起於每保單週年日時起算,往前推算十二個月每月最後一個資產評價日之(扣除貨幣帳戶之投資標的價值後的)?保單帳戶價值的?平均值乘以([\d.]+)%做為加值給付金/))) return { a: h.a, b: h.b, v: [num(h.m[1]), +h.m[3]], value: +h.m[3], display: `第 ${num(h.m[1])} 年起每年 ${h.m[3]}%`, detail: [["計算基礎", `前 12 個月平均帳戶價值${h.m[2] ? "（扣除貨幣帳戶）" : ""}`]] };
   if ((h = doc.find(/加值回饋金:係依第.{1,4}條約定,於第(.)保單週年日起按每保單週年日之前十二個月保單週月日之[^。]{0,90}?平均值,乘以(?:百分之([零一二三四五六七八九十點]+)|([\d.]+)%)/))) { const r = h.m[3] ? +h.m[3] : dot(h.m[2]); return r ? { a: h.a, b: h.b, v: [num(h.m[1]), r], value: r, display: `第 ${num(h.m[1])} 年起每年 ${r}%`, detail: [["計算基礎", "前 12 個月平均投資標的價值（不含貨幣、停泊帳戶）"]] } : null; }
@@ -243,7 +248,7 @@ const dot = (s) => { const [i, f] = s.split("點"); return f ? +`${num(i) || 0}.
 /** 累積型可不可以轉成撥回型（只有 P409、P410 有這項約定） */
 export function accountRule(doc, p) {
   if (!isVA(p)) return null;
-  const h = doc.find(/投資帳戶類型變更開始日:係指/); if (!h) { const x = doc.find(/年金累積期間:係指/); return x && { a: x.a, b: x.b, v: 0, display: NONE, absent: true }; }
+  const h = doc.find(/投資帳戶類型變更開始日:係指/); if (!h) { const x = doc.find(/年金累積期間:係指/); return x && { a: x.a, b: x.b, v: 0, absent: true }; }
   const m = doc.find(new RegExp(`保險年齡${AGE}歲\\(含\\)後,但不得超過被保險人保險年齡達${AGE}歲之保單週年日`), h.b, h.b + 300); return m && { a: h.a, b: m.b, v: [num(m.m[1]), num(m.m[2])], display: `${num(m.m[1])} 歲起可選撥回型`, detail: [["累積型轉撥回型", `${num(m.m[1])}–${num(m.m[2])} 歲`]] };
 }
 

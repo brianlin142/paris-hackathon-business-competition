@@ -8,7 +8,7 @@
  * 分層（F76，spec-比較表功能_20261212完整版.md）：同一個險種一起比 → 共通層＋那個險種的專屬層；不同險種混在一起 → 共通層＋資金效率與風險。
  *   投資型的列另看 applies_to（va 變額年金／life 變額壽險與變額萬能／all）；整列都不適用就不出現，部分不適用的格子顯示「不適用」（na:true）。
  * 資料原則：數值只用條款、商品說明書、官網公告印出來的值（opts.docs.fields ＝ data/compare-fields.json，tools/extract_fields.mjs 產生，每個值有文件與頁碼）；
- *   文件沒載明、兩份文件矛盾、或還沒有文件 → missing「條款未載明」，不模擬、不推估；文件明寫不收或不提供才是「無」。
+ *   文件沒載明、兩份文件矛盾、或還沒有文件 → missing「條款未載明」，不模擬、不推估；文件明寫不收或不提供才是「無」；完整文件裡沒有這一項給付或選擇權是「未提供」；格子的 basis 記依據（explicit、absent_in_full_clause）。
  * 跳到 PDF（F68，spec 29a、29b）：opts.docs = { clauses, prospectus, fields }；格子的 source 多帶 doc（"clause"／"prospectus"）、page，
  *   url 有頁碼時結尾是 #page=N；解約費用相關的格子另帶 excerpt（條款附表原文段落）。
  *   有 hl 時是原文段落在 PDF 上的螢光底位置 [{ page, rects:[[x0,y0,x1,y1] 0–1 比例] }]（F69，網頁內 PDF 檢視器用）。
@@ -213,10 +213,10 @@
   function fieldCell(c, key, o = {}) {
     const f = fieldOf(c, key); if (!f) return missCell(c, key, o.unit);
     return Object.assign({ value: f.value == null ? f.display : o.round ? +f.value.toPrecision(12) : f.value, display: f.display, unit: f.unit || o.unit || null, rounding: null, source: docSrc(c, f), missing: false },
-      o.round ? { rounding: o.round } : { text: true }, f.detail ? { detail: f.detail } : {}, f.formula ? { formula: f.formula } : {});
+      o.round ? { rounding: o.round } : { text: true }, f.detail ? { detail: f.detail } : {}, f.formula ? { formula: f.formula } : {}, f.basis ? { basis: f.basis } : {});
   }
-  /** 沒有抓到時退回 real-data.js 的舊欄位：要有條款網址（看得到出處），而且不是「兩份文件矛盾」的格子 */
-  const orOld = (c, key, o, old) => { if (fieldOf(c, key)) return fieldCell(c, key, o); const m = missCell(c, key, o && o.unit); if (m.conflict || (c.p.line === "inv" && !c.p.src)) return m; const x = old(); return x && !x.missing ? x : m; };
+  /** 沒有抓到時退回 real-data.js 的舊欄位（「無」和 0 不採用：分不出是文件明寫還是沒抓到）：要有條款網址（看得到出處），而且不是「兩份文件矛盾」的格子 */
+  const orOld = (c, key, o, old) => { if (fieldOf(c, key)) return fieldCell(c, key, o); const m = missCell(c, key, o && o.unit); if (m.conflict || (c.p.line === "inv" && !c.p.src)) return m; const x = old(); return x && !x.missing && x.value !== 0 && x.value !== "無" ? x : m; };
   function yearCells(rates, metric, c, src) { return rates.map((v, k) => Object.assign(numCell(v, metric, c, "%", src), { id: "y" + (k + 1), year: k + 1 })); }
   function surrenderCell(p, c) {
     const s = c.sur; if (!s) return missCell(c, "surrender_schedule", "%");
@@ -271,7 +271,7 @@
     if (fieldOf(c, "coverage")) return fieldCell(c, "coverage");
     if (blank(p.coverage) || (p.line === "inv" && !p.src)) return missCell(c, "coverage");
     const own = [...new Set(coverItems(p).filter(([, k]) => !c.batch.common.has(k)).map((x) => x[0]))];
-    return Object.assign(textCell(own.join("、") || "無", c.base), { detail: [["完整給付項目", p.coverage]] });
+    return Object.assign(textCell(own.join("、") || "無其他項目", c.base), { detail: [["完整給付項目", p.coverage]] });
   }
   const yesCell = (b, text, src) => (b ? textCell(text, src) : null);
 
@@ -436,7 +436,7 @@
     row.differs = new Set(known).size > 1;
     row.best = []; row.worst = []; row.vs_base = {};
     if (!row.better || row.yearly) return row;
-    const score = (v, c) => (v == null ? null : row.better === "yes" ? (c.display === "無" ? 0 : 1) : typeof v === "number" ? (row.better === "low" ? -v : v) : null);
+    const score = (v, c) => (v == null ? null : row.better === "yes" ? (c.display === "無" || c.display === "未提供" ? 0 : 1) : typeof v === "number" ? (row.better === "low" ? -v : v) : null);
     const sc = ids.map((id) => [id, score(cmpVal(cells[id]), cells[id])]).filter(([, s]) => s != null);
     if (sc.length >= 2 && new Set(sc.map((x) => x[1])).size > 1) {
       const hi = Math.max(...sc.map((x) => x[1])), lo = Math.min(...sc.map((x) => x[1]));
@@ -759,7 +759,7 @@
       ...table.rounding_rules.map((r) => ["取位規則：" + r.scope, r.text]),
       ...(table.company_rules || []).map((cp) => [`公司慣例：${cp.nameZh}`, `${cp.summaryZh}（來源：${cp.sourceZh}）`]),
       ["數值", "比較表工作表寫原始數值（沒有四捨五入）；畫面依取位規則顯示"],
-      ...(table.kind === "insurance" ? [["條款未載明", "條款、商品說明書與官網公告都沒有印出這個值，或兩份文件寫的不一樣；沒有推估。「無」是文件寫明不收或不提供；「未提供」是完整條款裡沒有這一項給付"]] : []),
+      ...(table.kind === "insurance" ? [["條款未載明", "條款、商品說明書與官網公告都沒有印出這個值，或兩份文件寫的不一樣；沒有推估"], ["無", "文件寫明不收或不提供"], ["未提供", "查過完整的文件，沒有這一項給付或選擇權（投資型查條款與商品說明書，其他險種查條款）"]] : []),
       ...(table.groups.some((g) => g.rows.some((r) => r.label === RATIO10)) ? [[RATIO10, "（解約金＋已領生存金與可能紅利）÷ 應繳保費，兩邊都加計 1.75% 利息，35 歲男性（表上沒有時用最接近的年齡，格子有註明）；各公司依法揭露的「保險商品成本分析」，可能紅利不是保證。保本年由同一張表換算"]] : []),
       ...(table.hidden_same || []).map((r) => ["每張都一樣：" + r.label, r.display]),
       ["來源類別", table.source_kinds.map((k) => k.label).join("、")],

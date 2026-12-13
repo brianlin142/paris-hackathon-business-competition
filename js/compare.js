@@ -410,6 +410,7 @@
       ...(has && c.formula ? [[t("計算公式"), `<span data-i18n-skip>${esc(tv(c.formula))}</span>`]] : []),
       ...(c.na ? [] : (c.detail || []).map(([a, b]) => [`<span data-i18n-skip>${esc(tv(a))}</span>`, val(b)])),
       ...(c.conflict ? [[t("兩份文件不一致"), [["clause", c.conflict.clause, c.conflict.clause_page], ["prospectus", c.conflict.prospectus, c.conflict.prospectus_page]].map(([d, x, n]) => `<div>${t(DOC[d])}${n ? `　p.${esc(String(n))}` : ""}：${val(x)}</div>`).join("")]] : []),
+      ...(c.basis === "absent_in_full_clause" ? [[t("判斷依據"), esc(t(p.line === "inv" ? "條款與商品說明書都沒有這項給付" : "完整條款裡沒有這一項"))]] : []),
       ...(c.missing && c.checked ? [[t("查過的文件"), c.checked.length ? c.checked.map((x) => esc(t(x))).join("、") : esc(t("尚未收錄文件"))]] : []),
       ...(has || k === "ai" ? [
         [t("來源類別"), `<span class="cx-kind k-${k}">${esc(t(s.kind_label))}</span>`],

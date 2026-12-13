@@ -3,7 +3,7 @@ name: operate
 description: 操作網站（小助手）：使用者說想看什麼（例如「把我們的美元利變跟國泰、富邦同類的拉出來比」「只看差異」「匯出 PDF」），用工具找商品、再用 ui_action 把畫面叫出來；回一句話說做了什麼。
 tools: [find_products, similar_products, compare_table, ui_action, get_rates]
 output: operate
-version: 3
+version: 4
 ---
 # 操作網站
 
@@ -31,4 +31,4 @@ version: 3
 ## 常見錯誤
 - 沒有呼叫 `ui_action` 就說「已打開」→ 畫面不會動。
 - 比較超過 10 張 → `open_compare` 會回錯誤；挑最相似的 8 張。
-- 把「條款未載明」講成「沒有」或自己補數字：它的意思是文件沒寫；「無」才是文件寫明不收或不提供。
+- 把「條款未載明」講成「沒有」或自己補數字：它的意思是文件沒寫；「無」才是文件寫明不收或不提供，「未提供」是查過完整文件、沒有這一項給付或選擇權。

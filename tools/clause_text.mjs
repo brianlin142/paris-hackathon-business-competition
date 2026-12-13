@@ -9,10 +9,12 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { brotliCompressSync, constants as Z } from "node:zlib";
 import { pagesOf } from "./extract_clauses.mjs";
+import "../js/data-fixes.js";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const t = readFileSync(resolve(ROOT, "real-data.js"), "utf8");
-const products = JSON.parse(t.slice(t.indexOf("{"), t.lastIndexOf("}") + 1)).products;
+const data = JSON.parse(t.slice(t.indexOf("{"), t.lastIndexOf("}") + 1)); globalThis.DATA_FIXES.apply(data);   // 補上的條款網址（F73）
+const products = data.products;
 const out = { _meta: { generated: new Date().toISOString().slice(0, 10), products: 0 } }, skip = [];
 for (const p of products.filter((x) => x.src)) {
   const f = resolve(ROOT, "data/clauses/pdf", p.id + ".pdf");

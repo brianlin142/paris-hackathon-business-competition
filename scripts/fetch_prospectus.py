@@ -71,6 +71,11 @@ def load_products():
     i = s.index("window.REAL_DATA")
     s = s[s.index("=", i) + 1:].strip().rstrip(";")
     d = json.loads(s)
+    # 爬蟲沒抓到的條款網址（js/data-fixes.js 的 SRC），用來推說明書的商品代碼
+    fixes = dict(re.findall(r'^\s*"([^"]+)": "(https://[^"]+_Provision\.pdf)",$', open(os.path.join(ROOT, "js", "data-fixes.js"), encoding="utf-8").read(), re.M))
+    for p in d["products"]:
+        if not p.get("src") and p["name"] in fixes:
+            p["src"] = fixes[p["name"]]
     return d["products"]
 
 

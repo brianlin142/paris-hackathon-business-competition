@@ -318,7 +318,7 @@ else {
   const real = new Map(X.products.map((p) => [p.id, p]));
   const tabs = Object.entries(CL).filter(([k, v]) => k !== "_meta" && v.surrender && (v.surrender.kind === "table" || v.surrender.kind === "none"));
   check("CP12 clauses.json：每張表 10 年都有數字、第 1 年等於爬蟲的上限、「無」的商品爬蟲沒有記上限", tabs.length > 200 && tabs.every(([id, v]) => v.surrender.rates.length === 10 && v.surrender.rates.every((x) => typeof x === "number")
-    && (v.surrender.kind === "none" ? !(real.get(id).surrMax > 0) : Math.abs(v.surrender.rates[0] - real.get(id).surrMax) < 1e-9) && v.surrender.page > 0), String(tabs.length));
+    && (v.surrender.kind === "none" ? !(real.get(id).surrMax > 0) : FIXED.some((f) => f.id === id && f.field === "src") ? real.get(id).surrMax == null : Math.abs(v.surrender.rates[0] - real.get(id).surrMax) < 1e-9) && v.surrender.page > 0), String(tabs.length));
   const tr = CC.build(X.products, ["P400", "P528"], { meta: X.meta, docs: { clauses: CL } });
   if (tools.REGISTRY) { const ag = tools.REGISTRY.get("compare_table").run({ ids: ["P400", "P528"] });
     check("CP12 agent 的 compare_table 也用條款附表（跟網頁同一份數字）", ag.table && /^第 1 年 7\.5%，收 3 年（逐年：/.test(ag.table.rows.find((r) => r.field === "解約費率").values.P400), JSON.stringify(ag.table && ag.table.rows.find((r) => r.field === "解約費率"))); }
@@ -503,7 +503,7 @@ else {
   const J = JSON.stringify, raw = Object.fromEntries(RAW.products.map((p) => [p.id, p])), now = Object.fromEntries(X.products.map((p) => [p.id, p])), AP = globalThis.DATA_FIXES.apply;
   const di = FIXED.filter((f) => f.field === "distribution"), other = X.products.filter((p) => J(p) !== J(raw[p.id]) && !FIXED.some((f) => f.id === p.id));
   check("CP18 只動到更正名單上的商品；再套一次不會再改", !other.length && AP(X).length === 0, other.map((p) => p.id).join(","));
-  check("CP18 爬蟲自己修好、或值變成別的，就不再改", (() => { const d = JSON.parse(J(RAW)); d.products.forEach((p) => { if (p.premCharge != null) p.premCharge = 20; if (p.feat) p.feat.dist = true; }); return AP(d).length === 0 && d.products.every((p) => p.premCharge == null || p.premCharge === 20); })());
+  check("CP18 爬蟲自己修好、或值變成別的，就不再改", (() => { const d = JSON.parse(J(RAW)); d.products.forEach((p) => { if (p.premCharge != null) p.premCharge = 20; if (p.feat) p.feat.dist = true; if (!p.src) p.src = "https://example.com/x.pdf"; }); return AP(d).length === 0 && d.products.every((p) => p.premCharge == null || p.premCharge === 20); })());
   check("CP18 沒有資料、欄位缺的不會壞掉", AP(null).length === 0 && AP({}).length === 0 && AP({ products: [{ name: "x" }] }).length === 0);
   if (di.length) {
     check("CP18 提解／撥回改成「有」的，條款原文都寫到提減或撥回", CL ? (() => { const q = JSON.parse(readFileSync(new URL("../data/clauses/quotes.json", import.meta.url), "utf8")); return di.every(({ id }) => q[id] && q[id].distribution && /提減|撥回|提解/.test(q[id].distribution.excerpt.split("\n").slice(1).join(""))); })() : true);
@@ -586,19 +586,31 @@ else {
   const pf = (f) => CC.premiumStructure(by.get("VU1"), f);
   check("CP20 保費結構從文件的值判斷，不看商品名稱；沒有資料是 null", pf({ topup: { display: "不可" }, pay_term: { display: "躉繳" } }) === "fixed" && pf({ topup: { display: "每次 ≥ USD 150" }, pay_term: { display: "躉繳目標＋超額" } }) === "single_topup" && pf({ topup: { display: "每次 ≥ USD 700" }, pay_term: { display: "彈性繳" } }) === "flexible" && pf(null) === null);
   const cov = CC.build([mk({ id: "C1", co: "cardif", name: "甲變額萬能壽險", sub: "變額萬能壽險", coverage: "身故保險金、完全失能保險金、祝壽保險金" }), mk({ id: "C2", co: "kgi", name: "乙變額萬能壽險", sub: "變額萬能壽險", coverage: "身故保險金、重大傷病保險金" }), mk({ id: "C3", co: "kgi", name: "丙變額萬能壽險", sub: "變額萬能壽險", coverage: "身故保險金、完全失能保險金" })], ["C1", "C2", "C3"], { meta: META });
-  check("CP20 給付項目只列不是每張都有的", row(cov, "coverage").cells.C2.display === "重大傷病保險金" && row(cov, "coverage").cells.C1.display === "無" && row(cov, "coverage").cells.C1.detail[0][1].includes("祝壽"));
+  check("CP20 給付項目只列不是每張都有的", row(cov, "coverage").cells.C2.display === "重大傷病保險金" && row(cov, "coverage").cells.C1.display === "無其他項目" && row(cov, "coverage").cells.C1.detail[0][1].includes("祝壽"));
 }
 
 // ---------- CP21 真資料：data/compare-fields.json（tools/extract_fields.mjs 產生） ----------
 {
   const J = (f) => JSON.parse(readFileSync(resolve(ROOT, f), "utf8")), FD = J("data/compare-fields.json"), QD = J("data/compare-quotes.json"), docs = { clauses: CL, prospectus: J("data/prospectus/prospectus.json"), fields: FD };
   const ents = Object.entries(FD).filter(([k]) => k !== "_meta"), real = (ids) => CC.build(X.products, ids, { meta: X.meta, docs });
-  const bad1 = ents.flatMap(([id, o]) => Object.entries(o).filter(([, f]) => (f.doc === "registry" ? !(f.sec > 0) : f.basis ? f.doc !== "clause" || f.basis !== "absent_in_full_clause" || f.display !== "未提供" : !["clause", "prospectus"].includes(f.doc) || !(f.page > 0)) || !f.display && !f.rates && !f.plans && !f.pay).map(([k]) => id + "." + k));
+  const isInv = (id) => X.products.find((p) => p.id === id).line === "inv", noPage = (id, f) => !isInv(id) && f.basis, inv0 = ents.filter(([id]) => isInv(id));   // 非投資型的「未提供」是條款全文沒有，沒有頁碼
+  const bad1 = ents.flatMap(([id, o]) => Object.entries(o).filter(([, f]) => (f.doc === "registry" ? !(f.sec > 0) : noPage(id, f) ? f.doc !== "clause" || f.basis !== "absent_in_full_clause" || f.display !== "未提供" : !["clause", "prospectus"].includes(f.doc) || !(f.page > 0)) || !f.display && !f.rates && !f.plans && !f.pay).map(([k]) => id + "." + k));
   check("CP21 每個值都記了出處（條款或說明書第幾頁、觀測站第幾個分頁；「未提供」是條款全文沒有）", ents.length > 250 && !bad1.length, bad1.slice(0, 5).join());
-  const bad2 = ents.flatMap(([id, o]) => Object.entries(o).filter(([k, f]) => !f.basis && (!QD[id] || !QD[id][k] || QD[id][k].page !== f.page || QD[id][k].sec !== f.sec || QD[id][k].doc !== f.doc || !QD[id][k].excerpt)).map(([k]) => id + "." + k));
+  const bad2 = ents.flatMap(([id, o]) => Object.entries(o).filter(([k, f]) => !noPage(id, f) && (!QD[id] || !QD[id][k] || QD[id][k].page !== f.page || QD[id][k].sec !== f.sec || QD[id][k].doc !== f.doc || !QD[id][k].excerpt)).map(([k]) => id + "." + k));
   check("CP21 每個值都有原文段落，頁碼與文件跟值一致", !bad2.length, bad2.length + " " + bad2.slice(0, 5).join());
   const cf = Object.entries(FD._meta.conflicts);
   check("CP21 兩份文件寫的不一樣：不填值，記下兩邊的內容與頁碼", cf.length > 0 && cf.every(([id, l]) => l.every((c) => !(FD[id] || {})[c.key] && c.clause && c.prospectus && c.clause_page > 0 && c.prospectus_page > 0)));
+  // 三種寫法（使用者 2026-12-12 決定）：文件明寫才「無」；給付類在完整條款裡沒有 →「未提供」；費用類、限制類沒提到 →「條款未載明」
+  const of3 = (k, v) => inv0.filter(([, o]) => o[k] && o[k].display === v);
+  const PR = docs.prospectus, full = ([id, o], f) => f.doc === "clause" && f.basis === "absent_in_full_clause" && PR[id] && PR[id].status === "ok";
+  check("CP24 投資型：「未提供」只用在給付類，而且條款與說明書都查過（basis 有記）", of3("bonus", "未提供").length > 100 && of3("min_guarantee", "未提供").length > 100 && inv0.every((e) => Object.entries(e[1]).every(([k, f]) => f.display !== "未提供" || (["bonus", "min_guarantee"].includes(k) && full(e, f)))));
+  check("CP24 投資型：「無」都記了 basis: explicit；身故保證費用只有在最低身故保證是「未提供」時寫「無（無此保證）」", inv0.every(([, o]) => Object.values(o).every((f) => f.display !== "無" || f.basis === "explicit" || f.rates)) && of3("gmdb_fee", "無（無此保證）").length > 50 && inv0.every(([, o]) => !o.gmdb_fee || (o.gmdb_fee.display === "無（無此保證）") === !!(o.min_guarantee && o.min_guarantee.display === "未提供")));
+  check("CP24 投資型：「無」的原文段落真的寫著無或未收取", inv0.every(([id, o]) => Object.entries(o).every(([k, f]) => f.display !== "無" || /無|未另外收取|免費|不收/.test(QD[id][k].excerpt))), inv0.flatMap(([id, o]) => Object.entries(o).filter(([k, f]) => f.display === "無" && !/無|未另外收取|免費|不收/.test(QD[id][k].excerpt)).map(([k]) => id + "." + k)).slice(0, 8).join());
+  const tw = real(["P529", "P625", "P540", "P538"]), twc = (k, id) => row(tw, k).cells[id];
+  check("CP24 畫面：沒提到的費用與限制是條款未載明，不退回爬蟲的「無」或 0；明寫的是無", twc("front_fee", "P529").missing && twc("gmdb_fee", "P540").display === "無（無此保證）" && twc("account_rule", "P538").missing && twc("front_fee", "P625").display === "無" && twc("bonus", "P529").display === "未提供" && !twc("bonus", "P529").missing);
+  check("CP24 「未提供」排在有提供的後面（better: yes），跟「無」一樣算 0", row(tw, "bonus").best.join() === "P625");
+  check("CP24 法巴 P446：保費費用與加值給付依「累積繳費次數」分級，不寫成年度；幣別讀不到時不印 FX", (FD.P446.front_fee || {}).display === "目標 33%→0%（第 61 次繳費起）／超額 3%" && (FD.P446.bonus || {}).display === "目標保費第 61–120 次繳費給 3–33%" && FD.P515.coi.display === "2.01（約定外幣）" && !ents.some(([, o]) => Object.values(o).some((f) => /FX/.test(f.display))));
+  check("CP24 補上網址的 8 張法巴：條款與說明書都有，跟清單同一份", ["P436", "P437", "P446", "P447", "P514", "P515", "P516", "P517"].every((id) => CL[id].status === "ok" && CL[id].url === X.products.find((p) => p.id === id).src && PR[id].status === "ok" && FD[id]));
   const lo = row(real(["P625", "P529"]), "loan_ratio").cells;
   check("CP21 凱基 P625 借款成數（條款 30%、說明書 50%）：條款未載明，格子帶矛盾內容與查過的文件", lo.P625.missing && lo.P625.conflict.clause === "30%" && lo.P625.conflict.prospectus === "50%" && lo.P625.checked.join() === "商品條款,商品說明書" && lo.P529.value === 50);
   const inv = X.products.filter((p) => CC.layerOf(p) === "inv").map((p) => p.id), all = [];
@@ -609,7 +621,7 @@ else {
   const ci = row(real(["P529", "P625"]), "coi").cells.P529;
   check("CP21 保險成本換算：國泰 P529 原文每年每萬元 27.796 → 每月 2.32", ci.display === "USD 2.32" && Math.abs(ci.value - 27.796 / 12) < 1e-6 && /27\.796/.test(ci.formula));
   const flat = all.flatMap((tt) => tt.groups.flatMap((g) => g.rows.flatMap((r) => Object.values(r.cells).map((c) => [r, c]))));
-  check("CP21 276 張投資型：沒有模擬、假設；缺值的 value 是 null，顯示「條款未載明」", flat.every(([, c]) => c.source.kind === "clause" && c.display && !/undefined|NaN/.test(c.display) && (!c.missing || (c.value === null && c.display === "條款未載明"))));
+  check("CP21 276 張投資型：沒有模擬、假設；缺值的 value 是 null，顯示「條款未載明」", flat.every(([r, c]) => c.display !== "無" || ["front_fee", "account_fee", "maint_fee", "switch_fee", "surrender_schedule"].includes(r.key)) && flat.every(([, c]) => c.source.kind === "clause" && c.display && !/undefined|NaN/.test(c.display) && (!c.missing || (c.value === null && c.display === "條款未載明"))));
   check("CP21 文字格沒有取位規則，有取位規則的格子原始數值都是數字", flat.every(([, c]) => !c.rounding || [].concat(c.value).every((v) => typeof v === "number")) && flat.filter(([r]) => ["currency", "pay_term", "status"].includes(r.key)).every(([, c]) => !c.rounding));
   const su = flat.filter(([r, c]) => r.key === "surrender_schedule" && c.cells && c.cells.every((x) => typeof x.value === "number")).map(([, c]) => c);
   check("CP21 解約費率：顯示的年數＝逐年陣列最後一個大於 0 的年度", su.length > 200 && su.every((c) => { const n = c.value.map((v) => v > 0).lastIndexOf(true) + 1; return c.display === "無" ? n === 0 : n === 10 ? /10 年內都收/.test(c.display) : c.display.endsWith(`收 ${n} 年`); }));

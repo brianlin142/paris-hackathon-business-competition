@@ -191,6 +191,17 @@
     { name: "富邦人壽外幣計價真豐利變額年金保險", was: 4, now: 5 },   // 說明書附表一：依保費金額 5%、4%、3%、2%
     { name: "法商法國巴黎人壽繽紛人生變額萬能壽險", was: 1.5, now: 3 },   // 條款附表：依保費金額 3%、2.76%、2.52%、2.25%、2.04%、1.8%、1.5%
   ];
+  // 條款網址：爬蟲沒抓到，法巴官網有。2026-12-12 逐份打開，封面的商品全名都對得上。scripts/fetch_prospectus.py 也讀這一段（一行一張，格式不要改）。
+  const SRC = {
+    "法商法國巴黎人壽新年年富足外幣變額年金保險(乙型)": "https://life.cardif.com.tw/documents/418719/462100/XAN0079_Provision.pdf",
+    "法商法國巴黎人壽新年年富足變額年金保險": "https://life.cardif.com.tw/documents/418719/462100/UAN0079_Provision.pdf",
+    "法商法國巴黎人壽期滿鑫喜外幣變額萬能壽險": "https://life.cardif.com.tw/documents/418719/462100/XL0076_Provision.pdf",
+    "法商法國巴黎人壽期滿鑫喜變額萬能壽險": "https://life.cardif.com.tw/documents/418719/462100/UL0076_Provision.pdf",
+    "法商法國巴黎人壽鑫好富足外幣變額年金保險(乙型)": "https://life.cardif.com.tw/documents/418719/462100/XA0073_Provision.pdf",
+    "法商法國巴黎人壽鑫好富足外幣變額萬能壽險": "https://life.cardif.com.tw/documents/418719/462100/XL0073_Provision.pdf",
+    "法商法國巴黎人壽鑫好富足變額年金保險": "https://life.cardif.com.tw/documents/418719/462100/UA0073_Provision.pdf",
+    "法商法國巴黎人壽鑫好富足變額萬能壽險": "https://life.cardif.com.tw/documents/418719/462100/UL0073_Provision.pdf",
+  };
   const WORD = "提解／撥回";
 
   /** 直接改 data.products，回傳改了哪些 [{ id, field, was, now }]；重複呼叫不會再改。 */
@@ -214,6 +225,11 @@
       if (p.fees && p.fees.front === a) p.fees.front = b;
       p.cons = (p.cons || []).map((x) => (x === "前置費用 " + a ? "前置費用 " + b : x));
       done.push({ id: p.id, field: "front_fee", was: f.was, now: f.now });
+    }
+    for (const [n, url] of Object.entries(SRC)) {
+      const p = byName.get(n);
+      if (!p || p.src) continue;
+      p.src = url; done.push({ id: p.id, field: "src", was: null, now: url });
     }
     return done;
   }

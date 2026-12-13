@@ -16,7 +16,7 @@ import vm from "node:vm";
 import "../js/data-fixes.js";
 import "../js/compare-core.js";
 import { highlightOf, pagesOf, wordsOf } from "./extract_clauses.mjs";
-import { Doc, frontFee, surrenderFee, switchFee, withdrawalFee, accountFee, maintFee, coiTable, illustration } from "./fields_fees.mjs";
+import { NONE, NOT_OFFERED, Doc, frontFee, surrenderFee, switchFee, withdrawalFee, accountFee, maintFee, coiTable, illustration } from "./fields_fees.mjs";
 import * as T from "./fields_terms.mjs";
 import { TRAD, loadRegistry } from "./fields_trad.mjs";
 
@@ -34,13 +34,23 @@ export const RULES = {
   annuity_min_accum: T.annuityMinAccum, annuity_age: T.annuityAge, annuity_guarantee: T.annuityGuarantee, annuity_cap: T.annuityCap, annuity_adjust: T.annuityAdjust,
   annuity_remainder: T.annuityRemainder, annuity_freq: T.annuityFreq, annuity_max_age: T.annuityMaxAge, account_rule: T.accountRule, payout: T.payout,
 };
-/** 兩份文件的結果選一個：{ x, kind }、{ conflict } 或 null */
+/** 規則回傳 absent:true ＝ 全文沒提到這一項（不是文件明寫「無」）。給付類：完整條款裡沒有 → 「未提供」；費用類、限制類，或文件不齊 → 不填（畫面是「條款未載明」） */
+const BENEFITS = { min_guarantee: /保證最低身故|最低身故保證|身故保證|保證身故/, bonus: /加值給付|加值回饋|忠誠|回饋金/ };
+/** 「未提供」要條款、說明書都查過（批註條款印在說明書裡，只有條款不算完整）；說明書提到但規則讀不出來的也不寫。
+ *  身故保證費用跟著最低身故保證走：保證是「未提供」，費用就是「無（無此保證）」。回傳 null ＝ 不填。 */
+export function absentValue(key, kind, r, docs, fields) {
+  const basis = "absent_in_full_clause";
+  if (key === "gmdb_fee") { const g = fields.min_guarantee; return g && g.basis === basis ? { value: 0, display: "無（無此保證）", basis } : null; }
+  if (!BENEFITS[key] || kind !== "clause" || !docs.prospectus) return null;
+  return (r.prospectus && r.prospectus.absent) || !BENEFITS[key].test(docs.prospectus.t) ? { value: 0, display: NOT_OFFERED, basis } : null;
+}
+/** 兩份文件的結果選一個（一份明寫、一份沒提到時用明寫的那份）：{ x, kind }、{ conflict } 或 null */
 export function choose(c, q) {
   if (c && q && c.v != null && q.v != null && !SAME(c.v, q.v)) return { conflict: true };
-  const kind = c && c.v == null && q && q.v != null ? "prospectus" : c ? "clause" : q ? "prospectus" : null;
+  const kind = c && (c.v == null || (c.absent && !q?.absent)) && q && q.v != null ? "prospectus" : c ? "clause" : q ? "prospectus" : null;
   return kind && { x: kind === "clause" ? c : q, kind };
 }
-const KEEP = ["value", "display", "unit", "detail", "rates", "plans", "pay", "cells", "cond", "formula"];
+const KEEP = ["value", "display", "unit", "detail", "rates", "plans", "pay", "cells", "cond", "formula", "basis"];   // basis：「無」「未提供」的依據，explicit 文件明寫、absent_in_full_clause 完整文件裡沒有這一項
 /** 一張商品 → { fields, spans（原文位置）, conflicts } */
 export function readProduct(p, docs) {
   const fields = {}, spans = {}, conflicts = [];
@@ -56,7 +66,9 @@ export function readProduct(p, docs) {
     const r = {}; for (const k of ["clause", "prospectus"]) if (docs[k]) r[k] = fn(docs[k], q);
     const w = choose(r.clause, r.prospectus); if (!w) continue;
     if (w.conflict) { conflicts.push({ key, clause: r.clause.display || r.clause.v, clause_page: docs.clause.span(r.clause.a, r.clause.b).page, prospectus: r.prospectus.display || r.prospectus.v, prospectus_page: docs.prospectus.span(r.prospectus.a, r.prospectus.b).page }); continue; }
-    put(key, w.kind, w.x);
+    const no = w.x.absent ? absentValue(key, w.kind, r, docs, fields) : w.x.display === NONE ? { basis: "explicit" } : {}; if (!no) continue;
+    if (key === "gmdb_fee" && w.x.absent) { const g = fields.min_guarantee; fields[key] = { ...no, doc: g.doc, page: g.page }; spans[key] = spans.min_guarantee; continue; }   // 原文段落用最低身故保證那一段
+    put(key, w.kind, w.x, no);
   }
   // 部分提領的最低金額放在同一列的細節
   for (const k of ["clause", "prospectus"]) { const m = docs[k] && T.withdrawalMin(docs[k], q); if (m && fields.withdrawal) { fields.withdrawal.detail = [...(fields.withdrawal.detail || []), ...m.detail.map(([a, b]) => [a, `${b}（${k === "clause" ? "條款" : "說明書"} p.${docs[k].span(m.a, m.b).page}）`])]; break; } }

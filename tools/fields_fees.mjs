@@ -73,7 +73,8 @@ export const trim0 = (n) => String(+(+n).toFixed(4));
 export const comma = (n) => (+n).toLocaleString("en-US", { maximumFractionDigits: 4 });
 const big = (n) => (n >= 1e8 && n % 1e6 === 0 ? trim0(n / 1e8) + " 億" : n >= 1e4 && n % 1000 === 0 ? comma(n / 1e4) + " 萬" : comma(n));
 export const money = (cur, n) => (cur === "TWD" ? "NT$" + big(n).replace(/ 萬$/, "萬").replace(/ 億$/, "億") : cur + " " + big(n).replace(/ 萬$/, "萬").replace(/ 億$/, "億"));
-export const NONE = "無";
+export const NONE = "無";   // 只有文件明寫「無」「不收」才用
+export const NOT_OFFERED = "未提供";   // 給付類：完整條款裡沒有這一項（tools/extract_fields.mjs 的 BENEFITS）
 // 商品自己的主要幣別：只有台幣是 TWD；外幣商品以美元為準，沒有美元用第一個
 export const mainCur = (p) => { const c = String(p.cur || ""); return /USD|美元/.test(c) ? "USD" : /^(?:TWD|台幣|新臺幣)/.test(c) ? "TWD" : c.slice(0, 3); };
 /** real-data 寫「FX」的外幣商品：從文件找約定外幣 → [幣別…] 或 null */
@@ -102,12 +103,12 @@ function frontFee(doc) {
   const tb = feeTable(doc); if (!tb) return null;
   let it = feeItem(doc, tb, /保費費用/);
   if (!it) { const h = doc.find(/1\.保費費用(?=保費費用為)/, tb.a, tb.b), n = h && doc.find(/2\.身故保證費用/, h.b, tb.b);
-    if (!n) return /保費費用/.test(doc.t) ? null : { a: tb.a, b: tb.a + 60, v: 0, value: 0, display: NONE, absent: true };   // 費用一覽表沒有這一項，全文也沒提到
+    if (!n) return /保費費用/.test(doc.t) ? null : { a: tb.a, b: tb.a + 60, v: 0, absent: true };   // 費用一覽表沒有這一項，全文也沒提到
     it = { a: h.a, b: n.a }; }   // 台壽有身故保證的年金：放在「保險相關費用」第 1 項
   // 國泰 P533 說明書把下一大項又編成「一、」，在那裡截斷；註以後是說明，不當費率讀
   let end = it.b; for (const re of [/[一二]、保險相關費用/, /註\d?[:：]/]) { const x = doc.find(re, it.a + 6, end); if (x) end = x.a; }
   const body = doc.t.slice(it.a, end), raw = doc.raw(it.a, end), out = { a: it.a, b: end };
-  if (/^.、保費費用(?:1\.保費費用)?(?:無|本公司未另外收取)[。.]?$/.test(body)) return { ...out, v: 0, value: 0, display: NONE };
+  if (/^.、保費費用(?:1\.保費費用)?(?:無|本公司未另外收取)[。.]?$/.test(body)) { const x = doc.find(/1\.保費費用(?:無|本公司未另外收取)/, it.a, end); return { ...out, ...(x && { a: x.a, b: x.b }), v: 0, value: 0, display: NONE }; }   // 原文段落指到寫「無」的那一行
   const two = [...body.matchAll(/第[一二三四五六七八九十]年(?:起)?(\d+(?:\.\d+)?)%(\d+(?:\.\d+)?)%/g)].map((m) => [+m[1], +m[2]]);   // 台壽 P644：每個年度「目標 超額」兩欄
   if (two.length && /年度目標保險費超額保險費/.test(body)) return { ...out, v: two, value: Math.max(...two.flat()), display: `目標 ${trim0(two[0][0])}%→${trim0(two[two.length - 1][0])}%（${two.length} 年）／超額 ${range(two.map((x) => x[1]))}` };
   const split = raw.match(/目標\s*保險費([\s\S]*?)(?:\(2\)|[12]\s*\.)\s*超額\s*保險費([\s\S]*)$/);   // 目標、超額分兩段列
@@ -116,6 +117,11 @@ function frontFee(doc) {
     let t, x;
     if (yr) { const all = pcts(raw); x = [all[1]]; t = [all[0], ...all.slice(2)]; } else { t = /^\s*[:：]?\s*無/.test(split[1]) ? [0] : pcts(split[1]); x = /^\s*[:：]?\s*無/.test(split[2]) ? [0] : pcts(split[2]); }
     if (!t.length || !x.length) return null;
+    // 法巴 P446、P447：級距是「累積繳費次數」，不是年度
+    const times = split ? [...split[1].replace(/\s+/g, "").matchAll(/第(\d+)次(?:至第(\d+)次|\(含\)及以上)(\d+(?:\.\d+)?)%/g)] : [];
+    if (times.length > 1 && times.length === t.length && !times[times.length - 1][2])
+      return { ...out, v: [t, x], value: Math.max(...t, ...x), display: `目標 ${trim0(t[0])}%→${trim0(t[t.length - 1])}%（第 ${times[times.length - 1][1]} 次繳費起）／超額 ${range(x)}`, years: 0, detail: times.map((m) => [m[2] ? `第 ${m[1]}–${m[2]} 次` : `第 ${m[1]} 次起`, `目標保費的 ${m[3]}%`]) };
+    if (times.length) return null;
     const years = t.length > 1 ? t.filter((r) => r > 0).length : 0, tt = t.length > 1 ? `${trim0(t[0])}%→${trim0(t[t.length - 1])}%（${t.length} 年）` : trim0(t[0]) + "%";
     return { ...out, v: [t, x], value: Math.max(...t, ...x), display: `目標 ${tt.replace(/^0%$/, "0")}／超額 ${range(x)}`, years };
   }
@@ -231,12 +237,14 @@ function adminOf(doc) {
   const a = findAdmin(doc.pages); if (!a || !a.excerpt) return null;
   const at = doc.locate(a.page, a.excerpt); return at && { ...a, at, s: squash(a.excerpt) };
 }
+/** 「無」的原文段落指到寫「無」的那一行（整項都寫無的維持原位置） */
+const noneAt = (doc, a, re) => { const x = doc.find(re, a.at.a, a.at.a + 3000); return x ? { a: x.a, b: x.b } : {}; };
 function accountFee(doc) {
   const fb = fubonAdmin(doc); if (fb) return fb.account;
   const a = adminOf(doc); if (!a || a.kind === "unparsed" || a.kind === "absent") return null;
   const out = { ...a.at };
   // 「無」要文件明寫：整項寫無，或「帳戶管理費用:無」。只列定額、沒提到百分比的不算
-  if (a.kind === "none" || (a.kind === "fixed" && /帳戶管理費用[:：]無/.test(a.s))) return { ...out, v: Array(10).fill(0), value: 0, rates: Array(10).fill(0), display: NONE };
+  if (a.kind === "none" || (a.kind === "fixed" && /帳戶管理費用[:：]無/.test(a.s))) return { ...out, ...noneAt(doc, a, /帳戶管理費用[:：]無/), v: Array(10).fill(0), value: 0, rates: Array(10).fill(0), display: NONE };
   if (a.kind !== "table") return null;
   const r = a.rates, n = r.filter((x) => x > 0).length; let first = trim0(r[0]);
   if (r.some((x, i) => i < n && !(x > 0))) return null;
@@ -255,7 +263,7 @@ function maintFee(doc, p) {
   const fb = fubonAdmin(doc, p); if (fb) return fb.maint;
   const a = adminOf(doc); if (!a || a.kind === "unparsed" || a.kind === "absent") return null;
   const out = { ...a.at };
-  if (a.kind === "none" || /保單維護費用[:：]無/.test(a.s)) return { ...out, v: 0, value: 0, display: NONE };
+  if (a.kind === "none" || /保單維護費用[:：]無/.test(a.s)) return { ...out, ...noneAt(doc, a, /保單維護費用[:：]無/), v: 0, value: 0, display: NONE };
   if (!a.fixed) return null;
   const x = pick(a.fixed.amounts, p), [cur, n] = x, whole = doc.t.slice(a.at.a, a.at.a + 1600), zh = { TWD: "(?:新臺幣)?", USD: "美元" }[cur] || Object.keys(CUR).find((k) => CUR[k] === cur);
   let free = null, m, step = null;
@@ -315,7 +323,7 @@ function coiTable(doc, p) {
   const k = 1e4 / per / (yearly ? 12 : 1), conv = (x) => Math.round(x * k * 100) / 100, unit = `${yearly ? "每年" : "每月"}每${h.m[1].replace("拾", "十")}元`;
   const cur = mainCur(p), v = [35, 45, 55].map((a) => [a, ...rows.get(a)]);
   const life = doc.t.slice(h.a - 30, h.b + 10).match(/(\d+%×)?臺灣壽險業第.回經驗生命表/);
-  return { a: at[0], b: at[0] + squash(doc.pages[at[1]].split("\n")[at[2]]).length, v: [unit, v], value: v[1][1] * k, formula: `原文${unit} ${comma(v[1][1])}${per === 1e4 ? "" : ` ${per > 1e4 ? "÷" : "×"} ${comma(per > 1e4 ? per / 1e4 : 1e4 / per)}`}${yearly ? " ÷ 12" : ""} ＝ ${conv(v[1][1]).toFixed(2)}`, display: `${cur === "TWD" ? "NT$" : cur + " "}${conv(v[1][1]).toFixed(2)}`, unit: "每月每萬元",
+  return { a: at[0], b: at[0] + squash(doc.pages[at[1]].split("\n")[at[2]]).length, v: [unit, v], value: v[1][1] * k, formula: `原文${unit} ${comma(v[1][1])}${per === 1e4 ? "" : ` ${per > 1e4 ? "÷" : "×"} ${comma(per > 1e4 ? per / 1e4 : 1e4 / per)}`}${yearly ? " ÷ 12" : ""} ＝ ${conv(v[1][1]).toFixed(2)}`, display: cur === "FX" ? `${conv(v[1][1]).toFixed(2)}（約定外幣）` : `${cur === "TWD" ? "NT$" : cur + " "}${conv(v[1][1]).toFixed(2)}`, unit: "每月每萬元",
     detail: [...v.map(([a, m, f]) => [`${a} 歲`, `男 ${conv(m).toFixed(2)}／女 ${conv(f).toFixed(2)}（原文 ${comma(m)}／${comma(f)}）`]), ["原文單位", unit + "淨危險保額"], ...(life ? [["生命表", life[0]]] : [])] };
 }
 

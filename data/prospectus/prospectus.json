@@ -717,24 +717,43 @@
   "url": "https://life.cardif.com.tw/documents/418719/461863/Vie_SPM_ULN0048.pdf"
  },
  "P436": {
-  "file": null,
-  "filing": null,
-  "issue": null,
-  "note": "沒有條款網址，投資型商品專區也沒有同名商品的說明書",
-  "pageOf": {},
-  "pages": null,
-  "status": "not_found",
-  "url": null
+  "file": "data/prospectus/pdf/cardif/Vie_SPM_XAN0079.pdf",
+  "filing": "巴黎(111)壽字第11009號",
+  "issue": "115-01",
+  "pageOf": {
+   "back_fee": 5,
+   "coverage": 2,
+   "currency": 6,
+   "declared_rate": 3,
+   "distribution": 12,
+   "front_fee": 3,
+   "surrender_free_from": 3,
+   "surrender_schedule": 3,
+   "surrender_years": 3,
+   "withdrawal": 5
+  },
+  "pages": 24,
+  "status": "ok",
+  "url": "https://life.cardif.com.tw/documents/418719/461863/Vie_SPM_XAN0079.pdf"
  },
  "P437": {
-  "file": null,
-  "filing": null,
-  "issue": null,
-  "note": "沒有條款網址，投資型商品專區也沒有同名商品的說明書",
-  "pageOf": {},
-  "pages": null,
-  "status": "not_found",
-  "url": null
+  "file": "data/prospectus/pdf/cardif/Vie_SPM_UAN0079.pdf",
+  "filing": "巴黎(111)壽字第11008號",
+  "issue": "115-01",
+  "pageOf": {
+   "back_fee": 5,
+   "coverage": 2,
+   "currency": 6,
+   "distribution": 12,
+   "front_fee": 3,
+   "surrender_free_from": 3,
+   "surrender_schedule": 3,
+   "surrender_years": 3,
+   "withdrawal": 5
+  },
+  "pages": 24,
+  "status": "ok",
+  "url": "https://life.cardif.com.tw/documents/418719/461863/Vie_SPM_UAN0079.pdf"
  },
  "P438": {
   "file": "data/prospectus/pdf/cardif/Vie_SPM_XA0072.pdf",
@@ -901,24 +920,48 @@
   "url": "https://life.cardif.com.tw/documents/418719/461863/Vie_SPM_UL0090.pdf"
  },
  "P446": {
-  "file": null,
-  "filing": null,
-  "issue": null,
-  "note": "沒有條款網址，投資型商品專區也沒有同名商品的說明書",
-  "pageOf": {},
-  "pages": null,
-  "status": "not_found",
-  "url": null
+  "file": "data/prospectus/pdf/cardif/Vie_SPM_XL0076.pdf",
+  "filing": "巴黎壽字第1130000959號",
+  "issue": "114-09",
+  "pageOf": {
+   "back_fee": 5,
+   "bonus": 2,
+   "coverage": 2,
+   "currency": 6,
+   "death_type": 3,
+   "distribution": 48,
+   "front_fee": 3,
+   "pay": 3,
+   "surrender_free_from": 5,
+   "surrender_schedule": 5,
+   "surrender_years": 5,
+   "withdrawal": 3
+  },
+  "pages": 82,
+  "status": "ok",
+  "url": "https://life.cardif.com.tw/documents/418719/461863/Vie_SPM_XL0076.pdf"
  },
  "P447": {
-  "file": null,
-  "filing": null,
-  "issue": null,
-  "note": "沒有條款網址，投資型商品專區也沒有同名商品的說明書",
-  "pageOf": {},
-  "pages": null,
-  "status": "not_found",
-  "url": null
+  "file": "data/prospectus/pdf/cardif/Vie_SPM_UL0076.pdf",
+  "filing": "巴黎壽字第1130000957號",
+  "issue": "114-09",
+  "pageOf": {
+   "back_fee": 5,
+   "bonus": 2,
+   "coverage": 2,
+   "currency": 6,
+   "death_type": 3,
+   "distribution": 47,
+   "front_fee": 3,
+   "pay": 3,
+   "surrender_free_from": 5,
+   "surrender_schedule": 5,
+   "surrender_years": 5,
+   "withdrawal": 3
+  },
+  "pages": 82,
+  "status": "ok",
+  "url": "https://life.cardif.com.tw/documents/418719/461863/Vie_SPM_UL0076.pdf"
  },
  "P448": {
   "file": "data/prospectus/pdf/cardif/Vie_SPM_XA0046.pdf",
@@ -2255,44 +2298,87 @@
   "url": "https://life.cardif.com.tw/documents/418719/461863/Vie_SPM_UL0078.pdf"
  },
  "P514": {
-  "file": null,
-  "filing": null,
-  "issue": null,
-  "note": "沒有條款網址，投資型商品專區也沒有同名商品的說明書",
-  "pageOf": {},
-  "pages": null,
-  "status": "not_found",
-  "url": null
+  "file": "data/prospectus/pdf/cardif/Vie_SPM_XA0073.pdf",
+  "filing": "巴黎(110)壽字第08008號",
+  "issue": "115-01",
+  "pageOf": {
+   "back_fee": 5,
+   "bonus": 2,
+   "coverage": 2,
+   "currency": 6,
+   "declared_rate": 3,
+   "distribution": 14,
+   "front_fee": 3,
+   "surrender_free_from": 3,
+   "surrender_schedule": 3,
+   "surrender_years": 3,
+   "withdrawal": 3
+  },
+  "pages": 26,
+  "status": "ok",
+  "url": "https://life.cardif.com.tw/documents/418719/461863/Vie_SPM_XA0073.pdf"
  },
  "P515": {
-  "file": null,
-  "filing": null,
-  "issue": null,
-  "note": "沒有條款網址，投資型商品專區也沒有同名商品的說明書",
-  "pageOf": {},
-  "pages": null,
-  "status": "not_found",
-  "url": null
+  "file": "data/prospectus/pdf/cardif/Vie_SPM_XL0073.pdf",
+  "filing": "巴黎(110)壽字第08006號",
+  "issue": "115-01",
+  "pageOf": {
+   "back_fee": 5,
+   "bonus": 2,
+   "coverage": 2,
+   "currency": 6,
+   "death_type": 3,
+   "distribution": 15,
+   "front_fee": 3,
+   "surrender_free_from": 3,
+   "surrender_schedule": 3,
+   "surrender_years": 3,
+   "withdrawal": 3
+  },
+  "pages": 28,
+  "status": "ok",
+  "url": "https://life.cardif.com.tw/documents/418719/461863/Vie_SPM_XL0073.pdf"
  },
  "P516": {
-  "file": null,
-  "filing": null,
-  "issue": null,
-  "note": "沒有條款網址，投資型商品專區也沒有同名商品的說明書",
-  "pageOf": {},
-  "pages": null,
-  "status": "not_found",
-  "url": null
+  "file": "data/prospectus/pdf/cardif/Vie_SPM_UA0073.pdf",
+  "filing": "巴黎(110)壽字第08007號",
+  "issue": "115-01",
+  "pageOf": {
+   "back_fee": 5,
+   "bonus": 2,
+   "coverage": 2,
+   "currency": 6,
+   "distribution": 15,
+   "front_fee": 3,
+   "surrender_free_from": 3,
+   "surrender_schedule": 3,
+   "surrender_years": 3,
+   "withdrawal": 3
+  },
+  "pages": 28,
+  "status": "ok",
+  "url": "https://life.cardif.com.tw/documents/418719/461863/Vie_SPM_UA0073.pdf"
  },
  "P517": {
-  "file": null,
-  "filing": null,
-  "issue": null,
-  "note": "沒有條款網址，投資型商品專區也沒有同名商品的說明書",
-  "pageOf": {},
-  "pages": null,
-  "status": "not_found",
-  "url": null
+  "file": "data/prospectus/pdf/cardif/Vie_SPM_UL0073.pdf",
+  "filing": "巴黎(110)壽字第08005號",
+  "issue": "115-01",
+  "pageOf": {
+   "back_fee": 5,
+   "bonus": 2,
+   "coverage": 2,
+   "currency": 6,
+   "death_type": 3,
+   "distribution": 15,
+   "front_fee": 3,
+   "surrender_free_from": 3,
+   "surrender_schedule": 3,
+   "surrender_years": 3,
+   "withdrawal": 3
+  },
+  "pages": 28,
+  "status": "ok",
+  "url": "https://life.cardif.com.tw/documents/418719/461863/Vie_SPM_UL0073.pdf"
  },
  "P518": {
   "file": "data/prospectus/pdf/cardif/Vie_SPM_XA0088.pdf",

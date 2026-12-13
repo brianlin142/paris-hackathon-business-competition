@@ -45,7 +45,7 @@
 
 ### 3.2 `real-data.js`：`window.REAL_DATA`
 
-抽錯的值由 `js/data-fixes.js` 在載入後更正（F73）：`feat.dist`（連同 `dividend`、`pros`）、`premCharge`（連同 `feat.front`、`fees.front`、`cons`）。直接讀檔的程式要自己呼叫 `DATA_FIXES.apply(data)`；`kb/`、`tools/translate-data.mjs` 沒有用到這些欄位，不套用。
+抽錯的值由 `js/data-fixes.js` 在載入後更正（F73）：`feat.dist`（連同 `dividend`、`pros`）、`premCharge`（連同 `feat.front`、`fees.front`、`cons`）、`src`（爬蟲沒抓到條款網址的法巴 8 張）。直接讀檔的程式要自己呼叫 `DATA_FIXES.apply(data)`；`kb/`、`tools/translate-data.mjs` 沒有用到這些欄位，不套用。
 
 寫入：爬蟲 repo `scripts/export_radar.py`。讀取：`real-merge.js`、`real-db.js`、`views-market.js`、`js/chartlab.js`、`tools/translate-data.mjs`（經 `R.REAL`、`D.REAL`）。
 
@@ -201,8 +201,8 @@ CSV（全部有 `is_mock` bool 欄）：
 - `hl`（F69）：原文段落在 PDF 上的螢光底，每頁一組方框，座標是頁寬、頁高的 0–1 比例（左上角起算），頁是 `page` 或下一頁（表跨頁）；段落找不到六成以上就不給。數字陣列寫在同一列。
 - `admin`（F70）：後收費用 `{kind, page, rates[10]|null, tiered, fixed|null, excerpt?, hl?}`。`rates` 是每月費率（%）；`fixed` 是 `{amounts: [[幣別, 金額]…], waivable（達門檻免收）, years（只收前幾年，沒限制是 null）}`；`tiered` 是有分級，`rates`、`fixed` 列最高一級。`kind`：`table` 有逐年費率；`fixed` 只有定額（`rates` 全 0）；`none` 條款寫「無」；`absent` 費用表沒列這一項（沒有 `excerpt`）；`unparsed` 有收但條件太複雜，不猜。找不到費用表就沒有 `admin`。
 - `pageOf`：條文標題（`第 N 條`）對到的欄位：`withdrawal`、`death_type`、`min_guarantee`、`coverage`、`distribution`、`bonus`、`pay`；有附表時 `surrender_years`、`surrender_free_from`、`surrender_schedule`、`break_even` 是附表那頁。
-- 2026-12-12：268 個有條款網址的商品，248 份是 PDF（富邦 20 個網址是網頁）；205 張逐年表＋30 個「無」，另由 8 個 agent 逐頁對過 PDF 原文（235 個正確、1 個 A／B 型改成不解析）。
-- `data/clauses/text.json.br`（F72，進 git）：brotli 壓縮的 JSON `{ _meta: { generated, products }, 編號: [第 1 頁文字, 第 2 頁文字, …] }`；248 份；文字 NFKC、頁尾拿掉。
+- 2026-12-12：268 個有條款網址的商品，248 份是 PDF（富邦 20 個網址是網頁）；205 張逐年表＋30 個「無」，另由 8 個 agent 逐頁對過 PDF 原文（235 個正確、1 個 A／B 型改成不解析）。2026-12-13 補法巴 8 張後是 276 個網址、256 份 PDF、211 張逐年表＋32 個「無」。
+- `data/clauses/text.json.br`（F72，進 git）：brotli 壓縮的 JSON `{ _meta: { generated, products }, 編號: [第 1 頁文字, 第 2 頁文字, …] }`；256 份；文字 NFKC、頁尾拿掉。
 
 `data/clauses/quotes.json`（F71）：其他條款欄位的原文段落，同一支工具產生，只有網頁讀（`API.compareQuotes()`）。一個商品一列。
 
@@ -224,8 +224,8 @@ CSV（全部有 `is_mock` bool 欄）：
   "P400": { 欄位 key: { display, value?, unit?, detail?: [[標籤, 文字]], formula?, rates?: [10 年], plans?: [{ name, rates }], pay?: [[繳費次數, 費率]], cells?, cond?, doc: "clause"｜"prospectus"｜"registry", page?, sec?, basis? } } }
 ```
 
-- 欄位 key 跟比較表的列一樣。沒有這個 key＝文件沒寫、讀不準，或兩份文件不一樣（在 `conflicts`），畫面顯示「條款未載明」。文件寫明不收、不提供的是 `display: "無"`。`surrender_schedule` 只存 `rates`／`plans`／`pay`，沒有 `display`，畫面的字由 `js/compare-core.js` `surrenderCell()` 寫。
-- 非投資型（F79）：`doc: "registry"` 是觀測站的法定揭露，`sec` 是分頁號（網址 `life5-1-{sec}.aspx`；成本分析等附件在第 1 頁），沒有 `page`；`basis: "absent_in_full_clause"` 是完整條款裡沒有這一項給付或選擇權，`display` 一律「未提供」，沒有 `page`，`compare-quotes.json` 也沒有這一格。
+- 欄位 key 跟比較表的列一樣。沒有這個 key＝文件沒寫、讀不準，或兩份文件不一樣（在 `conflicts`），畫面顯示「條款未載明」。文件寫明不收、不提供的是 `display: "無"`；給付類在條款與說明書都沒有的是 `display: "未提供"`（`value: 0`）；`basis` 是這兩種的依據：`explicit` 文件明寫、`absent_in_full_clause` 完整文件裡沒有這一項。`surrender_schedule` 只存 `rates`／`plans`／`pay`，沒有 `display`，畫面的字由 `js/compare-core.js` `surrenderCell()` 寫。
+- 非投資型（F79）：`doc: "registry"` 是觀測站的法定揭露，`sec` 是分頁號（網址 `life5-1-{sec}.aspx`；成本分析等附件在第 1 頁），沒有 `page`；`basis: "absent_in_full_clause"` 在非投資型是完整條款裡沒有這一項給付或選擇權，沒有 `page`，`compare-quotes.json` 也沒有這一格。
 - `av_ratio.cells`：`[{ label: "0%", values: [{ year, av 帳戶價值, cv 解約金, paid 累計已繳保費 }] }]`，只有說明書印的情境，年度 1、3、5、10；`cond` 是範例的年齡、性別、保費。
 - `plans`（A／B 型）、`pay`（依繳費次數）用在解約費率不是單一逐年表的商品。
 - `data/compare-quotes.json`：`{ 編號: { 欄位 key: { doc, page, excerpt, hl } } }`，格式同 `quotes.json`，每個值都有一段（「未提供」除外）；觀測站的是 `{ doc: "registry", sec, excerpt }`。

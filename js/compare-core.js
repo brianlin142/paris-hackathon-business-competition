@@ -814,9 +814,18 @@
     const num = !c.text || /^(?:NT\$|[A-Z]{3} )[\d,.]+萬?$|^[\d.]+%$/.test(c.display) ? excelNum(c.value, c.display) : null;
     return num || V(c.display);
   }
+  /** 只留使用者勾的欄位（F92）：列、來源類別、取位規則、公式都只剩這幾列用到的。keys 是列的 key */
+  function pickRows(table, keys) {
+    const on = new Set(keys), groups = table.groups.map((g) => Object.assign({}, g, { rows: g.rows.filter((r) => on.has(r.key)) })).filter((g) => g.rows.length);
+    const cells = groups.flatMap((g) => g.rows).flatMap((r) => table.products.map((p) => r.cells[p.id])).filter((c) => !c.na), kinds = new Set(cells.map((c) => c.source.kind));
+    const scopes = new Set(cells.flatMap((c) => c.cells || [c]).map((x) => (x.rule ? x.rule.scopeZh : x.rounding && x.rounding.scope)));
+    return Object.assign({}, table, { groups, differing_fields: table.differing_fields.filter((k) => on.has(k)), source_kinds: table.source_kinds.filter((k) => kinds.has(k.kind)),
+      rounding_rules: table.rounding_rules.filter((r) => scopes.has(r.scope)), formulas: Object.fromEntries(Object.entries(table.formulas || {}).filter(([k]) => on.has(k))) });
+  }
   /** 回傳 R.exportXLSX 用的 sheets：比較表、逐年費率、說明書範例（後兩張有資料才有）、資料來源、說明、每格出處。
-   *  opts：{ title, exported_at, site 網站網址, t 介面文字翻譯, tv 格子文字翻譯 } */
+   *  opts：{ title, exported_at, only 只匯出這些列的 key（F92；不給就是全部）, site 網站網址, t 介面文字翻譯, tv 格子文字翻譯 } */
   function exportSheets(table, opts = {}) {
+    if (opts.only) table = pickRows(table, opts.only);
     const ps = table.products, L = opts.t || ((s, v) => (v ? s.replace(/\{(\w+)\}/g, (_, k) => v[k]) : s)), V = opts.tv || ((s) => s), n = ps.length;
     const rows = table.groups.flatMap((g) => g.rows), title = opts.title || L(table.kind === "funds" ? "投資標的比較" : "保險商品比較"), none = { v: "—", muted: true };
     const abs = (u) => (u && opts.site && !/^https?:/.test(u) ? opts.site + u : u || null);   // 觀測站條款 PDF 放在網站裡（F77），匯出檔要寫完整網址
@@ -968,6 +977,6 @@
   root.CompareCore = {
     MAX, MIN, YEARS, MISSING_TEXT, KINDS, COMPANIES, LINES, ROUNDING, FORMULAS, FORMULA_LABEL, LAYERS, RETIRED, NA_TEXT, DEFAULT_CRITERIA, DEFAULT_FUND_CRITERIA, FUNDS, FUND_TYPES, CRIT_LABEL,
     curClass, round, coName, productCodes, surrenderSchedule, layerOf, invKind, premiumStructure, groupsFor, subCell, build, buildFunds, similar, similarFunds, ruleDescribe, matches, attrList, ATTR_KEYS: ATTRS.map((a) => ({ key: a.key, label: a.label })), sameAs, withExtra,
-    exportSheets, sourceDocs, compact, findCompanies, findLine,
+    exportSheets, pickRows, sourceDocs, compact, findCompanies, findLine,
   };
 })(typeof window !== "undefined" ? window : globalThis);

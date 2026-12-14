@@ -836,5 +836,20 @@ else {
   check("CP30 工作表：投資型六張；沒有逐年資料的不放空白工作表", xs.map((x) => x.name).join() === "比較表,逐年費率,說明書範例,資料來源,說明,每格出處" && CC.exportSheets(CC.build(X.products, sets[1], { meta: X.meta, docs })).map((x) => x.name).join() === "比較表,資料來源,說明,每格出處");
 }
 
+// ---------- CP31 匯出前勾選欄位（F92） ----------
+{
+  const { docs: loadDocs } = await import("../api/_agent/data.js"), tb = CC.build(X.products, ["P400", "P401", "P572", "P555"], { meta: X.meta, docs: loadDocs() });
+  const all = tb.groups.flatMap((g) => g.rows.map((r) => r.key)), opt = { site: "https://x.example/", exported_at: "2026-12-14 10:00" }, items = (x) => x.rows.filter((r, i) => !x.kinds[i]).map((r) => r[0]);
+  const keep = ["currency", "loan_ratio"], some = CC.exportSheets(tb, Object.assign({ only: keep }, opt)), by = (xs, n) => xs.find((x) => x.name === n);
+  const labels = tb.groups.flatMap((g) => g.rows).filter((r) => keep.includes(r.key)).map((r) => r.label);
+  check("CP31 只匯出勾選的欄位：比較表、每格出處都只有那幾列，沒有欄位的分組不留橫幅", labels.length === 2 && ["比較表", "每格出處"].every((n) => items(by(some, n)).join() === labels.join())
+    && by(some, "比較表").kinds.filter((k) => k === "band").length === tb.groups.filter((g) => g.rows.some((r) => keep.includes(r.key))).length);
+  check("CP31 沒勾解約費率、說明書範例就沒有那兩張工作表；勾了才有", some.map((x) => x.name).join() === "比較表,資料來源,說明,每格出處" && !!by(CC.exportSheets(tb, { only: ["surrender_schedule"] }), "逐年費率") && !!by(CC.exportSheets(tb, { only: ["av_ratio"] }), "說明書範例"));
+  check("CP31 全選跟不給欄位的匯出完全一樣", JSON.stringify(CC.exportSheets(tb, Object.assign({ only: all }, opt))) === JSON.stringify(CC.exportSheets(tb, opt)));
+  const pk = CC.pickRows(tb, keep);
+  check("CP31 資料來源、公式、取位規則只剩勾選的欄位用到的；原本的表不變", CC.sourceDocs(pk).length > 0 && CC.sourceDocs(pk).length <= CC.sourceDocs(tb).length && CC.sourceDocs(pk).every((d) => d.pages.every((n) => CC.sourceDocs(tb).some((x) => x.product === d.product && x.doc === d.doc && x.pages.includes(n))))
+    && !Object.keys(pk.formulas).length && pk.rounding_rules.length < tb.rounding_rules.length && tb.groups.flatMap((g) => g.rows).length === all.length);
+}
+
 console.log(`\n${pass} 通過，${bad} 失敗`);
 process.exit(bad ? 1 : 0);

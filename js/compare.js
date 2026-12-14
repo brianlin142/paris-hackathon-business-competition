@@ -5,7 +5,7 @@
  *   欄頭商品名稱：滑鼠移上去（或鍵盤聚焦）出現「開啟條款原文」「尋找相似商品」（F72，js/workbench.js）
  *   列照險種動態出現（F76，js/compare-core.js）：共通層＋專屬層，混險種時是共通層＋資金效率與風險；有 subs 的列可以展開（逐年、說明書範例的情境與年度）
  *   分頁：保險商品（比較表）、投資標的（模擬資料，SHOW_FUNDS 關掉，F76）、商品開發（js/position.js 的規格定位，R.positionView）
- *   法巴欄固定在欄位名稱右邊；點格子開側邊面板（來源、頁碼、計算公式、原文）；字體四段與投影；匯出 Excel／PDF（A3 橫式列印）
+ *   法巴欄固定在欄位名稱右邊；點格子開側邊面板（來源、頁碼、計算公式、原文）；字體四段與投影；匯出先勾欄位，再選 Excel／PDF（A3 橫式列印）（F92）
  *   介面不放說明文字（使用者 2026-12-11）：來源、取位、公式都在點了才開的面板與匯出檔裡。
  * 小助手（js/assistant.js）經 R.compareCtl 操作這一頁。 */
 (function () {
@@ -31,7 +31,7 @@
   document.documentElement.dataset.fs = R.fontSize();
 
   // ================= 頁面狀態 =================
-  const st = { tab: "ins", ids: [], wb: null, diff: false, blank: false, roundingMode: readRoundingMode(), open: {}, chipsOpen: false, table: null, catalog: null };
+  const st = { tab: "ins", ids: [], wb: null, diff: false, blank: false, roundingMode: readRoundingMode(), open: {}, chipsOpen: false, table: null, print: null, expOff: null, catalog: null };
   const hashOf = (o = {}) => {
     const q = new URLSearchParams();
     const tab = o.tab || st.tab, ids = o.ids || st.ids;
@@ -132,8 +132,7 @@
           <label class="switch cx-sw"><input type="checkbox" id="cxDiff" ${st.diff ? "checked" : ""}><span class="switch-ui"></span>${t("只顯示差異")}</label>
           <div class="seg cx-fs" role="group" aria-label="${t("字體大小")}">${FS.slice(0, 3).map((k) => `<button type="button" data-fs-set="${k}" aria-pressed="${R.fontSize() === k}">${t(FS_NAME[k])}</button>`).join("")}</div>
           <button class="btn" type="button" id="cxProj">${ICON.proj}${t("投影")}</button>
-          <div class="cx-menu" id="cxExp"><button class="btn" type="button" aria-haspopup="true" aria-expanded="false">${ICON.down}${t("匯出")}</button>
-            <div class="cx-menu-pop" hidden><button type="button" data-exp="xlsx">Excel</button><button type="button" data-exp="pdf">${t("PDF（A3 橫式）")}</button></div></div>
+          <button class="btn" type="button" id="cxExp" aria-haspopup="dialog">${ICON.down}${t("匯出")}</button>
           ${st.tab === "ins" ? `<button class="btn" type="button" id="cxAI">${t("AI 分析")}</button>` : ""}
           <button class="btn icon-btn ghost" type="button" id="cxInfo" aria-label="${t("取位與來源")}" title="${t("取位與來源")}">${ICON.info}</button>
         </div></div>
@@ -180,9 +179,7 @@
     v.querySelector("#cxDiff").onchange = (e) => setDiff(e.target.checked);
     v.querySelectorAll("[data-fs-set]").forEach((b) => (b.onclick = () => { R.setFontSize(b.dataset.fsSet); }));
     v.querySelector("#cxProj").onclick = () => enterProjection();
-    const menu = v.querySelector("#cxExp"), mb = menu.querySelector("button"), pop = menu.querySelector(".cx-menu-pop");
-    mb.onclick = (e) => { e.stopPropagation(); pop.hidden = !pop.hidden; mb.setAttribute("aria-expanded", String(!pop.hidden)); };
-    pop.querySelectorAll("[data-exp]").forEach((b) => (b.onclick = () => { pop.hidden = true; exportAs(b.dataset.exp); }));
+    v.querySelector("#cxExp").onclick = () => openExport();
     v.querySelector("#cxInfo").onclick = () => openInfo();
     const ai = v.querySelector("#cxAI"); if (ai) ai.onclick = () => runAI(v, ai);
   }
@@ -243,12 +240,10 @@
     return draw;
   }
 
-  // 點外面就收起「加入」與「匯出」選單：只掛一次，不隨每次重畫累加
+  // 點外面就收起「加入」選單：只掛一次，不隨每次重畫累加
   document.addEventListener("click", (e) => {
-    for (const [box, pp, btn] of [[".cx-add", ".cx-add-pop", ".cx-add-b"], ["#cxExp", ".cx-menu-pop", "button"]]) {
-      const b = document.querySelector(box), pop = b && b.querySelector(pp);
-      if (pop && !pop.hidden && !b.contains(e.target)) { pop.hidden = true; b.querySelector(btn).setAttribute("aria-expanded", "false"); }
-    }
+    const b = document.querySelector(".cx-add"), pop = b && b.querySelector(".cx-add-pop");
+    if (pop && !pop.hidden && !b.contains(e.target)) { pop.hidden = true; b.querySelector(".cx-add-b").setAttribute("aria-expanded", "false"); }
   });
 
   // ================= 比較表 =================
@@ -293,7 +288,7 @@
 
   // anchor：展開／收合的那一列的 key，重畫後讓它留在畫面上原本的位置（不然表格捲動會歸零、整個跳走）
   function drawTable(v, anchor) {
-    const T = st.table, wrap = v.querySelector("#cxWrap"); if (!wrap) return;
+    const T = st.print || st.table, wrap = v.querySelector("#cxWrap"); if (!wrap) return;   // st.print：列印時只有勾選的欄位（F92）
     stopMotion();
     const old = wrap.querySelector("#cxTable"), keep = old && { top: old.scrollTop, left: old.scrollLeft, win: window.scrollY };
     const sel = anchor ? `[data-open="${CSS.escape(anchor)}"]` : null;
@@ -334,12 +329,13 @@
     const none = [];
     let body = "";
     for (const g of T.groups) {
-      const rows = g.rows.filter((r) => (!st.diff || r.differs) && !(noValue(r) && none.push(r)));
+      const rows = g.rows.filter((r) => (st.print || !st.diff || r.differs) && !(noValue(r) && none.push(r)));
       if (!rows.length) continue;
       body += `<tr class="cx-g"><th colspan="${ps.length + 1}" scope="rowgroup"><span>${esc(t(g.label))}</span></th></tr>`;
       body += rows.map(rowHTML).join("");
     }
-    if (none.length) body += `<tr class="cx-g cx-none"><th colspan="${ps.length + 1}" scope="rowgroup"><span><button type="button" class="cx-x" data-open="${NONE}" aria-expanded="${!!st.open[NONE]}">${ICON.caret}${t("條款未載明（{n}）", { n: none.length })}</button></span></th></tr>${st.open[NONE] ? none.map(rowHTML).join("") : ""}`;
+    const noneOpen = !!(st.print || st.open[NONE]);
+    if (none.length) body += `<tr class="cx-g cx-none"><th colspan="${ps.length + 1}" scope="rowgroup"><span><button type="button" class="cx-x" data-open="${NONE}" aria-expanded="${noneOpen}">${ICON.caret}${t("條款未載明（{n}）", { n: none.length })}</button></span></th></tr>${noneOpen ? none.map(rowHTML).join("") : ""}`;
     if (!body) body = `<tr><td colspan="${ps.length + 1}"><div class="empty">${t("這幾張的欄位都一樣")}</div></td></tr>`;
     wrap.innerHTML = `<div class="cx" id="cxTable" style="--n:${ps.length};--lab:${labelEm(T)}"><table class="cx-t ${ps.length >= 9 ? "dense" : ""}"><thead>${head}</thead><tbody>${body}</tbody></table></div>`;
     const box = wrap.querySelector("#cxTable");
@@ -762,16 +758,46 @@
 
   // ================= 匯出（F64） =================
   const stamp = () => { const d = new Date(), p = (x) => String(x).padStart(2, "0"); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`; };
-  async function exportAs(fmt) {
+  /** keys：只匯出這些欄位（F92）；不給（小助手直接說「匯出」）時 Excel 是全部、PDF 是畫面上的樣子 */
+  async function exportAs(fmt, keys) {
     const T = st.table; if (!T) return;
-    if (fmt === "pdf") return printPDF();
+    if (fmt === "pdf") return printPDF(keys);
     const title = T.kind === "funds" ? t("投資標的比較") : t("保險商品比較");
-    const sheets = (await API.compareExport(T, { title, exported_at: stamp(), lang: curLang(), t, tv })).data;
+    const sheets = (await API.compareExport(T, { title, exported_at: stamp(), only: keys, lang: curLang(), t, tv })).data;
     R.exportXLSX(`${title}_${(T.as_of || "").slice(0, 10)}.xlsx`, sheets);
+  }
+  // 先勾要匯出的欄位，再選 Excel 或 PDF（F92）。分組跟畫面一樣，每張都沒有值的放最後；一開始勾的是畫面上看得到的欄位（只顯示差異時就是有差異的）。
+  // 同一張表再打開時記得上次勾的（st.expOff，只在這一頁）
+  function openExport() {
+    const T = st.table; if (!T) return;
+    const none = T.groups.flatMap((g) => g.rows).filter(noValue), sig = `${st.ids.join()}|${st.diff}`;
+    const groups = T.groups.map((g) => ({ label: t(g.label), rows: g.rows.filter((r) => !noValue(r)) })).concat({ label: t("條款未載明"), rows: none }).filter((g) => g.rows.length);
+    const off = st.expOff && st.expOff.sig === sig ? st.expOff.keys : new Set(st.diff ? groups.flatMap((g) => g.rows).filter((r) => !r.differs).map((r) => r.key) : []);
+    st.expOff = { sig, keys: off };
+    R.openSheet({ title: t("選擇要匯出的欄位"), modal: true, cls: "cx-exp", body: `
+      <div class="cx-exp-a"><label class="cx-exp-g"><input type="checkbox" data-all>${t("全選")}</label><span class="tnum" aria-live="polite"></span></div>
+      <div class="cx-exp-l">${groups.map((g, i) => `<section role="group" aria-label="${esc(g.label)}"><label class="cx-exp-g"><input type="checkbox" data-g="${i}">${esc(g.label)}${curLang() === "en" ? ` (${g.rows.length})` : `（${g.rows.length}）`}</label>
+        <div class="cx-exp-f">${g.rows.map((r) => `<label><input type="checkbox" data-f="${esc(r.key)}"><span>${esc(t(r.label))}</span></label>`).join("")}</div></section>`).join("")}</div>
+      <div class="cx-exp-ft"><button class="btn lg" type="button" data-exp="xlsx">${t("匯出 Excel")}</button><button class="btn lg" type="button" data-exp="pdf">${t("匯出 PDF")}</button></div>`,
+      mount: (el) => {
+        const boxes = [...el.querySelectorAll("[data-f]")], all = el.querySelector("[data-all]"), heads = [...el.querySelectorAll("[data-g]")], of = (h) => [...h.closest("section").querySelectorAll("[data-f]")];
+        const tri = (b, list) => { const n = list.filter((x) => x.checked).length; b.checked = n === list.length; b.indeterminate = n > 0 && n < list.length; return n; };
+        const paint = () => {
+          boxes.forEach((b) => (b.checked = !off.has(b.dataset.f))); heads.forEach((h) => tri(h, of(h)));
+          const n = tri(all, boxes); el.querySelector(".cx-exp-a span").textContent = `${n}／${boxes.length}`;
+          el.querySelectorAll("[data-exp]").forEach((b) => (b.disabled = !n));
+        };
+        const set = (list, on) => { list.forEach((b) => (on ? off.delete(b.dataset.f) : off.add(b.dataset.f))); paint(); };
+        boxes.forEach((b) => (b.onchange = () => set([b], b.checked)));
+        heads.forEach((h) => (h.onchange = () => set(of(h), h.checked)));
+        all.onchange = () => set(boxes, all.checked);
+        el.querySelectorAll("[data-exp]").forEach((b) => (b.onclick = () => { const keys = boxes.filter((x) => x.checked).map((x) => x.dataset.f); R.closeLayer(); exportAs(b.dataset.exp, keys); }));
+        paint();
+      } });
   }
   // 列印用的表頭與頁尾：只在列印時出現（畫面上不放說明文字）
   function drawPrintBits() {
-    const T = st.table, wrap = document.getElementById("cxWrap"); if (!T || !wrap) return;
+    const T = st.print || st.table, wrap = document.getElementById("cxWrap"); if (!T || !wrap) return;
     const lang = curLang(), isEn = lang === "en";
     const title = T.kind === "funds" ? t("投資標的比較") : t("保險商品比較");
     const modeLabel = T.rounding_mode === "unified" ? t("統一比較基準（台灣業內標準）") : t("依各公司標示規則（預設）");
@@ -783,7 +809,7 @@
   }
   // 資料來源：印出來的列用到的每一份文件（全名、文號或日期、頁碼），文件名稱可以點開原檔
   function sourceItems(T, isEn) {
-    const rows = T.groups.flatMap((g) => g.rows).filter((r) => !st.diff || r.differs), sep = isEn ? ", " : "、", seen = new Set();
+    const rows = T.groups.flatMap((g) => g.rows).filter((r) => st.print || !st.diff || r.differs), sep = isEn ? ", " : "、", seen = new Set();
     return CC.sourceDocs(T, rows).map((d) => {
       const name = d.doc ? `<span data-i18n-skip>《${esc(d.title)}》</span>${d.doc === "registry" ? "" : esc(t(d.name))}` : d.banks && !isEn ? esc(d.banks + d.name.replace(/^銀行/, "")) : `${d.banks ? `<span data-i18n-skip>${esc(d.banks)}</span> ` : ""}${esc(t(d.name))}`;
       const link = d.doc && d.url ? `<a href="${esc(d.url)}" target="_blank" rel="noopener noreferrer">${name}</a>` : name;
@@ -792,9 +818,17 @@
       return seen.has(li) ? "" : seen.add(li) && `<li>${li}</li>`;   // 好幾張商品共用同一份上架清單時只列一次
     }).join("");
   }
-  function printPDF() {
+  // keys：印之前把表格換成只有這些欄位，印完換回原本的（捲動位置也放回去）
+  function printPDF(keys) {
+    const v = document.getElementById("view"), box = () => v.querySelector("#cxTable"), at = keys && box() && [box().scrollTop, box().scrollLeft, window.scrollY];
+    if (at) { st.print = CC.pickRows(st.table, keys); drawTable(v); }
     document.documentElement.classList.add("print-cx");
-    const done = () => { document.documentElement.classList.remove("print-cx"); window.removeEventListener("afterprint", done); };
+    const done = () => {
+      document.documentElement.classList.remove("print-cx"); window.removeEventListener("afterprint", done);
+      if (!st.print) return;
+      st.print = null; if (!box()) return;
+      drawTable(v); box().scrollTop = at[0]; box().scrollLeft = at[1]; window.scrollTo(window.scrollX, at[2]);
+    };
     window.addEventListener("afterprint", done);
     R.audit("匯出檔案", "比較表 PDF");
     setTimeout(() => { window.print(); setTimeout(done, 1000); }, 50);

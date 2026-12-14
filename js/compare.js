@@ -767,11 +767,11 @@
     R.exportXLSX(`${title}_${(T.as_of || "").slice(0, 10)}.xlsx`, sheets);
   }
   // 先勾要匯出的欄位，再選 Excel 或 PDF（F92）。分組跟畫面一樣，每張都沒有值的放最後；一開始勾的是畫面上看得到的欄位（只顯示差異時就是有差異的）。
-  // 同一張表再打開時記得上次勾的（st.expOff，只在這一頁）
+  // 「AI 讀條款」那一組不列，所以也不會匯出。同一張表再打開時記得上次勾的（st.expOff，只在這一頁）
   function openExport() {
     const T = st.table; if (!T) return;
-    const none = T.groups.flatMap((g) => g.rows).filter(noValue), sig = `${st.ids.join()}|${st.diff}`;
-    const groups = T.groups.map((g) => ({ label: t(g.label), rows: g.rows.filter((r) => !noValue(r)) })).concat({ label: t("條款未載明"), rows: none }).filter((g) => g.rows.length);
+    const list = T.groups.filter((g) => g.id !== "ai"), none = list.flatMap((g) => g.rows).filter(noValue), sig = `${st.ids.join()}|${st.diff}`;
+    const groups = list.map((g) => ({ label: t(g.label), rows: g.rows.filter((r) => !noValue(r)) })).concat({ label: t("條款未載明"), rows: none }).filter((g) => g.rows.length);
     const off = st.expOff && st.expOff.sig === sig ? st.expOff.keys : new Set(st.diff ? groups.flatMap((g) => g.rows).filter((r) => !r.differs).map((r) => r.key) : []);
     st.expOff = { sig, keys: off };
     R.openSheet({ title: t("選擇要匯出的欄位"), modal: true, cls: "cx-exp", body: `

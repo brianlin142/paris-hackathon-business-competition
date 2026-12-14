@@ -1285,6 +1285,11 @@ html[data-fs="l"] .cx { --cx-fs: 16px; }
 .pt-t { --cw: 168px; width: calc(var(--rh) + 5 * var(--cw) + 76px) !important; }
 .pt-t .pt-d { width: 172px; }
 .pt-t .pt-m { width: 240px; }
+.pt-t.solo { width: 100% !important; min-width: calc(var(--rh) + 480px); }   /* 沒有相似商品欄：多的寬度給市場位置 */
+.pt-t.solo .pt-d { width: 240px; }
+.pt-t.solo .pt-m { width: auto; }
+.pt-t.solo .pt-seg { max-width: 620px; }
+.pt-go { font-size: 1em; padding: 5px 12px; border-color: var(--accent); color: var(--accent); }
 .pt-t td.pt-ro, .pt-t td.pt-d { cursor: default; }
 .pt-t td.pt-d:hover { background: color-mix(in srgb, var(--accent-soft) 70%, var(--surface)); }
 .pt-t td.pt-d { z-index: 2; }

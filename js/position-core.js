@@ -325,7 +325,7 @@
     return d;
   }
   function draftUnit(d, sc) {
-    const curs = val(d.cells.currencies) || [], from = sc.currency || "TWD";
+    const from = sc.currency || "TWD", set = val(d.cells.currencies) || [], curs = set.length ? set : [from];   // 還沒填幣別的草案，先照保費的幣別算
     return { id: "draft", s: { company: SELF, name: "草案" }, cells: d.cells, fees: d.fees, cost: costOf({ fees: d.fees, surrender: val(d.cells.surrender_by_year), currencies: curs, hold: d.hold, as_of: d.as_of, product_type: d.product_type }, sc), currency: curs.includes(from) ? from : curs.includes("USD") ? "USD" : curs[0] || null, product_type: d.product_type };
   }
 

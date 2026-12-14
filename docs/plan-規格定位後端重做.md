@@ -14,6 +14,7 @@
 | 6 | 網頁入口 `API.positionMarket／positionDraft／positionEvaluate／positionImpact` | 完成 |
 | 7 | 新畫面 `js/position.js`（版面沿用比較表的 `.cx-*`，補充說明收進圓框 i） | 完成；舊的 `R.compareDevTools` 已刪，`API.marketPeers` 沒有頁面使用（停用，程式保留） |
 | 8 | 說明書範例驗算：沒寫的費用能不能當 0（`zeroByExample()`） | 完成；13 張可以驗算，10 張當 0，3 張對不上、不算 |
+| 9 | 試用後的修正：空白草案可以算、市場位置從草案看出去、相似商品預設不顯示、沒填的格子空白 | 完成 |
 
 ## 怎麼用
 

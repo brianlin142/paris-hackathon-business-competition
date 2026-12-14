@@ -137,6 +137,12 @@ T("T20 權重擾動 200 次，前 5 名要穩", () => {
 const rule = (d, sc, id) => PR.check(d, sc, {}).results.find((r) => r.id === id), vul = P.applyPatch(P.blankDraft("VUL"), { db_types: ["甲型"] }), ratioSc = { age: 35, account_value: 500000, premium: 500000, sum_insured: 1500000 };
 T("T21 最低比率：35 歲甲型 150% < 160% 觸發", () => { const r = rule(vul, ratioSc, "R1"); assert.equal(r.result, "triggered"); assert.deepEqual(r.detail, { ratio: 150, min: 160 }); assert.equal(rule(vul, { ...ratioSc, sum_insured: 1600000 }, "R1").result, "not_triggered"); assert.equal(rule(vul, { ...ratioSc, age: 41 }, "R1").result, "not_triggered"); });
 T("T22 只賣財管客戶：不檢查最低比率，改提醒", () => { const d = P.applyPatch(vul, { rules: { wm_only: true } }); assert.equal(rule(d, ratioSc, "R1"), undefined); assert.equal(rule(d, ratioSc, "R2").result, "triggered"); });
+T("空白草案：沒填幣別時照保費的幣別算，只說缺哪些費用；填好就算得出來", () => {
+  for (const currency of ["TWD", "USD"]) {
+    const sc = { premium: 1500000, currency }, d = P.blankDraft("VA"), e = P.evaluate(M, d, sc); assert.deepEqual([...e.cost.missing].sort(), ["acct_fee_by_year", "maint_fee", "premium_load_tiers", "surrender_by_year"]); assert.equal(e.side.currency, currency);
+    const f = P.applyPatch(d, { premium_load_pct: 3, acct_fee_by_year: ten(), surrender_by_year: ten(), maint_fee: 0 }), r = P.evaluate(M, f, sc); assert.equal(r.cost.computable, true); assert.ok(r.cost.riy[10] > 0); assert.ok(r.fields.find((x) => x.key === "maint_fee").peers.n_known > 0); assert.equal(f.cells.currencies.state, "unstated");
+  }
+});
 T("T23 規則不下結論", () => { for (const type of ["VA", "VUL", "VL"]) assert.ok(!/符合|合規|違法|違規/.test(JSON.stringify(PR.check(P.blankDraft(type), SC, {})))); assert.ok(!/符合|合規|違法|違規/.test(JSON.stringify(PR.RULES))); });
 T("T24 條文沒核對的只當提醒", () => { for (const r of PR.check(vul, ratioSc, {}).results) assert.equal(r.mode, r.verified ? "auto" : "remind"); assert.equal(rule(vul, ratioSc, "R1").mode, "remind"); });
 T("研究報告的 52 條都在，每條只出現一次，都有條號和連結", () => { const all = [...PR.RULES, ...PR.REMINDERS].filter((x) => /^R\d/.test(x.id)); assert.deepEqual(all.map((x) => +x.id.slice(1)).sort((a, b) => a - b), Array.from({ length: 52 }, (_, i) => i + 1)); for (const x of all) assert.ok(x.article && /^https:/.test(x.url), x.id); });
@@ -186,5 +192,28 @@ T("網頁的 API 跟核心算出同一份數字；草案轉成 JSON 再傳回來
   assert.equal(mk.series.length, M.series.length); assert.ok(!mk.series[0].records); assert.deepEqual(ev, plain(P.evaluate(M, base, SC))); assert.equal(bad, "not_found");
   assert.ok(im.cost.riy[10].to < im.cost.riy[10].from); assert.deepEqual(im.after, plain(P.evaluate(M, P.applyPatch(base, { premium_load_pct: 0 }), SC))); assert.deepEqual(plain(im.after_draft), plain(P.applyPatch(base, { premium_load_pct: 0 })));
 });
+
+// ---------- 畫面（js/position.js）：假的 DOM，只認 data-* 和 id ----------
+{
+  const stub = () => new Proxy({ dataset: {} }, { get: (o, k) => (k in o ? o[k] : k === "querySelector" ? stub : k === "querySelectorAll" ? () => [] : k === "classList" ? { toggle() {}, add() {} } : k === "hidden" ? true : k === Symbol.toPrimitive ? () => "" : () => {}), set: (o, k, v) => ((o[k] = v), true) });
+  const box = { isConnected: true, contains: () => false, set innerHTML(h) { this.h = h; this.els = null; }, get innerHTML() { return this.h; },
+    all() { if (this.els) return this.els; return (this.els = [...this.h.matchAll(/<(button|input|select|td|a)\b([^>]*)>/g)].map(([, tag, at]) => { const e = { tag, dataset: {}, getAttribute: (k) => (at.match(new RegExp(`${k}="([^"]*)"`)) || [])[1] ?? null, scrollIntoView() {}, focus() { box.focused = this.dataset.k; }, select() {}, checked: / checked/.test(at), value: (at.match(/ value="([^"]*)"/) || [])[1] || "" }; e.id = e.getAttribute("id"); for (const m of at.matchAll(/data-([a-z]+)(?:="([^"]*)")?/g)) e.dataset[m[1]] = m[2] ?? ""; return e; })); },
+    querySelectorAll(q) { const m = q.match(/^\[data-([a-z]+)(?:="([^"]*)")?\]$/); return m ? this.all().filter((e) => m[1] in e.dataset && (m[2] === undefined || e.dataset[m[1]] === m[2])) : []; },
+    querySelector(q) { if (q === "#ptBase") return stub(); if (q[0] === "#") return this.all().find((e) => e.id === q.slice(1)) || null; return this.querySelectorAll(q)[0] || (q === ".cx" ? stub() : null); } };
+  const w = ctx.window, sheets = []; Object.assign(ctx, { document: { addEventListener() {}, querySelector: () => null, activeElement: null }, CSS: { escape: (x) => x } });
+  w.I18N = { t: (x, v) => Object.entries(v || {}).reduce((a, [k, y]) => a.split(`{${k}}`).join(y), x) }; w.UI = { info: (x) => `<i title="${x}"></i>`, loadingHTML: () => "", errorHTML: (e) => "錯誤 " + (e.message || e) }; w.SEARCH = { rank: (l) => l, mark: (x) => x, load() {} };
+  w.R = { esc: (x) => String(x ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])), cellText: (x) => x, openSheet: (o) => sheets.push(o), tip: { hide() {} } };
+  vm.runInContext(readFileSync(new URL("../js/position.js", import.meta.url), "utf8"), ctx);
+  const wait = async () => { for (let h = box.h, i = 0; i < 200 && (box.h === h || !box.h); i++) await new Promise((r) => setTimeout(r, 20)); },   // 等畫面重畫
+    row = (k) => box.h.split("<tr").find((x) => x.includes(`data-mk="${k}"`)) || "", plainText = (h) => h.replace(/<i title[^>]*><\/i>/g, "").replace(/<[^>]*>/g, " ").replace(/&nbsp;/g, "").replace(/\s+/g, " "), put = async (k, v) => { const e = box.querySelector(`[data-k="${k}"]`); e.value = v; e.onchange(); await wait(); };
+  await w.R.positionView(box, [base.base_id], () => {}); const first = box.h, firstLoad = row("front_load_max"), me = P.evaluate(M, base, SC), pos = me.fields.find((f) => f.key === "front_load_max").peers.position;
+  box.querySelector("[data-sim]").checked = true; box.querySelector("[data-sim]").onchange(); const withSim = box.h; box.querySelector("[data-sim]").checked = false; box.querySelector("[data-sim]").onchange();
+  for (const k of ["premium_load_pct", "maint_fee"]) if (box.querySelector(`[data-k="${k}"]`)) await put(k, "");
+  if (box.querySelector('[data-k="gmdb_va"]')) await put("gmdb_va", ""); const cleared = box.h;
+  T("畫面：相似商品預設不顯示，打開才有", () => { assert.ok(!first.includes("data-cell=")); assert.ok(!first.includes('id="ptCmp"')); assert.ok(withSim.includes("data-cell=")); assert.ok(withSim.includes('id="ptCmp"')); });
+  T("畫面：市場位置從草案看出去，高於幾個就寫高於幾個", () => { const x = plainText(firstLoad); for (const [k, v] of [["高於", pos.below], ["相同", pos.equal], ["低於", pos.above]]) assert.equal(x.includes(`${k} ${v}`), v > 0, `${k} ${v}：${x}`); });
+  T("畫面：沒填的格子是空的，不寫字；缺費用時可以點去填", () => { assert.ok(!plainText(cleared).includes("沒填")); assert.ok(/去填費用（\d）/.test(cleared)); assert.ok(!plainText(cleared).includes("undefined")); });
+  const go = box.querySelector("[data-go]"); go.onclick(); const at = box.focused; T("畫面：按「去填費用」跳到缺的那一格", () => assert.ok(["premium_load_pct", "tier|0", "maint_fee", "acct|0", "surr|0"].includes(at), String(at)));
+}
 
 console.log(`\n${n - fails.length}/${n} 通過`); if (fails.length) process.exit(1);

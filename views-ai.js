@@ -22,6 +22,7 @@
     "最近有哪些法規會影響投資型商品？",
     "友邦去年的分紅實現率是多少？",
   ];
+  const REG_Q = 4;   // 上面問法規的那一題：一般模式沒有法規資料，只在 Agent 模式（或示範回覆）出現
   // 示範模式的回答：用資料庫裡的真實資料即時算出來
   const byCo = (ps) => { const m = {}; ps.forEach((p) => (m[p.co] = m[p.co] || []).push(p)); return Object.entries(m).sort((a, b) => b[1].length - a[1].length); };
   const DEMO_ANS = {
@@ -53,9 +54,15 @@
     [SUGG[5]]: () => `資料庫中沒有相關資料。\n\n目前收錄的是各公司投資型商品條款、銀行上架清單（含友邦 ${R.allProducts().filter((p) => p.co === "aia").length} 張商品）與官網宣告利率，沒有分紅實現率的資料。\n\n建議到壽險公會或友邦官網的「分紅保單紅利實現率」揭露頁查詢；要長期追蹤可以在爬蟲新增這個資料來源。\n\n【追問】哪幾家公司有分紅保單在銀行上架？｜友邦有哪些商品在銀行上架？｜各家宣告利率水準如何？`,
   };
   const splitFollow = (t) => { const m = t.match(/【追問】([^\n]*)\s*$/); if (!m) return { body: t, fq: [] }; return { body: t.slice(0, m.index).trim(), fq: m[1].split(/[｜|]/).map((x) => x.trim()).filter(Boolean).slice(0, 3) }; };
-  const ctxAll = () => `## 情報\n${R.ctxNews()}\n\n## 商品\n${R.ctxProducts()}\n\n## 公司\n${R.ctxCompanies()}\n\n## 法規\n${R.ctxRegs()}\n\n## 宣告利率（${D.RATE_MONTHS[D.RATE_MONTHS.length - 1]}，${D.RATES_REAL ? "各公司官網" : "模擬"}）\n${D.RATES.map((r) => `${r.p ? `[${r.p}] ` : ""}${R.rateName(r)} ${fmtMetric(r.v[r.v.length - 1], "declared_rate", { company: r.co })}`).join("\n")}`;
-  const RULES = () => `${R.SYS}\n\n回答規則：\n- 先直接回答，再補充。可以用表格。\n- 每個事實後面附資料編號。\n- 問題如果資料庫查不到，第一句就說「資料庫中沒有相關資料」，再說有什麼相關資料。\n- 最後一行固定寫：【追問】問題一｜問題二｜問題三（三個使用者可能想接著問的問題）${window.I18N.lang === "en" ? "\n- 使用者的介面語言是英文：請全程用英文回答（資料庫是中文，公司與商品名稱可保留中文並附英文說明）；最後一行的「【追問】」標記保持不變，三個問題用英文寫。" : ""}\n\n以下是資料庫：\n${ctxAll()}`;
-  R.assistantRules = RULES;   // 聊天室 @AI 共用同一套回答規則（js/collab.js）
+  const ctxRates = () => `## 宣告利率（${D.RATE_MONTHS[D.RATE_MONTHS.length - 1]}，${D.RATES_REAL ? "各公司官網" : "模擬"}）\n${D.RATES.map((r) => `${r.p ? `[${r.p}] ` : ""}${R.rateName(r)} ${fmtMetric(r.v[r.v.length - 1], "declared_rate", { company: r.co })}`).join("\n")}`;
+  const ctxAll = () => `## 情報\n${R.ctxNews()}\n\n## 商品\n${R.ctxProducts()}\n\n## 公司\n${R.ctxCompanies()}\n\n## 法規\n${R.ctxRegs()}\n\n${ctxRates()}`;
+  // 一般模式只送跟商品有關的資料（F85，使用者 2026-12-13 決定）；新聞、法規在 Agent 模式查
+  const ctxChat = () => `## 商品\n${R.ctxProductsShort()}\n\n## 公司\n${R.ctxCompanies()}\n\n${ctxRates()}`;
+  const CHAT_RULE = "\n- 下方只有商品、公司、宣告利率，沒有附上情報（新聞）、法規、市場數據。問到這些時，不要說資料庫中沒有，第一句改說「一般模式只查商品資料，這一題請切到 Agent 模式」。";
+  const chatSys = () => R.SYS.replace("；情報與法規取自金管會、保發中心、新聞 RSS", "").replace("[N01] 或 ", "");
+  const RULES = (chat) => `${chat ? chatSys() : R.SYS}\n\n回答規則：\n- 先直接回答，再補充。可以用表格。\n- 每個事實後面附資料編號。\n- 問題如果資料庫查不到，第一句就說「資料庫中沒有相關資料」，再說有什麼相關資料。${chat ? CHAT_RULE : ""}\n- 最後一行固定寫：【追問】問題一｜問題二｜問題三（三個使用者可能想接著問的問題）${window.I18N.lang === "en" ? "\n- 使用者的介面語言是英文：請全程用英文回答（資料庫是中文，公司與商品名稱可保留中文並附英文說明）；最後一行的「【追問】」標記保持不變，三個問題用英文寫。" : ""}\n\n以下是資料庫：\n${chat ? ctxChat() : ctxAll()}`;
+  R.chatRules = () => RULES(true);
+  R.assistantRules = () => RULES(false);   // 聊天室 @AI 共用同一套回答規則（js/collab.js）
   let chat = { id: null, turns: [] }, ctl = null;
 
   // ---------- Agent 模式（F51）：一般模式（舊版，保留）／Agent 模式（api/agent.js）切換 ----------
@@ -111,7 +118,7 @@
     return null;
   };
   const TOOL_LABEL = { find_products: "查商品", get_product: "看商品規格", compare_products: "比較商品", get_rates: "查宣告利率", get_market_series: "查市場數據",
-    list_regs: "查法規", list_news: "查新聞與情報", kb_search: "搜尋知識庫", kb_get: "讀知識庫原文", use_skill: "載入做法（skill）" };
+    list_regs: "查法規", list_news: "查新聞與情報", kb_search: "搜尋知識庫", kb_get: "讀知識庫原文", search_docs: "搜尋條款與說明書", read_doc: "讀條款與說明書原文", use_skill: "載入做法（skill）" };
   const AGENT_ERR = { unauthorized: "團隊密碼錯誤或已變更。", no_key: "伺服器沒有設定 AI 金鑰。", bad_request: "問題太長或格式有誤。", bad_skill: "沒有這個 skill。", rate_limited: "AI 請求太頻繁或已達免費額度上限，請稍後再試。", no_credit: "AI 供應商的額度用完了。" };
   let agentInfo = null;
   const argsShort = (a) => Object.entries(a || {}).map(([k, x]) => `${k}=${Array.isArray(x) ? x.join(",") : x}`).join("　").slice(0, 80);
@@ -152,11 +159,11 @@
         <button class="btn" id="newChat">${T("新對話")}</button><button class="btn" id="saveChat">${T("存檔對話")}</button></div></div>
       <div class="grid g-main" style="align-items:start">
         <div class="stack" style="gap:0"><p class="note" id="modeNote" style="margin:0 0 8px"></p><div class="card" style="min-height:360px"><div class="chat" id="chat"></div></div>
-          <div class="composer"><label class="sr" for="ask">${T("問題")}</label><textarea id="ask" rows="2" placeholder="${T("例如：最近哪幾家公司在搶銀行通路？（Enter 送出，Shift+Enter 換行）")}"></textarea><button class="btn primary" id="send">${T("送出")}</button><button class="btn" id="stop" hidden>${T("停止")}</button></div></div>
+          <div class="composer"><label class="sr" for="ask">${T("問題")}</label><textarea id="ask" rows="2"></textarea><button class="btn primary" id="send">${T("送出")}</button><button class="btn" id="stop" hidden>${T("停止")}</button></div></div>
         <div class="stack" style="gap:16px">
           <section class="card"><div class="card-h"><h3>${T("建議問題")}</h3><span class="code">I4</span></div><div class="stack" style="gap:6px">${SUGG.map((q, i) => `<button class="btn ghost sm" style="justify-content:flex-start;text-align:left;white-space:normal" data-q="${i}">${esc(q)}${i === 5 ? ` <span class="note">${T("（測試查無資料 I6）")}</span>` : ""}</button>`).join("")}</div></section>
           <section class="card"><div class="card-h"><h3>${T("已存的對話")}</h3><span class="code">I5</span></div><div id="saved" class="stack" style="gap:6px"></div></section>
-          <section class="card"><div class="card-h"><h3>${T("資料範圍")}</h3></div><p class="small ink2">${T("{a} 則情報、{b} 張商品、{c} 家公司、{d} 則法規。AI 不會上網查詢，也看不到資料庫以外的內容。", { a: R.allNews().length, b: R.allProducts().length, c: D.COMPANIES.length, d: D.REGS.length })}</p></section>
+          <section class="card"><div class="card-h"><h3>${T("資料範圍")}</h3></div><p class="small ink2" id="scope"></p></section>
         </div></div>`;
     const box = R.$("#chat", v), ta = R.$("#ask", v);
     const renderSaved = () => { R.$("#saved", v).innerHTML = S.chats.map((c) => `<div class="row between"><button class="btn ghost sm" style="text-align:left;white-space:normal;justify-content:flex-start;flex:1" data-load="${c.id}">${esc(c.title)}<span class="note"> ${esc(c.ts)}</span></button><button class="btn sm ghost" data-share="${c.id}">${T("分享")}</button></div>`).join("") || `<div class="note">${T("還沒有存檔的對話")}</div>`;
@@ -193,6 +200,11 @@
       seg.querySelectorAll("[data-mode]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.mode === m)));
       skSel.hidden = m !== "agent";
       modeNote.textContent = m === "agent" ? T("Agent 模式：AI 會自己挑工具、一步一步查資料，畫面列出每一步、出處與程式查證的結果；一題約 30–60 秒。") : "";
+      // 即時 AI 的一般模式只有商品資料（F85）：範圍、範例、建議問題跟著換（示範回覆不受影響）
+      const slim = m === "chat" && R.AI.live, n = { a: R.allNews().length, b: R.allProducts().length, c: D.COMPANIES.length, d: D.REGS.length };
+      R.$("#scope", v).textContent = slim ? T("{b} 張商品、{c} 家公司、宣告利率、條款與說明書。AI 不會上網查詢，也看不到資料庫以外的內容。", n) : T("{a} 則情報、{b} 張商品、{c} 家公司、{d} 則法規。AI 不會上網查詢，也看不到資料庫以外的內容。", n);
+      ta.placeholder = slim ? T("例如：P400 的解約費用怎麼收？（Enter 送出，Shift+Enter 換行）") : T("例如：最近哪幾家公司在搶銀行通路？（Enter 送出，Shift+Enter 換行）");
+      R.$(`[data-q="${REG_Q}"]`, v).hidden = slim;
     };
     seg.onclick = (e) => { const b = e.target.closest("[data-mode]"); if (!b) return; setMode(b.dataset.mode); drawMode(); if (b.dataset.mode === "agent") loadAgentInfo(); R.audit("切換研究助理模式", b.dataset.mode); };
     const askAgent = async (q) => {
@@ -226,9 +238,10 @@
       chat.turns.push({ role: "user", content: q }); renderChat();
       const holder = document.createElement("div"); holder.className = "msg a"; holder.innerHTML = `<div class="ai-out"><span class="thinking">${T("AI 查詢資料庫並撰寫中…")}</span></div>`; box.appendChild(holder); holder.scrollIntoView({ block: "nearest" });
       ctl = new AbortController(); R.$("#stop", v).hidden = false; R.$("#send", v).disabled = true;
-      const turns = [{ role: "user", content: RULES() }, { role: "assistant", content: "好，我會只根據資料庫回答並附編號。" }, ...chat.turns.slice(-8).map((t) => ({ role: t.role, content: t.content }))];
+      const turns = [{ role: "user", content: R.chatRules() }, { role: "assistant", content: "好，我會只根據資料庫回答並附編號。" }, ...chat.turns.slice(-8).map((t) => ({ role: t.role, content: t.content }))];
+      const asked = chat.turns.filter((t) => t.role === "user").map((t) => t.content);
       try {
-        const r = await R.AI.run({ feature: "I 研究助理", prompt: turns, cache: false, signal: ctl.signal, demo: DEMO_ANS[q] ? DEMO_ANS[q]() : `示範模式只能回答右側的建議問題。輸入團隊密碼連上 AI 後，就能即時回答「${q}」。\n\n【追問】${SUGG.slice(0, 3).join("｜")}`,
+        const r = await R.AI.run({ feature: "I 研究助理", prompt: turns, docs: { q, prev: asked.slice(-4, -1) }, cache: false, signal: ctl.signal, demo: DEMO_ANS[q] ? DEMO_ANS[q]() : `示範模式只能回答右側的建議問題。輸入團隊密碼連上 AI 後，就能即時回答「${q}」。\n\n【追問】${SUGG.slice(0, 3).join("｜")}`,
           onText: ({ text }) => { holder.innerHTML = `<div class="ai-out"><div class="md">${R.md(splitFollow(text).body)}</div></div>`; } });
         chat.turns.push({ role: "assistant", content: r.text, meta: { demo: r.demo, ms: r.ms } });
       } catch (e) {
@@ -245,6 +258,7 @@
     R.$("#newChat", v).onclick = () => { chat = { id: null, turns: [] }; renderChat(); };
     R.$("#saveChat", v).onclick = () => { if (!chat.turns.length) return R.toast(T("目前沒有對話內容")); const t = chat.turns[0].content.slice(0, 24); if (chat.id) { const c = S.chats.find((x) => x.id === chat.id); if (c) c.turns = chat.turns; } else { chat.id = R.uid(); S.chats.unshift({ id: chat.id, title: t, ts: R.now(), turns: chat.turns }); } R.save(); R.audit("存檔對話", t); renderSaved(); R.toast(T("對話已存檔")); };
     drawMode(); if (getMode() === "agent") loadAgentInfo();
+    if (R.AI.ready) R.AI.ready.then(() => { if (v.contains(ta)) drawMode(); });
     renderChat(); renderSaved();
     if (R.pendingQ) { const q = R.pendingQ; R.pendingQ = null; ask(q); }
   };

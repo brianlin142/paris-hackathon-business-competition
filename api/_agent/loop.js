@@ -68,8 +68,9 @@ const parseFinal = (t) => {
 };
 
 /** 跑一次 agent。opts：{ request, skill（使用者指定的 skill 名稱）, complete, registry, skills, budget, emit, signal, picked,
+ *  presetBy（誰挑的 skill："user"｜"auto"）, prefetch（[{ tool, args }]：第一次問模型之前先執行的唯讀工具，結果附在問題後面，省一到兩輪來回，F83）,
  *  backup（主要模型忙碌時用同一家的短任務模型接著跑，F72）, ctx（傳給每個工具的範圍，F72）, finish（(result, evidence) → { result, check }：這種產出自己的查證，取代 verify） } */
-export async function runAgent({ request, skill, complete = defaultComplete, registry = DEFAULT_REGISTRY, skills, budget = BUDGET, emit = () => {}, signal, picked, ctx = {}, finish, backup } = {}) {
+export async function runAgent({ request, skill, complete = defaultComplete, registry = DEFAULT_REGISTRY, skills, budget = BUDGET, emit = () => {}, signal, picked, ctx = {}, finish, backup, prefetch = [], presetBy = "user" } = {}) {
   const t0 = Date.now();
   const avoid = new Set();   // 這次執行裡逾時過的模型不再試，不然每一步都要再等一次
   const ask = async (o) => {
@@ -86,7 +87,17 @@ export async function runAgent({ request, skill, complete = defaultComplete, reg
   const messages = [{ role: "system", content: systemPrompt(sk, preset) }, { role: "user", content: request }];
   const refs = new Set(), evidence = [], steps = [], drafts = [], refInfo = {}, lastResult = {}, actions = [];
   let calls = 0, tokens = 0, stop = null, last = null, rounds = 0, prefer = null, roundErrors = [];
-  if (preset) emit({ type: "skill", name: preset.name, by: "user" });
+  if (preset) emit({ type: "skill", name: preset.name, by: presetBy });
+
+  for (const { tool: name, args } of prefetch) {   // 預先檢索：失敗或沒有結果就略過，照舊讓模型自己查
+    const tool = registry.get(name), t1 = Date.now(); if (!tool || tool.readOnly === false || !allowed().includes(name) || validate(tool.schema, args).length) continue;
+    let result; try { result = await tool.run(args, { ...ctx, signal }); } catch (e) { continue; }
+    if (!result || result.error || !(result.refs || []).length) continue;
+    calls++; for (const x of result.refs) refs.add(x);
+    evidence.push(JSON.stringify(result)); lastResult[name] = result;
+    const step = { type: "step", step: calls, tool: name, args, summary: summarize(name, result), ms: Date.now() - t1 }; steps.push(step); emit(step);
+    messages[1].content += `\n\n（系統已先用 ${name} 查了這個問題，夠回答就直接寫答案，不夠再呼叫工具）\n${wrap(name, result, tool.maxChars)}`;
+  }
 
   for (;;) {
     if (calls >= budget.toolCalls) { stop = `工具呼叫已達上限 ${budget.toolCalls} 次`; break; }

@@ -288,7 +288,8 @@
     await AI.init();
     return AI.live;
   };
-  AI.init = async () => {
+  AI.init = () => (AI.ready = check());   // AI.ready：檢查完（AI.live 確定）時完成的 Promise
+  const check = async () => {
     AI.live = false;
     try {
       const r = await fetch(API, { headers: { "x-access-code": AI.code() }, cache: "no-store" });
@@ -325,7 +326,7 @@
   // 呼叫伺服器並讀取串流（實作在 js/api.js 的 API.chat）；onText 每次收到新文字時，帶入目前累積的全文
   const callAPI = async (body, onText, signal) => (await window.API.chat(body, { accessCode: AI.code(), onText, signal })).data;
   const cache = new Map(); // 同一個問題重複按時直接沿用結果（cache:false 的功能除外）
-  // run({feature, prompt, json, tier, onText, signal, demo, cache, images})
+  // run({feature, prompt, json, tier, onText, signal, demo, cache, images, docs})；docs：{ q, prev } 請伺服器先附上條款段落（F84）
   AI.run = async (o) => {
     const t0 = performance.now();
     const promptText = typeof o.prompt === "string" ? o.prompt : o.prompt.map((m) => m.content).join("\n");
@@ -333,11 +334,11 @@
       try {
         const messages = typeof o.prompt === "string" ? [{ role: "user", content: o.prompt }] : o.prompt.map((m) => ({ role: m.role, content: String(m.content) }));
         const images = o.images ? await Promise.all([].concat(o.images).map(toImage)) : undefined;
-        const key = o.cache === false || images ? null : JSON.stringify([o.tier, !!o.json, AI.model(), messages]);
+        const key = o.cache === false || images ? null : JSON.stringify([o.tier, !!o.json, AI.model(), messages, o.docs]);
         let r = key && cache.get(key);
         if (r) { if (o.onText) o.onText({ text: r.text }); }
         else {
-          r = await callAPI({ messages, tier: o.tier || "default", images, model: AI.model() }, o.json ? null : o.onText, o.signal);
+          r = await callAPI({ messages, tier: o.tier || "default", images, model: AI.model(), docs: o.docs }, o.json ? null : o.onText, o.signal);
           if (key) cache.set(key, r);
         }
         const res = o.json ? { data: parseJSON(r.text), text: r.text } : { text: r.text, truncated: r.truncated };
@@ -394,6 +395,30 @@
     ? `[${p.id}] ${R.coName(p.co)}｜${p.name}｜${D.LINES[p.line].name}（${p.sub}）｜${p.cur}｜核准${p.launch}｜${p.status}｜前置費:${p.fees.front}｜解約費:${p.fees.surrender}｜給付:${p.coverage}｜身故型態:${p.deathType}｜撥回等機制:${p.dividend}｜條款特色:${p.pros.join("；")}｜注意:${p.cons.join("；")}｜資料:官網條款規則抽取（公開）`
     : p.shelf ? `[${p.id}] ${R.coName(p.co)}｜${p.name}｜${D.LINES[p.line].name}${p.sub ? `（${p.sub}）` : ""}｜${p.cur}｜上架銀行:${(p.banks || []).join("/")}｜宣告利率:${p.declared != null ? `${p.declared}%（${p.declaredMonth}）` : "—"}｜資料:銀行官網上架清單（公開，只有名稱與險種）`
     : `[${p.id}] ${R.coName(p.co)}｜${p.name}｜${D.LINES[p.line].name}｜${p.cur}｜上市${p.launch}｜${p.status}｜通路:${p.channel.join("/")}｜最低保費:${p.min}｜年齡:${p.age}｜繳費:${p.pay}｜前置費:${p.fees.front}｜管理費:${p.fees.admin}｜解約費:${p.fees.surrender}｜宣告利率:${R.latestRate(p.id) ?? "—"}｜預定利率:${p.predetermined ?? "—"}｜附約:${p.riders}｜標的數:${p.funds ?? "—"}｜客群:${p.segment}｜優勢:${p.pros.join("；")}｜弱點:${p.cons.join("；")}｜資料:${p.uploaded ? "使用者上傳、AI 抽取" : "公開"}`).join("\n");
+  // 一般模式用的精簡商品清單（F85）：資料跟 R.ctxProducts 一樣，同公司同險種放一起、給付寫代號、跟費用欄重複的特色與注意不再寫一次
+  const MISS = { 除外責任: "除外", 投保年齡: "年齡", 利率條款: "利率", 附約: "附約" };
+  const DEATH = { "返還保單帳戶價值（年金型）": "年金型", "甲型（保額與帳戶價值取大）；乙型（保額加帳戶價值）": "甲乙型", "甲型（保額與帳戶價值取大）": "甲型", "乙型（保額加帳戶價值）": "乙型" };
+  R.ctxProductsShort = (list) => {
+    const all = list || R.allProducts(), cov = [], groups = new Map(), rest = all.filter((p) => !p.auto && !p.shelf);
+    const none = (x) => x == null || x === "" || x === "—";
+    const code = (x) => { if (none(x)) return "—"; let i = cov.indexOf(x); if (i < 0) i = cov.push(x) - 1; return "G" + (i + 1); };
+    const bare = (p) => { const n = R.coName(p.co), s = n.replace(/人壽$/, ""); for (const a of ["法商法國巴黎人壽", n, s]) if (p.name.startsWith(a) && p.name.length > a.length + 3) return p.name.slice(a.length); return p.name; };
+    for (const p of all) {
+      if (!p.auto && !p.shelf) continue;
+      const k = `### ${R.coName(p.co)}・${D.LINES[p.line].name}${p.sub ? `・${p.sub}` : ""}${p.auto ? "" : "（上架清單）"}`; if (!groups.has(k)) groups.set(k, []);
+      if (!p.auto) { groups.get(k).push([`[${p.id}] ${bare(p)}`, p.cur, (p.banks || []).join("/") || "—", ...(p.declared != null ? [`宣告利率 ${p.declared}%（${p.declaredMonth}）`] : [])].join("｜")); continue; }
+      const dup = new Set([`前置費用 ${p.fees.front}`, `解約費用${p.fees.surrender}`, "有提解／撥回", "有加值給付", "有停利機制", `多幣別（${String(p.cur).split("／").length} 種）`, ...(/免收/.test(p.fees.front) ? ["條款載明免收前置費用"] : []), ...(none(p.dividend) ? ["條款未見特殊機制"] : [])]);
+      const miss = [], more = [];
+      for (const x of [...p.pros, ...p.cons]) { const m = /^條款未載明：(.+)$/.exec(x); if (m) miss.push(...m[1].split("、").map((y) => MISS[y] || y)); else if (!dup.has(x)) more.push(x); }
+      groups.get(k).push([`[${p.id}] ${bare(p)}${p.status === "銷售中" ? "" : `（${p.status}）`}`, p.cur, p.launch, `前置 ${p.fees.front}`, `解約 ${p.fees.surrender}`, code(p.coverage), DEATH[p.deathType] || p.deathType, p.dividend, more.join("；") || "—", miss.length ? `未載明 ${miss.join("、")}` : ""].filter(Boolean).join("｜"));
+    }
+    return `投資型（取自官網條款）每行：[編號] 名稱｜幣別｜核准年月｜前置費｜解約費｜給付代號｜身故型態｜機制｜其他特色｜條款未載明的項目。沒特別註明的都是銷售中；FX 是條款只寫「外幣」。
+其他險種（取自銀行上架清單，只有名稱與險種）每行：[編號] 名稱｜幣別｜上架銀行｜宣告利率（有公告才寫）。
+身故型態：年金型＝返還保單帳戶價值；甲型＝保額與帳戶價值取大；乙型＝保額加帳戶價值。未載明：除外＝除外責任、年齡＝投保年齡、利率＝利率條款。
+給付代號：${cov.map((x, i) => `G${i + 1}＝${x}`).join("；")}
+
+${[...groups].map(([k, v]) => k + "\n" + v.join("\n")).join("\n")}${rest.length ? "\n### 其他\n" + R.ctxProducts(rest) : ""}`;
+  };
   R.ctxCompanies = () => D.COMPANIES.map((c) => `${c.name}（${c.type}，${c.group}）通路:${c.channels.join("/")}｜主力:${c.lines.map((l) => D.LINES[l].name).join("、")}｜${c.strategy}`).join("\n");
   R.ctxRegs = () => D.REGS.map((g) => `[${g.id}] ${g.d}｜${g.auto ? `${g.src}（規則判讀）` : "公開"}｜${g.t}｜${g.analysis}`).join("\n");
   R.SYS = "你是法國巴黎人壽（法巴人壽）台灣分公司商品開發團隊的市場情報分析師。法巴三大商品主軸：投資型、分紅、房貸壽險，另有美元利變年金；主要通路為銀行。下方資料全部是公開的真實資料，由爬蟲定期抓取並以規則判讀：投資型商品取自各公司官網條款；分紅、房貸壽險、美元利變商品取自銀行官網上架清單（只有名稱與險種，沒有費用、保費門檻）；宣告利率取自各公司官網；情報與法規取自金管會、保發中心、新聞 RSS。回答用繁體中文、精簡、具體。引用資料時，在句尾用方括號標註資料編號，例如 [N01] 或 [P06]；只能引用下方資料中存在的編號。資料庫查不到的事情要直接說「資料庫中沒有相關資料」，不要編造。";

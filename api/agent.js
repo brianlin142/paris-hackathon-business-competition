@@ -8,6 +8,7 @@ import { order } from "./_ai/providers.js";
 import { runAgent, BUDGET } from "./_agent/loop.js";
 import { loadAll } from "./_agent/skills.js";
 import { prepare } from "./_agent/similar.js";
+import { plan } from "./_rag/plan.js";
 import { TOOLS } from "../agent/tools/index.js";
 
 const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
@@ -30,12 +31,13 @@ export async function POST(req) {
   }
   const request = similar ? similar.request : body && typeof body.request === "string" ? body.request.trim() : "";
   if (!request || (!similar && request.length > 4000)) return json({ error: "bad_request", message: "request 要 1–4000 字" }, 400);
+  const fast = similar ? {} : plan(request, body.skill || undefined);   // 問條款、說明書內容的：先檢索好再問模型（F83）
   const ac = new AbortController(), enc = new TextEncoder();
   const out = new ReadableStream({
     async start(controller) {
       const send = (o) => { try { controller.enqueue(enc.encode(JSON.stringify(o) + "\n")); } catch (e) {} };
       try {
-        await runAgent({ ...(similar || {}), request, skill: body.skill || undefined, picked: body.model, signal: ac.signal, emit: (ev) => send(ev) });
+        await runAgent({ ...(similar || {}), request, skill: body.skill || undefined, ...fast, picked: body.model, signal: ac.signal, emit: (ev) => send(ev) });
       } catch (e) {
         if (e.code !== "cancelled") send({ type: "error", error: e.code || "upstream_error", message: e.code === "bad_skill" ? e.message : undefined });
       }

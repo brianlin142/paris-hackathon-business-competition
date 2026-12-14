@@ -1,11 +1,16 @@
 {
   "functions": {
     "api/ai.js": {
-      "maxDuration": 300
+      "maxDuration": 300,
+      "includeFiles": "{real-data.js,js/data-fixes.js,data/rag/*.br}"
     },
     "api/agent.js": {
       "maxDuration": 300,
-      "includeFiles": "{real-data.js,agent/**,js/decimal-rules.js,js/compare-core.js,js/data-fixes.js,data/compare-fields.json,data/clauses/clauses.json,data/clauses/text.json.br,data/clauses/insinfo.json,data/prospectus/prospectus.json,data/prospectus/insinfo-links.json}"
+      "includeFiles": "{real-data.js,agent/**,js/decimal-rules.js,js/compare-core.js,js/data-fixes.js,data/compare-fields.json,data/clauses/clauses.json,data/clauses/text.json.br,data/clauses/insinfo.json,data/prospectus/prospectus.json,data/prospectus/insinfo-links.json,data/rag/*.br}"
+    },
+    "api/rag.js": {
+      "maxDuration": 30,
+      "includeFiles": "{real-data.js,js/data-fixes.js,data/rag/*.br}"
     },
     "api/pdf.js": {
       "regions": ["hkg1"],

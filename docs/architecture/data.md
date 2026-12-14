@@ -229,3 +229,12 @@ CSV（全部有 `is_mock` bool 欄）：
 - `av_ratio.cells`：`[{ label: "0%", values: [{ year, av 帳戶價值, cv 解約金, paid 累計已繳保費 }] }]`，只有說明書印的情境，年度 1、3、5、10；`cond` 是範例的年齡、性別、保費。
 - `plans`（A／B 型）、`pay`（依繳費次數）用在解約費率不是單一逐年表的商品。
 - `data/compare-quotes.json`：`{ 編號: { 欄位 key: { doc, page, excerpt, hl, sub? } } }`，格式同 `quotes.json`；`sub` 是小格的位置：解約費率 `y1`–`y10`、帳戶價值比 `情境|年`（例如 `0%|5`）（F80）；「未提供」又沒有字可以指的沒有 `hl`，畫面不放連結，每個值都有一段（「未提供」除外）；觀測站的是 `{ doc: "registry", sec, excerpt }`。
+
+### 3.12 條款檢索 `data/rag/`（進 git；F81）
+
+`node tools/build_rag.mjs` 產生，`api/_rag/search.js` `index()` 讀。不手改；有新 PDF 或改了切段規則要重跑。`.br` 都是 brotli 壓縮。一段約 420 字；內容一樣的段落只存一次。
+
+- `docs.json.br`：JSON，`docs`（每份文件：檔案、標題、種類 `clause`／`prospectus`／`filing`、頁數、對應的商品編號 `ids`，對不到商品的是空的）與 `heads`（章節標題清單）。
+- `text.br`：每段一筆，用 `\u0000` 分開；一筆是「標題在 `heads` 的位置」＋`\u0001`＋內文。
+- `index.br`：開頭三個 uint32（詞數、段數、索引筆數），之後五塊，每塊前面是 uint32 長度：詞（換行分開）、每個詞出現在幾段、每段長度（uint16）、每份文件依序有哪些段落與頁碼、每個詞的段落清單。整數用 varint。
+- `ocr.json`：沒有文字層的 PDF 的文字，手動維護，是建置的輸入。

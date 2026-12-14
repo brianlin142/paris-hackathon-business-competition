@@ -112,6 +112,10 @@ export function registryFind(key, sec, f, html) {
     const i = flat.indexOf(HIGH); if (i < 0) return null;
     const v = tds.slice(i + 1).find((l, k) => k % 4 === 3 && l.length && !NONE.test(l.join(""))); return [...body(tds[i]), ...(v ? body(v) : [])];
   }
+  if (key === "launch") {   // 沒有條款 PDF 的（P688、P707）：日期只在基本資訊分頁
+    const v = new RegExp(`^${f.display.replace(/-0?/g, "/0?")}$`), i = flat.findIndex((x) => v.test(x)); return i > 0 ? [`${enc(flat[i - 1])}-,${enc(flat[i])}`] : null;
+  }
+  if (key === "death_calc" || key === "maturity_benefit") { const t = tds.flat().find((x) => (key === "death_calc" ? /^(?:保險範圍：)?身故保險金(?:或喪葬費用保險金)?(?:的給付)?$/ : /^(?:保險範圍：)?(?:祝壽|滿期)保險金(?:的給付)?$/).test(x)); return t ? [enc(t)] : null; }
   if (key !== "pay_term" && key !== "coverage_end") return null;
   const h = flat.indexOf("繳費期間"), file = h < 0 && key === "pay_term" && flat.find((x) => /解約金計算公式與說明$/.test(x)); if (file) return [enc(file)];   // 例表分頁是空的（法巴 P681）：值印在這個附件裡，標亮附件那一列
   if (h < 0 || flat[h + 1] !== "保險期間") return null;

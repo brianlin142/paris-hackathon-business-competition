@@ -302,7 +302,7 @@ def parse_meta(pages):
     filing = None
     m = re.search(r"([一-鿿]{1,8}(?:\(\d+\))?[一-鿿]{0,4}字第\s*[0-9A-Za-z]+\s*號)", flat.replace("（", "(").replace("）", ")"))
     if m:
-        filing = re.sub(r"\s+", "", m.group(1))
+        filing = re.sub(r"^日(?=[金台])", "", re.sub(r"\s+", "", m.group(1)))  # 「…月…日台壽字第…號」的「日」不是文號
     return issue, filing
 
 
@@ -537,13 +537,11 @@ def find_none(reason):
 
 
 def find_taiwanlife(prods, fx):
-    # 商品頁是前端程式畫的，說明書連結要呼叫 portal-api；直接呼叫會被網站防火牆拒絕（Request Rejected），先跳過
-    per, pool, notes = {}, [], {}
-    # 2026-12-12 實測：portal-api 回 Request Rejected、瀏覽器開商品頁也顯示 Not Found；不再重試，避免反覆打被擋的端點
-    reason = "blocked：官網商品資料 API 被網站防火牆拒絕（Request Rejected），商品頁也打不開，說明書連結拿不到"
-    for p in prods:
-        notes[p["id"]] = reason
-    return per, pool, notes
+    # 說明書網址記在 manual_sources.json（商品頁 /product/{類別}/{代碼} 上的 portal-api/File 連結）。
+    # 這裡只寫沒有登錄的原因：投資型的商品頁 2026-12-14 已下架（轉到 /not-found），傳統型依規定沒有說明書。
+    notes = {p["id"]: "官網沒有這張的商品頁（2026-12-14 查：已下架，轉到 Not Found），說明書連結拿不到" if p.get("line") == "inv"
+             else "傳統型商品沒有保險商品說明書" for p in prods}
+    return {}, [], notes
 
 
 FINDERS = {

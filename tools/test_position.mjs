@@ -170,7 +170,7 @@ T("改一個規格看影響：費用、位置、法規都有前後", () => {
 });
 T("改成沒填：不試算，不當 0", () => { const x = P.impact(M, base, P.applyPatch(base, { maint_fee: null }), SC); assert.equal(x.cost.computable, false); assert.deepEqual(x.cost.after, ["maint_fee"]); });
 T("不認識的欄位要報錯", () => assert.throws(() => P.applyPatch(base, { riy10: 1 }), (e) => e.code === "bad_patch"));
-T("T25 結果裡沒有示意或假設的資料", () => { const kinds = new Set(M.records.flatMap((r) => Object.values(r.cells)).map((c) => c.source && c.source.kind).filter(Boolean)); assert.ok(kinds.size); for (const k of kinds) assert.ok(["clause", "prospectus", "registry", "cost"].includes(k), k); assert.ok(!/"(mock|assumption)"/.test(JSON.stringify(P.evaluate(M, base, SC)))); });
+T("T25 結果裡沒有示意或假設的資料", () => { const kinds = new Set(M.records.flatMap((r) => Object.values(r.cells)).map((c) => c.source && c.source.kind).filter(Boolean)); assert.ok(kinds.size); for (const k of kinds) assert.ok(["clause", "prospectus", "registry", "cost", "web"].includes(k), k); assert.ok(!/"(mock|assumption)"/.test(JSON.stringify(P.evaluate(M, base, SC)))); });
 T("AI 的文字：數字要對得上、不能下結論；不過就用模板句", () => {
   const r = P.evaluate(M, base, SC), p = P.explainPayload(r), ok = (t) => P.verifyNarrative(t, p).ok;
   assert.ok(ok(P.templateText(r)), JSON.stringify(P.verifyNarrative(P.templateText(r), p)));

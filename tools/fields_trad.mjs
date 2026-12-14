@@ -410,8 +410,10 @@ function ratio(doc, p, reg) {
 const partly = (reg, l) => uniq(l.map((x) => x.term)).length === 1 && l[0].term != null && uniq(reg.cv.map((r) => r.pay_period)).length > 1;
 /** 應繳保費加計利息後的倍數：S(m) ÷ 已繳期數 */
 const grow = (m, n, I) => { const k = Math.min(m, n || 1); let s = 0; for (let t = 1; t <= k; t++) s += (1 + I) ** (m - t + 1); return s / k; };
+/** 有領現金的（生存金、現金紅利）：要連利息都回本才算，保守一點。have：讀到的欄位，par_dividend_option 有值代表分紅保單 */
+export const paysCash = (p, have) => SURVIVAL.some((x) => x[0].includes(p.id)) || (!!have.par_dividend_option && !/增/.test(have.par_dividend_option.display || ""));
 /** 第幾年拿回本：只用表上印的年度，換回不加計利息的金額；取位誤差 ±0.5 或 ±0.005 個百分點，落在中間的不判定 */
-function paybackOf(x, cash, dec, I) {
+export function paybackOf(x, cash, dec, I) {
   if (x.term == null) return null; let lo = 0, hi = null;
   x.years.forEach((y, i) => { const r = x.v[i]; if (r == null) return; const k = grow(y, x.term, I), up = ((r + dec) / 100) * k, dn = ((r - dec) / 100) * (cash ? 1 : k); if (up < 1 && hi == null) lo = y; if (dn >= 1 && hi == null) hi = y; });
   return hi ? (!lo ? `第 ${hi} 年內` : lo + 1 >= hi ? `第 ${hi} 年` : `第 ${lo + 1}–${hi} 年`) : lo === 20 ? "20 年內未回本" : lo ? `第 ${lo} 年仍未回本` : null;
@@ -420,7 +422,7 @@ const withTerm = (p, reg, l) => l.map((x) => (x.term == null && uniq(reg.cv.map(
 function payback(doc, p, reg) {
   if (!reg || !["par", "savings"].includes(p._layer) || !ratioRate(reg.cost)) return null;
   const l = withTerm(p, reg, costTables(reg.cost)); if (!l.length || l.some((x) => x.term == null)) return null;
-  const opt = parOption(doc, p), cash = SURVIVAL.some((x) => x[0].includes(p.id)) || (p._layer === "par" && !(opt && /增/.test(opt.display)));   // 有領現金的（生存金、現金紅利）：要連利息都回本才算，保守一點
+  const cash = paysCash(p, { par_dividend_option: p._layer === "par" ? parOption(doc, p) || {} : null });
   const by = new Map(); for (const x of l) { const v = paybackOf(x, cash, x.v.some((n) => n % 1) ? 0.005 : 0.5, ratioRate(reg.cost)); by.set(yr(x.term), uniq([...(by.get(yr(x.term)) || []), v])); }
   if ([...by.values()].some((v) => v.length > 1 || !v[0])) return null;
   const e = [...by].map(([k, v]) => [k, v[0]]), same = uniq(e.map((x) => x[1])).length === 1, r = ratio(doc, p, reg);

@@ -221,11 +221,13 @@ CSV（全部有 `is_mock` bool 欄）：
 
 ```
 { "_meta": { generated_by, products, clause_docs, prospectus_docs, counts, trad_products, trad_counts, conflicts: { 編號: [{ key, clause, clause_page, prospectus, prospectus_page }] } },
-  "P400": { 欄位 key: { display, value?, unit?, detail?: [[標籤, 文字]], formula?, rates?: [10 年], plans?: [{ name, rates }], pay?: [[繳費次數, 費率]], cells?, cond?, doc: "clause"｜"prospectus"｜"cost"｜"registry", page?, sec?, basis? } } }
+  "P400": { 欄位 key: { display, value?, unit?, detail?: [[標籤, 文字]], formula?, rates?: [10 年], plans?: [{ name, rates }], pay?: [[繳費次數, 費率]], cells?, cond?, doc: "clause"｜"prospectus"｜"cost"｜"registry"｜"web", page?, sec?, basis?, title?, url?, as_of? } } }
 ```
 
 - 欄位 key 跟比較表的列一樣。沒有這個 key＝文件沒寫、讀不準，或兩份文件不一樣（在 `conflicts`），畫面顯示「條款未載明」。文件寫明不收、不提供的是 `display: "無"`；給付類在條款與說明書都沒有的是 `display: "未提供"`（`value: 0`）；`basis` 是這兩種的依據：`explicit` 文件明寫、`absent_in_full_clause` 完整文件裡沒有這一項。`surrender_schedule` 只存 `rates`／`plans`／`pay`，沒有 `display`，畫面的字由 `js/compare-core.js` `surrenderCell()` 寫。
 - 非投資型（F79）：`doc: "registry"` 是觀測站的法定揭露，`sec` 是分頁號（成本分析等附件在第 1 頁），沒有 `page`；`find` 是那一個分頁裡要標亮的字（已編碼的文字片段，第一個是欄名），`docSrc()` 接成 `insinfo-links.json` 的網址＋`#:~:text=…`；`doc: "cost"`（F89）是觀測站附件「保險商品成本分析」PDF `data/clauses/insinfo/{編號}-cost.pdf`，`page` 是第幾頁；`basis: "absent_in_full_clause"` 在非投資型是完整條款裡沒有這一項給付或選擇權，沒有 `page`，`compare-quotes.json` 也沒有這一格。
+- `doc: "web"`（F93）：商品 DM 或保險公司官網的值，`title` 是來源名稱、`url` 網址、`page` PDF 頁碼、`as_of` 日期；`compare-quotes.json` 沒有這一格，側邊面板放「打開商品 DM」或「打開官網頁面」。`_meta.web_values` 是格數。投資型 `declared_rate` 的 `basis: "absent_in_full_clause"` 是條款與說明書都沒有貨幣帳戶。
+- 來源檔 `data/web-facts.json`：`{ sources: { 編號: { title, url, as_of, read? } }, no_account: [商品編號], facts: { 商品編號: { 欄位 key: { display, value?, detail?, src, page?, override? } } }, examples: { 商品編號: { src, example: { who, term, pay, sa 保額, premium 保費, page, more? }, par?: { y10, y20, low10, low20 身故總額, rates: [最可能, 較低], page, note? }, cv1? 第 1 年解約金, ratio?: { who, term, y: { 年度: 比值% }, rate 計息利率, page } } } }`。`read: true`＝文件沒印日期，`as_of` 是讀取日。`override`：只有條款寫「依公司網站公告」時才換掉。
 - `av_ratio.cells`：`[{ label: "0%", values: [{ year, av 帳戶價值, cv 解約金, paid 累計已繳保費 }] }]`，只有說明書印的情境，年度 1、3、5、10；`cond` 是範例的年齡、性別、保費。
 - `plans`（A／B 型）、`pay`（依繳費次數）用在解約費率不是單一逐年表的商品。
 - `funds`（F88）：連結投資標的的種類，`display` 用「・」連接，只有「共同基金、ETF、全委帳戶、債券、結構型商品、其他（詳見批註條款）」這幾種；`detail` 的「另有」是暫放用的貨幣帳戶，「投資標的清單」是批註條款名稱。`coverage`：投資型只有 `real-data.js` 沒填時才有，是條款封面的給付項目；`code`：富邦、凱基等印在頁首或封面的商品代碼。

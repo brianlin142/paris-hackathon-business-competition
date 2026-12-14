@@ -472,19 +472,27 @@ export function saRule(doc, p) {
     for (const [n, pi, li] of doc.seg) { if (n < h.b || n > h.b + 600) continue; const l = doc.pages[pi].split("\n")[li].trim(), m = l.match(/^41~45\s*歲\s+(\d+)\s+(\d+)\s+(\d+)\s+(\d+)$/); if (m) { const r = m.slice(1).map(Number); return { a: n, b: n + l.replace(/\s+/g, "").length, v: r, value: r[0], display: `年化目標保費×${r[0]}–${r[1]}（45 歲男）`, detail: [["41–45 歲男", `${r[0]}–${r[1]} 倍`], ["41–45 歲女", `${r[2]}–${r[3]} 倍`]] }; } }
     return null;
   }
+  if ((h = doc.find(/投保年齡基本保額(?:\(甲型\)基本保額\(戊型\)|甲型戊型)?(?=(?:1\d歲~)?30歲≧\((第一期|躉繳)保險費-保費費用\))/)) || (h = doc.find(/基本保額投保年齡甲型戊型(?=(?:1\d歲~)?30歲≧\((第一期|躉繳)保險費-保費費用\))/))) {   // 台灣人壽：（保費 − 保費費用）× 倍數，甲型、戊型兩欄（乘號在 PDF 裡是私用區字元）
+    const s = doc.t.slice(h.b, h.b + 900), two = /戊型/.test(h.m[0]), got = [...s.matchAll(/(?:(\d\d)歲~)?(\d\d)歲((?:[≧=]\((?:第一期|躉繳)保險費-保費費用\)[^\d]?\d\.\d\d)+)/g)], ages = [], rows = [];
+    for (const m of got) { const k = [...m[3].matchAll(/([≧=])\([^)]*\)[^\d]?(\d\.\d\d)/g)].map((x) => [x[1], +x[2]]); if (+m[2] <= 60 && k.length !== (two ? 2 : 1)) return null; ages.push(m[1] ? `${m[1]}–${m[2]} 歲` : `${m[2]} 歲`); rows.push(k); }
+    const i = ages.indexOf("41–50 歲"), base = h.m[1] === "躉繳" ? "躉繳保費" : "首期保費"; if (i < 0 || (two && rows[i][0][1] !== rows[i][1][1])) return null;
+    const last = got[got.length - 1], top = doc.find(/每張保單之保額不得超過該張保單累計所繳保險費之(\d+)倍/, h.b, h.b + 1500), say = (x) => `${x[0] === "=" ? "＝" : "≥"} ${x[1]}`;
+    return { a: h.a, b: h.b + last.index + last[0].length, v: [...rows.map((x) => x.map((y) => y[1])), top && +top.m[1]], value: rows[i][0][1], display: `${base}×${rows[i][0][1]} 起${top ? `，最高 ${top.m[1]} 倍` : ""}（41–50 歲）`,
+      detail: [["計算基礎", `${base} − 保費費用`], ...ages.map((g, j) => [g, two && rows[j].length === 2 && rows[j][0].join() !== rows[j][1].join() ? `甲型 ${say(rows[j][0])}／戊型 ${say(rows[j][1])}` : say(rows[j][0])])] };
+  }
   if ((h = doc.find(/基本保額:係指各期已繳納的保險費總額扣除所有部分提領帳戶金額之餘額,乘上要保人於要保書中所指定之百分比或倍數。/))) return { a: h.a, b: h.b, v: null, value: null, display: "（已繳−提領）×要保書指定倍數" };
   return null;
 }
 /** 外幣商品的計價幣別（real-data 只寫 FX 時用）：約定外幣的定義，或條款列出的各幣別提領下限 → { a, b, v:[幣別…] } */
 export function currencies(doc, p) {
-  const c = docCurrency(doc); if (c) return { ...c, display: c.v.join("／") };
+  const c = docCurrency(doc); if (c && !(c.v.length === 1 && c.v[0] === "TWD")) return { ...c, display: c.v.join("／") };
   const w = withdrawalMin(doc, { ...p, cur: "USD" }); if (!w || /等值/.test(w.display) || w.v[0].some((x) => x[0] === "TWD")) return null;
   const v = w.v[0].map((x) => x[0]); return { a: w.a, b: w.b, v, display: v.join("／") };
 }
 /** 範例停效年齡：說明書印出「報酬率 X% 時，N 歲停止效力」的最差情境；甲型、乙型範例各一組 */
 export function lapseAge(doc, p) {
   if (isVA(p) || doc.kind !== "prospectus") return null;
-  const hs = doc.all(/在假設投資報酬率([+-]?\d+)%的情形下,此保單將於被保險人(?:到達)?(\d+)歲時,因保單帳戶價值不足/); if (!hs.length) return lapseInTable(doc);
+  const hs = doc.all(/在假設投資報酬率([+-]?\d+)%的情形下,此保單將於被保險人(?:到達)?(\d+)歲時,因保單帳戶價值不足/); if (!hs.length) return lapseInTable(doc) || lapsePrinted(doc);
   const sets = []; for (const h of hs) { const r = +h.m[1], last = sets[sets.length - 1]; if (!last || r >= last[last.length - 1].r) sets.push([]); sets[sets.length - 1].push({ r, age: +h.m[2], h }); }   // 報酬率由高到低；又變高就是下一組範例
   const kind = (s) => { const t = doc.t.slice(Math.max(0, s[0].h.a - 6000), s[0].h.a), m = [...t.matchAll(/(甲|乙)型範例/g)].pop(); return m ? m[1] + "型" : null; }, ks = sets.map(kind);
   if (sets.length > 2 || ks.some((k) => !k) || new Set(ks).size !== ks.length) return null;
@@ -503,6 +511,19 @@ function lapseInTable(doc) {
       detail: seen.slice().reverse().map((x) => [sg(x.h), `第 ${x.prev} 年（${x.age - (x.y - x.prev)} 歲）有效，第 ${x.y} 年（${x.age} 歲）已停效`]) };
   }
   return null;
+}
+/** 一個報酬率一張表（台灣人壽、國泰），或一張表放兩個報酬率（凱基，只看最右邊的負報酬率）。台灣人壽停效的年度整排印「停效」「失效」；
+ *  國泰、凱基印「-」：帳戶價值、身故給付、解約金都沒有了，寫「已歸零」。只看第一組範例（報酬率又變高就是下一組） */
+function lapsePrinted(doc) {
+  const set = []; for (const t of illustrationTables(doc)) { const hs = scenarioHeads(t.head); if (!hs.length) continue; const r = hs[hs.length - 1]; if (set.length && r >= set[set.length - 1].r) break; set.push({ r, t, one: new Set(hs).size === 1 }); }
+  const z = set[set.length - 1]; if (set.length < 2 || !(z.r < 0)) return null;
+  const word = (r) => (r.slice(-2).some((x) => /^[停失]效$/.test(x)) ? "已停效" : r.length >= 6 && r.slice(-3).every((x) => /^-+$/.test(x)) ? "已歸零" : null), sg = (r) => (r > 0 ? "+" : r < 0 ? "−" : "") + Math.abs(r) + "%";
+  const look = ({ r, t }) => { const ys = [...t.rows.keys()], y = ys.find((k) => word(t.rows.get(k))), prev = y && ys[ys.indexOf(y) - 1], end = ys[ys.length - 1]; return { r, t, y, prev, word: y && word(t.rows.get(y)), age: +t.rows.get(y || end)[1], end }; };
+  const all = (set.every((x) => x.one) ? set : [z]).map(look), w = all[all.length - 1]; if (!w.y || !w.prev) return null;
+  const tail = w.word === "已停效" ? "[停失]效" : "-\\s*$", seg = doc.seg.find(([k, pi, li]) => k > w.t.a && new RegExp(`^\\s*${w.y}\\s+${w.age}\\s.*${tail}`).test(doc.pages[pi].split("\n")[li])); if (!seg) return null;
+  const type = ([...doc.t.slice(Math.max(0, set[0].t.a - 1200), set[0].t.a).matchAll(/(?:保險型態(?:之選擇|選擇)?為?|基本保額|投保|[(]|^)([甲乙丙丁戊])型/g)].pop() || [])[1];
+  return { a: seg[0], b: seg[0] + doc.pages[seg[1]].split("\n")[seg[2]].replace(/\s+/g, "").length, v: all.map((x) => [x.r, x.y ? x.age : null]), value: null, display: `${sg(w.r)}：${type ? type + "型 " : ""}${w.age} 歲${w.word}`,
+    detail: all.slice().reverse().map((x) => [sg(x.r), x.y ? `第 ${x.prev} 年（${x.age - (x.y - x.prev)} 歲）有效，第 ${x.y} 年（${x.age} 歲）${x.word}` : `表列到第 ${x.end} 年（${x.age} 歲）仍有效`]) };
 }
 /** 富邦每頁頁首的「商品代號:VAUF」（其他公司的代碼在條款檔名，js/compare-core.js codeOf） */
 export function productCode(doc, p) {

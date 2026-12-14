@@ -191,6 +191,7 @@
   /** 文件抓到的值（data/compare-fields.json）的來源：條款或說明書、第幾頁 */
   function docSrc(c, at) {
     if (at.doc === "registry") return source("clause", "保險業公開資訊觀測站", { url: registryUrl(c.registry, at), as_of: filedOn(c), doc: "registry" });
+    if (at.doc === "web") return Object.assign(source("clause", at.title, { url: at.page && /\.pdf($|\?)/i.test(at.url) ? pageUrl(at.url, at.page) : at.url, page: at.page, as_of: at.as_of }), { web: true });   // 商品 DM、保險公司官網（F93）
     if (at.doc === "cost") return source("clause", "保險業公開資訊觀測站・保險商品成本分析", { url: pageUrl(`data/clauses/insinfo/${c.p.id}-cost.pdf`, at.page), page: at.page, as_of: filedOn(c), doc: "cost" });
     const pros = at.doc === "prospectus", url = pros ? c.pros && c.pros.url : c.src || c.registryPdf;
     const s = source("clause", `${coName(c.p.co)}${pros ? "商品說明書" : "商品條款"}`, { url: pageUrl(url, at.page), page: at.page, as_of: pros ? issueDate(c.pros && c.pros.issue) : lastVer(c.p) || filedOn(c), doc: at.doc || "clause" });
@@ -207,7 +208,7 @@
   /** 「條款未載明」：帶查過哪些文件；兩份文件寫的不一樣時帶兩邊的原文值與頁碼 */
   function missCell(c, key, unit) {
     const m = missingCell(unit, c.base), x = c.conflicts.find((y) => y.key === key);
-    m.checked = [((c.clause && !["no_text", "not_pdf"].includes(c.clause.status)) || (c.registryPdf && c.fields)) && "商品條款", c.pros && "商品說明書", c.registryPdf && c.fields && c.p.line !== "inv" && "保險業公開資訊觀測站"].filter(Boolean);
+    m.checked = [((c.clause && !["no_text", "not_pdf"].includes(c.clause.status)) || (c.registryPdf && c.fields)) && "商品條款", c.pros && "商品說明書", (c.registryPdf || c.registry) && c.fields && c.p.line !== "inv" && "保險業公開資訊觀測站"].filter(Boolean);
     if (x) m.conflict = x;
     return m;
   }
@@ -302,14 +303,14 @@
     row("std_premium", "年繳保費", { na: (p) => ["inv", "annuity"].includes(layerOf(p)), skip: (env) => env.only === "mortgage" }),   // 房貸壽險自己一組時改放在專屬層（每百萬保額，緊貼給付項目）
     row("status", "銷售狀態", { cell: (p, c) => textCell(p.status, c.base) }),
     row("launch", "本版上市日", { cell: launchCell }),
-    row("banks", "上架銀行", { cell: (p, c) => textCell((p.banks || []).join("、"), c.shelf) }),
+    row("banks", "上架銀行", { cell: (p, c) => { const m = textCell((p.banks || []).join("、"), c.shelf); return m.missing && fieldOf(c, "banks") ? fieldCell(c, "banks") : m; } }),
   ] };
   const R_ = {   // 好幾層共用的列：同一個 key 同一個寫法
     front_fee: row("front_fee", "保費費用", { unit: "%", better: "low", cell: (p, c) => orOld(c, "front_fee", { unit: "%" }, () => numCell(p.premCharge, "front_fee", c, "%", c.base)) }),
     surrender: row("surrender_schedule", "解約費率", { unit: "%", yearly: true, better: "low", cell: surrenderCell }),
     withdrawal: row("withdrawal", "部分提領", { cell: (p, c) => orOld(c, "withdrawal", {}, () => yesCell(p.feat && p.feat.wd, "有", c.base)) }),
     loan: row("loan_ratio", "保單借款成數", { unit: "%" }),
-    declared: row("declared_rate", "宣告利率", { unit: "%", better: "high", cell: (p, c) => { const m = numCell(p.declared, "declared_rate", c, "%", rateSrc(p)); return m.missing ? missCell(c, "declared_rate", "%") : Object.assign(m, p.declaredMonth ? { detail: [["公告月份", p.declaredMonth]] } : {}); } }),
+    declared: row("declared_rate", "宣告利率", { unit: "%", better: "high", cell: (p, c) => { const m = numCell(p.declared, "declared_rate", c, "%", rateSrc(p)); return m.missing ? fieldCell(c, "declared_rate", { unit: "%" }) : Object.assign(m, p.declaredMonth ? { detail: [["公告月份", p.declaredMonth]] } : {}); } }),
     payback: row("payback_year", "保本年", {}),
     predetermined: row("predetermined_rate", "預定利率", { unit: "%" }),
     loading: row("loading_rate", "預定附加費用率", { unit: "%" }),
@@ -669,7 +670,7 @@
   const has = (s) => (/^(無|未提供)$/.test(s) ? "無" : "有");
   const listBy = (key, f) => { const g = (p, d) => { const x = d && d.fields && d.fields[p.id] && d.fields[p.id][key]; return x ? [...new Set(f(x.display || "", p))] : []; }; return { text: (p, d) => g(p, d).join("、") || null, same: (p, b, d) => overlap(g(p, d), g(b, d)) }; };   // 一張有好幾種（繳費年期、保本年）：有一種一樣就算
   const minTier = (s) => {   // 最低保費分級：金額相近的才比得到；每月、每年的照原文
-    const m = s.match(/^(?:目標 |定期 )?(NT\$|USD )([\d,.]+)(萬?)(?: 等值)?$/); if (!m) return s || null;
+    const m = s.match(/^(?:目標 |定期 |第一期 |躉繳 |年繳保費 )?(NT\$|USD )([\d,.]+)(萬?)(?: 等值)?$/); if (!m) return s || null;
     const n = Number(m[2].replace(/,/g, "")) * (m[3] ? 1e4 : 1);
     return m[1] === "NT$" ? (n <= 1e5 ? "NT$10萬以內" : n <= 3e5 ? "NT$10萬–30萬" : "超過 NT$30萬") : n <= 5000 ? "USD 5,000 以內" : n <= 1e4 ? "USD 5,000–1萬" : "超過 USD 1萬";
   };
@@ -716,7 +717,7 @@
     ]),
     G("利率與紅利", [
       A("predetermined_rate", "預定利率", listBy("predetermined_rate", (s) => s.match(/[\d.]+%/g) || [])),
-      A("declared", "宣告利率", eqBy((p) => (p.declared == null ? null : `${p.declared}%`))),
+      A("declared", "宣告利率", eqBy((p, d) => { const x = d && d.fields && d.fields[p.id] && d.fields[p.id].declared_rate, v = p.declared == null && p.line !== "inv" && x ? x.value : p.declared; return v == null ? null : `${v}%`; })),
       A("payback_year", "保本年", listBy("payback_year", (s) => s.match(/第 [\d–]+ 年內|第 \d+–\d+ 年|第 \d+ 年仍未回本|\d+ 年內未回本/g) || [])),
       A("dividend_option", "增值回饋分享金給付方式", byField("dividend_option", asIs)),
       A("par_style", "紅利型態", byField("par_style", asIs)),

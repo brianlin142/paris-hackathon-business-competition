@@ -79,6 +79,8 @@
     const head = parts[0], tail = parts.slice(1).map((x) => t(x)).join("");
     let m = head.match(/^(.+?)商品條款$/); if (m) return `${window.I18N.d(m[1])} policy terms${tail}`;
     m = head.match(/^(.+?)官網宣告利率$/); if (m) return `${window.I18N.d(m[1])} official declared rate${tail}`;
+    m = head.match(/^(.+?)(?:官網|網站)的商品 DM$/); if (m) return `Product brochure on the ${window.I18N.d(m[1])} website`;
+    m = head.match(/^(.+?)官網(商品頁|資金停泊帳戶宣告利率|各年度分紅宣告|保單紅利說明)$/); if (m) return `${window.I18N.d(m[1])} official website: ${{ 商品頁: "product page", 資金停泊帳戶宣告利率: "cash account declared rates", 各年度分紅宣告: "dividend declarations", 保單紅利說明: "policy dividend notes" }[m[2]]}`;
     return t(head) + tail;
   };
   const simText = (s) => (curLang() === "en" && window.I18N ? window.I18N.d(s) : s);
@@ -496,7 +498,7 @@
       ...(has && c.formula ? [[t("計算公式"), `<span data-i18n-skip>${esc(tv(c.formula))}</span>`]] : []),
       ...(c.na ? [] : (c.detail || []).map(([a, b]) => [`<span data-i18n-skip>${esc(tv(a))}</span>`, val(b)])),
       ...(c.conflict ? [[t("兩份文件不一致"), [["clause", c.conflict.clause, c.conflict.clause_page], ["prospectus", c.conflict.prospectus, c.conflict.prospectus_page]].map(([d, x, n]) => `<div>${t(DOC[d])}${n ? `　p.${esc(String(n))}` : ""}：${val(x)}</div>`).join("")]] : []),
-      ...(c.basis === "absent_in_full_clause" ? [[t("判斷依據"), esc(t(p.line === "inv" ? "條款與商品說明書都沒有這項給付" : "完整條款裡沒有這一項"))]] : []),
+      ...(c.basis === "absent_in_full_clause" ? [[t("判斷依據"), esc(t(key === "declared_rate" ? "條款與商品說明書都沒有貨幣帳戶" : p.line === "inv" ? "條款與商品說明書都沒有這項給付" : "完整條款裡沒有這一項"))]] : []),
       ...(c.missing && c.checked ? [[t("查過的文件"), c.checked.length ? c.checked.map((x) => esc(t(x))).join("、") : esc(t("尚未收錄文件"))]] : []),
       ...(has || k === "ai" ? [
         [t("來源類別"), `<span class="cx-kind k-${k}">${esc(t(s.kind_label))}</span>`],
@@ -508,7 +510,7 @@
     const docName = s.doc === "prospectus" ? "說明書" : s.doc === "cost" ? "保險商品成本分析" : "條款";
     // 側邊面板不放「打開 PDF」按鈕，也不印原文段落（使用者 2026-12-12 要求）：有原文的只放一個連結，點了在網站裡的檢視器開到那一頁，用螢光筆畫出那個數字或關鍵詞（F69、F80）
     // 只印在觀測站網頁上的值（doc "registry"）沒有 PDF 可以開：另開觀測站那一個分頁，停在那一列並標亮（F89）
-    const reg = s.doc === "registry", none = (reg && !s.url) || (c.basis === "absent_in_full_clause" && !s.hl), link = s.excerpt && !none ? srcLink(reg ? "觀測站原文" : s.doc === "prospectus" ? "說明書原文" : s.doc === "cost" ? "成本分析原文" : "條款原文") : "";
+    const reg = s.doc === "registry", none = (reg && !s.url) || (c.basis === "absent_in_full_clause" && !s.hl), link = s.web && s.url ? srcLink(/DM$/.test(s.label) ? "打開商品 DM" : "打開官網頁面") : s.excerpt && !none ? srcLink(reg ? "觀測站原文" : s.doc === "prospectus" ? "說明書原文" : s.doc === "cost" ? "成本分析原文" : "條款原文") : "";
     const pdfArgs = { pid, doc: s.doc || "clause", page: s.page, url: s.url, name: `${t(docName)}｜${p.name}` };
     R.openSheet({ title, cls: "cx-sheet", body: `
       <div class="cx-big ${String(c.display).length > 14 ? "long" : ""} ${k === "mock" || k === "assumption" ? "k-soft" : ""}">${has ? `<span data-i18n-skip>${esc(tv(c.display))}</span>${c.tag ? `<span class="cx-tag cx-sc">${esc(c.tag)}</span>` : ""}` : `<span class="cx-miss">${esc(t(c.display))}</span>`}${fmtTag(k)}</div>
@@ -516,7 +518,7 @@
       <div class="cx-src" id="cxSrc">${link}</div>`,
       mount: (el) => {
         const box = el.querySelector("#cxSrc");
-        if (link && reg) { box.firstElementChild.onclick = () => window.open(s.url, "_blank", "noopener"); return; }   // 要 noopener：瀏覽器才會捲到網址指定的字
+        if (link && (reg || s.web)) { box.firstElementChild.onclick = () => window.open(s.url, "_blank", "noopener"); return; }   // 要 noopener：瀏覽器才會捲到網址指定的字
         if (link) loadPdf(pid, pdfArgs.doc, s.url).then((d) => d.getPage(Math.min(s.page || 1, d.numPages))).catch(() => {});   // 面板一開就先讀，點連結時多半已經好了（F78）
         if (link) box.firstElementChild.onclick = () => openPdf(Object.assign({}, pdfArgs, { hl: (sub && s.sub && s.sub[sub.id]) || s.hl, find: k === "ai" ? s.excerpt : null, want: k === "ai" && has ? c.display : "" }));
         else if (!none) kbLink(box, p, row);   // 「未提供」是全文都沒有：沒有哪一句可以給

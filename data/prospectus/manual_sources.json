@@ -1,0 +1,184 @@
+{
+ "_說明": "人工查到的說明書網址；scripts/fetch_prospectus.py 會優先用這裡的 urls。台灣人壽的商品頁 https://www.taiwanlife.com/product/{類別}/{商品代碼} 可以直接讀，頁面上有說明書與條款的檔案連結（2026-12-14 查到 19 張；其餘 22 張投資型的商品頁當天已下架）。法巴 8 張（P436 等）在投資型商品專區沒有連結，網址由商品代碼推得（F76）。",
+ "P635": {
+  "urls": [
+   "https://www.taiwanlife.com/portal-api/File/22998"
+  ],
+  "source_page": "https://www.taiwanlife.com/product/23/NIFA2701",
+  "code": "NIFA2701"
+ },
+ "P640": {
+  "urls": [
+   "https://www.taiwanlife.com/portal-api/File/25971"
+  ],
+  "source_page": "https://www.taiwanlife.com/product/22/NITA2801",
+  "code": "NITA2801"
+ },
+ "P652": {
+  "urls": [
+   "https://www.taiwanlife.com/portal-api/File/25724"
+  ],
+  "source_page": "https://www.taiwanlife.com/product/20/NITU2201",
+  "code": "NITU2201"
+ },
+ "P655": {
+  "urls": [
+   "https://www.taiwanlife.com/portal-api/File/23289"
+  ],
+  "source_page": "https://www.taiwanlife.com/product/23/NIFA3101",
+  "code": "NIFA3101"
+ },
+ "P656": {
+  "urls": [
+   "https://www.taiwanlife.com/portal-api/File/23113"
+  ],
+  "source_page": "https://www.taiwanlife.com/product/21/NIFU2201",
+  "code": "NIFU2201"
+ },
+ "P657": {
+  "urls": [
+   "https://www.taiwanlife.com/portal-api/File/23307"
+  ],
+  "source_page": "https://www.taiwanlife.com/product/22/NITA2701",
+  "code": "NITA2701"
+ },
+ "P658": {
+  "urls": [
+   "https://www.taiwanlife.com/portal-api/File/23081"
+  ],
+  "source_page": "https://www.taiwanlife.com/product/20/NITU2101",
+  "code": "NITU2101"
+ },
+ "P659": {
+  "urls": [
+   "https://www.taiwanlife.com/portal-api/File/21452"
+  ],
+  "source_page": "https://www.taiwanlife.com/product/23/NIFA2801",
+  "code": "NIFA2801"
+ },
+ "P660": {
+  "urls": [
+   "https://www.taiwanlife.com/portal-api/File/21543"
+  ],
+  "source_page": "https://www.taiwanlife.com/product/21/NIFU1901",
+  "code": "NIFU1901"
+ },
+ "P661": {
+  "urls": [
+   "https://www.taiwanlife.com/portal-api/File/21453"
+  ],
+  "source_page": "https://www.taiwanlife.com/product/22/NITA2401",
+  "code": "NITA2401"
+ },
+ "P662": {
+  "urls": [
+   "https://www.taiwanlife.com/portal-api/File/21542"
+  ],
+  "source_page": "https://www.taiwanlife.com/product/20/NITU1801",
+  "code": "NITU1801"
+ },
+ "P663": {
+  "urls": [
+   "https://www.taiwanlife.com/portal-api/File/25505"
+  ],
+  "source_page": "https://www.taiwanlife.com/product/23/NIFA3201",
+  "code": "NIFA3201"
+ },
+ "P664": {
+  "urls": [
+   "https://www.taiwanlife.com/portal-api/File/25516"
+  ],
+  "source_page": "https://www.taiwanlife.com/product/21/NIFU2301",
+  "code": "NIFU2301"
+ },
+ "P665": {
+  "urls": [
+   "https://www.taiwanlife.com/portal-api/File/25507"
+  ],
+  "source_page": "https://www.taiwanlife.com/product/22/NITA2901",
+  "code": "NITA2901"
+ },
+ "P666": {
+  "urls": [
+   "https://www.taiwanlife.com/portal-api/File/25529"
+  ],
+  "source_page": "https://www.taiwanlife.com/product/20/NITU2301",
+  "code": "NITU2301"
+ },
+ "P672": {
+  "urls": [
+   "https://www.taiwanlife.com/portal-api/File/23247"
+  ],
+  "source_page": "https://www.taiwanlife.com/product/23/NIFA3001",
+  "code": "NIFA3001"
+ },
+ "P673": {
+  "urls": [
+   "https://www.taiwanlife.com/portal-api/File/23245"
+  ],
+  "source_page": "https://www.taiwanlife.com/product/21/NIFU2101",
+  "code": "NIFU2101"
+ },
+ "P674": {
+  "urls": [
+   "https://www.taiwanlife.com/portal-api/File/23246"
+  ],
+  "source_page": "https://www.taiwanlife.com/product/22/NITA2601",
+  "code": "NITA2601"
+ },
+ "P675": {
+  "urls": [
+   "https://www.taiwanlife.com/portal-api/File/23244"
+  ],
+  "source_page": "https://www.taiwanlife.com/product/20/NITU2001",
+  "code": "NITU2001"
+ },
+ "P436": {
+  "urls": [
+   "https://life.cardif.com.tw/documents/418719/461863/Vie_SPM_XAN0079.pdf"
+  ],
+  "source_page": "https://life.cardif.com.tw/a211"
+ },
+ "P437": {
+  "urls": [
+   "https://life.cardif.com.tw/documents/418719/461863/Vie_SPM_UAN0079.pdf"
+  ],
+  "source_page": "https://life.cardif.com.tw/a211"
+ },
+ "P446": {
+  "urls": [
+   "https://life.cardif.com.tw/documents/418719/461863/Vie_SPM_XL0076.pdf"
+  ],
+  "source_page": "https://life.cardif.com.tw/a211"
+ },
+ "P447": {
+  "urls": [
+   "https://life.cardif.com.tw/documents/418719/461863/Vie_SPM_UL0076.pdf"
+  ],
+  "source_page": "https://life.cardif.com.tw/a211"
+ },
+ "P514": {
+  "urls": [
+   "https://life.cardif.com.tw/documents/418719/461863/Vie_SPM_XA0073.pdf"
+  ],
+  "source_page": "https://life.cardif.com.tw/a211"
+ },
+ "P515": {
+  "urls": [
+   "https://life.cardif.com.tw/documents/418719/461863/Vie_SPM_XL0073.pdf"
+  ],
+  "source_page": "https://life.cardif.com.tw/a211"
+ },
+ "P516": {
+  "urls": [
+   "https://life.cardif.com.tw/documents/418719/461863/Vie_SPM_UA0073.pdf"
+  ],
+  "source_page": "https://life.cardif.com.tw/a211"
+ },
+ "P517": {
+  "urls": [
+   "https://life.cardif.com.tw/documents/418719/461863/Vie_SPM_UL0073.pdf"
+  ],
+  "source_page": "https://life.cardif.com.tw/a211"
+ }
+}

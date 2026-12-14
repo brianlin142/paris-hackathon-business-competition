@@ -71,6 +71,7 @@
 | `data/clauses/clauses.json` | 給比較表讀的條款資料 `{商品編號: {url, status, pages, surrender, admin, pageOf}}` | 格式見 `data.md` 3.10；網頁（`js/api.js`）與 agent（`api/_agent/data.js`）都讀 |
 | `data/clauses/quotes.json` | 比較表其他條款欄位的原文段落與螢光筆位置 `{商品編號: {欄位 key: {doc?, page, excerpt, hl?}}}`（F71） | 格式見 `data.md` 3.10；只有網頁（`js/api.js` `compareQuotes`）讀 |
 | `data/compare-fields.json` | 比較表的值（條款、說明書、觀測站抓的，每個值帶文件與頁碼或分頁；F76、F79） | 格式見 `data.md` 3.11；`tools/extract_fields.mjs` 產生，不手改；網頁（`js/api.js`）與 agent（`api/_agent/data.js`）都讀 |
+| `data/web-facts.json` | 商品 DM 與保險公司官網補的值（F93） | 格式見 `data.md` 3.11；人工整理、對過原文才寫進來；只有 `tools/extract_fields.mjs` 讀 |
 | `data/positioning-fees.json` | 投資型的完整費用級距（保費費用、帳戶管理費、維護費、加值給付；F90） | 格式見 `data.md` 3.13；`tools/build_positioning.mjs` 產生，不手改；網頁（`js/api.js` `position*`）讀 |
 | `data/compare-quotes.json` | 上面每個值的原文段落與螢光筆位置（F76、F80） | 格式見 `data.md` 3.11；只有網頁（`js/api.js` `compareQuotes`）讀，優先於 `data/clauses/quotes.json` |
 | `data/clauses/text.json.br` | 條款全文（F72；`tools/clause_text.mjs` 產生） | 格式見 `data.md` 3.10；只有 agent（`api/_agent/clauses.js`）讀 |
@@ -83,6 +84,7 @@
 | `data/prospectus/` | 商品說明書資料庫（`scripts/fetch_prospectus.py` 產生） | `pdf/`、`prospectus.db`、`cache/` 不進 git |
 | `data/prospectus/README.md` | 欄位說明、怎麼重建、每家公司覆蓋率、找不到的原因 | |
 | `data/prospectus/prospectus.json` | 給前端讀的索引 `{商品編號: {url, file, issue, filing, pages, status, note?, pageOf}}` | `status`：`ok`／`not_found`／`error`；`pageOf`：`{比較表欄位key: 說明書頁碼}` |
+| `data/prospectus/manual_sources.json` | 人工找到的說明書網址 `{編號: {urls, source_page, code}}`（F93） | `scripts/fetch_prospectus.py` 先試這裡的網址 |
 | `data/prospectus/insinfo.json` | 觀測站索引：每個商品的代碼、狀態、核准日期、分頁、附件（F77） | `scripts/fetch_insinfo.py` 寫；格式見 `data/prospectus/README.md` |
 | `data/clauses/insinfo.json` | 觀測站條款 PDF 索引 `{商品編號: 路徑}`（F77） | `scripts/fetch_insinfo.py --publish-clauses` 寫；`js/api.js` `compareDocs` 與 `api/_agent/data.js` `docs()` 讀，傳給 `docs.registryPdf`；`tools/extract_fields.mjs` 也讀這些 PDF（F79；官網條款抓不下來的富邦投資型 19 張也用這裡的，F88） |
 | `data/clauses/insinfo/` | [整批] 沒有官網條款（或官網條款抓不下來，F88）的商品的條款 PDF，`{商品編號}.pdf`，與「保險商品成本分析」附件 `{商品編號}-cost.pdf`（F89），來源是保險業公開資訊觀測站（F77） | 網站靜態提供，欄頭「開啟條款原文」直接開 |
@@ -100,6 +102,7 @@
 | `docs/plan-部署改回Brian.md` | F33–F35 的計畫：程式、文件、要 Brian 在控制台做的事、限制 | 2026-11-27 |
 | `docs/plan-知識庫與Agent.md` | F36–F51 的計畫：進度、已驗證的前提、各階段要新增的檔案、測試、工程預設、要 Brian 做的事 | 2026-11-27；F36 已完成 |
 | `docs/plan-部署到ballast-server.md` | F52–F57 的計畫：進度、已確認的前提（ballast 伺服器文件、登入不用 cookie、上傳沒有回呼、本機 Docker 實測）、做法、第一次部署 | 2026-12-02 |
+| `docs/plan-資料補齊.md` | F93 的缺口清單：補了什麼、還缺什麼、為什麼、去哪裡拿 | 2026-12-15；376 張商品的資料完整程度 |
 | `docs/plan-比較表.md` | F58–F67 的計畫：步驟與進度、共用核心的資料模型、資料來源與類別、break-even 與取位的工程預設、spec 9 個待確認的工程預設、測試 CP01–CP10、限制 | 2026-12-11 |
 | `docs/plan-相似商品工作台.md` | 相似商品工作台（F72）的計畫與決定 | |
 | `docs/plan-條款檢索.md` | PDF 轉資料與條款檢索（F81–F85）的計畫、決定與評測 | |
@@ -141,8 +144,8 @@
 |---|---|---|
 | `scripts/` | 文件檢查、伺服器版的更新腳本、商品說明書下載 | |
 | `scripts/server_update.sh` | 伺服器版的更新（F54）：`scripts/server_update.sh [--no-pull]` | 在伺服器的 `~/product-intel-radar` 執行：等 Docker → `git pull --ff-only`（`--no-pull` 跳過）→ `export GIT_COMMIT_SHA` → `docker compose -f deploy/server/compose.yml build`（失敗時舊容器照常跑）→ `up -d` → 等 `running healthy`（`HEALTHY_WAIT_SECONDS` 120，工程預設）→ 打 `http://127.0.0.1:3200/api/ai` 確認版本等於這次的 commit；log `/tmp/product-intel-radar-server.log`；不印 `.env` |
-| `scripts/fetch_prospectus.py` | 商品說明書資料庫：`python3 scripts/fetch_prospectus.py [--co cardif,…] [--refresh] [--reindex] [--build-only]` | 讀 `real-data.js` 的 `products`，條款網址缺的用 `js/data-fixes.js` 的 `SRC` 補；各公司 finder（`find_cardif`：a211 系列頁的 `Vie_SPM_{代碼}.pdf`；`find_cathay`：商品頁的 `{代碼}_instruction.pdf`；`find_fubon`：公開資訊清單取商品代號→商品頁「保險商品說明書下載」；`find_kgi`：商品頁「商品說明書」＝`copy-of-copy-of-clause/`；`find_taiwanlife`：API 被防火牆擋，記 blocked）；同網域間隔 2 秒、`robots.txt`、網頁快取 7 天；`pdftotext` 抽每頁文字，用前兩頁核對商品名稱、抽發行年月與文號；寫 `data/prospectus/prospectus.db`、`prospectus.json`（`pageOf` 依 `field_keywords.json` 預先算）；只用標準函式庫＋poppler |
-| `scripts/fetch_insinfo.py` | 保險業公開資訊觀測站：`python3 scripts/fetch_insinfo.py [--co aia,…] [--only-match] [--no-files] [--all-files] [--publish-clauses] [--publish-costs [--converted <資料夾>]] [--refresh] [--build-only]` | 共用 `fetch_prospectus.py` 的 `load_products`、`open_db`、`pdf_pages`；用名稱比對找商品代碼（`find_product`，對不到記 `not_found`／`ambiguous`）→ 七個分頁寫進 `prospectus.db` 的 `insinfo_*` 表 → 附件；間隔 1.1 秒，網站拒絕就停；輸出 `insinfo.json`、`insinfo-links.json` |
+| `scripts/fetch_prospectus.py` | 商品說明書資料庫：`python3 scripts/fetch_prospectus.py [--co cardif,…] [--refresh] [--reindex] [--build-only]` | 讀 `real-data.js` 的 `products`，條款網址缺的用 `js/data-fixes.js` 的 `SRC` 補；各公司 finder（`find_cardif`：a211 系列頁的 `Vie_SPM_{代碼}.pdf`；`find_cathay`：商品頁的 `{代碼}_instruction.pdf`；`find_fubon`：公開資訊清單取商品代號→商品頁「保險商品說明書下載」；`find_kgi`：商品頁「商品說明書」＝`copy-of-copy-of-clause/`；`find_taiwanlife`：用 `manual_sources.json` 的網址，沒有的記官網已下架）；同網域間隔 2 秒、`robots.txt`、網頁快取 7 天；`pdftotext` 抽每頁文字，用前兩頁核對商品名稱、抽發行年月與文號；寫 `data/prospectus/prospectus.db`、`prospectus.json`（`pageOf` 依 `field_keywords.json` 預先算）；只用標準函式庫＋poppler |
+| `scripts/fetch_insinfo.py` | 保險業公開資訊觀測站：`python3 scripts/fetch_insinfo.py [--co aia,…] [--only-match] [--no-files] [--all-files] [--publish-clauses] [--publish-costs [--converted <資料夾>]] [--refresh] [--build-only]` | 共用 `fetch_prospectus.py` 的 `load_products`、`open_db`、`pdf_pages`；用名稱比對找商品代碼（`find_product`，對不到記 `not_found`／`ambiguous`；名稱不同、人工確認是同一張的在 `SAME`）→ 七個分頁寫進 `prospectus.db` 的 `insinfo_*` 表 → 附件；間隔 1.1 秒，網站拒絕就停；同一個商品代碼的檔案共用（`shared_file()`）；回「檔案不存在」的記 `error`；`BANK_CLAUSE` 是觀測站抓不到、改用銀行網站同一份條款的（P769）；輸出 `insinfo.json`、`insinfo-links.json` |
 | `scripts/check_architecture.py` | 檢查本文件跟 repo 一致 | 用 `git ls-files -z` 比對第 2 節第一欄；檢查 `[整批]` 資料夾沒有程式碼；檢查第 3 節寫到所有資料表與資料鍵；檢查 `.env`（`.env.example` 以外）與 `kb/data/` 沒被追蹤（EN01、R16）；目錄地圖的列從 ARCHITECTURE.md 第 2 節與 `docs/architecture/files-*.md` 讀，資料名稱在 ARCHITECTURE.md 與 `docs/architecture/*.md` 任一處出現就算（`arch_parts()`） |
 
 ### 2.13 `server/`

@@ -344,12 +344,12 @@ function coiTable(doc, p) {
 }
 
 // ---------- 說明書的範例情境表：各報酬率下逐年的帳戶價值與解約金 ----------
-const TOK = /\d{1,3}(?:,\d{3})+(?:\.\d{1,2})?|\d+(?:\.\d+)?|-+|停效/g;   // 有的 PDF 數字黏在一起（「911,8511,000,000」），照千分位切開
-const val = (x) => (/^\d/.test(x) ? +x.replace(/,/g, "") : x === "停效" ? null : 0);
+const TOK = /\d{1,3}(?:,\d{3})+(?:\.\d{1,2})?|\d+(?:\.\d+)?|-+|[停失]效/g;   // 有的 PDF 數字黏在一起（「911,8511,000,000」），照千分位切開
+const val = (x) => (/^\d/.test(x) ? +x.replace(/,/g, "") : /^[停失]效$/.test(x) ? null : 0);
 /** 一列「年度 年齡 數字…」→ 字串陣列；不是這種列回 null */
 function tableRow(l) {
   l = l.replace(/\s-?\s*100%(?=\s)/g, " ");   // 凱基 P634：表裡多一欄「投資比例 100%」
-  if (!/^\s*\d{1,3}\s+\d{1,3}\s/.test(l) || /[^\d\s,.\-停效]/.test(l)) return null;
+  if (!/^\s*\d{1,3}\s+\d{1,3}\s/.test(l) || /[^\d\s,.\-停失效]/.test(l)) return null;
   const m = l.match(/^\s*(\d{1,3})\s+(\d{1,3})\s+(.*)$/); return m && [m[1], m[2], ...(m[3].match(TOK) || [])];
 }
 /** 全文的情境表：[{ a（第 1 年那一列的起點）, head（表前面的字）, rows: Map(年度 → 字串陣列) }] */
@@ -379,6 +379,12 @@ export function valuePairs(t, rates) {
 }
 export const scenarioHeads = (s) => [...s.matchAll(/報酬率(?:為)?((?:[+\-]?\d+%)+)/g)].flatMap((m) => m[1].split("%").filter(Boolean).map(Number));
 
+/** 同一個情境裡的身故給付那一格：印在帳戶價值和解約金中間（國泰、富邦），或解約金右邊（法巴、凱基、台壽）；要不低於帳戶價值才算 */
+function deathCell(r, { a, c }, av) {
+  const at = (k) => (k >= 0 ? val(r[r.length - 1 - k]) : null), mid = []; for (let k = a - 1; k > c; k--) mid.push(at(k));
+  return [...mid, at(c - 1)].find((x) => x != null && x >= av && x > 0) ?? null;
+}
+
 function illustration(doc, p) {
   const why = (x) => { if (p.debug) p.debug(x); return null; };
   if (doc.kind !== "prospectus") return null;
@@ -400,7 +406,7 @@ function illustration(doc, p) {
     const hs = scenarioHeads(t.head).slice(-cols.length); if (hs.length !== cols.length || new Set(hs).size !== hs.length) continue;
     if (hs.some((h) => sc.has(h))) { if (sc.has(0)) break; continue; }
     if (!first) first = t;
-    hs.forEach((h, i) => { const by = {}; for (const [y, r] of t.rows) if (y <= 20) { const A = val(r[r.length - 1 - cols[i].a]), C = val(r[r.length - 1 - cols[i].c]); if (A != null && C != null) by[y] = [A, C]; } sc.set(h, { by, t }); });
+    hs.forEach((h, i) => { const by = {}; for (const [y, r] of t.rows) if (y <= 20) { const A = val(r[r.length - 1 - cols[i].a]), C = val(r[r.length - 1 - cols[i].c]); if (A != null && C != null) by[y] = [A, C, deathCell(r, cols[i], A)]; } sc.set(h, { by, t }); });
   }
   if (!sc.has(0) || !first) return why("沒有 0% 情境" + [...sc.keys()]);
   const pr = premiumOf(doc, first, sc.get(0).t); if (!pr) return why("保費讀不到：" + first.head.slice(-60));
@@ -410,7 +416,13 @@ function illustration(doc, p) {
   const sign = (h) => (h > 0 ? "+" + h : String(h)) + "%";
   const cells = order.map((h) => ({ label: h === 0 ? "0%" : sign(h), values: ys.map((y) => (sc.get(h).by[y] ? { year: y, av: sc.get(h).by[y][0], cv: sc.get(h).by[y][1], paid: year(y) } : null)).filter(Boolean) }));
   const av5 = z[5][0] / year(5) * 100, l1 = (1 - z[1][1] / year(1)) * 100;
-  return { a: t0.a, b: t0.to, v: [Math.round(av5 * 100) / 100, Math.round(l1 * 100) / 100], cells, age: first.age, gender: pr.gender, premium: pr.text, cond: `${first.age} 歲${pr.gender ? pr.gender : ""}，${pr.text}`, av5, l1, z5: z[5], z1: z[1], paid5: year(5), paid1: year(1), display: `${av5.toFixed(1)}%`, order };
+  return { a: t0.a, b: t0.to, v: [Math.round(av5 * 100) / 100, Math.round(l1 * 100) / 100], cells, age: first.age, gender: pr.gender, premium: pr.text, cond: `${first.age} 歲${pr.gender ? pr.gender : ""}，${pr.text}`, av5, l1, z5: z[5], z1: z[1], death1: z[1][2], said: saidAmount(doc, first), paid5: year(5), paid1: year(1), display: `${av5.toFixed(1)}%`, order };
+}
+/** 範例文字寫的基本保額（「約定基本保額為美元11萬元」「基本保額 57,000.00 美元」「所繳保險費之 140%」回 { pct }）；讀不到回 null */
+function saidAmount(doc, t) {
+  const s = doc.t.slice(Math.max(0, t.a - 1600), t.a), at = Math.max(s.lastIndexOf("範例說明"), s.lastIndexOf("圖表說明如下"), s.lastIndexOf("範例:"), s.lastIndexOf("假設甲君為"), s.search(/假設甲君\(?\d/), s.lastIndexOf("假設陳先生")), near = at < 0 ? s : s.slice(at);
+  const pct = near.match(/基本保額(?:[甲乙丙丁戊]型)?為所繳保險費之(\d+)%/); if (pct) return { pct: +pct[1] };
+  const m = [...near.matchAll(/基本保額(?:為)?(?:[甲乙丙丁戊]型)?(?:新臺幣|美元|美金)?([\d,]+(?:\.\d+)?)(萬)?(?:美元|元|。|的保障)/g)].filter((x) => !/最高$/.test(near.slice(0, x.index))).pop(); return m ? { sa: num(m[1]) * (m[2] ? 1e4 : 1) } : null;
 }
 /** 範例的保費：{ cum(y) 第 y 年底累計已繳, text, gender }。有「保險費」欄的照表加總，沒有的照範例文字 */
 export function premiumOf(doc, t, t0) {
@@ -424,7 +436,7 @@ export function premiumOf(doc, t, t0) {
   let ks = null;   // 表裡的保險費欄（第幾欄，從 0 起）
   const yearly = near.match(new RegExp(`(?:每年繳交(?:目標)?保險費|年繳(?:定期|目標)?保險費|年繳化目標保險費)${M}${X}`));
   const once = near.match(new RegExp(`(?:一次保險費|第一次保險費|躉繳(?:目標)?保險費|繳交保險費)${M}${X}`));
-  if (/目標保險費(?:年繳|定期|不定期)?超額保險費/.test(head)) ks = [2, 3]; else if (/年齡(?:躉繳|年繳|每年)?(?:目標)?保險費/.test(head)) ks = [2]; else if (/年齡保證最低身故給付金額(?:\(換匯前\))?保險費/.test(head)) ks = [3];
+  if (/目標保險費(?:年繳|定期|不定期)?超額保險費/.test(head)) ks = [2, 3]; else if (/年齡(?:躉繳|年繳|每年|第一期)?(?:目標)?保險費/.test(head)) ks = [2]; else if (/年齡保證最低身故給付金額(?:\(換匯前\))?保險費/.test(head)) ks = [3];
   const monthly = near.match(new RegExp(`每月繳[交付]保險費${M}${X}`));
   if (/年齡累[積計](?:已繳)?保險費/.test(head)) return { cum: (y) => col(y, 2), text: col(5, 2) === col(1, 2) ? `躉繳 ${money(curName, col(1, 2))}` : `第 1 年繳 ${money(curName, col(1, 2))}，5 年共 ${money(curName, col(5, 2))}`, gender };
   if (ks) {

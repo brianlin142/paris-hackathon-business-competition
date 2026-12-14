@@ -189,6 +189,18 @@ PREFIX = {
 GENERIC = r"(外幣|美元|澳幣|人民幣|新[台臺]幣|變額|利率變動|分紅|還本|增額|終身|定期|養老|年金|萬能|壽險|保險|附約|一年期|三年)"
 
 
+# 銀行上架清單的名稱和觀測站寫法不同、逐張核對過是同一張的：{商品編號: (觀測站商品代碼, 依據)}（F93）
+SAME = {
+    "P688": ("209131MZ1A05223B11Z10000000", "「(高資產客戶限定)」是銀行清單加的字，觀測站只有這一張「尊榮傳世」"),
+    "P690": ("209131MZ1A04623B11Z10000000", "「(高資產客戶限定)」是銀行清單加的字；DM（商品代號 PFP）註明限高資產客戶"),
+    "P696": ("209131MZ1A03523B11Z10000000", "兆豐的 DM（商品代號 PFA）封面是「美富紅運外幣分紅終身壽險」"),
+    "P706": ("209131MA1A08423B11Z10000000", "「(高資產客戶限定)」是銀行清單加的字；DM（商品代號 FBU）註明限高資產客戶"),
+    "P707": ("209131MA1A08123B11Z10000000", "「(高資產客戶限定)」是銀行清單加的字；DM（商品代號 FBS）註明限高資產客戶"),
+    "P747": ("256131MZ1A00722A11Z10000002", "華南清單寫「定期保險」；安達只有一張「保築感」"),
+    "P769": ("264131MA4BQWW23A11Z100000", "兆豐清單多寫「美元」；兆豐與彰銀的 DM（QWW）封面沒有，保額與保費都是新臺幣"),
+}
+
+
 def key(co, name):
     """比對用：NFKC、去公司名、去括號標點空白、臺→台。括號裡的字留著（甲型／乙型、高資產客戶限定）。"""
     s = unicodedata.normalize("NFKC", htmlmod.unescape(name or "")).replace("臺", "台")
@@ -263,6 +275,10 @@ def find_product(p, listers, site, refresh):
     for ls in listers:
         kw = keyword(co, p["name"])
         rows = ls.query(kw)
+        same = [r for r in rows if r[0] == SAME.get(p["id"], ("",))[0]]
+        if same:
+            return {"status": "ok", "uid": ls.uid, "proc": same[0][0], "name": same[0][1],
+                    "note": f"觀測站寫「{same[0][1]}」：{SAME[p['id']][1]}"}
         if not rows and len(kw) > 3:
             rows = ls.query(kw[:3])
         exact = [r for r in rows if key(co, r[1]) == k]
@@ -427,15 +443,21 @@ def doc_pages(path, ext):
     return []
 
 
+TWIN = "同一個觀測站商品代碼，沿用另一個編號下載的那一份"
 REUSED = "同公司同欄同檔名，前兩份下載內容相同，沿用同一份（沒有逐張下載）"
 
 
-def shared_file(db, uid, label, name):
-    """同公司共用的附件（例如理賠程序）：已從兩張以上商品實際下載、內容都一樣，就沿用，不再跟網站要。"""
+def shared_file(db, uid, label, name, proc=None):
+    """同公司共用的附件（例如理賠程序）：已從兩張以上商品實際下載、內容都一樣，就沿用，不再跟網站要。
+    同一個觀測站商品代碼（兩個編號是同一張商品，見 SAME）：另一個編號下載過的直接沿用。"""
+    twin = db.execute("SELECT f.sha256, f.local_path, f.bytes FROM insinfo_files f JOIN insinfo_products p USING(product_id) "
+                      "WHERE p.uid=? AND p.proc=? AND f.label=? AND f.file_name=? AND f.status='ok' LIMIT 1", (uid, proc, label, name)).fetchone()
+    if twin:
+        return (*twin, TWIN)
     got = db.execute("SELECT f.sha256, f.local_path, f.bytes FROM insinfo_files f JOIN insinfo_products p USING(product_id) "
                      "WHERE p.uid=? AND f.label=? AND f.file_name=? AND f.status='ok' AND f.note<>?",
                      (uid, label, name, REUSED)).fetchall()
-    return got[0] if len(got) >= 2 and len({g[0] for g in got}) == 1 else None
+    return (*got[0], REUSED) if len(got) >= 2 and len({g[0] for g in got}) == 1 else None
 
 
 CORE = re.compile(r"契約條款|成本分析|保單紅利|保單價值準備金")  # 每張商品自己的附件；其他是全公司通用文件
@@ -468,11 +490,11 @@ def store_files(db, site, p, r, refresh, all_files=False):
                 db.execute("UPDATE insinfo_files SET status=?, local_path=?, note=?, fetched_at=? WHERE product_id=? AND section=? "
                            "AND link_id=? AND status<>'ok'", (*skip, fp.now(), pid, n, t))
             continue
-        same = None if refresh else shared_file(db, uid, label, name)
+        same = None if refresh else shared_file(db, uid, label, name, proc)
         if same:
             with db:
                 db.execute("UPDATE insinfo_files SET sha256=?, local_path=?, bytes=?, status='ok', note=?, fetched_at=? "
-                           "WHERE product_id=? AND section=? AND link_id=?", (*same, REUSED, fp.now(), pid, n, t))
+                           "WHERE product_id=? AND section=? AND link_id=?", (*same, fp.now(), pid, n, t))
             continue
         sha = path = size = None
         note = ""
@@ -487,6 +509,8 @@ def store_files(db, site, p, r, refresh, all_files=False):
             body, hd = site.req(url)
             if not body or (b"<html" in body[:500].lower() and "octet" not in (hd.get("Content-Type") or "")):
                 raise ValueError("下載到空檔或網頁，不是附件")
+            if len(body) < 1000 and "不存在" in body.decode("utf-8", "ignore"):   # 檔案伺服器出狀況時回一句「檔案[…]不存在!」，狀態碼還是 200（F93）
+                raise ValueError("網站說檔案不存在，之後重跑")
             sha, size = hashlib.sha256(body).hexdigest(), len(body)
             path = save(db, co, p, label, name, page, body, sha)
         except (OSError, ValueError) as e:
@@ -628,6 +652,10 @@ def build_json(db, products):
         f.write("\n")
 
 
+# 觀測站的條款附件抓不到（網站說檔案不存在）、但銀行網站放了同一份現行條款的：核對過名稱與備查文號，PDF 已放在 data/clauses/insinfo/
+BANK_CLAUSE = {"P769": "https://www.esunbank.com/zh-tw/-/media/ESUNBANK/Files/insurance/product/life/global/SHENLIYINGDUOFU/2___.pdf"}
+
+
 def publish_clauses(db, products):
     """沒有官網條款網址、或官網條款抓不到（clauses.json 的 not_pdf：富邦投資型）的商品：把觀測站的條款 PDF 放到 data/clauses/insinfo/{編號}.pdf（進 git，網站直接開），寫索引。
     PDF 前三頁要看得到商品名稱才放；看不到的列出來，不放。"""
@@ -640,6 +668,9 @@ def publish_clauses(db, products):
             continue
         rows = db.execute("SELECT f.sha256, f.local_path, p.ins_name FROM insinfo_files f JOIN insinfo_products p USING(product_id) "
                           "WHERE product_id=? AND f.label LIKE '%契約條款%' AND f.status='ok'", (p["id"],)).fetchall()
+        if len(rows) != 1 and p["id"] in BANK_CLAUSE and os.path.exists(os.path.join(PUB_DIR, p["id"] + ".pdf")):
+            out[p["id"]] = f"data/clauses/insinfo/{p['id']}.pdf"
+            continue
         if len(rows) != 1:
             bad.append(f"{p['id']} 條款檔 {len(rows)} 份")
             continue

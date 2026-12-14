@@ -1289,6 +1289,9 @@ html[data-fs="l"] .cx { --cx-fs: 16px; }
 .pt-t.solo .pt-d { width: 240px; }
 .pt-t.solo .pt-m { width: auto; }
 .pt-t.solo .pt-seg { max-width: 620px; }
+.pt-sim { cursor: help; }
+.pt-sim:hover, .pt-sim:focus-visible { border-color: var(--accent); color: var(--accent); }
+.pt-t .cx-h:has(.pt-sim:is(:hover, :focus-visible)) .cx-hact { opacity: 0; visibility: hidden; }   /* 看相似度說明時，欄頭的按鈕不要一起跳出來 */
 .pt-go { font-size: 1em; padding: 5px 12px; border-color: var(--accent); color: var(--accent); }
 .pt-t td.pt-ro, .pt-t td.pt-d { cursor: default; }
 .pt-t td.pt-d:hover { background: color-mix(in srgb, var(--accent-soft) 70%, var(--surface)); }
@@ -1322,6 +1325,9 @@ html[data-fs="l"] .cx { --cx-fs: 16px; }
 .ii:hover, .ii:focus-visible { color: var(--accent); }
 .tip:has(.tip-i) { max-width: min(380px, calc(100vw - 24px)); padding: 12px 14px; border-radius: 10px; }
 .tip-i { font-size: 14px; line-height: 1.6; display: flex; flex-direction: column; gap: 6px; }
+.tip:has(.tip-r) { max-width: min(480px, calc(100vw - 24px)); }
+.tip-r { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.2fr) 4em; gap: 12px; }
+.tip-r span:last-child { text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; }
 .cx-ai .md { font-size: 15px; }
 
 /* 相似商品工作台（F72，js/workbench.js） */

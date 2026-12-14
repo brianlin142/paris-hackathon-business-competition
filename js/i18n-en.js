@@ -1374,13 +1374,16 @@ window.I18N_CELLS = [
 // ---------- 規格定位（F90，js/position.js、js/position-core.js、js/position-rules.js） ----------
 Object.assign(window.I18N_EN, {
   "變額年金": "Variable annuity", "變額萬能": "Variable universal life", "變額壽險": "Variable life", "躉繳保費": "Single premium", "放進比較表（{n}）": "Open in comparison ({n})", "看影響": "See impact", "影響": "Impact",
-  "市場位置": "Market position", "相似 {n}%": "{n}% similar", "用這張當起點": "Start from this one", "沒填": "Not set", "有": "Yes", "是": "Yes", "否": "No", "其他": "Other", "費用率": "Charge rate", "匯率": "Exchange rate",
+  "市場位置": "Market position", "相似 {n}%": "{n}% similar", "設為草稿": "Set as draft", "沒填": "Not set", "有": "Yes", "是": "Yes", "否": "No", "其他": "Other", "費用率": "Charge rate", "匯率": "Exchange rate",
   "安聯人壽": "Allianz Life", "南山人壽": "Nan Shan Life", "富邦人壽": "Fubon Life", "凱基人壽": "KGI Life", "國泰人壽": "Cathay Life", "台灣人壽": "Taiwan Life", "法巴人壽": "BNP Paribas Cardif",
   "{n} 個競品系列，不含法巴。同一個系列的外幣版、台幣版與甲乙型算一個。": "{n} competitor series, excluding BNP Paribas Cardif. Currency versions and types A/B of one series count once.",
   "只算銀行架上找得到，或三年內核備過的商品。": "Only products found on bank shelves or filed within the last three years.",
   "拿草案的數字跟市場上每一個系列比：「高於 32」是草案比其中 32 個系列高，「低於 13」是草案比其中 13 個系列低。": "The draft's figure compared with every series on the market: \"Above 32\" means the draft is higher than 32 of them, \"Below 13\" means it is lower than 13.",
   "去填費用（{n}）": "Enter charges ({n})", "這一格是算出來的，不能直接填。填好這幾項就會算出來：{x}。": "This is calculated and can't be typed in. It appears once these are filled: {x}.", "真的不收的費用請填 0；空白是還沒決定。": "Enter 0 for a charge you won't collect; blank means undecided.",
   "「無」是確定不提供，會拿去跟市場比。": "\"None\" means it is definitely not offered, and it is compared with the market.", "空白是還沒決定，先不比，也不會當成「無」或 0。": "Blank means undecided: it is not compared, and not treated as none or 0.",
+  "從 100% 開始，跟草案不一樣的規格會扣分：": "Starts at 100%. Points are taken off for specs that differ from the draft:", "100% − {a} ＝ {b}": "100% − {a} = {b}", "一樣，不扣分：{x}": "Same, nothing taken off: {x}", "有一邊沒寫，不比：{x}": "Not stated on one side, not compared: {x}",
+  "占比：費用 {a}%、保證與給付 {b}%、計價幣別 {c}%、其他 {d}%。不比的項目，占比分給其他項目。": "Weights: charges {a}%, guarantees & benefits {b}%, currency {c}%, other {d}%. The weight of specs not compared is shared among the rest.",
+  "數字看的是在市場上的排名差多少，差越遠扣越多；選項不同就把那一項扣完。": "For numbers, what counts is how far apart the two rank on the market; for options, a different choice loses the full weight of that item.",
   "分級收費的，用最高的一級跟市場比。": "For tiered charges, the highest tier is compared with the market.", "顯示相似商品": "Show similar products", "草案填的規格還太少，找不到相似商品。多填幾項就會出現。": "Too few specs are filled in to find similar products. Fill in a few more.",
   "{n} 個系列可以試算費用。": "Cost can be calculated for {n} series.", "已收錄 {n} 家公司，還沒收錄：{x}。": "{n} companies covered. Not yet covered: {x}.", "資料日期 {d}": "Data as of {d}",
   "結論代表這幾家公司的設計慣例，不是市場": "This reflects how these few companies design products, not the whole market", "沒載明的太多，這一欄的結論不可靠": "Too many products don't state this, so the conclusion is not reliable", "每家公司權重相同時，位置會差很多": "The position changes a lot when every company has equal weight",

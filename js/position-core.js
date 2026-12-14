@@ -349,7 +349,7 @@
   }
   function nearest(unit, units, type, o = {}) {
     const dist = gower(units, type, o), all = units.map((u) => Object.assign({ u }, dist(unit, u))).filter((x) => x.d != null), ok = all.filter((x) => x.coverage >= CONFIG.gower_min_coverage - EPS).sort((a, b) => a.d - b.d || a.u.id.localeCompare(b.u.id));
-    return { list: ok.slice(0, o.k || CONFIG.nearest).map((x) => ({ id: x.u.id, series_id: x.u.s.series_id, company: x.u.s.company, name: x.u.s.name, distance: round(x.d, 6), coverage: round(x.coverage, 4), parts: x.parts })), skipped_low_coverage: all.length - ok.length };
+    return { list: ok.slice(0, o.k || CONFIG.nearest).map((x) => ({ id: x.u.id, series_id: x.u.s.series_id, company: x.u.s.company, name: x.u.s.name, distance: round(x.d, 6), coverage: round(x.coverage, 4), parts: x.parts, not_compared: fieldsFor(type).filter((f) => f.group && !(o.skip || []).includes(f.key) && !x.parts.some((p) => p.key === f.key)).map((f) => f.key) })), weights: o.weights || CONFIG.group_weights, skipped_low_coverage: all.length - ok.length };
   }
 
   /** 一欄（草案或競品）給畫面用的內容：每格 { v, state, text 條款原本的寫法, note, source }，加上逐年的費用率與標準化試算 */

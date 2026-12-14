@@ -208,6 +208,10 @@ T("網頁的 API 跟核心算出同一份數字；草案轉成 JSON 再傳回來
     row = (k) => box.h.split("<tr").find((x) => x.includes(`data-mk="${k}"`)) || "", plainText = (h) => h.replace(/<i title[^>]*><\/i>/g, "").replace(/<[^>]*>/g, " ").replace(/&nbsp;/g, "").replace(/\s+/g, " "), put = async (k, v) => { const e = box.querySelector(`[data-k="${k}"]`); e.value = v; e.onchange(); await wait(); };
   await w.R.positionView(box, [base.base_id], () => {}); const first = box.h, firstLoad = row("front_load_max"), me = P.evaluate(M, base, SC), pos = me.fields.find((f) => f.key === "front_load_max").peers.position;
   box.querySelector("[data-sim]").checked = true; box.querySelector("[data-sim]").onchange(); const withSim = box.h; box.querySelector("[data-sim]").checked = false; box.querySelector("[data-sim]").onchange();
+  T("畫面：「相似 n%」的說明，扣分加起來等於 100% 減相似度，跟畫面的 n% 一樣", () => {
+    const tags = [...withSim.matchAll(/pt-sim" tabindex="0" data-info="([^"]*)">相似 (\d+)%/g)]; assert.equal(tags.length, me.similar.list.length);
+    tags.forEach(([, note, n], i) => { const cut = [...note.matchAll(/\t−([\d.]+)%/g)].reduce((a, x) => a + +x[1], 0), [, a, b] = note.match(/100% − ([\d.]+)% ＝ ([\d.]+)%/); near(cut, +a, .051); near(+b, 100 - a, 1e-9); near(+n, +b, .51); near(+a, me.similar.list[i].distance * 100, .051); assert.ok(!/undefined|NaN|null/.test(note), note); });
+  });
   for (const k of ["premium_load_pct", "maint_fee"]) if (box.querySelector(`[data-k="${k}"]`)) await put(k, "");
   if (box.querySelector('[data-k="gmdb_va"]')) await put("gmdb_va", ""); const cleared = box.h;
   T("畫面：相似商品預設不顯示，打開才有", () => { assert.ok(!first.includes("data-cell=")); assert.ok(!first.includes('id="ptCmp"')); assert.ok(withSim.includes("data-cell=")); assert.ok(withSim.includes('id="ptCmp"')); });

@@ -1283,8 +1283,46 @@ Object.assign(window.I18N_EN, {
   "1 − 第 1 年解約金 ÷ 已繳保費（投資型用說明書範例 0% 情境）": "1 − year-1 surrender value ÷ premiums paid (investment-linked: prospectus example, 0% scenario)",
   "收取年數＝解約費率大於 0 的最後一個保單年度": "Charge period = last policy year with a surrender charge above 0", "原文費率換成每月、每萬元淨危險保額": "Stated rate converted to monthly, per 10,000 of net amount at risk",
 });
+// 匯出的 Excel（F91）
+Object.assign(window.I18N_EN, {
+  "{c}的慣例": "{c}: house rule",
+  "「每格出處」寫「模擬」「假設」的數字不是真實資料，不能引用": "Figures marked \"Simulated\" or \"Assumption\" in \"Cell sources\" are not real data; do not cite",
+  "假設年報酬率 {r}": "Assumed annual return {r}",
+  "匯出時間": "Exported at",
+  "四捨五入至小數第 2 位（去尾零）": "Round half-up to 2 decimals, trailing zeros dropped",
+  "商品說明書範例": "Prospectus examples",
+  "說明書範例": "Prospectus examples",
+  "小數位數": "Decimals",
+  "成本分析": "Cost analysis",
+  "手動選擇": "Picked by hand",
+  "數字": "Numbers",
+  "文件": "Document",
+  "文件寫明不收或不提供": "The document states it is not charged or not offered",
+  "文號": "Filing no.",
+  "未提供": "Not offered",
+  "查過完整的文件，沒有這一項給付或選擇權（投資型查條款與商品說明書，其他險種查條款）": "The full document was checked and has no such benefit or option",
+  "格子裡是原始數值，依下面的規則顯示；點格子可以看到完整的數字": "Cells hold raw values and display by the rules below; click a cell to see the full number",
+  "條款、商品說明書與官網公告都沒有印出這個值，或兩份文件寫的不一樣；沒有推估": "Not printed in the policy terms, prospectus or website, or the documents disagree; nothing is estimated",
+  "模擬與假設": "Simulated and assumed",
+  "每張商品都一樣的項目": "Same for every product",
+  "每格出處": "Cell sources",
+  "用語": "Terms used",
+  "由 AI 讀條款後整理，引用的原文在「每格出處」，已由程式查證在條款裡": "Summarised by AI from the policy terms; quotes are in \"Cell sources\" and were checked against the terms",
+  "範例條件": "Example",
+  "觀測站": "Public info site",
+  "說明書沒有範例": "No example in the prospectus",
+  "資料來源": "Sources",
+  "逐年費率": "Yearly rates",
+  "這份表": "This table",
+  "這種商品沒有這個項目": "This item does not exist for this type of product",
+  "連結": "Link",
+  "開啟": "Open",
+  "項目": "Item",
+  "（解約金＋已領生存金與可能紅利）÷ 應繳保費，兩邊都加計 1.75% 利息，35 歲男性（表上沒有時用最接近的年齡，格子有註明）；各公司依法揭露的「保險商品成本分析」，可能紅利不是保證。保本年由同一張表換算": "(Surrender value + survival benefits and possible dividends received) ÷ premiums due, both with 1.75% interest, male aged 35 (nearest age if not listed, noted in the cell); from each insurer's statutory product cost analysis. Possible dividends are not guaranteed. The break-even year uses the same table",
+});
 // 格子內容的片語（js/compare.js 的 tv 用）：依序替換；換完還有中文就整句維持原文，不會半中半英
 window.I18N_CELLS = [
+  [/([\d–]+) 歲男性/g, "male $1"], [/([\d–]+) 歲女性/g, "female $1"],   // 說明書範例的投保條件（F91）
   // 連結投資標的、收益撥回（F88）
   [/其他（詳見批註條款）/g, "Others (see rider)"], [/全委帳戶/g, "Discretionary accounts"], [/共同基金/g, "Mutual funds"], [/結構型商品/g, "Structured products"], [/^債券$|(?<=・)債券/g, "Bonds"],
   [/現金／再投入／貨幣帳戶/g, "Cash / reinvest / money account"], [/現金／貨幣帳戶或基金/g, "Cash / money account or fund"], [/現金／貨幣帳戶/g, "Cash / money account"], [/^現金$/g, "Cash"],

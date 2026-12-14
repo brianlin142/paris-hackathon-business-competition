@@ -3,7 +3,7 @@
 原生 JS 單頁網站＋8 支 Vercel Function（AI 代理、AI agent、帳號、團隊共享、檔案、知識庫、PDF 轉送、條款檢索），資料來自另一個 repo 的爬蟲匯出的靜態檔 `real-data.js`。
 
 - 最後更新：2026-12-14
-- 對應 commit：`fc9cf33`（重查比較表的「條款未載明」與「不適用」，F88）之後的「修正部署失敗：vercel.json 的 includeFiles 縮到 256 字以內（F82）」與「一般模式壓力測試後的修正（F82、F84）」
+- 對應 commit：`fc9cf33`（重查比較表的「條款未載明」與「不適用」，F88）之後的「修正部署失敗：vercel.json 的 includeFiles 縮到 256 字以內（F82）」、「一般模式壓力測試後的修正（F82、F84）」與「匯出的 Excel 重新排版（F91）」
 - 更新規則見文末。產品規格看 [README.md](README.md)，進度看 [PROGRESS.md](PROGRESS.md)。
 - 目標：只讀 README、PROGRESS、ARCHITECTURE 就能知道程式的最新狀況。
 
@@ -28,7 +28,7 @@
 | 元件 | 技術與版本 | 位置 | 負責什麼 |
 |---|---|---|---|
 | 網頁 | 原生 HTML／CSS／JavaScript（無打包工具、無框架），手寫 SVG 圖表 | 根目錄 `index.html`、`*.js`，`js/` | 所有畫面、路由、本機狀態、示範回覆 |
-| 按需載入的函式庫 | SheetJS 0.18.5、PptxGenJS 3.12.0、Mermaid 11.4.1、pdf.js 3.11.174（CDN） | `core.js` 的 `R.LIB`、`R.loadScript`；`js/library.js` | Excel 匯出與讀取、PPT 匯出、流程圖、PDF 預覽 |
+| 按需載入的函式庫 | ExcelJS 4.4.0（寫 Excel）、SheetJS 0.18.5（讀 Excel）、PptxGenJS 3.12.0、Mermaid 11.4.1、pdf.js 3.11.174（CDN） | `core.js` 的 `R.LIB`、`R.loadScript`；`js/library.js` | Excel 匯出與讀取、PPT 匯出、流程圖、PDF 預覽 |
 | AI 代理 | Vercel Function，Node.js ≥20，NDJSON 串流 | `api/ai.js` | 藏金鑰、驗證團隊密碼、檢查訊息格式、串流回傳 |
 | 模型出口（F42） | Gemini、NVIDIA、Groq 走 OpenAI 相容的 chat completions（SSE 串流）；Ollama Cloud 走原生 `/api/chat`；Claude 走 `@anthropic-ai/sdk` ^0.131.0 | `api/_ai/providers.js` | 供應商順序、挑模型、失敗自動換下一家、工具呼叫、記錄供應商／模型／token／耗時 |
 | 帳號 API | Vercel Function，scrypt 密碼雜湊、HMAC 簽章 token | `api/acct.js` | 登入、個人資料、改密碼、管理員改權限與重設密碼、稽核 |
@@ -139,7 +139,7 @@
 
 **A9 留言** — 新聞、法規、圖表等項目的留言區 `core.js` `R.collabBlock`／`R.bindCollab` → 寫 `S.comments[key]`、發 `syncdirty` → 流程 C1 同步。
 
-**A10 匯出** — `core.js` `R.exportXLSX(檔名, sheets)`：`R.loadScript(R.LIB.xlsx)` → SheetJS 產生 → `R.saveFile` 下載。用在市場數據、AI 研究助理、比較表（`API.compareExport` 產生工作表：比較表＋來源與取位說明）。`R.exportPPTX` 還在但目前沒有頁面呼叫。
+**A10 匯出** — `core.js` `R.exportXLSX(檔名, sheets)`：`R.loadScript(R.LIB.exceljs)` → `R.buildXLSX(ExcelJS, sheets)` 排版（表頭、分組橫幅、欄寬、換行、合併、凍結、數字格式、連結；沒給版面的表格第一列當表頭）→ `R.saveFile` 下載；函式庫載不到時改存 CSV。用在市場數據、AI 研究助理、比較表（`API.compareExport` → `CompareCore.exportSheets` 產生比較表、逐年費率、說明書範例、資料來源、說明、每格出處，F91）。`R.exportPPTX` 還在但目前沒有頁面呼叫。
 
 ### B. 頁面
 

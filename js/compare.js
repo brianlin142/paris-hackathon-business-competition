@@ -766,7 +766,7 @@
     const T = st.table; if (!T) return;
     if (fmt === "pdf") return printPDF();
     const title = T.kind === "funds" ? t("投資標的比較") : t("保險商品比較");
-    const sheets = (await API.compareExport(T, { title, exported_at: stamp() })).data;
+    const sheets = (await API.compareExport(T, { title, exported_at: stamp(), lang: curLang(), t, tv })).data;
     R.exportXLSX(`${title}_${(T.as_of || "").slice(0, 10)}.xlsx`, sheets);
   }
   // 列印用的表頭與頁尾：只在列印時出現（畫面上不放說明文字）

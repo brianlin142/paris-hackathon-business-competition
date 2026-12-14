@@ -429,6 +429,7 @@ ${[...groups].map(([k, v]) => k + "\n" + v.join("\n")).join("\n")}${rest.length 
   R.LIB = {
     pptx: "https://cdnjs.cloudflare.com/ajax/libs/pptxgenjs/3.12.0/pptxgen.bundle.js",
     xlsx: "https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js",
+    exceljs: "https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js",
     pdf: "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js",
     pdfw: "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js",
   };
@@ -447,14 +448,44 @@ ${[...groups].map(([k, v]) => k + "\n" + v.join("\n")).join("\n")}${rest.length 
       return false;
     }
   };
+  // sheets：[{ name, rows:[[…]] }]，格子是值或 { v, fmt 數字格式, link 網址, muted 灰字 }。kinds／cols／merges／freeze／self 是版面（比較表用，說明在 js/compare-core.js 的 exportSheets）；
+  // 沒給的照一般表格排：第一列是表頭並凍結，欄寬依內容。
+  const cellO = (c) => (c && typeof c === "object" ? c : { v: c }), textW = (s) => [...String(s)].reduce((a, ch) => a + (ch.charCodeAt(0) > 0x2e7f ? 2.1 : 1.1), 0);
+  R.buildXLSX = (ExcelJS, sheets) => {
+    const wb = new ExcelJS.Workbook(), used = new Set(), fill = (c) => ({ type: "pattern", pattern: "solid", fgColor: { argb: "FF" + c } }), line = { style: "thin", color: { argb: "FFD5DCD9" } };
+    for (const s of sheets) {
+      const base = String(s.name || "").replace(/[\\/*?:[\]]/g, " ").trim().slice(0, 28) || "Sheet"; let name = base; for (let i = 2; used.has(name.toLowerCase()); i++) name = `${base} ${i}`; used.add(name.toLowerCase());
+      const n = Math.max(1, ...s.rows.map((r) => r.length)), plain = !s.kinds, kinds = s.kinds || s.rows.map((_, i) => (i ? "" : "head")), self = new Set(s.self || []), merges = s.merges || [];
+      const cols = s.cols || Array.from({ length: n }, (_, i) => Math.min(48, Math.max(10, ...s.rows.map((r) => textW(cellO(r[i]).v ?? "") + 2))));
+      const [fr, fc] = s.freeze || (plain ? [1, 0] : [0, 0]);
+      const ws = wb.addWorksheet(name, { views: [Object.assign({ showGridLines: plain }, fr || fc ? { state: "frozen", ySplit: fr, xSplit: fc } : {})],
+        pageSetup: { paperSize: 9, orientation: "landscape", fitToPage: true, fitToWidth: 1, fitToHeight: 0, printTitlesRow: fr ? `1:${fr}` : undefined } });
+      ws.columns = cols.map((width) => ({ width }));
+      s.rows.forEach((r, i) => {
+        const kind = kinds[i], row = ws.getRow(i + 1), size = kind === "title" ? 16 : 11; let lines = 1;
+        for (let j = 0; j < n; j++) {
+          const o = cellO(r[j]), v = o.v, x = row.getCell(j + 1), num = typeof v === "number";
+          x.value = v == null || v === "" ? null : o.link ? { text: String(v), hyperlink: o.link } : v;
+          if (o.fmt) x.numFmt = o.fmt;
+          x.font = { name: "Microsoft JhengHei", size, bold: !!kind && kind !== "meta", underline: !!o.link, color: { argb: kind === "head" ? "FFFFFFFF" : kind === "band" ? "FF14594A" : o.muted || kind === "meta" ? "FF7A8783" : o.link ? "FF1F5FBF" : "FF1C2422" } };
+          const wrap = kind !== "title" && kind !== "meta";
+          x.alignment = { vertical: "middle", wrapText: wrap, horizontal: num && !s.self ? "right" : "left" };
+          if (kind === "head") x.fill = fill("14594A"); else if (kind === "band") x.fill = fill("DCEAE5"); else if (!kind && self.has(j)) x.fill = fill("F1F8F5");
+          if (wrap) x.border = { top: line, bottom: line, left: line, right: line };
+          const m = merges.find((g) => g[0] === i && g[1] === j), w = m ? cols.slice(m[1], m[3] + 1).reduce((a, b) => a + b, 0) : cols[j];
+          if (v != null && v !== "" && wrap) lines = Math.max(lines, String(v).split("\n").reduce((a, t) => a + Math.max(1, Math.ceil(textW(t) / (w - 1.5))), 0) / (m ? m[2] - m[0] + 1 : 1));
+        }
+        row.height = kind === "title" ? 30 : Math.min(400, Math.ceil(lines) * 17 + 7);
+      });
+      for (const [r1, c1, r2, c2] of merges) ws.mergeCells(r1 + 1, c1 + 1, r2 + 1, c2 + 1);
+    }
+    return wb;
+  };
   R.exportXLSX = async (filename, sheets) => {
-    // sheets: [{name, rows:[[...]]}]
-    const csv = sheets.map((s) => `# ${s.name}\n` + s.rows.map((r) => r.map((c) => `"${String(c ?? "").replace(/"/g, '""')}"`).join(",")).join("\n")).join("\n\n");
+    const csv = sheets.map((s) => `# ${s.name}\n` + s.rows.map((r) => r.map((c) => `"${String(cellO(c).link || (cellO(c).v ?? "")).replace(/"/g, '""')}"`).join(",")).join("\n")).join("\n\n");
     try {
-      await R.loadScript(R.LIB.xlsx);
-      const wb = XLSX.utils.book_new();
-      sheets.forEach((s) => { const ws = XLSX.utils.aoa_to_sheet(s.rows); ws["!cols"] = s.rows[0].map(() => ({ wch: 18 })); XLSX.utils.book_append_sheet(wb, ws, s.name.slice(0, 31)); });
-      const buf = XLSX.write(wb, { bookType: "xlsx", type: "array" });
+      await R.loadScript(R.LIB.exceljs);
+      const buf = await R.buildXLSX(window.ExcelJS, sheets).xlsx.writeBuffer();
       return R.saveFile(filename, new Blob([buf], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }), csv);
     } catch (e) { return R.saveFile(filename.replace(/\.xlsx$/, ".csv"), "﻿" + csv, csv); }
   };

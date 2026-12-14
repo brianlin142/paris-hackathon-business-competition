@@ -32,11 +32,11 @@
 | `api/_kb/search.js` | 讀 `kb/data/kb.db` 的混合檢索（跟 `kb/index.py` 同演算法，`tools/test_kb.mjs` 檢查兩邊一致） | `available()`（不在 Vercel 上、檔案存在）；`keyword()`（FTS5 trigram，≥3 字的詞；1–2 字用 LIKE；`bm25` 出處路徑權重 2）、`vector()`（cosine）、`rrf()`（k=60）、`embed()`（本機 Ollama `/api/embed`，4 秒逾時）、`search()`（關鍵字前 50＋向量前 50 → 前 k 段，預設 8、最多 30；沒有向量或 Ollama 沒開時只用關鍵字並標 `note`）、`getDoc()`、`close()`；用 Node 內建 `node:sqlite`（唯讀，第一次用到才載入）；`PER_DOC`、`PER_COMPANY_MIN`：結果多樣性規則跟 `kb/index.py` 一樣 |
 | `api/rag.js` | 條款檢索 API（F82） | `GET ?q=&k=&ids=&company=&line=&doc=` → 最相關的段落；`GET ?id=&section=` 或 `&doc=&page=&pages=` → 目錄或原文；團隊密碼（`x-access-code`）跟 `/api/ai` 一樣 |
 | `api/_rag/` | 條款與說明書檢索的共用模組（F81–F84；建置工具也用） | |
-| `api/_rag/search.js` | 檢索 | `index()`（載入 `data/rag/`，留在記憶體）、`available()`、`chunk()`、`parse()`（認出商品、公司、概念）、`rank()`、`search(q, {k, ids, companies, line, doc, per, chars})`、`read(id, {doc, section, page, pages, max})`、`TYPES`（`clause`／`prospectus`／`filing`）、`resetNames()` |
+| `api/_rag/search.js` | 檢索 | `index()`（載入 `data/rag/`，留在記憶體）、`available()`、`chunk()`、`parse()`（認出商品、公司、概念；`unknown` 是沒有的編號）、`MAX_IDS`（一次最多 15 張）、`rank()`、`search(q, {k, ids, companies, line, doc, per, chars})`、`read(id, {doc, section, page, pages, max})`、`TYPES`（`clause`／`prospectus`／`filing`）、`resetNames()` |
 | `api/_rag/text.js` | 文字處理（建索引與查詢共用，兩邊要一致） | `toTrad()`、`norm()`、`squash()`、`tokens()`（中文兩字一組） |
 | `api/_rag/lexicon.js` | 保險用語對照 | `CONCEPTS`（口語 → 條款用語）、`LIMITS`、`COMPANIES`、`STOP`；不要照 `tools/rag_blind.json` 調 |
 | `api/_rag/s2t.js` | 簡體轉繁體的單字對照（2,626 字，取自 OpenCC，Apache-2.0） | |
-| `api/_rag/plan.js` | 先檢索再問模型（F83、F84） | Agent 模式：`plan(request, skill)` → `{ skill, presetBy, prefetch }` 或 `{}`；一般模式：`passages(q, prev)` → `{ text, refs }` 或 `null`、`followUp(q, prev)`（接著問時沿用前面的商品與內容）；`MIN_SCORE` 1.4 |
+| `api/_rag/plan.js` | 先檢索再問模型（F83、F84） | Agent 模式：`plan(request, skill)` → `{ skill, presetBy, prefetch }` 或 `{}`；一般模式：`passages(q, prev)` → `{ text, refs }` 或 `null`、`followUp(q, prev)`（接著問時沿用前面的商品與內容）、`condense(q)`（很長的問題挑重點句）；`MIN_SCORE` 1.4 |
 | `api/_files/` | 檔案儲存的共用模組（底線開頭，Vercel 不當成 API 路徑） | |
 | `api/_files/blob.js` | 檔案本體的儲存 | `mode()`（`blob`／`memory`／`null`）、`clientToken(pathname, maxBytes)`（`generateClientTokenFromReadWriteToken`：10 分鐘、不加亂數後綴、可覆蓋）、`memPut`、`memGet`、`memSize`、`remove(url, pathname)`（Blob 用 `del`） |
 

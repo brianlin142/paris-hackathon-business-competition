@@ -45,6 +45,7 @@
 | `tools/build_rag.mjs` | 全部 PDF → `data/rag/`（F81）：`node tools/build_rag.mjs`；`--md <資料夾>` 另外輸出 Markdown | 約 75 秒、不連網、要 `pdftotext`；讀本機的條款、說明書、觀測站 PDF（跳過 `data/prospectus/pdf/slim/`）；`chunk()`、`clean()`、`listDocs()`、`varint()` |
 | `tools/rag_eval.mjs` | 條款檢索評測（F82）：`--fail` 列出沒中的題目、`--sample N` 抽樣 | 正確答案來自 `data/compare-quotes.json`；`QUESTIONS`、`goldSet()`、`evaluate()` |
 | `tools/rag_blind.json` | 評測用、開發時沒看過的題目（31 種欄位 × 3 種問法） | 不要拿來調 `api/_rag/lexicon.js` |
+| `tools/rag_blind2.json` | 第二組沒看過的題目（2026-12-14），量一般模式用（31 種欄位 × 3 種問法） | 同上，不要照它調規則 |
 | `tools/test_rag.mjs` | 條款檢索的測試 RG01–RG08（F81–F85） | 見第 7 節 |
 | `tools/marks.mjs` | 一格的值對到原文的哪幾個字、在 PDF 的哪裡（F80），給 `extract_fields.mjs`、`extract_clauses.mjs` 用，不單獨執行 | `findMarks(key, field, text, { win, ex })` → `{ main, sub }`（先找一樣的數字，沒有數字用每欄的 `WORDS` 關鍵詞；找不到回空的）；`rectsOf()`（`align()` 對齊文字與字座標，照字寬切到字）；`marksOn()`（raw 與一般字序取對到比較多的）；`numbers()`、`cn()`、`pickText()` 給測試用 |
 | `tools/registry_pdf.mjs` | 觀測站法定揭露的值在條款或成本分析 PDF 的哪一頁、哪幾個字（F89），給 `extract_fields.mjs` 用，不單獨執行 | `pdfPlace(id, key, field, files, reg, marksOn, words)` → `{ doc: "clause"｜"cost", page, excerpt, hl? }` 或 `null`；`FIND`（每欄怎麼在條款找）、`registryFind(key, sec, field, html)` → 只印在觀測站網頁上的值要標亮的字（文字片段）或 `null`；`BY_EYE`（抽不出字的 P689、P698，人看過寫的頁碼）、`costMarks()`（成本分析表要跟觀測站資料讀到的一樣才用） |

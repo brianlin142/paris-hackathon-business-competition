@@ -2,6 +2,7 @@
  * 標準答案：比較表每一格的原文出處（data/compare-quotes.json，已逐格對過 PDF）。問「某商品的某件事」，前 k 段裡有沒有那一段原文。
  *   dev：調整排名時看的問法；held：第二組口語問法，後來也看過、拿來補 lexicon.js。
  *   blind：由沒看過對照表的另一個 agent 寫的 3 種問法（tools/rag_blind.json：商品經理、銀行業務、一般客戶）；不要照著它改規則，不然分數就沒有意義。
+ *   blind2：2026-12-14 另外出的一組（tools/rag_blind2.json），只用來量一般模式，同樣不要照著它改規則。
  * 只算保守的命中：同一張商品、而且段落真的包含那段原文（60% 以上的字串一樣）；別處寫了同樣意思的不算。 */
 import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
@@ -66,5 +67,10 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1
   const dev = evaluate(gold, rag(0, false)); line("新：dev 問法", dev); const held = evaluate(gold, rag(1, false)); line("新：held 口語", held);
   const bq = J("tools/rag_blind.json"); for (const [w, n] of [[0, "商品經理"], [1, "銀行業務"], [2, "一般客戶"]]) { const g = gold.filter((c) => bq[c.f]); if (g.length) { const r = evaluate(g, (c) => rag(0, false)({ ...c, qs: [bq[c.f][w]] })); line(`新：blind ${n}`, r); } }
   line("新：dev，商品名寫在句子裡", evaluate(gold, rag(0, true)));
+  // 一般模式實際附給模型的段落（api/_rag/plan.js passages()）：原文在不在裡面、沒附的比例、附錯商品的比例
+  const { passages } = await import("../api/_rag/plan.js");
+  for (const [file, n] of [["tools/rag_blind.json", "blind（看過錯題）"], ["tools/rag_blind2.json", "blind2（不要照它改）"]]) { const q = J(file); for (const [how, lead] of [["編號", (c) => c.id], ["商品名", (c) => c.name]]) {
+    let t = 0, ok = 0, none = 0, wrong = 0; for (const c of gold) for (const x of q[c.f] || []) { t++; const r = passages(`${lead(c)} ${x}`); if (!r) none++; else { if (!r.text.includes(`[${c.id}]`)) wrong++; if (hit(r.text, c.g)) ok++; } }
+    if (t) console.log(`一般模式 ${n} ${how}：${t} 題，附到原文 ${P(ok / t)}，沒附 ${P(none / t)}，沒有那張商品 ${P(wrong / t)}`); } }
   if (process.argv.includes("--fail")) { console.log("\n各欄位（題數｜dev 前1／前5｜held 前1／前5）"); for (const [f, b] of Object.entries(dev.by).sort((a, b) => a[1].r5 / a[1].n - b[1].r5 / b[1].n)) console.log(`  ${f.padEnd(20)} ${String(b.n).padStart(4)}  ${P(b.r1 / b.n)}／${P(b.r5 / b.n)}   ${P(held.by[f].r1 / b.n)}／${P(held.by[f].r5 / b.n)}`); }
 }

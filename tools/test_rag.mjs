@@ -1,11 +1,11 @@
 /* tools/test_rag.mjs — 條款與說明書檢索的測試（F81–F85；不連網、不花額度）：node tools/test_rag.mjs */
-import { readFileSync, statSync } from "node:fs";
+import { readFileSync, readdirSync, statSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import vm from "node:vm";
 delete process.env.ACCESS_CODE;
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const { chunk } = await import("./build_rag.mjs"), T = await import("../api/_rag/text.js"), S = await import("../api/_rag/search.js"), { plan, passages, followUp } = await import("../api/_rag/plan.js");
+const { chunk } = await import("./build_rag.mjs"), T = await import("../api/_rag/text.js"), S = await import("../api/_rag/search.js"), { plan, passages, followUp, condense } = await import("../api/_rag/plan.js");
 const { REGISTRY } = await import("../agent/tools/index.js"), { runAgent } = await import("../api/_agent/loop.js"), { evaluate, goldSet } = await import("./rag_eval.mjs"), { site } = await import("../api/_agent/data.js"), api = await import("../api/rag.js");
 let pass = 0, bad = 0;
 const check = (name, ok, extra = "") => { if (ok) { pass++; console.log("✓", name); } else { bad++; console.log("✗", name, extra); } };
@@ -23,6 +23,9 @@ const noC = Object.entries(CL).filter(([k, v]) => k !== "_meta" && v.status === 
 check("RG02 每張有條款、有說明書的商品都進了索引", !noC.length && !noP.length, [...noC, ...noP].join());
 check("RG02 每一份文件都有段落，頁碼都在範圍內", ix.docs.every((d) => d.chunks.length) && ix.occ.every((o) => o.length && o.every((x) => x.page >= 1 && x.page <= x.d.pages)));
 check("RG02 三個檔合計不到 12 MB（隨 Vercel Function 部署）", ["docs.json.br", "text.br", "index.br"].reduce((a, f) => a + statSync(resolve(ROOT, "data/rag", f)).size, 0) < 12e6);
+
+const inIx = new Set(ix.docs.flatMap((d) => d.ids.map((id) => id + "|" + d.type))), fresh = readdirSync(resolve(ROOT, "data/clauses/insinfo")).filter((f) => /^P\d+\.pdf$/.test(f) && !inIx.has(f.slice(0, -4) + "|clause"));
+check("RG02 觀測站的條款 PDF 都進了索引（沒過就重跑 node tools/build_rag.mjs）", !fresh.length, fresh.join());
 
 // ---------- RG03 準 ----------
 const top = (q, o) => S.search(q, o).results[0] || {};
@@ -52,7 +55,18 @@ const refsOf = (q, prev) => { const r = passages(q, prev); return r ? r.refs.joi
 check("RG07 兩家公司以上：每家都有段落", (() => { const c = new Set(S.search("國泰和富邦的變額年金解約費用差多少", { k: 8 }).results.map((r) => r.company)); return c.has("cathay") && c.has("fubon"); })());
 check("RG07 接著問：沿用上一題的商品；換商品、換公司就換；問全部商品時不沿用", refsOf("那第二年呢？", ["P400 第一年解約費用率多少"]) === "P400" && refsOf("那 P528 呢", ["P400 第一年解約費用率多少"]) === "P528" && followUp("那國泰呢", ["P400 可以部分提領嗎"]).companies.join() === "cathay" && !followUp("哪些商品有最低身故保證", ["P400 解約費用"]).ids.length);
 check("RG07 道謝、利率、法規、通路不附段落", ["謝謝", "各家宣告利率水準如何？", "最近有哪些法規會影響投資型商品？", "哪些公司在銀行通路上架分紅保單？"].every((q) => passages(q, ["P400 解約費用"]) === null));
-check("RG07 附上的段落不超過上限，10 張商品也一樣", passages("P400 P401 P402 P404 P405 P528 P529 P552 P576 P596 的解約費用率").text.length < 7500);
+check("RG07 附上的段落不超過上限", passages("P400 P401 P402 P404 P405 P528 P529 P552 P576 P596 的解約費用率").text.length < 10000);
+// 2026-12-14 壓力測試找到的問題
+const wrong = site().products.filter((p) => { const ids = S.parse(p.name + " 解約費用").ids; return !ids.includes(p.id) || ids.length > 2; });
+check("RG07 每張商品用全名都認得到自己（「寶富利變額」的利變、「金采」的簡繁、外幣版與台幣版）", !wrong.length && S.parse("法巴寶富利變額年金保險 可以借幾成").ids.join() === "P429" && S.parse("寶富利外幣變額年金保險").ids.join() === "P427" && S.parse("寶富利 解約").ids.length === 4, wrong.slice(0, 5).map((p) => p.id + p.name).join());
+check("RG07 寫了商品編號，問法再口語也附上段落", ["我換投資標的可以免費換幾次？", "年金要領之前，最少要先存幾年？", "可以連結哪些基金"].every((q) => refsOf("P400 " + q) === "P400"));
+check("RG07 接著問：請列成表格、為什麼、跟別張比、兩張哪張", ["請列成表格", "為什麼", "可以再詳細一點嗎"].every((q) => refsOf(q, ["P400 解約費用率"]) === "P400") && refsOf("跟 P528 比呢", ["P400 解約費用率"]) === "P400,P528" && refsOf("兩張哪張便宜", ["P400 解約費用率", "那 P528 呢"]) === "P400,P528");
+check("RG07 沒有的編號直接說沒有，不附別的商品；混著問時兩個都說", passages("P999 解約費用").refs.length === 0 && /沒有這個商品編號：P999/.test(passages("P999 解約費用").text) && passages("P400 和 P999 的解約費用").refs.join() === "P400" && /P999/.test(passages("P400 和 P999 的解約費用").text) && passages("那 P999 呢", ["P400 解約費用"]).refs.length === 0);
+{
+  const ids = site().products.filter((p) => p.line === "inv").slice(0, 18).map((p) => p.id), r = passages(ids.join(" ") + " 解約費用率");
+  check("RG07 一次問 18 張：前 15 張都有，其餘列出來請使用者另外問", ids.slice(0, 15).every((id) => r.text.includes(`[${id}]`)) && new RegExp(`沒有附到原文的商品：.*${ids[17]}`).test(r.text) && r.text.length < 10500, r.text.length);
+}
+check("RG07 很長的問題：重點在最後、在中間都找得到", refsOf("我是法巴商品部的同事，".repeat(30) + "P400 解約費用率多少") === "P400" && refsOf("開場白，".repeat(60) + "P528 保單借款可以借幾成？" + "謝謝你的幫忙，".repeat(60)) === "P528" && condense("解約費用".repeat(9000)).length <= 200);
 {
   const ai = await import("../api/ai.js"), realFetch = globalThis.fetch, keep = { ...process.env }; let sent = null;
   for (const k of ["NVIDIA_API_KEY", "GROQ_API_KEY", "OLLAMA_API_KEY", "ANTHROPIC_API_KEY", "AI_PROVIDERS"]) delete process.env[k]; process.env.GEMINI_API_KEY = "test";
@@ -82,7 +96,7 @@ check("RG07 附上的段落不超過上限，10 張商品也一樣", passages("P
     return ![...p.pros, ...p.cons].every((x) => l.includes(x) || (/^條款未載明：/.test(x) ? x.slice(6).split("、").every((y) => c.at(-1).includes(MISS[y] || y)) : c.includes(x.replace(/^前置費用 /, "前置 ")) || c.includes(x.replace(/^解約費用/, "解約 ")) || p.dividend.includes(x.replace(/^有/, "")) || (/免收/.test(x) && /免收/.test(p.fees.front)) || x === `多幣別（${p.cur.split("／").length} 種）` || (x === "條款未見特殊機制" && p.dividend === "—")));
   });
   check(`RG08 精簡清單：${ps.length} 張商品都在，幣別、費用、給付、特色、上架銀行一項不少`, ps.length > 300 && !lost.length, lost.slice(0, 5).map((p) => p.id + line.get(p.id)).join("\n"));
-  check(`RG08 一般模式只有商品資料、不到原本的一半（${full.length} → ${chat.length} 字），並請使用者到 Agent 模式問新聞與法規`, chat.length < full.length / 2 && !/## 情報|## 法規|\[N\d|新聞 RSS/.test(chat) && /## 宣告利率/.test(chat) && /切到 Agent 模式/.test(chat));
+  check(`RG08 一般模式只有商品資料、不到原本的一半（${full.length} → ${chat.length} 字），並請使用者到 Agent 模式問新聞與法規`, chat.length < full.length / 2 && !/## 情報|## 法規|\[N\d|新聞 RSS/.test(chat) && /## 宣告利率/.test(chat) && /切到 Agent 模式/.test(chat) && /分紅實現率/.test(chat));
   check("RG08 聊天室 @AI 照舊有情報與法規", /## 情報\n\[/.test(full) && /## 法規\n\[/.test(full) && !/切到 Agent 模式/.test(full));
 }
 

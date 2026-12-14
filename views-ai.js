@@ -58,7 +58,7 @@
   const ctxAll = () => `## 情報\n${R.ctxNews()}\n\n## 商品\n${R.ctxProducts()}\n\n## 公司\n${R.ctxCompanies()}\n\n## 法規\n${R.ctxRegs()}\n\n${ctxRates()}`;
   // 一般模式只送跟商品有關的資料（F85，使用者 2026-12-13 決定）；新聞、法規在 Agent 模式查
   const ctxChat = () => `## 商品\n${R.ctxProductsShort()}\n\n## 公司\n${R.ctxCompanies()}\n\n${ctxRates()}`;
-  const CHAT_RULE = "\n- 下方只有商品、公司、宣告利率，沒有附上情報（新聞）、法規、市場數據。問到這些時，不要說資料庫中沒有，第一句改說「一般模式只查商品資料，這一題請切到 Agent 模式」。";
+  const CHAT_RULE = "\n- 下方只有商品、公司、宣告利率，沒有附上情報（新聞）、法規、市場數據。只有問新聞、法規、市場數據時，不要說資料庫中沒有，第一句改說「一般模式只查商品資料，這一題請切到 Agent 模式」。商品本身的資料查不到時（例如分紅實現率、理賠率），照上一條說「資料庫中沒有相關資料」，不要叫使用者切換模式。";
   const chatSys = () => R.SYS.replace("；情報與法規取自金管會、保發中心、新聞 RSS", "").replace("[N01] 或 ", "");
   const RULES = (chat) => `${chat ? chatSys() : R.SYS}\n\n回答規則：\n- 先直接回答，再補充。可以用表格。\n- 每個事實後面附資料編號。\n- 問題如果資料庫查不到，第一句就說「資料庫中沒有相關資料」，再說有什麼相關資料。${chat ? CHAT_RULE : ""}\n- 最後一行固定寫：【追問】問題一｜問題二｜問題三（三個使用者可能想接著問的問題）${window.I18N.lang === "en" ? "\n- 使用者的介面語言是英文：請全程用英文回答（資料庫是中文，公司與商品名稱可保留中文並附英文說明）；最後一行的「【追問】」標記保持不變，三個問題用英文寫。" : ""}\n\n以下是資料庫：\n${chat ? ctxChat() : ctxAll()}`;
   R.chatRules = () => RULES(true);
@@ -241,7 +241,7 @@
       const turns = [{ role: "user", content: R.chatRules() }, { role: "assistant", content: "好，我會只根據資料庫回答並附編號。" }, ...chat.turns.slice(-8).map((t) => ({ role: t.role, content: t.content }))];
       const asked = chat.turns.filter((t) => t.role === "user").map((t) => t.content);
       try {
-        const r = await R.AI.run({ feature: "I 研究助理", prompt: turns, docs: { q, prev: asked.slice(-4, -1) }, cache: false, signal: ctl.signal, demo: DEMO_ANS[q] ? DEMO_ANS[q]() : `示範模式只能回答右側的建議問題。輸入團隊密碼連上 AI 後，就能即時回答「${q}」。\n\n【追問】${SUGG.slice(0, 3).join("｜")}`,
+        const r = await R.AI.run({ feature: "I 研究助理", prompt: turns, docs: { q, prev: asked.slice(-6, -1) }, cache: false, signal: ctl.signal, demo: DEMO_ANS[q] ? DEMO_ANS[q]() : `示範模式只能回答右側的建議問題。輸入團隊密碼連上 AI 後，就能即時回答「${q}」。\n\n【追問】${SUGG.slice(0, 3).join("｜")}`,
           onText: ({ text }) => { holder.innerHTML = `<div class="ai-out"><div class="md">${R.md(splitFollow(text).body)}</div></div>`; } });
         chat.turns.push({ role: "assistant", content: r.text, meta: { demo: r.demo, ms: r.ms } });
       } catch (e) {

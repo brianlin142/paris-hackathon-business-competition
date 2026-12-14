@@ -3,7 +3,7 @@
 原生 JS 單頁網站＋8 支 Vercel Function（AI 代理、AI agent、帳號、團隊共享、檔案、知識庫、PDF 轉送、條款檢索），資料來自另一個 repo 的爬蟲匯出的靜態檔 `real-data.js`。
 
 - 最後更新：2026-12-14
-- 對應 commit：`fc9cf33`（重查比較表的「條款未載明」與「不適用」，F88）之後的「修正部署失敗：vercel.json 的 includeFiles 縮到 256 字以內（F82）」這個 commit
+- 對應 commit：`fc9cf33`（重查比較表的「條款未載明」與「不適用」，F88）之後的「修正部署失敗：vercel.json 的 includeFiles 縮到 256 字以內（F82）」與「一般模式壓力測試後的修正（F82、F84）」
 - 更新規則見文末。產品規格看 [README.md](README.md)，進度看 [PROGRESS.md](PROGRESS.md)。
 - 目標：只讀 README、PROGRESS、ARCHITECTURE 就能知道程式的最新狀況。
 
@@ -171,7 +171,7 @@
 
 **B9 競爭公司 `#companies`** — `views-market.js` `R.ROUTES.companies` → `D.COMPANIES`（`real-merge.js` 補上公司指標）→ `R.openCompany`（商品結構、銀行上架、宣告利率、公司指標、近期情報，都由規則整理）。
 
-**B10 AI 研究助理 `#assistant`** — `views-ai.js` `R.ROUTES.assistant`：使用者問題（連同前 3 題放進 `docs`，伺服器據此附上條款段落，F84）＋`R.chatRules()`（回答規則＋`R.ctxProductsShort`、`R.ctxCompanies`、宣告利率，`core.js`；不含新聞與法規，F85）組成提示 → A7 → 回答用 `R.md` 顯示，資料編號用 `R.citeHTML` 可點開原文；表格可匯出 Excel；`R.pendingQ` 讓導覽預先填問題。**Agent 模式**（F51）：`askAgent()` → `js/api.js` `API.agent` → C11 → 每個 `step` 事件即時畫在步驟清單（一題約 20–60 秒）→ `final`、`verify` 事件畫答案、查證區與追問；對話存檔照舊（`S.chats` 的 turn 多一個 `agent` 欄位）。
+**B10 AI 研究助理 `#assistant`** — `views-ai.js` `R.ROUTES.assistant`：使用者問題（連同前 5 題放進 `docs`，伺服器據此附上條款段落，F84）＋`R.chatRules()`（回答規則＋`R.ctxProductsShort`、`R.ctxCompanies`、宣告利率，`core.js`；不含新聞與法規，F85）組成提示 → A7 → 回答用 `R.md` 顯示，資料編號用 `R.citeHTML` 可點開原文；表格可匯出 Excel；`R.pendingQ` 讓導覽預先填問題。**Agent 模式**（F51）：`askAgent()` → `js/api.js` `API.agent` → C11 → 每個 `step` 事件即時畫在步驟清單（一題約 20–60 秒）→ `final`、`verify` 事件畫答案、查證區與追問；對話存檔照舊（`S.chats` 的 turn 多一個 `agent` 欄位）。
 
 **B11 AI 製圖助手 `#chartlab`** — `js/chartlab.js` `R.ROUTES.chartlab`：問題＋資料集清單 → A7（要求 JSON 計畫）→ 檢查資料集與欄位都存在（不合格當「找不到」）→ 程式篩選、分組、計算 → 畫圖或 Mermaid 流程圖或 SVG 心智圖 → 「存到團隊圖表庫」寫 `radar-charts-v1`、發 `syncdirty`；上傳 Excel／CSV（自動判斷 UTF-8／Big5）寫 `radar-chartlab-uploads-v1`；示範模式只能回答範例題。
 

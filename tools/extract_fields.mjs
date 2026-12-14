@@ -16,6 +16,8 @@ import vm from "node:vm";
 import "../js/data-fixes.js";
 import "../js/compare-core.js";
 import { pagesOf, penOf, wordsOf } from "./extract_clauses.mjs";
+import { marksOn } from "./marks.mjs";
+import { pdfPlace, registryFind } from "./registry_pdf.mjs";
 import { NONE, NOT_OFFERED, Doc, frontFee, surrenderFee, switchFee, withdrawalFee, accountFee, maintFee, coiTable, illustration } from "./fields_fees.mjs";
 import * as T from "./fields_terms.mjs";
 import { TRAD, loadRegistry } from "./fields_trad.mjs";
@@ -109,10 +111,13 @@ async function tradAll(data, only) {
   } else for (const p of list) {
     const file = resolve(ROOT, `data/clauses/insinfo/${p.id}.pdf`); if (!existsSync(file) || !reg[p.id]) continue;
     const pages = pagesOf(file, "raw"), r = readTrad(p, new Doc(pages, "clause"), reg[p.id]); fields[p.id] = r.fields;
+    const cost = resolve(ROOT, `data/clauses/insinfo/${p.id}-cost.pdf`), files = { clause: { file, pages }, cost: existsSync(cost) ? { file: cost, pages: pagesOf(cost, "raw"), alt: ["plain", "layout"].map((m) => pagesOf(cost, m)) } : null };   // 成本分析附件（F89）
     if (only.length) { console.log(`\n${p.id} ${p.name}`); for (const [k, f] of Object.entries(r.fields)) console.log(`  ${k.padEnd(19)} ${f.display || JSON.stringify(f.rates)}  〔${f.basis ? "條款全文沒有" : f.doc === "clause" ? `條款 p${f.page}` : `觀測站 ${f.sec}`}〕`); continue; }
     const memo = {}, words = (f, a, b, raw) => (memo[[f, a, b, raw]] = memo[[f, a, b, raw]] || wordsOf(f, a, b, raw)), q = {};
     for (const [k, s] of Object.entries(r.spans)) {
-      const ex = cut(s.excerpt); if (s.kind === "registry") { q[k] = { doc: "registry", sec: s.sec, excerpt: ex }; continue; }
+      const ex = cut(s.excerpt), x = s.kind === "registry" && pdfPlace(p.id, k, r.fields[k], files, reg[p.id], marksOn, words);
+      if (x) { const f = r.fields[k]; delete f.sec; Object.assign(f, { doc: x.doc, page: x.page }); q[k] = { ...x, excerpt: cut(x.excerpt) }; continue; }   // PDF 上印著同一個值：出處改成那一頁（F89）
+      if (s.kind === "registry") { const find = registryFind(k, s.sec, r.fields[k], reg[p.id].html[s.sec]); if (find) r.fields[k].find = find; q[k] = { doc: "registry", sec: s.sec, excerpt: ex }; continue; }   // 只印在觀測站網頁上：連到那個分頁、標亮那幾個字
       q[k] = { doc: "clause", page: s.page, excerpt: ex, ...penOf(file, pages.length, k, r.fields[k], s, words) };
     }
     quotes[p.id] = q;

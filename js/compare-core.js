@@ -185,12 +185,13 @@
   const rateSrc = (p) => source("clause", `${coName(p.co)}官網宣告利率`, { url: p.rateSrc || null, as_of: p.declaredMonth || null });
   const baseSrc = (p, meta) => (p.line === "inv" ? clauseSrc(p, meta) : shelfSrc(p, meta));
   const issueDate = (s) => { const m = String(s || "").match(/^(\d{2,3})-(\d{1,2})$/); return m ? `${+m[1] + 1911}-${m[2].padStart(2, "0")}` : s || null; };   // 說明書的民國年月
-  // 非投資型（F79）：條款 PDF 與法定揭露都來自觀測站；第 sec 個分頁的網址是 life5-1-{sec}.aspx；資料日期用觀測站的備查日期
-  const registryUrl = (u, sec) => (u ? u.replace(/life5-1-\d\.aspx/, `life5-1-${sec || 1}.aspx`) : null);
+  // 非投資型（F79）：條款 PDF 與法定揭露都來自觀測站；資料日期用觀測站的備查日期。值印在 PDF 上的連到那一頁；只印在觀測站網頁上的連到那一個分頁（life5-1-{sec}.aspx），at.find 是要標亮的字，瀏覽器開啟後自己捲過去（F89）
+  const registryUrl = (u, at) => (u ? u.replace(/life5-1-\d\.aspx/, `life5-1-${at.sec || 1}.aspx`) + (at.find ? `#:~:${at.find.map((x) => `text=${x}`).join("&")}` : "") : null);
   const filedOn = (c) => { const f = fieldOf(c, "launch"); return (f && f.value) || null; };
   /** 文件抓到的值（data/compare-fields.json）的來源：條款或說明書、第幾頁 */
   function docSrc(c, at) {
-    if (at.doc === "registry") return source("clause", "保險業公開資訊觀測站", { url: registryUrl(c.registry, at.sec), as_of: filedOn(c), doc: "registry" });
+    if (at.doc === "registry") return source("clause", "保險業公開資訊觀測站", { url: registryUrl(c.registry, at), as_of: filedOn(c), doc: "registry" });
+    if (at.doc === "cost") return source("clause", "保險業公開資訊觀測站・保險商品成本分析", { url: pageUrl(`data/clauses/insinfo/${c.p.id}-cost.pdf`, at.page), page: at.page, as_of: filedOn(c), doc: "cost" });
     const pros = at.doc === "prospectus", url = pros ? c.pros && c.pros.url : c.src || c.registryPdf;
     const s = source("clause", `${coName(c.p.co)}${pros ? "商品說明書" : "商品條款"}`, { url: pageUrl(url, at.page), page: at.page, as_of: pros ? issueDate(c.pros && c.pros.issue) : lastVer(c.p) || filedOn(c), doc: at.doc || "clause" });
     if (pros && c.pros && c.pros.filing) s.filing = c.pros.filing;
@@ -478,8 +479,8 @@
     const baseId = opts.base && ps.some((p) => p.id === opts.base) ? opts.base : (ps.find(isSelf) || {}).id || null;
     const docs = opts.docs || {}, clauseOf = (id) => (docs.clauses && docs.clauses[id]) || null;
     const prosOf = (id) => { const x = docs.prospectus && docs.prospectus[id]; return x && x.status === "ok" && x.url ? x : null; };
-    // 沒有官網條款網址的（F77）：開觀測站的條款 PDF（data/clauses/insinfo/，docs.registryPdf），還沒有 PDF 的開觀測站商品頁
-    const registryOf = (p) => (!p.src && ((docs.registryPdf && docs.registryPdf[p.id]) || (docs.registry && docs.registry[p.id]))) || null;
+    // 沒有官網條款網址的（F77）：開觀測站的條款 PDF（data/clauses/insinfo/，docs.registryPdf）；不連觀測站網頁（F89）
+    const registryOf = (p) => (!p.src && docs.registryPdf && docs.registryPdf[p.id]) || null;
     const fields = docs.fields || {}, conflicts = (fields._meta && fields._meta.conflicts) || {}, fieldsOf = (id) => (id !== "_meta" && fields[id]) || null;
     const batch = { common: coverCommon(ps) }, { only, groups } = groupsFor(ps);
     const ctx = new Map(ps.map((p) => [p.id, { p, co: p.co, cc: curClass(p.cur), roundingMode, base: baseSrc(p, meta), shelf: shelfSrc(p, meta), sur: surrenderSchedule(p, clauseOf(p.id), fieldsOf(p.id) && fieldsOf(p.id).surrender_schedule),
@@ -836,13 +837,13 @@
   const REG_TABS = { 1: "基本資訊", 2: "承保範圍與不保事項", 3: "保單紅利", 5: "保單價值準備金與解約金", 6: "職業拒保", 7: "預定附加費用率", 8: "理賠申請" };
   const REG_FILES = { par_surrender_ratio: "保險商品成本分析", cv_ratio: "保險商品成本分析", payback_year: "保險商品成本分析", loss_y1: "保險商品成本分析",
     predetermined_rate: "保單紅利之計算公式", par_style: "保單紅利之計算公式", par_distribution_ratio: "保單紅利之計算公式" };
-  const DOC_NAMES = { clause: "保單條款", prospectus: "商品說明書", registry: "保險業公開資訊觀測站" };
+  const DOC_NAMES = { clause: "保單條款", prospectus: "商品說明書", cost: "保險商品成本分析", registry: "保險業公開資訊觀測站" };
   /** 文件封面上的商品全名：沒寫公司的補上公司 */
   const docTitle = (p) => { const n = p.full_name || p.name, co = p.company === "cardif" ? "法商法國巴黎人壽" : p.company_name; return n.includes(p.company === "cardif" ? "巴黎人壽" : co) ? n : co + n; };
   /** 資料來源清單（PDF 附錄）：表上有值的格子用到的每一份文件，一份一筆，依商品、文件種類排。rows 不給就是整張表。
    *  → [{ product, doc, title 商品全名, name 文件種類, parts 觀測站的分頁, filing 文號, date, pages, url }]；不是文件的來源（銀行上架清單、官網宣告利率、模擬）只有 name */
   function sourceDocs(table, rows) {
-    const list = rows || table.groups.flatMap((g) => g.rows), order = ["clause", "prospectus", "registry"], out = [];
+    const list = rows || table.groups.flatMap((g) => g.rows), order = ["clause", "prospectus", "cost", "registry"], out = [];
     for (const p of table.products) {
       const docs = new Map();
       for (const r of list) {

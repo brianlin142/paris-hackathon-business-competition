@@ -464,9 +464,9 @@
     let s = c.source; const k = s.kind, seq = (openSeq += 1), has = !c.missing && !c.na, lang = curLang();
     // 沒有自帶段落的條款欄位（解約、後收費用以外）讀原文段落資料（F71）；段落在條款還是說明書、第幾頁，以它為準
     if (st.tab === "ins" && k === "clause" && has && !s.excerpt) {
-      const all = await quotes(), q = all[pid] && all[pid][key] && Object.assign({ doc: "clause" }, all[pid][key]), u = q && p.docs && (q.doc === "registry" ? s.url : p.docs[q.doc] || (q.doc === "clause" && p.docs.registry));
+      const all = await quotes(), q = all[pid] && all[pid][key] && Object.assign({ doc: "clause" }, all[pid][key]), u = q && p.docs && (q.doc === "cost" || q.doc === "registry" ? s.url : p.docs[q.doc] || (q.doc === "clause" && p.docs.registry));
       if (seq !== openSeq) return;   // 等資料時又點了別格：只開最後點的
-      if (u && q.doc === "registry") s = Object.assign({}, s, q);   // 觀測站的值（F79）：連到觀測站那一個分頁
+      if (u && q.doc === "registry") s = Object.assign({}, s, q);   // 網址已經指到觀測站那一個分頁、那幾個字
       else if (u) s = Object.assign({}, s, q, { url: `${u.replace(/#.*$/, "")}#page=${q.page}`, label: q.doc === "prospectus" ? s.label.replace(/商品條款$/, "商品說明書") : s.label });
     }
     const title = `${esc(t(row.label))}${sub ? `　${sub.scenario ? `${esc(sub.scenario)}　` : ""}${t("第 {n} 年", { n: sub.year })}` : ""}`;
@@ -509,9 +509,10 @@
         ...(s.as_of ? [[t("資料日期"), `<span class="tnum">${esc(s.as_of)}</span>`]] : []),
       ] : []),
     ];
-    const docName = s.doc === "prospectus" ? "說明書" : "條款";
+    const docName = s.doc === "prospectus" ? "說明書" : s.doc === "cost" ? "保險商品成本分析" : "條款";
     // 側邊面板不放「打開 PDF」按鈕，也不印原文段落（使用者 2026-12-12 要求）：有原文的只放一個連結，點了在網站裡的檢視器開到那一頁，用螢光筆畫出那個數字或關鍵詞（F69、F80）
-    const reg = s.doc === "registry", none = c.basis === "absent_in_full_clause" && !s.hl, link = s.excerpt && !none ? srcLink(reg ? "觀測站原文" : s.doc === "prospectus" ? "說明書原文" : "條款原文") : "";
+    // 只印在觀測站網頁上的值（doc "registry"）沒有 PDF 可以開：另開觀測站那一個分頁，停在那一列並標亮（F89）
+    const reg = s.doc === "registry", none = (reg && !s.url) || (c.basis === "absent_in_full_clause" && !s.hl), link = s.excerpt && !none ? srcLink(reg ? "觀測站原文" : s.doc === "prospectus" ? "說明書原文" : s.doc === "cost" ? "成本分析原文" : "條款原文") : "";
     const pdfArgs = { pid, doc: s.doc || "clause", page: s.page, url: s.url, name: `${t(docName)}｜${p.name}` };
     R.openSheet({ title, cls: "cx-sheet", body: `
       <div class="cx-big ${String(c.display).length > 14 ? "long" : ""} ${k === "mock" || k === "assumption" ? "k-soft" : ""}">${has ? `<span data-i18n-skip>${esc(tv(c.display))}</span>${c.tag ? `<span class="cx-tag cx-sc">${esc(c.tag)}</span>` : ""}` : `<span class="cx-miss">${esc(t(c.display))}</span>`}${fmtTag(k)}</div>
@@ -519,7 +520,7 @@
       <div class="cx-src" id="cxSrc">${link}</div>`,
       mount: (el) => {
         const box = el.querySelector("#cxSrc");
-        if (link && reg) { box.firstElementChild.onclick = () => window.open(s.url, "_blank", "noopener"); return; }
+        if (link && reg) { box.firstElementChild.onclick = () => window.open(s.url, "_blank", "noopener"); return; }   // 要 noopener：瀏覽器才會捲到網址指定的字
         if (link) loadPdf(pid, pdfArgs.doc, s.url).then((d) => d.getPage(Math.min(s.page || 1, d.numPages))).catch(() => {});   // 面板一開就先讀，點連結時多半已經好了（F78）
         if (link) box.firstElementChild.onclick = () => openPdf(Object.assign({}, pdfArgs, { hl: (sub && s.sub && s.sub[sub.id]) || s.hl, find: k === "ai" ? s.excerpt : null, want: k === "ai" && has ? c.display : "" }));
         else if (!none) kbLink(box, p, row);   // 「未提供」是全文都沒有：沒有哪一句可以給
@@ -785,7 +786,7 @@
     return CC.sourceDocs(T, rows).map((d) => {
       const name = d.doc ? `<span data-i18n-skip>《${esc(d.title)}》</span>${d.doc === "registry" ? "" : esc(t(d.name))}` : d.banks && !isEn ? esc(d.banks + d.name.replace(/^銀行/, "")) : `${d.banks ? `<span data-i18n-skip>${esc(d.banks)}</span> ` : ""}${esc(t(d.name))}`;
       const link = d.doc && d.url ? `<a href="${esc(d.url)}" target="_blank" rel="noopener noreferrer">${name}</a>` : name;
-      const meta = [d.filing && `<span data-i18n-skip>${esc(d.filing)}</span>`, d.date && esc(t(d.doc === "clause" ? "{d} 版" : d.doc === "prospectus" ? "{d} 發行" : d.doc === "registry" ? "{d} 備查" : "{d}", { d: d.date }))].filter(Boolean);
+      const meta = [d.filing && `<span data-i18n-skip>${esc(d.filing)}</span>`, d.date && esc(t(d.doc === "clause" ? "{d} 版" : d.doc === "prospectus" ? "{d} 發行" : d.doc === "registry" || d.doc === "cost" ? "{d} 備查" : "{d}", { d: d.date }))].filter(Boolean);
       const li = `${d.doc === "registry" ? `${esc(t(d.name))}${isEn ? ": " : "："}` : ""}${link}${d.parts.length ? `${isEn ? " – " : "－"}${d.parts.map((x) => esc(t(x))).join(sep)}` : ""}${meta.length ? (isEn ? ` (${meta.join(", ")})` : `（${meta.join("，")}）`) : ""}${d.pages.length ? (isEn ? `, p. ${d.pages.join(", ")}` : `，第 ${d.pages.join("、")} 頁`) : ""}`;
       return seen.has(li) ? "" : seen.add(li) && `<li>${li}</li>`;   // 好幾張商品共用同一份上架清單時只列一次
     }).join("");

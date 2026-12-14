@@ -181,7 +181,7 @@ CSV（全部有 `is_mock` bool 欄）：
 | `insinfo_loading` | `product_id`＋`seq` PK、`age`、`loading_text`、`group_text`、`high_sa_text`、`is_minmax` | 預定附加費用率，原文字不拆 |
 | `insinfo_files` | `product_id`＋`section`＋`link_id` PK、`label`、`file_name`、`sha256`、`local_path`、`bytes`、`status`（`ok`／`pending`／`error`／`skipped_generic`／`skipped_have_clause`）、`note`、`fetched_at` | PDF、Word 全文另存 `docs`、`pages`、`pages_fts`（`docs.title` 開頭「觀測站附件」） |
 
-進 git 的：`data/prospectus/insinfo.json`（索引）、`insinfo-links.json`（`{編號: 商品頁網址}`）、`data/clauses/insinfo.json`（`{編號: "data/clauses/insinfo/P741.pdf"}`，只有沒有官網條款的商品）。
+進 git 的：`data/prospectus/insinfo.json`（索引）、`insinfo-links.json`（`{編號: 商品頁網址}`）、`data/clauses/insinfo.json`（`{編號: "data/clauses/insinfo/P741.pdf"}`，只有沒有官網條款的商品）。同一個資料夾的 `{編號}-cost.pdf` 是「保險商品成本分析」附件（F89），不進索引，`compare-fields.json` 的 `doc: "cost"` 直接用這個路徑。附件是 Word 的 38 份是轉檔：LibreOffice `--headless --convert-to pdf`，先在它的設定檔把新細明體、標楷體換成本機有的中文字型（沒換的話中文會整片空白，轉完一定要看畫面），再用 `fetch_insinfo.py --publish-costs --converted <資料夾>` 放進來；只有公式、沒有比值表的不放。
 
 ### 3.10 條款資料 `data/clauses/clauses.json`、`data/clauses/quotes.json`（進 git；F68、F71）
 
@@ -221,11 +221,11 @@ CSV（全部有 `is_mock` bool 欄）：
 
 ```
 { "_meta": { generated_by, products, clause_docs, prospectus_docs, counts, trad_products, trad_counts, conflicts: { 編號: [{ key, clause, clause_page, prospectus, prospectus_page }] } },
-  "P400": { 欄位 key: { display, value?, unit?, detail?: [[標籤, 文字]], formula?, rates?: [10 年], plans?: [{ name, rates }], pay?: [[繳費次數, 費率]], cells?, cond?, doc: "clause"｜"prospectus"｜"registry", page?, sec?, basis? } } }
+  "P400": { 欄位 key: { display, value?, unit?, detail?: [[標籤, 文字]], formula?, rates?: [10 年], plans?: [{ name, rates }], pay?: [[繳費次數, 費率]], cells?, cond?, doc: "clause"｜"prospectus"｜"cost"｜"registry", page?, sec?, basis? } } }
 ```
 
 - 欄位 key 跟比較表的列一樣。沒有這個 key＝文件沒寫、讀不準，或兩份文件不一樣（在 `conflicts`），畫面顯示「條款未載明」。文件寫明不收、不提供的是 `display: "無"`；給付類在條款與說明書都沒有的是 `display: "未提供"`（`value: 0`）；`basis` 是這兩種的依據：`explicit` 文件明寫、`absent_in_full_clause` 完整文件裡沒有這一項。`surrender_schedule` 只存 `rates`／`plans`／`pay`，沒有 `display`，畫面的字由 `js/compare-core.js` `surrenderCell()` 寫。
-- 非投資型（F79）：`doc: "registry"` 是觀測站的法定揭露，`sec` 是分頁號（網址 `life5-1-{sec}.aspx`；成本分析等附件在第 1 頁），沒有 `page`；`basis: "absent_in_full_clause"` 在非投資型是完整條款裡沒有這一項給付或選擇權，沒有 `page`，`compare-quotes.json` 也沒有這一格。
+- 非投資型（F79）：`doc: "registry"` 是觀測站的法定揭露，`sec` 是分頁號（成本分析等附件在第 1 頁），沒有 `page`；`find` 是那一個分頁裡要標亮的字（已編碼的文字片段，第一個是欄名），`docSrc()` 接成 `insinfo-links.json` 的網址＋`#:~:text=…`；`doc: "cost"`（F89）是觀測站附件「保險商品成本分析」PDF `data/clauses/insinfo/{編號}-cost.pdf`，`page` 是第幾頁；`basis: "absent_in_full_clause"` 在非投資型是完整條款裡沒有這一項給付或選擇權，沒有 `page`，`compare-quotes.json` 也沒有這一格。
 - `av_ratio.cells`：`[{ label: "0%", values: [{ year, av 帳戶價值, cv 解約金, paid 累計已繳保費 }] }]`，只有說明書印的情境，年度 1、3、5、10；`cond` 是範例的年齡、性別、保費。
 - `plans`（A／B 型）、`pay`（依繳費次數）用在解約費率不是單一逐年表的商品。
 - `data/compare-quotes.json`：`{ 編號: { 欄位 key: { doc, page, excerpt, hl, sub? } } }`，格式同 `quotes.json`；`sub` 是小格的位置：解約費率 `y1`–`y10`、帳戶價值比 `情境|年`（例如 `0%|5`）（F80）；「未提供」又沒有字可以指的沒有 `hl`，畫面不放連結，每個值都有一段（「未提供」除外）；觀測站的是 `{ doc: "registry", sec, excerpt }`。

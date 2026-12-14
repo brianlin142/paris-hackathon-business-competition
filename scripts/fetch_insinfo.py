@@ -11,6 +11,7 @@
   python3 scripts/fetch_insinfo.py --all-files    # 補下載預設跳過的附件（公司通用文件、已有官網條款的）
   python3 scripts/fetch_insinfo.py --refresh      # 忽略快取，重新比對、重抓網頁與附件
   python3 scripts/fetch_insinfo.py --publish-clauses  # 不連網，把沒有官網條款的商品的條款 PDF 放進網站（data/clauses/insinfo/）
+  python3 scripts/fetch_insinfo.py --publish-costs    # 不連網，把「保險商品成本分析」PDF 附件放進同一個資料夾（{編號}-cost.pdf）
   python3 scripts/fetch_insinfo.py --build-only   # 不連網，用快取的網頁重新解析、重寫 insinfo.json
 
 輸出（data/prospectus/）：
@@ -657,6 +658,38 @@ def publish_clauses(db, products):
         fp.log("  " + b)
 
 
+def publish_costs(db, products, converted=None):
+    """「保險商品成本分析」附件放到 data/clauses/insinfo/{編號}-cost.pdf（進 git，比較表直接開，F89）。
+    只放有條款 PDF 的非房貸商品（房貸壽險的比較表不用這份）。附件是 Word 的，用 converted 資料夾裡轉好的
+    {編號}-cost.pdf（LibreOffice 轉檔，做法見 docs/architecture/data.md）；沒轉的、只有公式沒有比值表的列出來，不放。"""
+    with open(PUB_JSON, encoding="utf-8") as f:
+        have = json.load(f)
+    n, total, word, empty = 0, 0, [], []
+    for p in products:
+        if p["id"] not in have or p.get("line") == "mort":
+            continue
+        rows = db.execute("SELECT local_path FROM insinfo_files WHERE product_id=? AND label LIKE '%成本分析%' AND status='ok'", (p["id"],)).fetchall()
+        if len(rows) != 1:
+            continue
+        with open(os.path.join(fp.ROOT, rows[0][0]), "rb") as f:
+            body = f.read()
+        if not body.startswith(b"%PDF"):
+            pdf = os.path.join(converted or "", p["id"] + "-cost.pdf")
+            if not converted or not os.path.exists(pdf):
+                word.append(p["id"])
+                continue
+            text = subprocess.run(["pdftotext", "-raw", pdf, "-"], capture_output=True, check=True).stdout.decode()
+            if len(re.findall(r"\d%|\b0\.\d\d\b", text)) < 5:   # 公式那段只會出現一次 1.75%
+                empty.append(p["id"])
+                continue
+            with open(pdf, "rb") as f:
+                body = f.read()
+        with open(os.path.join(PUB_DIR, p["id"] + "-cost.pdf"), "wb") as f:
+            f.write(body)
+        n, total = n + 1, total + len(body)
+    fp.log(f"成本分析放進網站 {n} 份，{total / 1048576:.1f} MB；Word 沒轉、沒放 {len(word)} 張：{'、'.join(word)}；只有公式、沒放 {len(empty)} 張：{'、'.join(empty)}")
+
+
 def report(db, products):
     q = lambda s, *a: db.execute(s, a).fetchone()[0]  # noqa: E731
     fp.log("公司  對到／總數  例表商品  附件已下載／列出")
@@ -679,8 +712,12 @@ if __name__ == "__main__":
     ap.add_argument("--refresh", action="store_true", help="忽略快取，全部重抓")
     ap.add_argument("--build-only", action="store_true", help="不連網，用快取重新解析")
     ap.add_argument("--publish-clauses", action="store_true", help="不連網，把沒有官網條款的商品的條款 PDF 放進 data/clauses/insinfo/")
+    ap.add_argument("--publish-costs", action="store_true", help="不連網，把「保險商品成本分析」的 PDF 附件放進 data/clauses/insinfo/")
+    ap.add_argument("--converted", help="--publish-costs 用：Word 附件轉好的 PDF 放在哪個資料夾（{編號}-cost.pdf）")
     a = ap.parse_args()
-    if a.publish_clauses:
+    if a.publish_costs:
+        publish_costs(fp.open_db(), fp.load_products(), a.converted)
+    elif a.publish_clauses:
         publish_clauses(fp.open_db(), fp.load_products())
     else:
         run(a)

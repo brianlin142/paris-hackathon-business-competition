@@ -306,7 +306,7 @@ check("CP12 欄頭的條款、說明書網址（說明書 status 不是 ok 就�
   const a = d({ registry: REG }), b = d({});
   const pdf = d({ registry: REG, registryPdf: { A1: "data/clauses/insinfo/A1.pdf", A2: "data/clauses/insinfo/A2.pdf" } });
   check("CP22 有觀測站條款 PDF 就直接開 PDF；有官網條款的不受影響", pdf.A2.registry === "data/clauses/insinfo/A2.pdf" && pdf.A1.registry === null && pdf.A1.clause === P[0].src);
-  check("CP22 沒有官網條款的商品連到觀測站；有官網條款的維持官網；觀測站也沒有就是空的", a.A1.clause === P[0].src && a.A1.registry === null && a.A2.clause === null && a.A2.registry === REG.A2 && b.A2.registry === null);
+  check("CP22 沒有條款 PDF 的商品不連到觀測站網頁（F89）；有官網條款的維持官網", a.A1.clause === P[0].src && a.A1.registry === null && a.A2.clause === null && a.A2.registry === null && b.A2.registry === null);
 }
 check("CP12 沒有 docs 時：解約費率是條款未載明（不模擬）", row(CC.build(P, ["A1", "A2"], { meta: META }), "surrender_schedule").cells.A1.missing);
 check("CP12 source 物件不共用：改一格的頁碼不影響別列", row(td, "company").cells.A1.source !== ss.A1.source && row(td, "company").cells.A1.source.page !== 6);
@@ -543,11 +543,11 @@ else {
   check("CP26 真資料：有原文的格子 99% 以上都有要畫的字", cells.length > 7000 && gone.length < cells.length * 0.01, `${cells.length} 格，沒有 ${gone.length}：${gone.slice(0, 8).map((x) => x.id + "." + x.k)}`);
   const ws = cells.flatMap(({ id, k, s }) => (s.hl || []).flatMap((h) => h.rects.map((r) => [r[2] - r[0], id + "." + k]))), wide = ws.filter(([w]) => w > 0.45);
   check("CP26 真資料：每一筆都只有幾個字寬（一半在頁寬 7% 以內，沒有一筆超過 45%）", ws.length > 10000 && !wide.length && ws.map(([w]) => w).sort((p, q) => p - q)[ws.length >> 1] < 0.07, `${ws.length} ${wide.slice(0, 5).map((x) => x[1])}`);
-  const many = cells.filter(({ s }) => (s.hl || []).reduce((n, h) => n + h.rects.length, 0) > 24);
-  check("CP26 真資料：一格最多 24 筆", !many.length, many.slice(0, 5).map((x) => x.id + "." + x.k).join());
+  const many = cells.filter(({ s }) => (s.hl || []).reduce((n, h) => n + h.rects.length, 0) > (s.doc === "cost" ? 32 : 24));   // 成本分析：P703 有 16 張表（年期 × 起領年齡）、跨 6 頁，值是合起來的
+  check("CP26 真資料：一格最多 24 筆（成本分析 32 筆）", !many.length, many.slice(0, 5).map((x) => x.id + "." + x.k).join());
   const ys = cells.filter(({ k, c }) => k === "surrender_schedule" && c.cells && c.cells[0].value > 0), noY = ys.filter(({ s }) => !(s.sub && s.sub.y1));
   check("CP26 真資料：解約費率的第 1 年小格有自己的位置", ys.length > 200 && noY.length < ys.length * 0.02, `${ys.length} ${noY.map((x) => x.id)}`);
-  const bad = cells.flatMap(({ id, k, s }) => [s.hl || [], ...Object.values(s.sub || {})].flat().filter((h) => !(h.page >= s.page && h.page <= s.page + 1) || h.rects.some((r) => r.length !== 4 || r.some((v) => v < 0 || v > 1) || r[0] >= r[2] || r[1] >= r[3])).map(() => id + "." + k));
+  const bad = cells.flatMap(({ id, k, s }) => [s.hl || [], ...Object.values(s.sub || {})].flat().filter((h) => !(h.page >= s.page && h.page <= s.page + (s.doc === "cost" ? 5 : 1)) || h.rects.some((r) => r.length !== 4 || r.some((v) => v < 0 || v > 1) || r[0] >= r[2] || r[1] >= r[3])).map(() => id + "." + k));
   check("CP26 真資料：位置都在那一頁或下一頁、座標在頁面內", !bad.length, bad.slice(0, 5).join());
 }
 
@@ -651,8 +651,8 @@ else {
   const J = (f) => JSON.parse(readFileSync(resolve(ROOT, f), "utf8")), FD = J("data/compare-fields.json"), QD = J("data/compare-quotes.json"), docs = { clauses: CL, prospectus: J("data/prospectus/prospectus.json"), fields: FD };
   const ents = Object.entries(FD).filter(([k]) => k !== "_meta"), real = (ids) => CC.build(X.products, ids, { meta: X.meta, docs });
   const isInv = (id) => X.products.find((p) => p.id === id).line === "inv", noPage = (id, f) => !isInv(id) && f.basis, inv0 = ents.filter(([id]) => isInv(id));   // 非投資型的「未提供」是條款全文沒有，沒有頁碼
-  const bad1 = ents.flatMap(([id, o]) => Object.entries(o).filter(([, f]) => (f.doc === "registry" ? !(f.sec > 0) : noPage(id, f) ? f.doc !== "clause" || f.basis !== "absent_in_full_clause" || f.display !== "未提供" : !["clause", "prospectus"].includes(f.doc) || !(f.page > 0)) || !f.display && !f.rates && !f.plans && !f.pay).map(([k]) => id + "." + k));
-  check("CP21 每個值都記了出處（條款或說明書第幾頁、觀測站第幾個分頁；「未提供」是條款全文沒有）", ents.length > 250 && !bad1.length, bad1.slice(0, 5).join());
+  const bad1 = ents.flatMap(([id, o]) => Object.entries(o).filter(([, f]) => (f.doc === "registry" ? !(f.sec > 0) : noPage(id, f) ? f.doc !== "clause" || f.basis !== "absent_in_full_clause" || f.display !== "未提供" : !["clause", "prospectus", "cost"].includes(f.doc) || !(f.page > 0)) || !f.display && !f.rates && !f.plans && !f.pay).map(([k]) => id + "." + k));
+  check("CP21 每個值都記了出處（條款、說明書或成本分析第幾頁、觀測站第幾個分頁；「未提供」是條款全文沒有）", ents.length > 250 && !bad1.length, bad1.slice(0, 5).join());
   const bad2 = ents.flatMap(([id, o]) => Object.entries(o).filter(([k, f]) => !noPage(id, f) && (!QD[id] || !QD[id][k] || QD[id][k].page !== f.page || QD[id][k].sec !== f.sec || QD[id][k].doc !== f.doc || !QD[id][k].excerpt)).map(([k]) => id + "." + k));
   check("CP21 每個值都有原文段落，頁碼與文件跟值一致", !bad2.length, bad2.length + " " + bad2.slice(0, 5).join());
   const cf = Object.entries(FD._meta.conflicts);
@@ -693,7 +693,7 @@ else {
 
 // ---------- CP25 非投資型：條款＋觀測站法定揭露（F79） ----------
 {
-  const J = (f) => JSON.parse(readFileSync(resolve(ROOT, f), "utf8")), FD = J("data/compare-fields.json"), REG = J("data/prospectus/insinfo-links.json"), PDFS = J("data/clauses/insinfo.json"), docs = { clauses: CL, prospectus: J("data/prospectus/prospectus.json"), fields: FD, registry: REG, registryPdf: PDFS };
+  const J = (f) => JSON.parse(readFileSync(resolve(ROOT, f), "utf8")), FD = J("data/compare-fields.json"), PDFS = J("data/clauses/insinfo.json"), docs = { clauses: CL, prospectus: J("data/prospectus/prospectus.json"), fields: FD, registry: J("data/prospectus/insinfo-links.json"), registryPdf: PDFS };
   const { TRAD, costTables, pct } = await import("./fields_trad.mjs"), { Doc } = await import("./fields_fees.mjs"), real = (ids) => CC.build(X.products, ids, { meta: X.meta, docs });
   const non = X.products.filter((p) => p.line !== "inv"), have = non.filter((p) => FD[p.id]).map((p) => p.id);
   check("CP25 有觀測站條款的 93 張非投資型都有值；其他 7 張一個值都不填", have.length === 93 && have.every((id) => PDFS[id]) && non.filter((p) => !PDFS[p.id]).every((p) => !FD[p.id]));
@@ -701,7 +701,24 @@ else {
   check("CP25 「未提供」只用在給付與選擇權，費用、限制、利率不用", have.every((id) => Object.entries(FD[id]).every(([k, f]) => !f.basis || ABSENT.includes(k))) && have.some((id) => Object.values(FD[id]).some((f) => f.basis)));
   const tt = real(["P679", "P711", "P682"]), c1 = row(tt, "par_dividend_option").cells.P682, c2 = row(tt, "par_surrender_ratio").cells.P711, c3 = row(tt, "launch").cells.P679;
   check("CP25 條款的值連到觀測站條款 PDF 那一頁", c1.display === "現金・儲存生息" && c1.source.doc === "clause" && new RegExp(`^${PDFS.P682}#page=${FD.P682.par_dividend_option.page}$`).test(c1.source.url));
-  check("CP25 觀測站的值連到觀測站那一個分頁，資料日期是備查日期", c2.source.doc === "registry" && /life5-1-1\.aspx/.test(c2.source.url) && c3.source.url === REG.P679 && c3.value === FD.P679.launch.value && c2.source.as_of === FD.P711.launch.value);
+  check("CP25 資料日期是備查日期", c3.value === FD.P679.launch.value && c2.source.as_of === FD.P711.launch.value);
+  // CP28 觀測站的值改指到 PDF（F89）
+  const c4 = row(tt, "loading_rate").cells.P711, all = have.flatMap((id) => Object.entries(FD[id]).map(([k, f]) => [id, k, f]));
+  check("CP28 成本分析的值開成本分析 PDF、日期開條款 PDF 那一頁", c2.source.doc === "cost" && c2.source.url === "data/clauses/insinfo/P711-cost.pdf#page=1" && c3.source.doc === "clause" && c3.source.url === `${PDFS.P679}#page=1`);
+  check("CP28 只印在觀測站網頁上的值：連到那一個分頁、帶要標亮的字", !c4.missing && c4.source.doc === "registry" && c4.source.label === "保險業公開資訊觀測站" && /^https:\/\/ins-info\.ib\.gov\.tw\/customer\/life5-1-7\.aspx\?UID=\d+&proc=\w+#:~:text=/.test(c4.source.url) && decodeURIComponent(c4.source.url).includes("附加費用率最低及最高值"), c4.source.url);
+  check("CP28 每一格觀測站的值都有要標亮的字，其他來源沒有", all.every(([, , f]) => (f.doc === "registry") === !!(f.find && f.find.length)));
+  check("CP28 記 cost 的商品都有那份 PDF；有 PDF 的成本分析值不留在觀測站", all.filter(([, , f]) => f.doc === "cost").length > 200 && !all.some(([, k, f]) => f.doc === "registry" && ["cv_ratio", "par_surrender_ratio", "payback_year", "loss_y1"].includes(k)) && all.every(([id, k, f]) => existsSync(resolve(ROOT, `data/clauses/insinfo/${id}-cost.pdf`)) ? !(f.doc === "registry" && ["cv_ratio", "par_surrender_ratio", "payback_year", "loss_y1"].includes(k)) : f.doc !== "cost"));
+  check("CP28 連到觀測站網頁的只有 PDF 上沒有的值", real(have.slice(0, 10)).groups.flatMap((g) => g.rows).flatMap((r) => Object.values(r.cells)).every((c) => !/ins-info/.test((c.source && c.source.url) || "") || c.source.doc === "registry"));
+  {
+    const { registryFind } = await import("./registry_pdf.mjs"), td = (...l) => l.map((x) => `<td class="tb3"> ${x} </td>`).join(""), d = (l) => l && l.map(decodeURIComponent);
+    check("CP28 標亮的字：換行的格子用「第一列,最後一列」，連字號與逗號要編碼，找不到欄名回 null", d(registryFind("loading_rate", 7, {}, td("附加費用率最低及最高值", "<pre>男性：最高 2%\n女性：最高 3%</pre>"))).join("|") === "附加費用率最低及最高值|附加費用率最低及最高值-,男性：最高 2%,女性：最高 3%"
+      && registryFind("code", 1, {}, td("商品代碼", "A-1,2"))[1].endsWith("-,A%2D1%2C2") && registryFind("code", 1, {}, td("別的")) === null);
+  }
+  {
+    const { pdfPlace } = await import("./registry_pdf.mjs"), at = (k, display, text) => pdfPlace("T1", k, { display }, { clause: { file: "x", pages: [text] } }, null, () => null, null);
+    check("CP28 日期要整個一樣；「作為躉繳保險費」是增額繳清、不是繳費方式；少一種年期就不算", at("launch", "2025-01-01", "備查文號:民國 114 年 01 月 01 日").page === 1 && at("launch", "2025-01-01", "民國 114 年 01 月 011 日") === null && at("launch", "2025-04-26", "中華民國一百一十四年四月二十六日").page === 1 && at("launch", "2025-04-26", "中華民國一百一十四年四月六日") === null && at("pay_term", "6 年", "六年期及十年期繳費者").page === 1
+      && at("pay_term", "躉繳", "以分享金作為躉繳保險費") === null && at("pay_term", "躉繳", "收取躉繳保險費後").page === 1 && at("pay_term", "2 年／6 年", "繳費期間為二年者") === null && at("pay_term", "2 年／6 年", "繳費期間為二年者。繳費期間為六年者").page === 1 && at("pay_term", "6 年", "繳費期間:第 4~6 年 80%") === null);
+  }
   const xs = CC.exportSheets(tt, { site: "https://x.example/" }), srcs = xs[2].rows.slice(1).map((r) => r[4]).filter(Boolean);
   check("CP25 匯出的網址都是完整的；說明頁寫清楚比值怎麼算", srcs.some((u) => u.startsWith("https://x.example/data/clauses/insinfo/")) && srcs.every((u) => /^https?:/.test(u)) && xs[3].rows.some((r) => r[0] === "第 10 年解約金比值（計息）" && /加計 1.75% 利息/.test(r[1])));
   const t2 = real(["P683", "P740"]), by = (tb, k, id) => row(tb, k).cells[id];
@@ -769,8 +786,8 @@ else {
   check("CP27 表上有值的格子用到的文件都在清單裡，沒用到的不列", ["P400", "P538"].every((id) => [...used(id)].every((d) => of(id, d).length === 1) && ls.filter((x) => x.product === id && x.doc).every((x) => used(id).has(x.doc))));
   const only = tb.groups.flatMap((g) => g.rows).filter((r) => r.key === "surrender_schedule");
   check("CP27 只看差異時只算印出來的列；全部「條款未載明」的列不算", CC.sourceDocs(tb, only).every((d) => d.doc === "clause" && d.pages.length === 1) && CC.sourceDocs(tb, tb.groups.flatMap((g) => g.rows).filter((r) => Object.values(r.cells).every((c) => c.missing || c.na))).length === 0);
-  const tr = CC.sourceDocs(CC.build(X.products, ["P682", "P711"], { meta: X.meta, docs })), reg = tr.find((d) => d.product === "P682" && d.doc === "registry"), shelf = tr.find((d) => d.product === "P682" && !d.doc);
-  check("CP27 非投資型：補上公司全名、觀測站列出分頁與成本分析、上架清單寫出銀行", tr[0].title === "法商法國巴黎人壽鴻運滿億分紅終身保險(定期給付型)" && tr.find((d) => d.product === "P711").title.startsWith("凱基人壽恆給利") && reg.parts.includes("保險商品成本分析") && reg.parts.includes("預定附加費用率") && shelf.banks && shelf.name === "銀行官網上架清單", JSON.stringify(tr));
+  const tr = CC.sourceDocs(CC.build(X.products, ["P682", "P711"], { meta: X.meta, docs })), reg = tr.find((d) => d.product === "P682" && d.doc === "registry"), cost = tr.find((d) => d.product === "P682" && d.doc === "cost"), shelf = tr.find((d) => d.product === "P682" && !d.doc);
+  check("CP27 非投資型：補上公司全名、觀測站列出分頁、成本分析 PDF 自己一筆（F89）、上架清單寫出銀行", tr[0].title === "法商法國巴黎人壽鴻運滿億分紅終身保險(定期給付型)" && tr.find((d) => d.product === "P711").title.startsWith("凱基人壽恆給利") && cost && cost.name === "保險商品成本分析" && cost.title === tr[0].title && cost.url === "data/clauses/insinfo/P682-cost.pdf" && cost.pages.length && reg.parts.includes("預定附加費用率") && !reg.parts.includes("保險商品成本分析") && shelf.banks && shelf.name === "銀行官網上架清單", JSON.stringify(tr));
 }
 
 console.log(`\n${pass} 通過，${bad} 失敗`);

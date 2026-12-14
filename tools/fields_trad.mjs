@@ -13,9 +13,9 @@ import * as T from "./fields_terms.mjs";
 export async function loadRegistry(path) {
   if (!existsSync(path)) return null;
   const { DatabaseSync } = await import("node:sqlite"), db = new DatabaseSync(path, { readOnly: true }), out = {};
-  for (const r of db.prepare("select * from insinfo_products where status='ok'").all()) out[r.product_id] = { info: r, sec: {}, cv: [], loading: [], cost: "", div: "", files: [] };
+  for (const r of db.prepare("select * from insinfo_products where status='ok'").all()) out[r.product_id] = { info: r, sec: {}, html: {}, cv: [], loading: [], cost: "", div: "", files: [] };
   const each = (sql, f) => { for (const r of db.prepare(sql).iterate()) if (out[r.product_id]) f(out[r.product_id], r); };
-  each("select product_id, section, text from insinfo_sections", (o, r) => { o.sec[r.section] = r.text || ""; });
+  each("select product_id, section, text, html from insinfo_sections", (o, r) => { o.sec[r.section] = r.text || ""; o.html[r.section] = r.html || ""; });
   each("select product_id, pay_period, term, pay_pattern from insinfo_cv_table group by 1, 2, 3, 4", (o, r) => o.cv.push(r));
   each("select product_id, age, loading_text, high_sa_text, is_minmax from insinfo_loading order by product_id, seq", (o, r) => o.loading.push(r));
   each("select f.product_id, f.label, f.file_name, p.text from insinfo_files f join pages p on p.sha256 = f.sha256 where f.label like '%成本分析%' or f.label like '%紅利之計算%' order by f.product_id, p.page", (o, r) => { o[/成本分析/.test(r.label) ? "cost" : "div"] += `${r.text || ""}\n`; });
@@ -100,15 +100,16 @@ const YEARS = [1, 2, 3, 4, 5, 10, 15, 20];
 export function costTables(text) {
   const t = String(text).normalize("NFKC").replace(/[\x00-\x1f\s]+/g, " ").replace(/性 (\d{1,2}%) (\d{2}) /g, "性 $2 $1 "), V = "(?:\\d{1,3}(?:\\.\\d+)?%|[01]\\.\\d{2}(?![\\d.])|-)", rows = [], out = [];
   const val = (s) => (s === "-" ? null : s.endsWith("%") ? +s.slice(0, -1) : Math.round(+s * 1e4) / 100);
-  for (const m of t.matchAll(new RegExp(`(?<![\\d.%])0?(\\d{1,2}) ?歲? ((?:${V}(?: |$)){4,8})`, "g"))) rows.push({ a: m.index, b: m.index + m[0].length, n: +m[1], v: m[2].trim().split(" ").map(val) });
+  const ink = (i) => t.slice(0, i).replace(/ /g, "").length, spots = (i, s) => [...s.matchAll(/[^ ]+/g)].map((m) => [ink(i + m.index), ink(i + m.index) + m[0].length]);   // 去空白後的位置（tools/registry_pdf.mjs 畫螢光筆用）
+  for (const m of t.matchAll(new RegExp(`(?<![\\d.%])0?(\\d{1,2}) ?歲? ((?:${V}(?: |$)){4,8})`, "g"))) rows.push({ a: m.index, b: m.index + m[0].length, n: +m[1], v: m[2].trim().split(" ").map(val), at: spots(m.index + m[0].lastIndexOf(m[2]), m[2]) });
   const z = t.search(/揭露值如下:\(%\)/);   // 台壽：整數、沒有 %，每列 6 個
-  if (z > 0 && !rows.length) for (const m of t.slice(z).matchAll(/(?<![\d.%])(1|2|3|4|5|10|15|20)((?: \d{1,3}){6})(?= |$)/g)) rows.push({ a: z + m.index, b: z + m.index + m[0].length, n: +m[1], v: m[2].trim().split(" ").map(Number) });
+  if (z > 0 && !rows.length) for (const m of t.slice(z).matchAll(/(?<![\d.%])(1|2|3|4|5|10|15|20)((?: \d{1,3}){6})(?= |$)/g)) rows.push({ a: z + m.index, b: z + m.index + m[0].length, n: +m[1], v: m[2].trim().split(" ").map(Number), at: spots(z + m.index + m[0].length - m[2].length, m[2]) });
   let end = 0;
   for (let i = 0; i < rows.length;) {
     const g = [rows[i]], by6 = rows[i].v.length === 6, up = (r) => r.n > g[g.length - 1].n;
     while (i + g.length < rows.length) { const r = rows[i + g.length]; if (r.v.length !== g[0].v.length || (by6 ? !up(r) : g.length === 6 || (g.length % 3 ? !up(r) : r.n !== g[0].n))) break; g.push(r); }
     i += g.length;
-    const gap = t.slice(end, g[0].a); end = g[g.length - 1].b;
+    const from = end, gap = t.slice(end, g[0].a); end = g[g.length - 1].b;
     const n = g[0].v.length, years = by6 ? g.map((r) => r.n) : { 4: [5, 10, 15, 20], 5: [1, 5, 10, 15, 20], 8: YEARS }[n];
     if (!years || (by6 ? years.some((y) => !YEARS.includes(y)) || years.length < 4 : g.length !== 6)) continue;
     // 哪一欄（列）是 35 歲男；沒有 35 歲就用最接近的代表年齡，並記下來
@@ -118,7 +119,7 @@ export function costTables(text) {
     const k = ages.includes(35) ? ages.indexOf(35) : ages.map((x) => Math.abs(x - 35)).reduce((bi, d, j, l) => (d < l[bi] ? j : bi), 0);
     const ts = [...gap.matchAll(/躉繳|(?<![\d.])(\d{1,2}) ?年(?:期(?!定)|繳(?!\d)|(?= ?(?::|保單年度)))|([二三四五六七八九十]+)年(?:期|繳)(?!定期)|【(S|\d{1,2})B[A-Z]|保單年度(?: \d+)+ (\d{1,2}) 男性 ?$/g)].filter((m) => !/二年期定|年期定|躉繳利率變動/.test(gap.slice(m.index, m.index + 8))), m = ts.pop();
     const pay = gap.match(/生存金給付年齡(\d{2})歲/);
-    out.push({ term: !m ? null : m[0] === "躉繳" || m[3] === "S" ? 0 : +(m[1] || m[3] || m[4] || num(m[2])), label: /彈性繳/.test(gap) ? "彈性繳" : /年繳50萬/.test(gap) ? "年繳" : pay ? `${pay[1]} 歲起領` : null, age: ages[k], years, v: by6 ? g.map((r) => r.v[alt ? k * 2 : k]) : g[k].v });
+    out.push({ term: !m ? null : m[0] === "躉繳" || m[3] === "S" ? 0 : +(m[1] || m[3] || m[4] || num(m[2])), label: /彈性繳/.test(gap) ? "彈性繳" : /年繳50萬/.test(gap) ? "年繳" : pay ? `${pay[1]} 歲起領` : null, age: ages[k], years, v: by6 ? g.map((r) => r.v[alt ? k * 2 : k]) : g[k].v, at: by6 ? g.map((r) => r.at[alt ? k * 2 : k]) : g[k].at, termAt: m ? spots(from + m.index, m[0].replace(/ /g, ""))[0] : null });
   }
   return out;
 }

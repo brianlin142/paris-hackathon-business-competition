@@ -17,6 +17,7 @@ export const BUDGET = { toolCalls: 12, tokens: 60000, ms: 240000 }; // 工程預
 export const MAX_RESULT_CHARS = 8000;                                // 每個工具結果交給模型的上限（工程預設）
 export const CALL_MS = 60000;                                        // 有備援模型時，一次模型呼叫最多 60 秒（工程預設）
 export const DEFAULT_SKILL = "research";
+export const PREFER = { operate: "ollama", similar: "ollama" };       // 小助手與找相似商品先用 Ollama 的模型（2026-12-14 考卷選的）；沒有金鑰、沒額度時照 AI_PROVIDERS 的順序
 
 const today = () => new Date().toISOString().slice(0, 10);
 const snapshot = () => { try { return site().meta.snapshot_at || site().meta.today || ""; } catch (e) { return ""; } };
@@ -86,7 +87,7 @@ export async function runAgent({ request, skill, complete = defaultComplete, reg
   const defs = () => allowed().map((n) => registry.get(n)).filter(Boolean).map((t) => ({ name: t.name, description: t.description, schema: t.schema }));
   const messages = [{ role: "system", content: systemPrompt(sk, preset) }, { role: "user", content: request }];
   const refs = new Set(), evidence = [], steps = [], drafts = [], refInfo = {}, lastResult = {}, actions = [];
-  let calls = 0, tokens = 0, stop = null, last = null, rounds = 0, prefer = null, roundErrors = [];
+  let calls = 0, tokens = 0, stop = null, last = null, rounds = 0, prefer = (preset && !(picked && picked !== "auto") && PREFER[preset.name]) || null, roundErrors = [];
   if (preset) emit({ type: "skill", name: preset.name, by: presetBy });
 
   for (const { tool: name, args } of prefetch) {   // 預先檢索：失敗或沒有結果就略過，照舊讓模型自己查

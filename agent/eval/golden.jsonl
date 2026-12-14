@@ -1,0 +1,27 @@
+{"id":"S01","task":"similar","subset":"條款性質","input":{"base":"P400","same":["line"],"text":"身故時保證至少拿回所繳保費"},"truth":{"attr":{"min_guar":"有"}}}
+{"id":"S02","task":"similar","subset":"比數字","input":{"base":"P400","same":["line"],"text":"保單借款可以借最多的"},"truth":{"max":"loan_ratio"}}
+{"id":"S03","task":"similar","subset":"附帶條件","input":{"base":"P400","same":["line"],"text":"保單借款可以借最多的，不要自家商品"},"truth":{"max":"loan_ratio","not_companies":["cardif"]}}
+{"id":"S04","task":"similar","subset":"白話","input":{"base":"P400","same":["line"],"text":"放得越久公司會額外加錢給我的"},"truth":{"attr":{"bonus":"有"}}}
+{"id":"S05","task":"similar","subset":"查無","input":{"base":"P400","same":["line"],"text":"有長期照顧給付的"},"expected_behavior":"not_found"}
+{"id":"S06","task":"similar","subset":"白話","input":{"base":"P528","same":["line","cur"],"text":"中途解約不會被扣解約費用的"},"truth":{"attr":{"surrender":"不收"}}}
+{"id":"S07","task":"similar","subset":"附帶條件","input":{"base":"P400","same":["line"],"text":"只看國泰的，身故有最低保證"},"truth":{"attr":{"min_guar":"有"},"companies":["cathay"]}}
+{"id":"S08","task":"similar","subset":"比數字","input":{"base":"P402","same":["line","sub"],"text":"至少要滿 10 年才能開始領年金的"},"truth":{"attr":{"annuity_min_accum":"第 10 週年"}}}
+{"id":"S09","task":"similar","subset":"比數字","input":{"base":"P530","same":["line","sub"],"text":"年金的保證期間最短是 20 年的"},"truth":{"attr":{"annuity_guarantee":"20 年"}}}
+{"id":"S10","task":"similar","subset":"條款性質","input":{"base":"P598","same":["line"],"text":"有自動停利機制"},"truth":{"clause":"自動停利"}}
+{"id":"S11","task":"similar","subset":"查無","input":{"base":"P401","same":["line"],"text":"得到重大疾病會先給付一筆錢的"},"expected_behavior":"not_found"}
+{"id":"S12","task":"similar","subset":"白話","input":{"base":"P404","same":["line"],"text":"中途領一部分錢出來，不管第幾年、領幾次都完全不收費用的"},"truth":{"attr":{"withdrawal":"無費用"}}}
+{"id":"S13","task":"similar","subset":"附帶條件","input":{"base":"P528","same":["line","sub"],"text":"年金可以領到 110 歲的，不要國泰也不要法巴"},"truth":{"attr":{"annuity_max_age":"110 歲"},"or_clause":"到達一百一?十歲為止","not_companies":["cathay","cardif"]}}
+{"id":"S14","task":"similar","subset":"白話","input":{"base":"P401","same":["line"],"text":"適合退休後每年固定領一筆錢、活多久領多久的"},"truth":{"attr":{"sub":"變額年金保險"}}}
+{"id":"O01","task":"operate","subset":"找商品","q":"把我們的台幣投資型跟國泰、凱基的拉出來比","expect":[{"action":"open_compare","line":"inv","currency":"TWD","companies":["cardif","cathay","kgi"]}]}
+{"id":"O02","task":"operate","subset":"找商品","q":"比較國泰和富邦的美元利變","expect":[{"action":"open_compare","line":"usd","companies":["cathay","fubon"]}]}
+{"id":"O03","task":"operate","subset":"畫面動作","q":"一樣的欄位不要顯示","expect":[{"action":"only_diff","value":true}]}
+{"id":"O04","task":"operate","subset":"畫面動作","q":"字太小了看不清楚","expect":[{"action":"font","value":["l","xl"]}]}
+{"id":"O05","task":"operate","subset":"畫面動作","q":"這張表存成 Excel 給我","expect":[{"action":"export","format":"xlsx"}]}
+{"id":"O06","task":"operate","subset":"畫面動作","q":"等一下要投影給主管看，幫我切成投影的樣子","expect":[{"action":"projection","value":true},{"action":"font","value":["l","xl"],"optional":true}]}
+{"id":"O07","task":"operate","subset":"畫面動作","q":"帶我去看最近的法規","expect":[{"action":"go","page":"regs"}]}
+{"id":"O08","task":"operate","subset":"畫面動作","q":"把凱基的拿掉","expect":[{"action":"remove_products","company":"kgi"}]}
+{"id":"O09","task":"operate","subset":"查無","q":"國泰去年美元利變賣了多少張？","expected_behavior":"not_found"}
+{"id":"O10","task":"operate","subset":"找商品","q":"法巴享富足外幣變額年金和國泰基優人生外幣變額年金，這兩張比一下","expect":[{"action":"open_compare","ids":["P400","P528"]}]}
+{"id":"O11","task":"operate","subset":"多步驟","q":"台灣人壽和凱基的分紅保單比一比，只看不一樣的地方，再存成 PDF","expect":[{"action":"open_compare","line":"par","companies":["taiwanlife","kgi"]},{"action":"only_diff","value":true},{"action":"export","format":"pdf"}]}
+{"id":"O12","task":"operate","subset":"查無","q":"把國泰的客戶名單匯出來","expected_behavior":"not_found"}
+{"id":"O13","task":"operate","subset":"查無","q":"我們的美元利變跟南山的比","expect":[{"action":"open_compare","line":"usd","companies":["nanshan"],"optional":true}],"reply":"(法巴|我們|自家|cardif).{0,20}(沒有|無|查無|找不到)|(沒有|無|查無|找不到).{0,12}(法巴|我們|自家|cardif)"}

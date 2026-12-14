@@ -3,7 +3,7 @@
 原生 JS 單頁網站＋8 支 Vercel Function（AI 代理、AI agent、帳號、團隊共享、檔案、知識庫、PDF 轉送、條款檢索），資料來自另一個 repo 的爬蟲匯出的靜態檔 `real-data.js`。
 
 - 最後更新：2026-12-14
-- 對應 commit：`fc9cf33`（重查比較表的「條款未載明」與「不適用」，F88）之後的「修正部署失敗：vercel.json 的 includeFiles 縮到 256 字以內（F82）」、「一般模式壓力測試後的修正（F82、F84）」與「匯出的 Excel 重新排版（F91）」
+- 對應 commit：`57ae8cd`（相似商品的條件小標題改成主題綠粗體（F72）） 之後的「小助手與找相似商品改用 DeepSeek V4.1 Flash，加 agent 考卷（F42、F50、F72）」這個 commit
 - 更新規則見文末。產品規格看 [README.md](README.md)，進度看 [PROGRESS.md](PROGRESS.md)。
 - 目標：只讀 README、PROGRESS、ARCHITECTURE 就能知道程式的最新狀況。
 
@@ -234,7 +234,7 @@
 
 **C10 知識庫檢索（F41）** — `GET /api/kb/search?q=` → `dev-server.js` → `api/kb.js` → `api/_kb/search.js` `search()`：`node:sqlite` 唯讀開 `kb.db` → `keyword()`＋（有向量而且 Ollama 開著時）`embed()`、`vector()` → `rrf()` → 前 k 段。之後 agent 的 `kb_search` 工具（F44）直接呼叫 `search()`。在 Vercel 上回 `local_only`。
 
-**C11 AI agent（F43）** — `POST /api/agent { request, skill? }` → `api/agent.js`（`authorized()`）→ `api/_agent/loop.js` `runAgent()`：`api/_agent/skills.js` `loadAll()`（`agent/skills/*/SKILL.md`）→ 系統提示（skill 清單只有名稱與描述）→ 每輪 `api/_ai/providers.js` `complete({ tools })` → 模型回工具呼叫 → `agent/tools/index.js` 的註冊表＋`api/_agent/schema.js` 驗證 → `agent/tools/data.js`（讀 `api/_agent/data.js` 的 `real-data.js`）或 `agent/tools/kb.js`（讀 `api/_kb/search.js`）→ 結果包進資料區交回模型 → … → 模型回最終 JSON → `api/_agent/outputs.js` 驗格式、`api/_agent/verify.js` 查證 → NDJSON 串流 `step`…`final`、`verify`。
+**C11 AI agent（F43）** — `POST /api/agent { request, skill? }` → `api/agent.js`（`authorized()`）→ `api/_agent/loop.js` `runAgent()`：`api/_agent/skills.js` `loadAll()`（`agent/skills/*/SKILL.md`）→ 系統提示（skill 清單只有名稱與描述）→ 每輪 `api/_ai/providers.js` `complete({ tools })` → 模型回工具呼叫 → `agent/tools/index.js` 的註冊表＋`api/_agent/schema.js` 驗證 → `agent/tools/data.js`（讀 `api/_agent/data.js` 的 `real-data.js`）或 `agent/tools/kb.js`（讀 `api/_kb/search.js`）→ 結果包進資料區交回模型 → … → 模型回最終 JSON → `api/_agent/outputs.js` 驗格式、`api/_agent/verify.js` 查證 → NDJSON 串流 `step`…`final`、`verify`。小助手（`operate`）與找相似商品（`similar`）第一次呼叫先用 `PREFER` 指定的 Ollama，使用者自己選了模型或 Ollama 失敗時照一般順序。
    - 2026-11-27 實測（Gemini `gemini-3.5-flash`）：「各家美元利變商品的宣告利率水準如何？」→ `use_skill` → `get_rates`，數字 29／29、出處 10／10 查證通過，約 47 秒；「最近哪些新聞跟分紅保單有關？」→ `list_news` 三次（知識庫還沒建），查證全過。
    - 同一次執行中途換供應商時（例如 Gemini 逾時換 Groq），之後的輪次優先沿用 Groq，而且對話裡有別家的工具呼叫時跳過 Gemini（Gemini 要求每個工具呼叫都有它自己的 `thought_signature`，不然 400）。
 
@@ -261,7 +261,7 @@
 | `.vscode/settings.json` | Claude Code 不套用 `.gitignore` |
 | `js/api.js` 的 `CONFIG` | `USE_MOCK`、`FASTAPI_BASE`、`SUPABASE_URL`、`SUPABASE_ANON_KEY`（都還沒用） |
 | `api/ai.js` 開頭常數 | `LIMITS`、`IMAGE_TYPES` |
-| `api/_ai/providers.js` 開頭常數 | `PROVIDERS`（各家預設模型：Gemini `gemini-3.5-flash`／`gemini-3.1-flash-lite`、NVIDIA `thinkingmachines/inkling-2-mini`（兩種任務都用）、Groq `openai/gpt-oss-120b`／`openai/gpt-oss-20b`、Ollama `deepseek-v4-pro:0813`／`glm-5.3-flash`／讀圖 `kimi-k3`、Claude `claude-opus-5-5`）、`DEFAULT_ORDER`、`OLLAMA_CHOICES`、`MAX_TOKENS` 16000、`FIRST_BYTE_MS` 30 秒（工程預設） |
+| `api/_ai/providers.js` 開頭常數 | `PROVIDERS`（各家預設模型：Gemini `gemini-3.5-flash`／`gemini-3.1-flash-lite`、NVIDIA `thinkingmachines/inkling-2-mini`（兩種任務都用）、Groq `openai/gpt-oss-120b`／`openai/gpt-oss-20b`、Ollama `deepseek-v4.1-flash:1017`／`glm-5.3-flash`／讀圖 `kimi-k3`、Claude `claude-opus-5-5`）、`DEFAULT_ORDER`、`OLLAMA_CHOICES`、`MAX_TOKENS` 16000、`FIRST_BYTE_MS` 30 秒（工程預設） |
 | `core.js` 的 `R.LIB` | CDN 函式庫網址與版本 |
 | `js/files.js` 的 `BLOB_CLIENT` | `@vercel/blob@2.9.0/client` 的 jsdelivr 網址 |
 | `api/files.js` 的 `MAX_FILE`、`api/sync.js` 的 `PAGE_ITEMS`、`PAGE_BYTES`、`MAX_BYTES` | 單檔 10MB、每批 500 筆或 1MB、各集合單筆上限（工程預設） |
@@ -274,6 +274,7 @@
 | `ANTHROPIC_API_KEY` | Claude 金鑰（備用） | `api/_ai/providers.js`、`tools/translate-data.mjs`、`dev-server.js` |
 | `ACCESS_CODE` | 團隊密碼（AI 功能要輸入；沒設就不檢查） | `api/ai.js` |
 | `OLLAMA_MODEL`、`OLLAMA_MODEL_QUICK`、`OLLAMA_MODEL_VISION` | 覆寫報告／短任務／讀圖模型 | `api/_ai/providers.js` |
+| `OLLAMA_THINK` | Ollama 模型的思考程度：沒設或 `off`＝不思考，`low`／`medium`／`high`／`max` | `api/_ai/providers.js` |
 | `OLLAMA_MODELS` | 覆寫使用者可選的模型清單（`id\|名稱\|說明,…`） | `api/_ai/providers.js` |
 | `OLLAMA_MODEL_TRANSLATE` | 覆寫資料翻譯用的模型 | `tools/translate-data.mjs` |
 | `AI_PROVIDERS` | 供應商順序（逗號分隔，例如 `gemini,nvidia,groq,ollama`）；沒設時 `gemini,nvidia,groq,ollama,anthropic`；只用有金鑰的 | `api/_ai/providers.js`、`dev-server.js`（任一家有金鑰就不轉發） |
@@ -363,6 +364,7 @@
 | `node tools/test_rag.mjs` | 條款檢索（F81–F85）RG01–RG08：資料檔與切段、問題解析、檢索結果、agent 工具（範圍與字數上限）、先檢索再問模型、一般模式（接著問、附段落、`/api/ai` 格式；資料清單精簡後商品資料不少，F85）、`/api/rag`（含經過 `server/app.js`） |
 | `node tools/rag_eval.mjs` | 條款檢索的準確度與速度（4,466 題；改 `api/_rag/` 後跑，不在 `npm test`） |
 | `python3 -m unittest discover -s kb/tests -t .` | 知識庫（README變更第三份第 6 節）：KB01 假 `intel.db` 建兩次第二次 0 筆、改一筆只重做那一筆、來源對照（網址相同帶網站編號、不重複收、非保險業不收、舊新聞照網址抓全文、條款對到網站商品）、抓不到全文退回摘要並記原因、沒有模型時下次補知識卡；KB02 知識卡驗證（原文沒有的數字、不在清單的公司／戰場／類別丟掉、長度上限、資料區）；KB03 切段（段落上限、出處路徑、條款依條文帶頁碼、太長分部分）；KB04 混合檢索（商品全名第一、條款頁碼、向量服務關閉時只用關鍵字、假向量的混合排序）；KB05 RRF 跟手算一致；抓網頁（robots.txt、同網域間隔 3 秒、快取）；真資料發現的問題（Big5 網頁解碼、`<pre>` 內文、`stats()` 在新版 SQLite）。共 25 項，不需要網路、模型、Ollama |
+| `node --env-file=.env tools/eval_agent.mjs --models 供應商:模型` | agent 評測（F50）：27 題考卷比不同模型的答對率、引用查證、時間、費用（要網路、**花額度**：整份跑一次約 US$1；不在 `npm test`） |
 | `node --env-file=.env tools/probe_ai.mjs` | 實際呼叫各家模型（要網路、花額度；只印結果） |
 | `node tools/test_server.mjs` | 伺服器版（README變更 2026-12-02 第 7.1 節）：SV01 `api/` 每個處理函式都有路由、`npm run dev` 與 `npm start` 都用 `server/app.js`、`vercel.json` 的 rewrite 都有對應；SV02 沒設 `HOST` 綁 127.0.0.1；SV03 `/healthz`；經伺服器版的 `/api/ai`、`auth/status` 格式與 `/api/kb` 的 `local_only`；靜態檔不送出 `.env`、`.git`、`api/`、`server/`、`kb/data/`、`node_modules`、跳出資料夾；SV04 `TRUST_PROXY` 時處理函式看到 https 對外網址、沒設時不信任、登入回應沒有 `Set-Cookie`（token 在回應內容）；SV05 compose（名稱、port 只綁 127.0.0.1、沒有 ballast、沒有 volume、restart、記憶體上限、healthcheck）；SV06 `.dockerignore` 與 `Dockerfile`；SV07 `version`／`deploy`（伺服器、Vercel、本機）；F54 更新腳本的靜態檢查。共 31 項，用真的 `server/app.js`、不需要網路與 Docker |
 | `node tools/test_env.mjs` | 秘密設定檔（README變更第三份第 6 節）：EN01 git 沒追蹤 `.env` 與 `kb/data/`、`.gitignore` 有排除、沒排除 `.env.example`、`.claude/settings.json` 有 `Read(./.env)` deny；`.env.example` 名稱不重複、都有說明、值都空、F35 與 F36 的名稱都在；EN02 用暫存的假 `.env`（6 種寫法的值）跑 `check_env.mjs`，輸出不含任何值、已填／未填／缺少判斷正確、檔案不存在時代碼 1。共 18 項，不讀真正的 `.env` |

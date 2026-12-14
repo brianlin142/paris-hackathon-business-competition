@@ -35,7 +35,7 @@ check(".env.example 每個名稱都有一行用途說明", ex.every((e) => e.des
 check(".env.example 所有值都是空的（R1）", [...filledNames(exText).values()].every((v) => v === false));
 const need = ["GEMINI_API_KEY", "NVIDIA_API_KEY", "NVIDIA_MODEL", "NVIDIA_MODEL_QUICK", "GROQ_API_KEY", "OLLAMA_API_KEY", "ANTHROPIC_API_KEY", "AI_PROVIDERS", "GEMINI_MODEL", "GEMINI_MODEL_QUICK", "GROQ_MODEL",
   "ACCESS_CODE", "AI_PROXY", "OLLAMA_HOST", "EMBED_MODEL", "CRAWLER_DB_PATH", "KB_DB_PATH", // 第三份 F36
-  "OLLAMA_MODEL", "OLLAMA_MODEL_QUICK", "OLLAMA_MODEL_VISION", "OLLAMA_MODELS", "KV_REST_API_URL", "KV_REST_API_TOKEN", "AUTH_SECRET", "BLOB_READ_WRITE_TOKEN"]; // 第二份 F35
+  "OLLAMA_MODEL", "OLLAMA_MODEL_QUICK", "OLLAMA_MODEL_VISION", "OLLAMA_THINK", "OLLAMA_MODELS", "KV_REST_API_URL", "KV_REST_API_TOKEN", "AUTH_SECRET", "BLOB_READ_WRITE_TOKEN"]; // 第二份 F35
 const lack = need.filter((n) => !names.includes(n));
 check(".env.example 列出第二份 F35 與第三份 F36 的全部名稱", lack.length === 0, lack.join(", "));
 

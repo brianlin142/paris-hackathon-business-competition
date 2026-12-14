@@ -1,7 +1,7 @@
 /* tools/test_agent.mjs — 模型出口與 agent 的測試（不需要網路、不花額度）：node tools/test_agent.mjs
  * 對應 docs/changes/README變更_20261127_第三份_知識庫與Agent.md 第 6 節。目前：AG04 供應商切換＋模型出口（F42）的其他行為。
  * AG01–AG03、AG05、SK01、SK02 之後做 F43–F45 時加在這裡。全部用假的 fetch（固定腳本）。 */
-for (const k of ["AI_PROVIDERS", "GEMINI_API_KEY", "GEMINI_MODEL", "GEMINI_MODEL_QUICK", "NVIDIA_API_KEY", "NVIDIA_MODEL", "NVIDIA_MODEL_QUICK", "GROQ_API_KEY", "GROQ_MODEL", "OLLAMA_API_KEY", "OLLAMA_MODEL", "OLLAMA_MODEL_QUICK", "OLLAMA_MODEL_VISION", "OLLAMA_MODELS", "ANTHROPIC_API_KEY", "ACCESS_CODE"]) delete process.env[k];
+for (const k of ["AI_PROVIDERS", "GEMINI_API_KEY", "GEMINI_MODEL", "GEMINI_MODEL_QUICK", "NVIDIA_API_KEY", "NVIDIA_MODEL", "NVIDIA_MODEL_QUICK", "GROQ_API_KEY", "GROQ_MODEL", "OLLAMA_API_KEY", "OLLAMA_MODEL", "OLLAMA_MODEL_QUICK", "OLLAMA_MODEL_VISION", "OLLAMA_THINK", "OLLAMA_MODELS", "ANTHROPIC_API_KEY", "ACCESS_CODE"]) delete process.env[k];
 const P = await import("../api/_ai/providers.js");
 const ai = await import("../api/ai.js");
 
@@ -51,7 +51,7 @@ const stall = (b, init) => new Response(new ReadableStream({ start(c) { c.enqueu
 route({ gemini: stall, nvidia: () => openaiText("接手") });
 nv = await P.complete({ messages: msgs, totalMs: 80 });
 const order4 = P.plan({ tools: [{ name: "a" }], backup: true }).map((x) => x.model).join();
-check("F75 工作台的順序：主要模型 → 備援 → Groq（裝不下條款）最後", order4 === ["gemini-3.5-flash", "thinkingmachines/inkling-2-mini", "deepseek-v4-pro:0813", "gemini-3.1-flash-lite", "glm-5.3-flash", "openai/gpt-oss-120b", "openai/gpt-oss-20b"].join(), order4);
+check("F75 工作台的順序：主要模型 → 備援 → Groq（裝不下條款）最後", order4 === ["gemini-3.5-flash", "thinkingmachines/inkling-2-mini", "deepseek-v4.1-flash:1017", "gemini-3.1-flash-lite", "glm-5.3-flash", "openai/gpt-oss-120b", "openai/gpt-oss-20b"].join(), order4);
 route({ gemini: () => err(429), nvidia: () => openaiText("好") });
 await P.complete({ messages: [{ role: "assistant", content: "", tool_calls: [{ id: "x", type: "function", function: { name: "a", arguments: "{}" }, extra_content: { google: { thought_signature: "S" } } }] }, { role: "tool", tool_call_id: "x", content: "{}" }] });
 check("F75 換到別家時拿掉 Gemini 的簽章，送給 Gemini 的照舊", calls[0].body.messages[0].tool_calls[0].extra_content && !calls[1].body.messages[0].tool_calls[0].extra_content);
@@ -349,6 +349,45 @@ groqN = 0;
 route({ gemini: () => err(429, { error: { message: "quota" } }), groq: () => (++groqN, err(429, { error: { message: "Please try again in 60s." } })), ollama: () => err(402) });
 e = await P.complete({ messages: msgs }).catch((x) => x);
 check("要等超過 20 秒 → 不等，直接回 rate_limited", e.code === "rate_limited" && groqN === 1);
+
+// ---------- Ollama 的思考程度（不調低會很慢） ----------
+keys(FAKE);
+for (const [v, want] of [["", false], ["low", "low"], ["off", false]]) {
+  process.env.OLLAMA_THINK = v; route({ ollama: () => ollamaText("好") });
+  await P.complete({ messages: msgs, only: "ollama" });
+  check(`OLLAMA_THINK=${v || "（沒設）"} → think ${want}`, calls[0].body.think === want, JSON.stringify(calls[0].body.think));
+}
+delete process.env.OLLAMA_THINK;
+
+// ---------- 小助手與找相似商品先用 Ollama ----------
+{
+  const { runAgent } = await import("../api/_agent/loop.js");
+  const said = () => ollamaText('{"reply":"好","not_found":false}'), all = { gemini: () => openaiText('{"reply":"好"}'), groq: () => openaiText('{"reply":"好"}'), ollama: said };
+  const first = async (o, h = all) => { keys(FAKE); route(h); await runAgent({ request: "只看差異", ...o }).catch(() => {}); return calls.map((c) => c.who); };
+  check("小助手先用 Ollama 的 deepseek-v4.1-flash:1017", (await first({ skill: "operate" }))[0] === "ollama" && calls[0].body.model === "deepseek-v4.1-flash:1017");
+  check("Ollama 沒額度（402）→ 換 Gemini", (await first({ skill: "operate" }, { ...all, ollama: () => err(402) })).slice(0, 2).join() === "ollama,gemini");
+  check("使用者自己選了模型 → 照使用者選的", (await first({ skill: "operate", picked: "gemini:gemini-3.5-flash" }))[0] === "gemini");
+  check("其他 skill 的順序不變（Gemini 先）", (await first({ skill: "research" }))[0] === "gemini");
+}
+
+// ---------- EV01 評測可執行（F50，tools/eval_agent.mjs；假的模型，不花額度） ----------
+const EV = await import("./eval_agent.mjs");
+const golden = EV.load(), Q = (id) => golden.find((q) => q.id === id);
+check("EV01 考卷：編號不重複，每題有答案條件", new Set(golden.map((q) => q.id)).size === golden.length && golden.every((q) => q.expected_behavior === "not_found" || q.truth || q.expect));
+const few = golden.filter((q) => q.truth && EV.truthIds(q).length < 3).map((q) => q.id);
+check("EV01 考卷：每一題找相似商品，資料裡都有至少 3 張符合", !few.length, few.join());
+const sim = (ids) => ({ result: { picks: ids.map((id) => ({ id })), rows: [{ cells: { a: { status: "ok" }, b: { status: "unverified" } } }] }, verify: { flagged: [] } });
+const right = EV.truthIds(Q("S03")).slice(0, 3);
+check("EV01 找相似商品：全對才算對；挑錯、挑太少都不算", EV.grade(Q("S03"), sim(right)).pass && !EV.grade(Q("S03"), sim(right.concat("P402"))).pass && !EV.grade(Q("S03"), sim(right.slice(0, 1))).pass);
+check("EV01 找相似商品：查無的題目挑了就錯；引用查證照格子算", EV.grade(Q("S05"), sim([])).pass && !EV.grade(Q("S05"), sim(["P402"])).pass && EV.grade(Q("S05"), sim([])).quotes.ok === 1);
+const op = (actions, result = { reply: "好" }) => ({ actions, result });
+check("EV01 小助手：動作對才算對；參數錯、多做、沒做都不算", EV.grade(Q("O05"), op([{ action: "export", format: "xlsx" }])).pass && !EV.grade(Q("O05"), op([{ action: "export", format: "pdf" }])).pass
+  && !EV.grade(Q("O05"), op([{ action: "export", format: "xlsx" }, { action: "go", page: "home" }])).pass && !EV.grade(Q("O05"), op([])).pass);
+check("EV01 小助手：開錯公司不算", EV.grade(Q("O10"), op([{ action: "open_compare", ids: ["P528", "P400"] }])).pass && !EV.grade(Q("O10"), op([{ action: "open_compare", ids: ["P400", "P529"] }])).pass);
+const script = [{ text: "", toolCalls: [{ id: "c1", name: "ui_action", args: { action: "export", format: "xlsx" } }], usage: { in: 100, out: 10 } }, { text: '{"reply":"已匯出","not_found":false}', toolCalls: [], usage: { in: 120, out: 8 } }];
+const one = await EV.runOne(Q("O05"), { provider: "ollama", model: "inkling-2-small", call: async (o) => ({ ...script.shift(), provider: o.route[0].provider, model: o.route[0].model }) });
+const sum = EV.summary([one], "inkling-2-small").operate;
+check("EV01 跑一題：經過真的執行迴圈與工具，算得出分數、token、費用", one.pass && one.usage.in === 220 && sum.pass_rate === "100%" && sum.usd_per_run > 0, JSON.stringify(one));
 
 console.log(`\n${pass} 通過，${bad} 失敗`);
 process.exitCode = bad ? 1 : 0;

@@ -37,9 +37,10 @@ export const PROVIDERS = {
   ollama: {
     label: "Ollama Cloud", kind: "ollama", keyEnv: "OLLAMA_API_KEY", tools: true, vision: true,
     url: "https://ollama.com/api/chat",
-    model: () => env("OLLAMA_MODEL") || "deepseek-v4-pro:0813",   // 報告、分析（2026-10-15 實測繁中品質與速度）
+    model: () => env("OLLAMA_MODEL") || "deepseek-v4.1-flash:1017",   // 2026-12-14 用考卷比過 inkling-2-small（tools/eval_agent.mjs）
     quick: () => env("OLLAMA_MODEL_QUICK") || "glm-5.3-flash",    // 翻譯、摘要、分類
     visionModel: () => env("OLLAMA_MODEL_VISION") || "kimi-k3",   // 上傳 DM 圖片的規格抽取
+    think: () => (!env("OLLAMA_THINK") || env("OLLAMA_THINK") === "off" ? false : env("OLLAMA_THINK")), // 思考程度，預設關掉：找相似商品一題 68 秒 → 29 秒，答對率差不多（2026-12-14）；關不掉的模型 Ollama 會用最低的
   },
   anthropic: { label: "Claude", kind: "anthropic", keyEnv: "ANTHROPIC_API_KEY", tools: false, vision: true, model: () => CLAUDE, quick: () => CLAUDE },
 };
@@ -47,7 +48,8 @@ const DEFAULT_ORDER = ["gemini", "nvidia", "groq", "ollama", "anthropic"];
 
 // Ollama 的可選模型（AI 連線狀態視窗）；可用 OLLAMA_MODELS="id|名稱|說明,…" 覆寫
 const OLLAMA_CHOICES = [
-  ["deepseek-v4-pro:0813", "DeepSeek V4 Pro", "推薦：分析品質好、速度快"],
+  ["deepseek-v4.1-flash:1017", "DeepSeek V4.1 Flash 1017", "推薦：小助手與找相似商品用這個"],
+  ["deepseek-v4-pro:0813", "DeepSeek V4 Pro", "分析品質好"],
   ["kimi-k3", "Kimi K3", "回答最詳細、可讀圖片，速度較慢"],
   ["glm-5.3", "GLM 5.3", "品質與速度平衡"],
   ["glm-5.3-flash", "GLM 5.3 Flash", "最快，適合翻譯、摘要"],
@@ -179,7 +181,7 @@ function toOllamaMessages(messages) {
 async function callOllama(p, model, { messages, images, tools, onText, onOpen, signal }) {
   const msgs = toOllamaMessages(messages);
   if (images && images.length) msgs[msgs.length - 1].images = images.map((im) => im.data);
-  const body = { model, messages: msgs, stream: true, options: { num_predict: MAX_TOKENS } };
+  const body = { model, messages: msgs, stream: true, think: p.think(), options: { num_predict: MAX_TOKENS } };
   if (tools && tools.length) body.tools = toOpenAITools(tools);
   const res = await fetch(p.url, { method: "POST", signal, headers: { "content-type": "application/json", authorization: "Bearer " + env(p.keyEnv) }, body: JSON.stringify(body) });
   if (!res.ok) { const t = await res.text().catch(() => ""); throw fail(codeFor(res.status, t), res.status, redact(t), res.status === 429 ? retryAfterOf(res, t) : 0); }

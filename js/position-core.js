@@ -1,8 +1,8 @@
-/* js/position-core.js — 規格定位後端（F90）：草案 vs 市場。規格在 docs/changes/spec-規格定位後端重做.md。
+/* js/position-core.js — 規格定位後端（F90）：草稿 vs 市場。規格在 docs/changes/spec-規格定位後端重做.md。
  * 不用打包工具：瀏覽器用 <script> 載入成 window.PositionCore（先載入 position-cost.js、position-rules.js）；Node 用 import 後讀 globalThis.PositionCore。
  *
  *   createMarket({ products, fields, fees, meta, shelf, fx }) → 市場（商品轉三態、合併成系列、現售分級）
- *   draftFrom(market, 商品編號) → 草案；evaluate(market, 草案, scenario) → 費用、位置、最接近的競品、法規提醒；impact(market, 改前, 改後, scenario) → 差在哪裡
+ *   draftFrom(market, 商品編號) → 草稿；evaluate(market, 草稿, scenario) → 費用、位置、最接近的競品、法規提醒；impact(market, 改前, 改後, scenario) → 差在哪裡
  *
  * 三態：每個欄位是 { state:"value"｜"none"｜"unstated", value, verified, source, note }。文件沒寫（unstated）不當成「無」或 0；兩份文件矛盾或待核對的 verified:false，統計、試算、相似度都當沒寫。
  * 數字全部由這裡的程式算；AI 只能改寫 explainPayload() 給的內容，輸出要過 verifyNarrative()。 */
@@ -194,7 +194,7 @@
       bonus: items.filter((b) => b.type !== "fixed" || byCur(b.tiers, cur)).map((b) => (b.type === "fixed" ? Object.assign({}, b, { tiers: byCur(b.tiers, cur) }) : b)) } };
   }
   const fmt = (n) => Math.round(n).toLocaleString("en-US");
-  /** 一張商品或草案的標準化試算。x：{ fees, surrender, currencies, hold, page 出處 }；scenario：{ premium, currency, fx } */
+  /** 一張商品或草稿的標準化試算。x：{ fees, surrender, currencies, hold, page 出處 }；scenario：{ premium, currency, fx } */
   function costOf(x, scenario) {
     const sc = scenario || {}, from = sc.currency || "TWD", no = (keys) => ({ computable: false, missing: keys, missing_labels: keys.map((k) => FEE_NAMES[k]) });
     if (!(sc.premium > 0)) return no(["premium"]);
@@ -216,7 +216,7 @@
   const EPS = 1e-9, cmp = (a, b) => (Math.abs(a - b) <= EPS ? 0 : a < b ? -1 : 1);
   /** Hyndman–Fan type 7 分位數（跟 Excel PERCENTILE.INC、R 預設一樣） */
   function quantile(xs, p) { const s = xs.slice().sort((a, b) => a - b); if (!s.length) return null; const h = (s.length - 1) * p, i = Math.floor(h); return s[i] + (h - i) * ((s[i + 1] ?? s[i]) - s[i]); }
-  /** 三段式與中位秩百分位：below 比草案低、equal 相同、above 比草案高 */
+  /** 三段式與中位秩百分位：below 比草稿低、equal 相同、above 比草稿高 */
   function threeWay(xs, x) { const n = xs.length, below = xs.filter((v) => cmp(v, x) < 0).length, equal = xs.filter((v) => cmp(v, x) === 0).length, above = n - below - equal; return { below, equal, above, pr: n ? (below + 0.5 * equal) / n : null }; }
   const effectiveCompanies = (counts) => { const n = sum(counts); return n ? 1 / sum(counts.map((c) => (c / n) ** 2)) : 0; };
   /** 有無類欄位的上下界：未知全當沒有、全當有、只看已知 */
@@ -254,7 +254,7 @@
   }
 
   // ---------- 欄位 ----------
-  // get(side)：草案或一個系列的代表 → 數字／true｜false／文字／陣列；不知道回 undefined。only：只適用的險種；cur：金額，只跟同幣別比
+  // get(side)：草稿或一個系列的代表 → 數字／true｜false／文字／陣列；不知道回 undefined。only：只適用的險種；cur：金額，只跟同幣別比
   const num = (k) => (u) => { const v = amount(u.cells[k]); return v == null ? undefined : v; }, has = (k) => (u) => (!known(u.cells[k]) ? undefined : u.cells[k].state === "value"), cat = (k) => (u) => val(u.cells[k]) ?? undefined, money = (k) => (u) => { const c = u.cells[k]; if (!known(c)) return undefined; if (c.state === "none") return 0; const v = byCur(c.value, u.currency); return v == null ? undefined : v; };
   const riy = (N) => (u) => (u.cost && u.cost.computable && u.cost.riy ? round(u.cost.riy[N], 12) : undefined);
   const FIELDS = [
@@ -282,8 +282,8 @@
   const fieldsFor = (type) => FIELDS.filter((f) => !f.only || f.only.includes(type));
   const NOT_COMPARED = [{ key: "fund_payout_rate", label: "投資標的撥回率", reason: "沒有投資標的資料，不在比較範圍" }, { key: "has_stop_profit", label: "停利機制", reason: "停用：條款裡沒有契約層的停利條件" }];
 
-  // ---------- 單位（草案、系列代表） ----------
-  /** 系列代表：先找跟草案同幣別的，再找最近核備的；費用用第一張算得出來的 */
+  // ---------- 單位（草稿、系列代表） ----------
+  /** 系列代表：先找跟草稿同幣別的，再找最近核備的；費用用第一張算得出來的 */
   function unitOf(s, sc, cur) {
     const rank = (r) => ((val(r.cells.currencies) || []).includes(cur) ? 0 : 1), rs = s.records.slice().sort((a, b) => rank(a) - rank(b)), costs = rs.map((r) => recordCost(r, sc)), k = Math.max(0, costs.findIndex((c) => c.computable)), rep = rs[0];
     const cells = Object.assign({}, rep.cells, { currencies: s.currencies.length ? value(s.currencies) : unstated() });
@@ -291,32 +291,32 @@
   }
   const recordUnit = (r, sc) => ({ id: r.id, s: { company: r.company, name: r.name, series_id: [r.company, r.product_type, r.stem].join("|") }, cells: r.cells, cost: recordCost(r, sc), currency: (val(r.cells.currencies) || [])[0], product_type: r.product_type });
 
-  // ---------- 草案 ----------
+  // ---------- 草稿 ----------
   const clone = (x) => JSON.parse(JSON.stringify(x));
-  /** 以一張商品為起點的草案。fees 的格式同 data/positioning-fees.json */
+  /** 以一張商品為起點的草稿。fees 的格式同 data/positioning-fees.json */
   function draftFrom(market, id) {
     const r = market.byId.get(id); if (!r) throw { code: "not_found", message: "找不到商品 " + id };
     return { base_id: id, product_type: r.product_type, cells: clone(r.cells), fees: clone(r.fees), hold: clone(r.hold), as_of: r.as_of, rules: clone(r.rules) };
   }
-  const blankDraft = (type) => ({ base_id: null, product_type: type, cells: Object.fromEntries([...fieldsFor(type).filter((f) => !/^riy/.test(f.key)).map((f) => [f.key, unstated("草案沒填")]), ["surrender_by_year", unstated("草案沒填")]]), fees: {}, hold: {}, as_of: null, rules: {} });
+  const blankDraft = (type) => ({ base_id: null, product_type: type, cells: Object.fromEntries([...fieldsFor(type).filter((f) => !/^riy/.test(f.key)).map((f) => [f.key, unstated("草稿沒填")]), ["surrender_by_year", unstated("草稿沒填")]]), fees: {}, hold: {}, as_of: null, rules: {} });
   const DERIVED = ["riy1", "riy10", "load_structure", "front_load_max", "acct_fee_total", "surrender_y1", "surrender_years", "surrender_sum"];
-  /** 改草案的規格，回傳新的草案（不動原本的）。patch 的鍵：
+  /** 改草稿的規格，回傳新的草稿（不動原本的）。patch 的鍵：
    *   premium_load_pct 數字、premium_load_tiers {幣別:[[保費下限, %]]}、acct_fee_by_year [10 年]、surrender_by_year [10 年]、maint_fee 數字或 {幣別: 金額}、maint_fee_waiver {幣別: 門檻}、
    *   bonus []（沒有）、true（有，但還沒定費率，不計入費用）或 [{ type, from, to, rate }]、gmdb_va／vul_paid_minus_withdrawn_floor true｜false、其他欄位直接給值；null ＝ 沒填。rules：{ 只給法規檢核用的資料，鍵見 PositionRules.INPUTS } */
   function applyPatch(draft, patch) {
-    const d = clone(draft), set = (k, v) => { d.cells[k] = v == null ? unstated("草案沒填") : v === false || v === 0 || (Array.isArray(v) && !v.length) ? none() : value(v === true ? "有" : v); }, ten = (a) => Array.from({ length: 10 }, (_, i) => a[i] || 0), unzero = (k) => { const z = d.fees.example_zero; if (z) z.keys = z.keys.filter((x) => x !== k); };
+    const d = clone(draft), set = (k, v) => { d.cells[k] = v == null ? unstated("草稿沒填") : v === false || v === 0 || (Array.isArray(v) && !v.length) ? none() : value(v === true ? "有" : v); }, ten = (a) => Array.from({ length: 10 }, (_, i) => a[i] || 0), unzero = (k) => { const z = d.fees.example_zero; if (z) z.keys = z.keys.filter((x) => x !== k); };
     for (const [k, v] of Object.entries(patch || {})) {
       if (k === "premium_load_pct" || k === "premium_load_tiers") {
         delete d.hold.premium_load_tiers; const t = v == null ? null : k === "premium_load_pct" ? { [ALL]: [[0, v]] } : v;
         if (t) d.fees.load = { tiers: t, installments: 1 }; else delete d.fees.load; unzero("load"); set("front_load_max", t ? Math.max(...Object.values(t).map((x) => x[0][1])) : null);
-      } else if (k === "acct_fee_by_year") { if (v) d.fees.acct = flat(ten(v)); else delete d.fees.acct; unzero("acct"); d.cells.acct_by_year = v ? value(ten(v)) : unstated("草案沒填"); set("acct_fee_total", v ? round(sum(ten(v)) * 12, 6) : null); }
-      else if (k === "surrender_by_year") { const r = v && ten(v); d.cells.surrender_by_year = r ? value(r) : unstated("草案沒填"); set("surrender_y1", r ? r[0] : null); set("surrender_years", r ? r.map((x) => x > 0).lastIndexOf(true) + 1 : null); set("surrender_sum", r ? round(sum(r), 6) : null); }
-      else if (k === "maint_fee") { const a = v == null ? null : typeof v === "number" ? { [ALL]: v } : v; if (a) d.fees.maint = Object.assign({ waive: {}, from_year: 1, to_year: null }, d.fees.maint, { amount: a }); else delete d.fees.maint; unzero("maint"); if (d.fees.maint) delete d.fees.maint.step; d.cells.maint_fee = !a ? unstated("草案沒填") : Object.values(a).some((x) => x > 0) ? value(a) : none(); }
+      } else if (k === "acct_fee_by_year") { if (v) d.fees.acct = flat(ten(v)); else delete d.fees.acct; unzero("acct"); d.cells.acct_by_year = v ? value(ten(v)) : unstated("草稿沒填"); set("acct_fee_total", v ? round(sum(ten(v)) * 12, 6) : null); }
+      else if (k === "surrender_by_year") { const r = v && ten(v); d.cells.surrender_by_year = r ? value(r) : unstated("草稿沒填"); set("surrender_y1", r ? r[0] : null); set("surrender_years", r ? r.map((x) => x > 0).lastIndexOf(true) + 1 : null); set("surrender_sum", r ? round(sum(r), 6) : null); }
+      else if (k === "maint_fee") { const a = v == null ? null : typeof v === "number" ? { [ALL]: v } : v; if (a) d.fees.maint = Object.assign({ waive: {}, from_year: 1, to_year: null }, d.fees.maint, { amount: a }); else delete d.fees.maint; unzero("maint"); if (d.fees.maint) delete d.fees.maint.step; d.cells.maint_fee = !a ? unstated("草稿沒填") : Object.values(a).some((x) => x > 0) ? value(a) : none(); }
       else if (k === "maint_fee_waiver") { if (d.fees.maint) d.fees.maint.waive = v || {}; }
       else if (k === "bonus") { if (Array.isArray(v)) d.fees.bonus = { items: v }; else delete d.fees.bonus; set("bonus", v == null ? null : v === true || v.length ? "有" : false); }
-      else if (k === "min_premium") d.cells.min_premium = v == null ? unstated("草案沒填") : value(typeof v === "number" ? { [ALL]: v } : v);
+      else if (k === "min_premium") d.cells.min_premium = v == null ? unstated("草稿沒填") : value(typeof v === "number" ? { [ALL]: v } : v);
       else if (k === "rules") { const no = Object.keys(v || {}).find((x) => RULES() && !(x in RULES().INPUTS)); if (no) throw { code: "bad_patch", message: "沒有這個法規資料：" + no }; d.rules = Object.assign({}, d.rules, v); }
-      else if (k === "product_type" || k === "base_id") throw { code: "bad_patch", message: "換險種或起點要重新開一份草案" };
+      else if (k === "product_type" || k === "base_id") throw { code: "bad_patch", message: "換險種或起點要重新開一份草稿" };
       else if (DERIVED.includes(k)) throw { code: "bad_patch", message: `「${k}」是算出來的，請改 premium_load_pct、acct_fee_by_year 或 surrender_by_year` };
       else if (d.cells[k] || FIELDS.some((f) => f.key === k) || ["currencies", "payout_method", "annuity_default_age", "annuity_change_days", "withdrawal_min", "withdrawal_remain", "loan_notice_pct", "topup_min", "gmdb_fee"].includes(k)) set(k, v);
       else throw { code: "bad_patch", message: "沒有這個欄位：" + k };
@@ -325,8 +325,8 @@
     return d;
   }
   function draftUnit(d, sc) {
-    const from = sc.currency || "TWD", set = val(d.cells.currencies) || [], curs = set.length ? set : [from];   // 還沒填幣別的草案，先照保費的幣別算
-    return { id: "draft", s: { company: SELF, name: "草案" }, cells: d.cells, fees: d.fees, cost: costOf({ fees: d.fees, surrender: val(d.cells.surrender_by_year), currencies: curs, hold: d.hold, as_of: d.as_of, product_type: d.product_type }, sc), currency: curs.includes(from) ? from : curs.includes("USD") ? "USD" : curs[0] || null, product_type: d.product_type };
+    const from = sc.currency || "TWD", set = val(d.cells.currencies) || [], curs = set.length ? set : [from];   // 還沒填幣別的草稿，先照保費的幣別算
+    return { id: "draft", s: { company: SELF, name: "草稿" }, cells: d.cells, fees: d.fees, cost: costOf({ fees: d.fees, surrender: val(d.cells.surrender_by_year), currencies: curs, hold: d.hold, as_of: d.as_of, product_type: d.product_type }, sc), currency: curs.includes(from) ? from : curs.includes("USD") ? "USD" : curs[0] || null, product_type: d.product_type };
   }
 
   // ---------- 相似度（改良 Gower） ----------
@@ -352,7 +352,7 @@
     return { list: ok.slice(0, o.k || CONFIG.nearest).map((x) => ({ id: x.u.id, series_id: x.u.s.series_id, company: x.u.s.company, name: x.u.s.name, distance: round(x.d, 6), coverage: round(x.coverage, 4), parts: x.parts, not_compared: fieldsFor(type).filter((f) => f.group && !(o.skip || []).includes(f.key) && !x.parts.some((p) => p.key === f.key)).map((f) => f.key) })), weights: o.weights || CONFIG.group_weights, skipped_low_coverage: all.length - ok.length };
   }
 
-  /** 一欄（草案或競品）給畫面用的內容：每格 { v, state, text 條款原本的寫法, note, source }，加上逐年的費用率與標準化試算 */
+  /** 一欄（草稿或競品）給畫面用的內容：每格 { v, state, text 條款原本的寫法, note, source }，加上逐年的費用率與標準化試算 */
   function sideOf(u, src) {
     const cells = {}, l = u.cells, load = Object.values((u.fees && u.fees.load && u.fees.load.tiers) || {}).flatMap((t) => t.map((x) => x[1]));
     for (const f of fieldsFor(u.product_type)) { if (/^riy/.test(f.key)) continue; const c = l[f.key], x = f.get(u); if (f.cur) { cells[f.key] = { v: x === undefined ? null : x, state: known(c) ? c.state : "unstated", money: val(c), note: (c && c.note) || null, source: (c && c.source) || null }; continue; } cells[f.key] = { v: x === undefined ? null : x, state: x === undefined ? "unstated" : c ? c.state : "value", text: c && known(c) && typeof c.value === "string" && f.kind === "binary" && c.value !== "有" ? c.value : null, note: (c && c.note) || null, source: (c && c.source) || null }; }
@@ -361,7 +361,7 @@
   }
 
   // ---------- 整合 ----------
-  /** 篩選：status 寬／嚴口徑、channel 某家銀行、currency 有某幣別、recent 近幾年核備、load_structure 費用型態、include_vl（VUL 草案也看 VL）、one_per_company 每家一代表 */
+  /** 篩選：status 寬／嚴口徑、channel 某家銀行、currency 有某幣別、recent 近幾年核備、load_structure 費用型態、include_vl（VUL 草稿也看 VL）、one_per_company 每家一代表 */
   function scopeOf(market, type, f = {}) {
     const st = f.status || CONFIG.status_scope, types = type === "VUL" && f.include_vl ? ["VUL", "VL"] : [type];
     let l = market.series.filter((s) => types.includes(s.product_type) && st.includes(s.status) && (!f.channel || s.channels.includes(f.channel)) && (!f.currency || s.currencies.includes(f.currency)) && (!f.load_structure || s.load_structure === f.load_structure) && (!f.recent || (s.latest_approval_date && years(market.as_of, s.latest_approval_date) <= f.recent)));
@@ -372,7 +372,7 @@
     const x = f.get(me), same = f.cur ? units.filter((u) => me.currency && u.currency === me.currency) : units, rows = same.map((u) => ({ s: u.s, v: f.get(u) }));
     return f.kind === "number" ? numericStat(rows, x) : f.kind === "binary" ? binaryStat(rows, x) : f.kind === "set" ? setStat(rows, x) : categoryStat(rows, x);
   }
-  /** 草案 vs 市場。scenario：{ premium 躉繳保費（沒給就不試算）, currency, fx（預設用市場帶的匯率）, filters, age, sum_insured, account_value（法規檢核用）} */
+  /** 草稿 vs 市場。scenario：{ premium 躉繳保費（沒給就不試算）, currency, fx（預設用市場帶的匯率）, filters, age, sum_insured, account_value（法規檢核用）} */
   function evaluate(market, draft, scenario = {}) {
     const sc = Object.assign({ currency: "TWD", fx: market.fx }, scenario), me = draftUnit(draft, sc), base = draft.base_id && market.byId.get(draft.base_id), baseKey = base && [base.company, base.product_type, base.stem].join("|");
     const units = scopeOf(market, draft.product_type, sc.filters).filter((s) => s.series_id !== baseKey).map((s) => unitOf(s, sc, me.currency)), peers = units.filter((u) => !u.s.is_own);
@@ -414,7 +414,7 @@
   function templateText(r) {
     const f = r.fields.find((x) => x.key === "riy10"), p = f && f.peers.position;
     return [r.cost.computable && r.cost.riy ? `標準化費用是每年 ${(r.cost.riy[10] * 100).toFixed(2)}%。` : `無法試算：缺${(r.cost.missing_labels || ["資料"]).join("、")}。`,
-      p ? `可以試算的 ${f.peers.n_known} 個競品系列裡，${p.below} 個比草案便宜、${p.equal} 個相同、${p.above} 個比草案貴（另有 ${f.peers.n - f.peers.n_known} 個資料不足）。` : "", `資料日期 ${r.as_of}。`].filter(Boolean).join("");
+      p ? `可以試算的 ${f.peers.n_known} 個競品系列裡，${p.below} 個比草稿便宜、${p.equal} 個相同、${p.above} 個比草稿貴（另有 ${f.peers.n - f.peers.n_known} 個資料不足）。` : "", `資料日期 ${r.as_of}。`].filter(Boolean).join("");
   }
 
   root.PositionCore = { CONFIG, TYPES, FIELDS, MODE_NAMES, LOAD_NAMES, FX_UNSPECIFIED, createMarket, fxFrom, convert, stemOf, typeOf, shelfKey, draftFrom, blankDraft, applyPatch, evaluate, impact, costOf, recordCost, recordUnit, unitOf, scopeOf, quantile, threeWay, effectiveCompanies, bounds, numericStat, binaryStat, jaccard, gower, nearest, known, val, explainPayload, verifyNarrative, templateText, pct };

@@ -458,8 +458,8 @@
     for (const [id, o] of Object.entries(x || {})) out[id] = Object.assign({}, out[id], o);
     return ok(out);
   }
-  // ---------------- 規格定位（F90：js/position-core.js；只有投資型，草案不存） ----------------
-  // 草案是一般物件，從 positionDraft() 拿，之後整份傳回來；改規格用 patch（格式見 PositionCore.applyPatch）
+  // ---------------- 規格定位（F90：js/position-core.js；只有投資型，草稿不存） ----------------
+  // 草稿是一般物件，從 positionDraft() 拿，之後整份傳回來；改規格用 patch（格式見 PositionCore.applyPatch）
   const pos = () => window.PositionCore || fail("core_missing", "找不到 PositionCore，請確認已載入 js/position-core.js");
   let marketP = null;
   const posMarket = () => (marketP = marketP || Promise.all([compareFields(), getJSON("data/positioning-fees.json")]).then(([fields, fees]) => {
@@ -468,11 +468,11 @@
   }));
   // positionMarket() → 市場概況：系列清單、狀態不明清單、可能要合併的系列、排除的商品
   async function mockPositionMarket() { const m = await posMarket(); return ok({ as_of: m.as_of, companies: m.companies, not_collected: m.unlisted, excluded: m.excluded, unknown_status: m.unknown_status, merge_candidates: m.merge_candidates, series: m.series.map(({ records, ...s }) => s) }); }
-  // positionDraft({ id } 以現有商品為起點，或 { type: "VA"｜"VUL"｜"VL" } 空白草案，{ patch }) → 草案
+  // positionDraft({ id } 以現有商品為起點，或 { type: "VA"｜"VUL"｜"VL" } 空白草稿，{ patch }) → 草稿
   async function mockPositionDraft(o = {}) { const m = await posMarket(); return ok(wrapCore(() => pos().applyPatch(o.id ? pos().draftFrom(m, o.id) : pos().blankDraft(o.type || "VA"), o.patch))); }
-  // positionEvaluate(草案, { premium, currency, filters, age, sum_insured, account_value }) → 費用、各欄位的市場位置、最接近的競品、法規檢核
+  // positionEvaluate(草稿, { premium, currency, filters, age, sum_insured, account_value }) → 費用、各欄位的市場位置、最接近的競品、法規檢核
   async function mockPositionEvaluate(draft, scenario) { const m = await posMarket(); return ok(wrapCore(() => pos().evaluate(m, draft, scenario))); }
-  // positionImpact(草案, patch, scenario) → 改了以後費用、位置、法規、最接近的競品差在哪裡；after_draft 是改完的草案
+  // positionImpact(草稿, patch, scenario) → 改了以後費用、位置、法規、最接近的競品差在哪裡；after_draft 是改完的草稿
   async function mockPositionImpact(draft, patch, scenario) { const m = await posMarket(); return ok(wrapCore(() => { const after = pos().applyPatch(draft, patch); return Object.assign(pos().impact(m, draft, after, scenario), { after_draft: after }); })); }
   // extra：工作台的 agent 讀條款得到的欄位（F72），放在第一組
   async function mockCompareTable(ids = [], o = {}) { const docs = await compareDocs(); return ok(wrapCore(() => core().withExtra(core().build(realProducts(), ids, { meta: (window.REAL_DATA || {}).meta, rule: o.rule, base: o.base, docs, roundingMode: o.roundingMode }), o.extra))); }

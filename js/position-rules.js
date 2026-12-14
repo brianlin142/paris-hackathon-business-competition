@@ -1,7 +1,7 @@
 /* js/position-rules.js — 規格定位的法規檢核（F90）。規則是研究報告「規格定位後端重做研究」Q4 規則表的 52 條，編號 R1–R52 跟表上的列號一樣；怎麼判斷見 docs/changes/spec-規格定位後端重做.md 第 8 節。RULES 是程式能判斷的，REMINDERS 是只能提醒人去看的。
  * 只回答「觸發／未觸發／缺資料」＋條號＋連結，不下「合不合法」的結論。verified:false（條文還沒人工核對）的規則一律當提醒（mode:"remind"）。
  *
- *   check(草案, scenario, { own: 法巴的系列 }) → { results:[{ id, article, result, mode, message, need 缺的資料名稱, ask 可以填的鍵（INPUTS 或 scenario 的 age、sum_insured）, url … }], reminders:[…] }
+ *   check(草稿, scenario, { own: 法巴的系列 }) → { results:[{ id, article, result, mode, message, need 缺的資料名稱, ask 可以填的鍵（INPUTS 或 scenario 的 age、sum_insured）, url … }], reminders:[…] }
  *
  * when(x)：適不適用；test(x)：true 觸發、false 未觸發、字串陣列＝缺哪些資料。x 見 context()。 */
 (function (root) {
@@ -10,7 +10,7 @@
   const LIA = (id) => "https://law.lia-roc.org.tw/Law/Content?lsid=" + id, MOJ = (id) => "https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=" + id, FILE = (id) => "https://law.lia-roc.org.tw/Law/GetFile/" + id;
   const RATIO = LIA("FL092598"), INVEST = MOJ("G0390048"), PRESALE = MOJ("G0390044"), VA_CLAUSE = LIA("FL077445"), LIFE_CLAUSE = LIA("FL077444"), REVIEW = LIA("FL040352"), DISCLOSE = LIA("FL026720"), BOOKS = LIA("FL050751"), NEWTYPE = LIA("FL043620"), SALES = LIA("FL046517");
   const ALL = ["VA", "VUL", "VL"], LIFE = ["VUL", "VL"];
-  /** 只給法規檢核用的草案資料（applyPatch 的 rules），鍵 → 名稱。比較表已經有的欄位不在這裡 */
+  /** 只給法規檢核用的草稿資料（applyPatch 的 rules），鍵 → 名稱。比較表已經有的欄位不在這裡 */
   const INPUTS = {
     wm_only: "只賣給財富管理客戶", ratio_checked_on_payment: "繳費時檢查最低比率", loan_notice2_pct: "第二次借款通知門檻（%）", valuation_days: "解約、提領的評價日（營業日）", surrender_pay_days: "解約金幾日內給付", cooling_off_days: "撤銷期（日）", distribution_pay_days: "收益分配幾日內給付",
     guarantee_types: "保證給付的種類（GMDB 等）", gmdb_pct: "最低身故保證占已繳保費（%）", gmdb_reduces: "提領、借款時保證依比例降低", gmdb_fee_by_sex_age: "保證費率分性別與年齡", gmdb_fee_age_band: "保證費率的年齡級距（歲）", gmdb_warning: "保證的警語寫了「並非保本」",
@@ -51,13 +51,13 @@
       test: (x) => { const a = x.v("annuity_start_year"), b = x.v("annuity_default_age"), c = x.v("annuity_change_days"); return (a != null && a < 6) || b > 70 || (c != null && c < 60) ? true : need({ 年金開始日: a, 預設年齡: b, 變更期限: c }); } },
     { id: "R12", article: "投資型保險單示範條款（保險單借款）", applies_to: ALL, url: LIFE_CLAUSE, source_level: "摘", verified: false, message: "借款本息第一次通知的門檻超過帳戶價值 80%，或第二次超過 90%。",
       when: (x) => !x.zero("loan_ratio"), test: (x) => { const a = x.v("loan_notice_pct"), b = x.r.loan_notice2_pct; return a > 80 || b > 90 ? true : need({ 第一次通知門檻: a }); } },
-    { id: "R15", article: "人身保險商品審查應注意事項一五一之一（或一五一，待核對）", applies_to: ALL, url: REVIEW, source_level: "摘", verified: false, message: "保證給付只能是最低身故保證，草案有其他保證。",
+    { id: "R15", article: "人身保險商品審查應注意事項一五一之一（或一五一，待核對）", applies_to: ALL, url: REVIEW, source_level: "摘", verified: false, message: "保證給付只能是最低身故保證，草稿有其他保證。",
       test: (x) => (x.r.guarantee_types == null ? (x.guarantee === false && x.draft.product_type === "VA" ? false : ask(x, "guarantee_types")) : x.r.guarantee_types.some((g) => g !== "GMDB")) },
     { id: "R16", article: "人身保險商品審查應注意事項一五一之一", applies_to: ["VA"], url: REVIEW, source_level: "摘", verified: false, message: "最低身故保證超過已繳保費，或提領、借款時沒有依比例降低。", when: (x) => x.guarantee !== false,
       test: (x) => { const pct = x.r.gmdb_pct ?? Math.max(0, ...(String(x.v("gmdb_va") || "").match(/[\d.]+(?=%)/g) || []).map(Number)), d = x.r.gmdb_reduces; return pct > 100 || d === false ? true : ask(x, ...(pct ? [] : ["gmdb_pct"]), "gmdb_reduces"); } },
     { id: "R17", article: "人身保險商品審查應注意事項一五一之二", applies_to: ["VA"], url: REVIEW, source_level: "摘", verified: false, message: "身故保證費率的年齡級距超過 5 歲，或沒有分性別與投保年齡。", when: (x) => x.guarantee !== false,
       test: (x) => (x.r.gmdb_fee_by_sex_age === false || x.r.gmdb_fee_age_band > 5 ? true : ask(x, "gmdb_fee_by_sex_age", "gmdb_fee_age_band")) },
-    { id: "R19", article: "人身保險商品審查應注意事項一五一之三", applies_to: ALL, url: REVIEW, source_level: "摘", verified: false, message: "草案有「立即投資」的選擇。", test: (x) => x.r.immediate_invest ?? ask(x, "immediate_invest") },
+    { id: "R19", article: "人身保險商品審查應注意事項一五一之三", applies_to: ALL, url: REVIEW, source_level: "摘", verified: false, message: "草稿有「立即投資」的選擇。", test: (x) => x.r.immediate_invest ?? ask(x, "immediate_invest") },
     { id: "R20", article: "人身保險商品審查應注意事項一五一之三", applies_to: ALL, url: REVIEW, source_level: "摘", verified: false, message: "類全委帳戶撥回只能給現金；淨值低於成立日 80% 時不能撥回。", when: (x) => x.r.has_managed_account !== false,
       test: (x) => (x.r.payout_cash_only === false || x.r.payout_floor_pct < 80 ? true : ask(x, "has_managed_account", "payout_cash_only", "payout_floor_pct")) },
     { id: "R21", article: "人身保險商品審查應注意事項一五七", applies_to: LIFE, url: REVIEW, source_level: "摘", verified: false, message: "目標保費有上限，要附計算方式。", when: (x) => !!(x.fees.load && x.fees.load.target) || !!x.r.target_load_by_year, test: (x) => (x.r.target_premium_cap === false ? true : ask(x, "target_premium_cap")) },
@@ -81,7 +81,7 @@
     { id: "R24", article: "人身保險商品審查應注意事項一五八", applies_to: LIFE, url: REVIEW, source_level: "摘", verified: false, message: "條款或附表沒有保險成本的金額或上限。", test: (x) => (x.r.has_coi_table == null ? ask(x, "has_coi_table") : !x.r.has_coi_table) },
     { id: "R25", article: "人身保險商品審查應注意事項一六〇", applies_to: ALL, url: REVIEW, source_level: "會", verified: false, message: "停泊帳戶另外收費，或類全委管理費在實際配置之前就開始收。", test: (x) => (x.r.parking_fee === true || x.r.managed_fee_from_allocation === false ? true : ask(x, "parking_fee", ...(x.r.has_managed_account === false ? [] : ["managed_fee_from_allocation"]))) },
     { id: "R27", article: "人身保險商品審查應注意事項一六三", applies_to: LIFE, url: REVIEW, source_level: "會", verified: false, message: "身故給付低於保險金額。", test: (x) => { const t = x.v("db_types"); return x.r.db_at_least_sum != null ? !x.r.db_at_least_sum : t && t.every((k) => k === "甲型" || k === "乙型") ? false : ask(x, "db_at_least_sum"); } },
-    { id: "R28", article: "人身保險商品審查應注意事項一六七", applies_to: LIFE, url: REVIEW, source_level: "會", verified: false, message: "草案有不停效保證。", test: (x) => x.r.no_lapse_guarantee ?? ask(x, "no_lapse_guarantee") },
+    { id: "R28", article: "人身保險商品審查應注意事項一六七", applies_to: LIFE, url: REVIEW, source_level: "會", verified: false, message: "草稿有不停效保證。", test: (x) => x.r.no_lapse_guarantee ?? ask(x, "no_lapse_guarantee") },
     { id: "R29", article: "人身保險商品審查應注意事項一七〇", applies_to: ["VA"], url: REVIEW, source_level: "會", verified: false, message: "要保人沒選年金開始日時，預設日期晚於 70 歲的週年日。", test: (x) => { const a = x.v("annuity_default_age"); return a == null ? ["預設年齡"] : a > 70; } },
     { id: "R31", article: "人身保險商品審查應注意事項二一七之一", applies_to: ALL, url: REVIEW, source_level: "摘", verified: false, message: "有解約費用，但沒有列出每一年的費率。費用合不合理要人來看，條文沒有數字上限。", when: (x) => !x.zero("surrender_years"), test: (x) => { const t = x.v("surrender_by_year"); return t ? t.length < (x.v("surrender_years") || 0) : ["逐年解約費率"]; } },
     { id: "R32", article: "人身保險商品審查應注意事項二一五", applies_to: ALL, url: REVIEW, source_level: "摘", verified: false, message: "附約保費從帳戶扣，又另外收附加費用。", test: (x) => x.r.rider_fee ?? ask(x, "rider_fee") },

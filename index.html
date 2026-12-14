@@ -1270,7 +1270,7 @@ html[data-fs="l"] .cx { --cx-fs: 16px; }
 @keyframes cxPen { to { clip-path: inset(0 0 0 0); } }
 @media (prefers-reduced-motion: reduce) { .cx-pdf-hl::before { clip-path: none; animation: none !important; } }
 .cx-pdf-msg { color: #fff; margin: auto; font-size: 15px; display: flex; flex-direction: column; align-items: center; gap: 16px; }
-/* ---------- 規格定位（js/position.js，F90）：版面沿用比較表的 .cx-*，這裡只有草案的輸入格和市場位置 ---------- */
+/* ---------- 規格定位（js/position.js，F90）：版面沿用比較表的 .cx-*，這裡只有草稿的輸入格和市場位置 ---------- */
 .pt-set { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; flex: 1; }
 .pt-set .seg button { font-size: 14px; padding: 8px 14px; }
 .pt-set .cx-add-b { border-style: solid; border-color: var(--line); background: var(--surface-2); max-width: min(420px, 100%); }
@@ -1296,7 +1296,7 @@ html[data-fs="l"] .cx { --cx-fs: 16px; }
 .pt-t td.pt-ro, .pt-t td.pt-d { cursor: default; }
 .pt-t td.pt-d:hover { background: color-mix(in srgb, var(--accent-soft) 70%, var(--surface)); }
 .pt-t td.pt-d { z-index: 2; }
-.pt-t td.pt-d:has([data-pop][aria-expanded="true"]) { z-index: 3; }   /* 選單要蓋過下面幾列固定的草案格 */
+.pt-t td.pt-d:has([data-pop][aria-expanded="true"]) { z-index: 3; }   /* 選單要蓋過下面幾列固定的草稿格 */
 .pt-in { display: flex; align-items: center; gap: 6px; max-width: 220px; }
 .pt-in input, .pt-in select, .pt-pick { width: 100%; min-width: 0; font-size: 1em; padding: 5px 9px; border: 1px solid var(--line-strong); border-radius: 7px; background: var(--surface); text-align: left; }
 .pt-in input:hover, .pt-in select:hover, .pt-pick:hover { border-color: var(--accent); }

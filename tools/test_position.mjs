@@ -76,7 +76,7 @@ T("說明書 0% 範例證明沒收的才當 0（R22）：只有驗算對得上�
   for (const id of z) { const c = P.recordCost(M.byId.get(id), { ...SC, fx: M.fx }); assert.equal(c.computable, true, id); assert.ok(c.notes.some((x) => /說明書 0% 報酬的範例/.test(x)), id); }
   for (const id of ["P530", "P546", "P589"]) assert.equal(P.recordCost(M.byId.get(id), { ...SC, fx: M.fx }).computable, false, id);
   const r = M.byId.get("P528"), c = r.cells.front_load_max; assert.equal(c.state, "none"); assert.equal(c.source.kind, "prospectus"); assert.ok(c.note && c.source.page);
-  const d = P.applyPatch(P.draftFrom(M, "P528"), { premium_load_pct: null }); assert.equal(P.evaluate(M, d, SC).cost.computable, false);   // 草案清空＝沒填，不再沿用這個 0
+  const d = P.applyPatch(P.draftFrom(M, "P528"), { premium_load_pct: null }); assert.equal(P.evaluate(M, d, SC).cost.computable, false);   // 草稿清空＝沒填，不再沿用這個 0
 });
 T("給畫面用的競品欄：缺的是 null 不是 0，逐年費率有 10 年", () => { const s = P.evaluate(M, P.draftFrom(M, "P402"), SC); assert.equal(s.similar.list.length, 3); for (const x of [s.side, ...s.similar.list.map((k) => k.side)]) { for (const c of Object.values(x.cells)) if (c.state === "unstated") assert.equal(c.v, null); if (x.surrender_by_year) assert.equal(x.surrender_by_year.length, 10); } });
 T("矛盾的欄位（verified:false）當沒寫", () => { const id = Object.keys(FIELDS._meta.conflicts).find((k) => M.byId.has(k) && FIELDS._meta.conflicts[k].some((x) => x.key === "loan_ratio")), c = M.byId.get(id).cells.loan_ratio; assert.equal(P.known(c), false); assert.ok(c.note); });
@@ -137,7 +137,7 @@ T("T20 權重擾動 200 次，前 5 名要穩", () => {
 const rule = (d, sc, id) => PR.check(d, sc, {}).results.find((r) => r.id === id), vul = P.applyPatch(P.blankDraft("VUL"), { db_types: ["甲型"] }), ratioSc = { age: 35, account_value: 500000, premium: 500000, sum_insured: 1500000 };
 T("T21 最低比率：35 歲甲型 150% < 160% 觸發", () => { const r = rule(vul, ratioSc, "R1"); assert.equal(r.result, "triggered"); assert.deepEqual(r.detail, { ratio: 150, min: 160 }); assert.equal(rule(vul, { ...ratioSc, sum_insured: 1600000 }, "R1").result, "not_triggered"); assert.equal(rule(vul, { ...ratioSc, age: 41 }, "R1").result, "not_triggered"); });
 T("T22 只賣財管客戶：不檢查最低比率，改提醒", () => { const d = P.applyPatch(vul, { rules: { wm_only: true } }); assert.equal(rule(d, ratioSc, "R1"), undefined); assert.equal(rule(d, ratioSc, "R2").result, "triggered"); });
-T("空白草案：沒填幣別時照保費的幣別算，只說缺哪些費用；填好就算得出來", () => {
+T("空白草稿：沒填幣別時照保費的幣別算，只說缺哪些費用；填好就算得出來", () => {
   for (const currency of ["TWD", "USD"]) {
     const sc = { premium: 1500000, currency }, d = P.blankDraft("VA"), e = P.evaluate(M, d, sc); assert.deepEqual([...e.cost.missing].sort(), ["acct_fee_by_year", "maint_fee", "premium_load_tiers", "surrender_by_year"]); assert.equal(e.side.currency, currency);
     const f = P.applyPatch(d, { premium_load_pct: 3, acct_fee_by_year: ten(), surrender_by_year: ten(), maint_fee: 0 }), r = P.evaluate(M, f, sc); assert.equal(r.cost.computable, true); assert.ok(r.cost.riy[10] > 0); assert.ok(r.fields.find((x) => x.key === "maint_fee").peers.n_known > 0); assert.equal(f.cells.currencies.state, "unstated");
@@ -159,7 +159,7 @@ T("規則拿現有商品跑一遍：沒有哪一條對大部分商品都觸發",
 
 // ---------- 整合 ----------
 const base = P.draftFrom(M, M.records.find((r) => r.company === "cardif" && r.product_type === "VA" && P.recordCost(r, { ...SC, fx: M.fx }).computable && P.val(r.cells.front_load_max)).id);
-T("從現有商品開始的草案：不跟自己的系列比，原本的資料不會被改到", () => {
+T("從現有商品開始的草稿：不跟自己的系列比，原本的資料不會被改到", () => {
   const r0 = JSON.stringify(M.byId.get(base.base_id).cells), d = P.applyPatch(base, { premium_load_pct: 0, gmdb_va: false }), r = P.evaluate(M, d, SC); assert.equal(JSON.stringify(M.byId.get(base.base_id).cells), r0); assert.notEqual(d, base);
   assert.equal(r.market.all, P.scopeOf(M, "VA").filter((s) => !s.record_ids.includes(base.base_id)).length);
 });
@@ -188,7 +188,7 @@ const ctx = { window: {}, console, setTimeout, localStorage: { getItem: () => nu
 for (const f of ["mock/mock-db.js", "js/api.js", "js/decimal-rules.js", "real-data.js", "js/data-fixes.js", "js/compare-core.js", "js/position-cost.js", "js/position-rules.js", "js/position-core.js"]) vm.runInContext(readFileSync(new URL("../" + f, import.meta.url), "utf8"), ctx);
 ctx.window.DATA_FIXES.apply(ctx.window.REAL_DATA); const API = ctx.window.API, plain = (x) => JSON.parse(JSON.stringify(x));
 const mk = plain((await API.positionMarket()).data), d0 = plain((await API.positionDraft({ id: base.base_id })).data), ev = plain((await API.positionEvaluate(d0, SC)).data), im = plain((await API.positionImpact(d0, { premium_load_pct: 0 }, SC)).data), bad = await API.positionDraft({ id: "P999" }).then(() => null, (e) => e.code);
-T("網頁的 API 跟核心算出同一份數字；草案轉成 JSON 再傳回來也一樣", () => {
+T("網頁的 API 跟核心算出同一份數字；草稿轉成 JSON 再傳回來也一樣", () => {
   assert.equal(mk.series.length, M.series.length); assert.ok(!mk.series[0].records); assert.deepEqual(ev, plain(P.evaluate(M, base, SC))); assert.equal(bad, "not_found");
   assert.ok(im.cost.riy[10].to < im.cost.riy[10].from); assert.deepEqual(im.after, plain(P.evaluate(M, P.applyPatch(base, { premium_load_pct: 0 }), SC))); assert.deepEqual(plain(im.after_draft), plain(P.applyPatch(base, { premium_load_pct: 0 })));
 });
@@ -215,7 +215,7 @@ T("網頁的 API 跟核心算出同一份數字；草案轉成 JSON 再傳回來
   for (const k of ["premium_load_pct", "maint_fee"]) if (box.querySelector(`[data-k="${k}"]`)) await put(k, "");
   if (box.querySelector('[data-k="gmdb_va"]')) await put("gmdb_va", ""); const cleared = box.h;
   T("畫面：相似商品預設不顯示，打開才有", () => { assert.ok(!first.includes("data-cell=")); assert.ok(!first.includes('id="ptCmp"')); assert.ok(withSim.includes("data-cell=")); assert.ok(withSim.includes('id="ptCmp"')); });
-  T("畫面：市場位置從草案看出去，高於幾個就寫高於幾個", () => { const x = plainText(firstLoad); for (const [k, v] of [["高於", pos.below], ["相同", pos.equal], ["低於", pos.above]]) assert.equal(x.includes(`${k} ${v}`), v > 0, `${k} ${v}：${x}`); });
+  T("畫面：市場位置從草稿看出去，高於幾個就寫高於幾個", () => { const x = plainText(firstLoad); for (const [k, v] of [["高於", pos.below], ["相同", pos.equal], ["低於", pos.above]]) assert.equal(x.includes(`${k} ${v}`), v > 0, `${k} ${v}：${x}`); });
   T("畫面：沒填的格子是空的，不寫字；缺費用時可以點去填", () => { assert.ok(!plainText(cleared).includes("沒填")); assert.ok(/去填費用（\d）/.test(cleared)); assert.ok(!plainText(cleared).includes("undefined")); });
   const go = box.querySelector("[data-go]"); go.onclick(); const at = box.focused; T("畫面：按「去填費用」跳到缺的那一格", () => assert.ok(["premium_load_pct", "tier|0", "maint_fee", "acct|0", "surr|0"].includes(at), String(at)));
 }

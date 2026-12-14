@@ -277,7 +277,13 @@
   // 「一鍵清空」按鈕的圖示（商品資料庫、比較表共用）
   const clearIcon = `<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 4.2h11M6 4.2V2.5h4v1.7M4 4.2l.6 9.3h6.8l.6-9.3M6.8 6.8v4.2M9.2 6.8v4.2" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 
-  window.UI = {
+  /** 圓框 i：補充說明收在這裡，滑鼠移上去（或鍵盤聚焦、手機點一下）才出現，不直接印在畫面上。text 用 \n 分行 */
+  const info = (text) => `<button type="button" class="ii" data-info="${esc(text)}" aria-label="${esc(text)}">i</button>`;
+  const infoShow = (e) => { const b = e.target.closest && e.target.closest(".ii"); if (!b) return; const q = b.getBoundingClientRect(); R().tip.show(`<div class="tip-i">${b.dataset.info.split("\n").map((x) => `<p>${esc(x)}</p>`).join("")}</div>`, q.right - 8, q.bottom - 8); };
+  const infoHide = (e) => { if (e.target.closest && e.target.closest(".ii")) R().tip.hide(); };
+  if (typeof document !== "undefined" && document.addEventListener) { for (const k of ["mouseover", "focusin", "click"]) document.addEventListener(k, infoShow); for (const k of ["mouseout", "focusout"]) document.addEventListener(k, infoHide); document.addEventListener("scroll", () => { const t = document.getElementById("tip"); if (t && t.querySelector(".tip-i")) R().tip.hide(); }, true); }
+
+  window.UI = { info,
     LINE_COLORS, SPEC_LABEL, SPEC_METRIC, ASSET_CLASS, STATUS, esc, num, fmtDate, fmtDateTime, specValue, lineName, lineChip, roleName,
     loadingHTML, errorHTML, loadInto, clearIcon,
     renderEventCard, renderDiffTable, renderKpis, renderBattlefields,

@@ -239,3 +239,19 @@ CSV（全部有 `is_mock` bool 欄）：
 - `text.br`：每段一筆，用 `\u0000` 分開；一筆是「標題在 `heads` 的位置」＋`\u0001`＋內文。
 - `index.br`：開頭三個 uint32（詞數、段數、索引筆數），之後五塊，每塊前面是 uint32 長度：詞（換行分開）、每個詞出現在幾段、每段長度（uint16）、每份文件依序有哪些段落與頁碼、每個詞的段落清單。整數用 varint。
 - `ocr.json`：沒有文字層的 PDF 的文字，手動維護，是建置的輸入。
+
+### 3.13 規格定位的費用級距 `data/positioning-fees.json`（進 git；F90）
+
+`node tools/build_positioning.mjs` 產生，讀本機條款 PDF。比較表只存最高一級，試算要整張表，所以另外存。不手改。
+
+```
+{ "_meta": {…},
+  "P400": { load: { tiers: { USD｜TWD｜…｜"*": [[保費下限, %], …] }, installments: 分幾個月收, target?: true, doc, page },
+            acct: { tiers: { 幣別: [[保費下限, [第 1–10 年每月 %]], …] }, note?, doc, page },
+            maint: { amount: { 幣別: 每月金額 }, waive: { 幣別: 免收門檻 }, step?, from_year, to_year, note?, doc, page },
+            bonus: { items: [{ type: "avg_av"｜"month_av"｜"fixed", from｜at, to?, rate｜tiers }], note?, doc, page }, issues?: { 項目: 為什麼沒讀 },
+            example_zero?: { keys: ["load"｜"acct"｜"maint"], doc, page } } }
+```
+
+- `"*"` 是不分幣別。沒有某個 key＝條款沒寫或讀不準，試算時列為缺資料，不當 0。例外是 `example_zero`：說明書 0% 報酬的範例證明沒有收的項目（README R22），目前 10 張；`doc`、`page` 是範例的出處。使用者在草案改了那一項，就不再用這個。
+- 草案不存檔，沒有新的資料表或 localStorage 鍵。

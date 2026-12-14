@@ -71,6 +71,7 @@
 | `data/clauses/clauses.json` | 給比較表讀的條款資料 `{商品編號: {url, status, pages, surrender, admin, pageOf}}` | 格式見 `data.md` 3.10；網頁（`js/api.js`）與 agent（`api/_agent/data.js`）都讀 |
 | `data/clauses/quotes.json` | 比較表其他條款欄位的原文段落與螢光筆位置 `{商品編號: {欄位 key: {doc?, page, excerpt, hl?}}}`（F71） | 格式見 `data.md` 3.10；只有網頁（`js/api.js` `compareQuotes`）讀 |
 | `data/compare-fields.json` | 比較表的值（條款、說明書、觀測站抓的，每個值帶文件與頁碼或分頁；F76、F79） | 格式見 `data.md` 3.11；`tools/extract_fields.mjs` 產生，不手改；網頁（`js/api.js`）與 agent（`api/_agent/data.js`）都讀 |
+| `data/positioning-fees.json` | 投資型的完整費用級距（保費費用、帳戶管理費、維護費、加值給付；F90） | 格式見 `data.md` 3.13；`tools/build_positioning.mjs` 產生，不手改；網頁（`js/api.js` `position*`）讀 |
 | `data/compare-quotes.json` | 上面每個值的原文段落與螢光筆位置（F76、F80） | 格式見 `data.md` 3.11；只有網頁（`js/api.js` `compareQuotes`）讀，優先於 `data/clauses/quotes.json` |
 | `data/clauses/text.json.br` | 條款全文（F72；`tools/clause_text.mjs` 產生） | 格式見 `data.md` 3.10；只有 agent（`api/_agent/clauses.js`）讀 |
 | `data/pdf-hosted.json` | 放在網站檔案空間的保險公司 PDF `{"商品編號\|clause或prospectus": 網址}`（F74） | `tools/host_pdfs.mjs` 寫；`api/pdf.js` 讀 |
@@ -102,6 +103,7 @@
 | `docs/plan-比較表.md` | F58–F67 的計畫：步驟與進度、共用核心的資料模型、資料來源與類別、break-even 與取位的工程預設、spec 9 個待確認的工程預設、測試 CP01–CP10、限制 | 2026-12-11 |
 | `docs/plan-相似商品工作台.md` | 相似商品工作台（F72）的計畫與決定 | |
 | `docs/plan-條款檢索.md` | PDF 轉資料與條款檢索（F81–F85）的計畫、決定與評測 | |
+| `docs/plan-規格定位後端重做.md` | 規格定位後端重做的計畫、限制、跟規格不同的地方（F90） | |
 | `docs/plan-商品說明書資料庫.md` | 商品說明書資料庫的計畫：存放結構、`prospectus.db` 資料表、去哪裡找、抓取規則 | 2026-12-11；從 main 2 複製過來 |
 | `docs/功能建議_20261206.md` | Chris 提的三個功能建議：快捷鍵叫出的 agent 小對話框、比較表依業師 Andy 的細節調整、小數位數取法不同的痛點 | 2026-12-06；還不是 README 變更文件，未整合、未實作 |
 | `docs/changes/` | 處理完的 README 變更文件與初始化指令 [整批] | 整合進 README 後從根目錄搬來（CLAUDE.md 第 1 條）；檔名不改；內容是當時的紀錄，不再修改 |

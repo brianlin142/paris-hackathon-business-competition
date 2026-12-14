@@ -1,0 +1,190 @@
+/* tools/test_position.mjs — 規格定位後端的測試（F90）：node tools/test_position.mjs
+ * 編號 T1–T25 對應 docs/changes/spec-規格定位後端重做.md 第 9 節。 */
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import vm from "node:vm";
+import "../js/position-cost.js";
+import "../js/position-rules.js";
+import "../js/position-core.js";
+import { loadProducts } from "./extract_fields.mjs";
+
+const PC = globalThis.PositionCost, P = globalThis.PositionCore, PR = globalThis.PositionRules;
+const read = (f) => JSON.parse(readFileSync(new URL("../" + f, import.meta.url), "utf8")), DATA = loadProducts(), FIELDS = read("data/compare-fields.json"), FEES = read("data/positioning-fees.json");
+const M = P.createMarket({ products: DATA.products, fields: FIELDS, fees: FEES, meta: DATA.meta, shelf: DATA.shelf, fx: P.fxFrom(DATA.market.macro.series) }), SC = { premium: 1500000, currency: "TWD" };
+let n = 0; const fails = [];
+const T = (name, fn) => { n++; try { fn(); console.log("  ✓ " + name); } catch (e) { fails.push(name); console.log("  ✗ " + name + "\n      " + String(e.message).split("\n").slice(0, 6).join("\n      ")); } };
+const near = (a, b, tol, what = "") => assert.ok(typeof a === "number" && Math.abs(a - b) <= tol, `${what} 得到 ${a}，應為 ${b}（±${tol}）`);
+const ten = (...xs) => Array.from({ length: 10 }, (_, i) => (i < xs.length ? xs[i] : 0));
+
+// ---------- 費用引擎 ----------
+const A = { premium: 1500000, load_pct: 5, fixed_by_year: Array(10).fill(100), acct_by_year: ten(), surrender_by_year: ten() };
+const B = { premium: 1500000, load_pct: 0, fixed_by_year: Array(10).fill(100), acct_by_year: ten(.1, .1, .1, .1, .1, .1), surrender_by_year: ten(6, 5, 4, 3, 2, 1) };
+const C = { premium: 100000, load_pct: 0, fixed_by_year: ten(), acct_by_year: ten(.125, .125, .125, .125), surrender_by_year: ten(20, 15, 10, 5), bonus: [{ type: "avg_av", from: 5, to: null, rate: .5 }] };
+const RIY = (r, N) => r.riy[N] * 100, YEARS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
+
+T("T1 案例 A（前收型）", () => {
+  const r = PC.cost(A, { curve: YEARS });
+  for (const [N, sv, riy, c] of [[1, 1423800, 5.08, 76200], [3, 1421400, 1.7781, 78600], [5, 1419000, 1.1041, 81000], [10, 1413000, .5957, 87000]]) {
+    near(PC.simulate(A).sv[N], sv, .01, `SV${N}`); near(RIY(r, N), riy, .0001, `RIY${N}`); near(r.cost_amount[N], c, .01, `C${N}`);
+  }
+  near(r.cost_ratio[10], .058, 1e-9);
+  const s = PC.cost(A, { r: .02 }); near(PC.simulate(A, { r: .02 }).av[10], 1723785.47, .01); near(RIY(s, 10), .5997, .0001); near(s.cost_amount[10], 104706.16, .01);
+});
+T("T2 案例 B（後收型），成本曲線不是單調的", () => {
+  const r = PC.cost(B, { curve: YEARS }), x = PC.simulate(B);
+  for (const [N, av, sv, riy, c] of [[1, 1480905.25, 1392050.93, 7.1966, 107949.07], [2, 1462038.38, 1388936.46, 3.7733, 111063.54], [3, 1443396.67, 1385660.80, 2.6083, 114339.20], [4, 1424977.44, 1382228.11, 2.0235, 117771.89],
+    [5, 1406778.02, 1378642.46, 1.6732, 121357.54], [6, 1388795.80, 1374907.84, 1.4408, 125092.16], [7, 1387595.80, 1387595.80, 1.1066, 112404.20], [8, 1386395.80, 1386395.80, .9796, 113604.20], [9, 1385195.80, 1385195.80, .8808, 114804.20], [10, 1383995.80, 1383995.80, .8017, 116004.20]]) {
+    near(x.av[N], av, .01, `AV${N}`); near(x.sv[N], sv, .01, `SV${N}`); near(RIY(r, N), riy, .0001, `RIY${N}`); near(r.cost_amount[N], c, .01, `C${N}`);
+  }
+  assert.ok(r.cost_amount[7] < r.cost_amount[6]);
+  const s = PC.cost(B, { r: .02, curve: YEARS }); near(PC.simulate(B, { r: .02 }).av[10], 1688418.06, .01); near(RIY(s, 10), .8097, .0001); near(s.cost_amount[10], 140073.57, .01); near(RIY(s, 1), 7.3398, .0001); near(RIY(s, 5), 1.7027, .0001);
+});
+T("T3 A 對 B：只看前置費用會誤導", () => { const a = PC.cost(A), b = PC.cost(B); assert.ok(A.load_pct > B.load_pct); assert.ok(b.riy[10] > a.riy[10]); assert.ok(b.riy[1] > a.riy[1]); });
+T("T4 案例 C：凱基鑫收益跟說明書對帳", () => {
+  const x = PC.simulate(C); near(x.av[1], 98510.3, .1); near(x.sv[1], 78808, 1); near(x.av[10], 96551, 1);
+  [471, 473, 476, 478, 480].forEach((v, i) => near(x.bonus[5 + i], v, 1, `第 ${5 + i} 週年回饋金`)); near(RIY(PC.cost(C), 10), .3504, .0001);
+});
+T("T6 費用大於帳戶：失效月份正確、不輸出 RIY", () => {
+  const r = PC.cost({ ...A, premium: 1000, load_pct: 0 }); assert.equal(r.lapsed.month, 10); assert.equal(r.riy, null); assert.equal(r.cost_amount, null);
+});
+T("T7 結果裡沒有逐年帳戶價值", () => { const keys = JSON.stringify(PC.cost(B)); assert.ok(!/"(av|sv|bonus)"/.test(keys)); });
+T("分期繳：沒有費用時 RIY 是 0；第一年費用高的 RIY 大於 0", () => {
+  const z = { premiums: [100, 100, 100], load_pct: 0, fixed_by_year: ten(), acct_by_year: ten(), surrender_by_year: ten() };
+  near(PC.cost(z).riy[10], 0, 1e-9); assert.ok(PC.cost({ ...z, load_by_year: [60, 30, 0] }).riy[10] > 0);
+});
+T("保費費用分十二次收：總額一樣", () => { const x = PC.simulate({ ...A, load_installments: 12 }); near(x.av[10], 1413000, .01); });
+
+// ---------- 資料層、系列層 ----------
+const mini = (over, f = {}, fees = {}) => { const ps = over.map((o, i) => ({ id: "X" + i, line: "inv", co: "kgi", cur: "USD", versions: [{ d: "2026-01-01", c: "核准（甲1號）" }], ...o })); return P.createMarket({ products: ps, fields: Object.fromEntries(ps.map((p, i) => [p.id, f[i] || {}])), fees, meta: { today: "2026-10-26" } }); };
+const fullFees = { load: { tiers: { "*": [[0, 0]] }, installments: 1 }, acct: { tiers: { "*": [[0, ten(.1)]] } }, maint: { amount: { "*": 0 }, waive: {}, from_year: 1, to_year: null } };
+
+T("T5 缺任一必要費用：不試算，列出缺什麼", () => {
+  for (const [drop, key] of [["load", "premium_load_tiers"], ["acct", "acct_fee_by_year"], ["maint", "maint_fee"]]) { const f = { ...fullFees }; delete f[drop]; const c = P.costOf({ fees: f, surrender: ten(5), currencies: ["TWD"] }, SC); assert.equal(c.computable, false); assert.deepEqual(c.missing, [key]); }
+  assert.deepEqual(P.costOf({ fees: fullFees, surrender: null, currencies: ["TWD"] }, SC).missing, ["surrender_by_year"]);
+  assert.deepEqual(P.costOf({ fees: fullFees, surrender: ten(5), currencies: ["TWD"] }, {}).missing, ["premium"]);
+  assert.deepEqual(P.costOf({ fees: fullFees, surrender: ten(5), currencies: ["USD"] }, SC).missing, ["fx"]);   // 沒有匯率不猜
+  assert.equal(P.costOf({ fees: fullFees, surrender: ten(5), currencies: ["TWD"] }, SC).computable, true);
+});
+T("D4 待核對的商品不試算", () => { const r = M.records.find((x) => /享富足外幣變額年金保險\(乙型\)/.test(x.name)); assert.equal(r.cells.front_load_max.verified, false); assert.deepEqual(P.recordCost(r, { ...SC, fx: M.fx }).missing, ["premium_load_tiers"]); });
+T("T13 沒找到不等於無", () => {
+  const m = mini([{ name: "甲變額年金保險" }, { name: "乙變額年金保險" }, { name: "丙變額年金保險" }], [{ bonus: { display: "未提供", value: 0, basis: "absent_in_full_clause" } }, {}, { bonus: { display: "第 5 年起每年 0.5%", value: .5 } }]);
+  assert.deepEqual(m.records.map((r) => r.cells.bonus.state), ["none", "unstated", "value"]);
+  const s = P.evaluate(m, P.blankDraft("VA"), {}).fields.find((f) => f.key === "bonus").peers; assert.deepEqual([s.yes, s.no, s.unknown], [1, 1, 1]);
+});
+T("說明書 0% 範例證明沒收的才當 0（R22）：只有驗算對得上的 10 張，對不上的照樣不試算", () => {
+  const z = Object.entries(FEES).filter(([, x]) => x.example_zero).map(([id]) => id); assert.deepEqual(z, ["P528", "P535", "P537", "P540", "P542", "P552", "P554", "P562", "P564", "P591"]);
+  for (const id of z) { const c = P.recordCost(M.byId.get(id), { ...SC, fx: M.fx }); assert.equal(c.computable, true, id); assert.ok(c.notes.some((x) => /說明書 0% 報酬的範例/.test(x)), id); }
+  for (const id of ["P530", "P546", "P589"]) assert.equal(P.recordCost(M.byId.get(id), { ...SC, fx: M.fx }).computable, false, id);
+  const r = M.byId.get("P528"), c = r.cells.front_load_max; assert.equal(c.state, "none"); assert.equal(c.source.kind, "prospectus"); assert.ok(c.note && c.source.page);
+  const d = P.applyPatch(P.draftFrom(M, "P528"), { premium_load_pct: null }); assert.equal(P.evaluate(M, d, SC).cost.computable, false);   // 草案清空＝沒填，不再沿用這個 0
+});
+T("給畫面用的競品欄：缺的是 null 不是 0，逐年費率有 10 年", () => { const s = P.evaluate(M, P.draftFrom(M, "P402"), SC); assert.equal(s.similar.list.length, 3); for (const x of [s.side, ...s.similar.list.map((k) => k.side)]) { for (const c of Object.values(x.cells)) if (c.state === "unstated") assert.equal(c.v, null); if (x.surrender_by_year) assert.equal(x.surrender_by_year.length, 10); } });
+T("矛盾的欄位（verified:false）當沒寫", () => { const id = Object.keys(FIELDS._meta.conflicts).find((k) => M.byId.has(k) && FIELDS._meta.conflicts[k].some((x) => x.key === "loan_ratio")), c = M.byId.get(id).cells.loan_ratio; assert.equal(P.known(c), false); assert.ok(c.note); });
+T("T14 條款只寫外幣：FX_UNSPECIFIED，不當成多幣別", () => {
+  const m = mini([{ name: "甲外幣變額年金保險", cur: "FX" }]); assert.deepEqual(m.records[0].cells.currencies.value, ["FX_UNSPECIFIED"]);
+  const s = P.evaluate(m, P.blankDraft("VA"), {}).fields.find((f) => f.key === "currencies").peers; assert.equal(s.n_known, 0);
+});
+T("T15 系列合併：幣別、甲乙型併；躉繳、彈性不併但同 family", () => {
+  const m = mini(["金好外幣變額年金保險", "金好變額年金保險", "金好變額年金保險(乙型)", "順利躉繳變額年金保險", "順利彈性繳變額年金保險", "金好變額萬能壽險"].map((name) => ({ name })));
+  assert.equal(m.series.length, 4); assert.equal(m.series.find((s) => /金好.*年金/.test(s.name)).record_ids.length, 3);
+  const t = m.series.filter((s) => /順利/.test(s.name)); assert.equal(t.length, 2); assert.equal(t[0].family_id, t[1].family_id);
+});
+T("重複資料、批註條款不算進市場", () => { const m = mini([{ name: "甲變額年金保險" }, { name: "甲變額年金保險" }, { name: "甲批註條款變額年金保險" }]); assert.equal(m.series[0].record_ids.length, 1); assert.equal(m.excluded.length, 2); });
+T("現售分級：3 年以上又沒有上架證據的另外列出；逕修不算核備", () => {
+  const m = mini([{ name: "甲變額年金保險", versions: [{ d: "2020-01-01", c: "核准（甲1號）" }, { d: "2026-07-01", c: "逕修（配合函令）" }] }, { name: "乙變額年金保險" }]);
+  assert.deepEqual(m.series.map((s) => s.status), ["S3", "S2"]); assert.equal(m.unknown_status.length, 1); assert.equal(P.evaluate(m, P.blankDraft("VA"), {}).market.all, 1);
+});
+T("T16 每個統計都有兩個口徑，peers 不含法巴", () => {
+  const r = P.evaluate(M, P.blankDraft("VA"), SC); for (const f of r.fields) { assert.ok(f.all && f.peers, f.key); assert.ok(!("cardif" in (f.peers.missing_by_company || {}))); assert.ok(f.all.n >= f.peers.n); }
+  assert.ok(r.market.all > r.market.peers); assert.equal(r.market.coverage_note, "已收錄 5 家公司"); assert.ok(r.similar.list.every((x) => x.company !== "cardif"));
+});
+
+// ---------- 統計 ----------
+const rows = (n, f, co = () => "a") => Array.from({ length: n }, (_, i) => ({ v: f(i), s: { company: co(i), name: "n" + i } }));
+T("T8 同分很多：三段式與中位秩百分位", () => { const p = P.threeWay([...Array(77).fill(0), ...Array(76).fill(3)], 0); assert.deepEqual([p.below, p.equal, p.above], [0, 77, 76]); near(p.pr, .2516, .0001); });
+T("T9 type 7 分位數", () => {
+  near(P.quantile([1, 2, 3, 4], .25), 1.75, 1e-12); near(P.quantile([1, 2, 3, 4, 5, 6, 7, 8, 9, 10], .9), 9.1, 1e-12); near(P.quantile([15, 20, 35, 40, 50], .4), 29, 1e-12);
+});
+T("T10 件數少時只給該給的", () => {
+  const has = (n) => { const s = P.numericStat(rows(n, (i) => i), 3); return ["values", "median", "position", "q1"].filter((k) => k in s); };
+  assert.deepEqual(has(4), ["values"]); assert.deepEqual(has(9), ["values", "median"]); assert.deepEqual(has(19), ["median", "position"]); assert.deepEqual(has(20), ["median", "position", "q1"]);
+  assert.ok(!/mean|sd|stdev/.test(JSON.stringify(P.numericStat(rows(20, (i) => i), 3))));
+});
+T("T11 有效公司數；少於 3 家要加註", () => { near(P.effectiveCompanies([20, 8, 6, 4]), 2.8, .01); assert.ok(P.numericStat(rows(12, (i) => i, (i) => "c" + (i % 2)), 3).notes.length); });
+T("T12 三態上下界", () => { const b = P.bounds(40, 70, 43); near(b.low, .261, .001); near(b.high, .542, .001); near(b.known_only, .364, .001); assert.equal(b.unreliable, true); });
+T("各家一票：跟件數算的差超過 15 個百分點要提醒", () => { const s = P.numericStat(rows(20, (i) => (i < 18 ? 0 : 9), (i) => (i < 18 ? "a" : "b" + i)), 5); assert.equal(s.position.company_weight_alert, true); });
+
+// ---------- 相似度 ----------
+T("T18 幣別集合", () => { assert.equal(P.jaccard(["TWD"], ["TWD", "USD"]), .5); assert.equal(P.jaccard(["USD"], ["AUD"]), 1); });
+T("T17 缺值不算距離、算覆蓋率；低於 0.6 不進清單", () => {
+  const m = mini([{ name: "甲變額年金保險" }, { name: "乙變額年金保險" }], [{ bonus: { display: "未提供", value: 0 } }, {}]), u = m.records.map((r) => P.recordUnit(r, {})), g = P.gower(u, "VA")(u[0], u[1]);
+  assert.ok(!g.parts.some((p) => p.key === "bonus")); near(g.coverage, .25, 1e-9); near(g.parts.reduce((a, p) => a + p.contribution, 0), g.d, 1e-5);   // 只有幣別兩邊都知道
+  const n = P.nearest(u[0], [u[1]], "VA"); assert.equal(n.list.length, 0); assert.equal(n.skipped_low_coverage, 1);
+});
+const pairs = M.series.filter((s) => s.record_ids.length === 2 && s.records[0].cells.currencies.value.join() !== s.records[1].cells.currencies.value.join());
+const twins = (skip) => ["VA", "VUL", "VL"].flatMap((type) => { const u = M.records.filter((r) => r.product_type === type).map((r) => P.recordUnit(r, { ...SC, fx: M.fx })), by = new Map(u.map((x) => [x.id, x])), g = P.gower(u, type, { skip });
+  return pairs.filter((s) => s.product_type === type).flatMap((s) => [[0, 1], [1, 0]].map(([a, b]) => { const me = by.get(s.record_ids[a]), other = by.get(s.record_ids[b]), d = g(me, other).d; return u.filter((x) => x !== me && x !== other && g(me, x).coverage >= .6 && g(me, x).d < d - 1e-9).length; })); });
+const recall = (t, k) => t.filter((r) => r < k).length / t.length, show = (t) => `Recall@1 ${(recall(t, 1) * 100).toFixed(1)}%、Recall@3 ${(recall(t, 3) * 100).toFixed(1)}%`;
+// 借款成數也要拿掉：法巴的成數是跟著幣別定的（外幣 20%、台幣 60% 或 40%），跟幣別欄是同一個差別。只拿掉幣別欄的結果一起印出來，沒過的全是法巴
+T("T19 雙胞胎還原：同系列台幣版和外幣版互相最近", () => { const only = twins(["currencies"]), t = twins(["currencies", "loan_ratio"]); console.log(`      ${t.length} 張，${show(t)}（只拿掉幣別欄：${show(only)}）`); assert.ok(recall(t, 3) >= P.CONFIG.twin_recall3_target); });
+T("T20 權重擾動 200 次，前 5 名要穩", () => {
+  let seed = 20261214; const rnd = () => { seed = (seed * 1664525 + 1013904223) % 4294967296; return seed / 4294967296; }, [lo, hi] = P.CONFIG.perturb_range, us = P.scopeOf(M, "VA").map((s) => P.unitOf(s, { ...SC, fx: M.fx }, "TWD")), peers = us.filter((u) => !u.s.is_own), own = us.filter((u) => u.s.is_own).slice(0, 5), top = (u, w) => P.nearest(u, peers, "VA", { k: 5, weights: w }).list.map((x) => x.id), base = own.map((u) => top(u)), all = [];
+  for (let i = 0; i < P.CONFIG.perturb_runs; i++) { const w = Object.fromEntries(Object.entries(P.CONFIG.group_weights).map(([k, v]) => [k, v * (lo + (hi - lo) * rnd())])); own.forEach((u, j) => all.push(1 - P.jaccard(base[j], top(u, w)))); }
+  const avg = all.reduce((a, b) => a + b, 0) / all.length; console.log(`      平均重疊 ${avg.toFixed(3)}`); assert.ok(avg >= P.CONFIG.perturb_jaccard_target);
+});
+
+// ---------- 法規 ----------
+const rule = (d, sc, id) => PR.check(d, sc, {}).results.find((r) => r.id === id), vul = P.applyPatch(P.blankDraft("VUL"), { db_types: ["甲型"] }), ratioSc = { age: 35, account_value: 500000, premium: 500000, sum_insured: 1500000 };
+T("T21 最低比率：35 歲甲型 150% < 160% 觸發", () => { const r = rule(vul, ratioSc, "R1"); assert.equal(r.result, "triggered"); assert.deepEqual(r.detail, { ratio: 150, min: 160 }); assert.equal(rule(vul, { ...ratioSc, sum_insured: 1600000 }, "R1").result, "not_triggered"); assert.equal(rule(vul, { ...ratioSc, age: 41 }, "R1").result, "not_triggered"); });
+T("T22 只賣財管客戶：不檢查最低比率，改提醒", () => { const d = P.applyPatch(vul, { rules: { wm_only: true } }); assert.equal(rule(d, ratioSc, "R1"), undefined); assert.equal(rule(d, ratioSc, "R2").result, "triggered"); });
+T("T23 規則不下結論", () => { for (const type of ["VA", "VUL", "VL"]) assert.ok(!/符合|合規|違法|違規/.test(JSON.stringify(PR.check(P.blankDraft(type), SC, {})))); assert.ok(!/符合|合規|違法|違規/.test(JSON.stringify(PR.RULES))); });
+T("T24 條文沒核對的只當提醒", () => { for (const r of PR.check(vul, ratioSc, {}).results) assert.equal(r.mode, r.verified ? "auto" : "remind"); assert.equal(rule(vul, ratioSc, "R1").mode, "remind"); });
+T("研究報告的 52 條都在，每條只出現一次，都有條號和連結", () => { const all = [...PR.RULES, ...PR.REMINDERS].filter((x) => /^R\d/.test(x.id)); assert.deepEqual(all.map((x) => +x.id.slice(1)).sort((a, b) => a - b), Array.from({ length: 52 }, (_, i) => i + 1)); for (const x of all) assert.ok(x.article && /^https:/.test(x.url), x.id); });
+T("目標保費各年費用率剛好在上限不觸發，超過一點就觸發", () => { const at = (l) => rule(P.applyPatch(vul, { rules: { target_load_by_year: l } }), {}, "R22").result; assert.equal(at([60, 35, 25, 15, 15]), "not_triggered"); assert.equal(at([61, 35, 24, 15, 15]), "triggered"); assert.equal(at([60, 35, 25, 15, 16]), "triggered"); assert.equal(at([40, 30, 20, 10]), "triggered"); });
+T("新增的規則：填了就判斷，沒填說缺什麼", () => {
+  const va = P.blankDraft("VA"), hit = (d, id) => rule(d, {}, id).result, put = (d, rules) => P.applyPatch(d, { rules });
+  for (const [d, id, bad, good] of [[va, "R7", { valuation_days: 6 }, { valuation_days: 5, surrender_pay_days: 30 }], [va, "R13", { cooling_off_days: 7 }, { cooling_off_days: 10 }], [va, "R14", { distribution_pay_days: 16 }, { distribution_pay_days: 15 }], [vul, "R4", { ratio_checked_on_payment: false }, { ratio_checked_on_payment: true }], [vul, "R24", { has_coi_table: false }, { has_coi_table: true }],
+    [va, "R25", { parking_fee: true }, { parking_fee: false, managed_fee_from_allocation: true }], [vul, "R27", { db_at_least_sum: false }, { db_at_least_sum: true }], [vul, "R28", { no_lapse_guarantee: true }, { no_lapse_guarantee: false }], [va, "R32", { rider_fee: true }, { rider_fee: false }], [va, "R37", { fee_increase_notice_months: 2 }, { fee_table_complete: true, fee_increase_notice_months: 3 }],
+    [va, "R38", { payout_disclosure: false }, { has_managed_account: true, payout_disclosure: true }], [va, "R44", { invests_tlac: true }, { invests_tlac: false }], [va, "R45", { managed_high_yield_pct: 11 }, { has_managed_account: true, managed_high_yield_pct: 10, managed_high_yield_em_pct: 20 }]]) { assert.equal(hit(put(d, bad), id), "triggered", id); assert.equal(hit(put(d, good), id), "not_triggered", id); if (id !== "R27") assert.equal(hit(d, id), "no_data", id); }
+  const g = P.applyPatch(va, { gmdb_va: "已繳保費 100%", annuity_default_age: 71, rules: { gmdb_warning: false } }); for (const id of ["R9", "R29", "R39", "R46"]) assert.equal(hit(g, id), "triggered", id); assert.throws(() => put(va, { typo: 1 }), (e) => e.code === "bad_patch");
+});
+T("缺資料的規則說缺什麼，不當成未觸發", () => { const r = rule(vul, {}, "R1"); assert.equal(r.result, "no_data"); assert.ok(r.need.length); });
+T("規則拿現有商品跑一遍：沒有哪一條對大部分商品都觸發", () => { const hit = {}, seen = {}; for (const r of M.records) for (const x of PR.check(P.draftFrom(M, r.id), SC, { own: M.series.filter((s) => s.is_own) }).results) { if (x.result !== "no_data") seen[x.id] = (seen[x.id] || 0) + 1; if (x.result === "triggered") hit[x.id] = (hit[x.id] || 0) + 1; } for (const [id, k] of Object.entries(hit)) if (id !== "R46") assert.ok(k / M.records.length < .1, `${id} 觸發 ${k}/${seen[id]}`); });
+
+// ---------- 整合 ----------
+const base = P.draftFrom(M, M.records.find((r) => r.company === "cardif" && r.product_type === "VA" && P.recordCost(r, { ...SC, fx: M.fx }).computable && P.val(r.cells.front_load_max)).id);
+T("從現有商品開始的草案：不跟自己的系列比，原本的資料不會被改到", () => {
+  const r0 = JSON.stringify(M.byId.get(base.base_id).cells), d = P.applyPatch(base, { premium_load_pct: 0, gmdb_va: false }), r = P.evaluate(M, d, SC); assert.equal(JSON.stringify(M.byId.get(base.base_id).cells), r0); assert.notEqual(d, base);
+  assert.equal(r.market.all, P.scopeOf(M, "VA").filter((s) => !s.record_ids.includes(base.base_id)).length);
+});
+T("改一個規格看影響：費用、位置、法規都有前後", () => {
+  const x = P.impact(M, base, P.applyPatch(base, { premium_load_pct: 6, acct_fee_by_year: [-.1] }), SC);
+  assert.ok(x.cost.riy[10].change !== 0); assert.deepEqual(x.rules.new.map((r) => r.id), ["R30"]); assert.ok(x.fields.some((f) => f.key === "front_load_max" && f.to === 6)); assert.ok(!x.fields.some((f) => f.key === "loan_ratio"));
+  const none = P.impact(M, base, P.applyPatch(base, {}), SC); assert.equal(none.fields.length + none.rules.new.length + none.rules.cleared.length + none.similar.added.length, 0);
+});
+T("改成沒填：不試算，不當 0", () => { const x = P.impact(M, base, P.applyPatch(base, { maint_fee: null }), SC); assert.equal(x.cost.computable, false); assert.deepEqual(x.cost.after, ["maint_fee"]); });
+T("不認識的欄位要報錯", () => assert.throws(() => P.applyPatch(base, { riy10: 1 }), (e) => e.code === "bad_patch"));
+T("T25 結果裡沒有示意或假設的資料", () => { const kinds = new Set(M.records.flatMap((r) => Object.values(r.cells)).map((c) => c.source && c.source.kind).filter(Boolean)); assert.ok(kinds.size); for (const k of kinds) assert.ok(["clause", "prospectus", "registry", "cost"].includes(k), k); assert.ok(!/"(mock|assumption)"/.test(JSON.stringify(P.evaluate(M, base, SC)))); });
+T("AI 的文字：數字要對得上、不能下結論；不過就用模板句", () => {
+  const r = P.evaluate(M, base, SC), p = P.explainPayload(r), ok = (t) => P.verifyNarrative(t, p).ok;
+  assert.ok(ok(P.templateText(r)), JSON.stringify(P.verifyNarrative(P.templateText(r), p)));
+  for (const bad of ["比 987 個系列便宜", "建議費率調降", "建議對齊國泰人壽", "符合主管機關規定", "這是全市場第一", "條款未載明就是不收", "目前市場的費用偏低"]) assert.ok(!ok(bad), bad);
+});
+T("費用表跟比較表的欄位一致（目標保費型的兩邊記法不同，不比）", () => {
+  const bad = []; for (const r of M.records) { const f = FIELDS[r.id], x = FEES[r.id]; if (!x) continue; 
+    if (x.load && !x.load.target && f.front_fee && typeof f.front_fee.value === "number") { const m = Math.max(...Object.values(x.load.tiers).flatMap((t) => t.map((k) => k[1]))); if (Math.abs(m - f.front_fee.value) > 1e-9) bad.push(`${r.id} 保費費用 ${m}／${f.front_fee.value}`); }
+    if (x.acct && f.account_fee && f.account_fee.rates) { const m = Math.max(...Object.values(x.acct.tiers).flatMap((t) => t.map((k) => k[1].reduce((a, b) => a + b, 0)))), n2 = f.account_fee.rates.reduce((a, b) => a + b, 0); if (Math.abs(m - n2) > 1e-6) bad.push(`${r.id} 帳管費 ${m}／${n2}`); } }
+  assert.deepEqual(bad, []);
+});
+
+// ---------- 網頁入口（window.API） ----------
+const ctx = { window: {}, console, setTimeout, localStorage: { getItem: () => null, setItem() {} }, CustomEvent: function () {}, fetch: async (u) => ({ ok: true, json: async () => read(u) }) }; ctx.window.dispatchEvent = () => {}; vm.createContext(ctx);
+for (const f of ["mock/mock-db.js", "js/api.js", "js/decimal-rules.js", "real-data.js", "js/data-fixes.js", "js/compare-core.js", "js/position-cost.js", "js/position-rules.js", "js/position-core.js"]) vm.runInContext(readFileSync(new URL("../" + f, import.meta.url), "utf8"), ctx);
+ctx.window.DATA_FIXES.apply(ctx.window.REAL_DATA); const API = ctx.window.API, plain = (x) => JSON.parse(JSON.stringify(x));
+const mk = plain((await API.positionMarket()).data), d0 = plain((await API.positionDraft({ id: base.base_id })).data), ev = plain((await API.positionEvaluate(d0, SC)).data), im = plain((await API.positionImpact(d0, { premium_load_pct: 0 }, SC)).data), bad = await API.positionDraft({ id: "P999" }).then(() => null, (e) => e.code);
+T("網頁的 API 跟核心算出同一份數字；草案轉成 JSON 再傳回來也一樣", () => {
+  assert.equal(mk.series.length, M.series.length); assert.ok(!mk.series[0].records); assert.deepEqual(ev, plain(P.evaluate(M, base, SC))); assert.equal(bad, "not_found");
+  assert.ok(im.cost.riy[10].to < im.cost.riy[10].from); assert.deepEqual(im.after, plain(P.evaluate(M, P.applyPatch(base, { premium_load_pct: 0 }), SC))); assert.deepEqual(plain(im.after_draft), plain(P.applyPatch(base, { premium_load_pct: 0 })));
+});
+
+console.log(`\n${n - fails.length}/${n} 通過`); if (fails.length) process.exit(1);

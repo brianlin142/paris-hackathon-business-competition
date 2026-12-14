@@ -993,15 +993,6 @@ input[type=date] { border: 1px solid var(--line-strong); background: var(--surfa
 .ai-read .ai-read-act { margin: 8px 0 6px; padding-left: 1.2em; line-height: 1.7; }
 .chip.crit { background: var(--crit-soft); border-color: var(--crit); }
 /* 商品開發：規格定位（js/pages.js） */
-.pos-t td { vertical-align: middle; }
-.pos-bar { position: relative; height: 18px; }
-.pos-bar .pos-range { position: absolute; left: 0; right: 0; top: 8px; height: 2px; background: var(--line-strong); }
-.pos-bar .pos-box { position: absolute; top: 3px; height: 12px; background: var(--accent-soft); border: 1px solid var(--accent); border-radius: 3px; }
-.pos-bar .pos-med { position: absolute; top: 1px; width: 2px; height: 16px; margin-left: -1px; background: var(--ink-2); }
-.pos-bar .pos-me { position: absolute; top: 3px; width: 12px; height: 12px; margin-left: -6px; border-radius: 50%; background: var(--self); box-shadow: 0 0 0 2px var(--surface); }
-.pos-axis { display: flex; justify-content: space-between; gap: 8px; margin-top: 2px; }
-.pos-share { height: 8px; border-radius: 4px; background: var(--surface-2); overflow: hidden; min-width: 140px; }
-.pos-share span { display: block; height: 100%; background: var(--accent); }
 .chip.warn { background: var(--warn-soft); border-color: var(--warn); }
 .chip.good { background: var(--good-soft); border-color: var(--good); }
 
@@ -1095,7 +1086,6 @@ html[data-fs="xl"] .view { zoom: 1.32; }
 .cx-ph { align-items: center; }
 .cx-tabs button { min-width: 104px; }
 .cx-panel { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 18px 20px 0; display: flex; flex-direction: column; gap: 14px; box-shadow: 0 1px 2px rgba(19,26,23,.04); }
-.cx-panel.cx-dev { background: none; border: 0; padding: 0; box-shadow: none; gap: 20px; }
 .cx-pick { display: flex; align-items: flex-start; gap: 12px; }
 .cx-chips { display: flex; flex-wrap: wrap; gap: 8px; flex: 1; min-width: 0; }
 .cx-chip { display: inline-flex; align-items: center; gap: 8px; padding: 6px 6px 6px 12px; border-radius: 999px; background: var(--surface-2); border: 1px solid var(--line); font-size: 14px; max-width: 340px; }
@@ -1265,6 +1255,53 @@ html[data-fs="l"] .cx { --cx-fs: 16px; }
 @keyframes cxPen { to { clip-path: inset(0 0 0 0); } }
 @media (prefers-reduced-motion: reduce) { .cx-pdf-hl::before { clip-path: none; animation: none !important; } }
 .cx-pdf-msg { color: #fff; margin: auto; font-size: 15px; display: flex; flex-direction: column; align-items: center; gap: 16px; }
+/* ---------- 規格定位（js/position.js，F90）：版面沿用比較表的 .cx-*，這裡只有草案的輸入格和市場位置 ---------- */
+.pt-set { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; flex: 1; }
+.pt-set .seg button { font-size: 14px; padding: 8px 14px; }
+.pt-set .cx-add-b { border-style: solid; border-color: var(--line); background: var(--surface-2); max-width: min(420px, 100%); }
+.pt-set .cx-add-b.self { background: var(--accent-soft); border-color: color-mix(in srgb, var(--accent) 45%, transparent); }
+.pt-set .cx-add-b.self b { color: var(--accent); }
+.pt-set .cx-add-b .cx-caret { transform: rotate(90deg); }
+.pt-money { display: inline-flex; align-items: center; border: 1px solid var(--line-strong); border-radius: 999px; overflow: hidden; background: var(--surface); font-size: 14px; }
+.pt-money:focus-within { border-color: var(--accent); }
+.pt-money > span { padding-left: 14px; color: var(--ink-2); white-space: nowrap; }
+.pt-money input { border: 0 !important; background: none; width: 8.5em; text-align: right; outline: none; padding: 7px 6px; }
+.pt-money select { border: 0; background: none; padding: 7px 10px 7px 4px; outline: none; }
+.pt-t { --cw: 168px; width: calc(var(--rh) + 5 * var(--cw) + 76px) !important; }
+.pt-t .pt-d { width: 172px; }
+.pt-t .pt-m { width: 240px; }
+.pt-t td.pt-ro, .pt-t td.pt-d { cursor: default; }
+.pt-t td.pt-d:hover { background: color-mix(in srgb, var(--accent-soft) 70%, var(--surface)); }
+.pt-t td.pt-d { z-index: 2; }
+.pt-t td.pt-d:has([data-pop][aria-expanded="true"]) { z-index: 3; }   /* 選單要蓋過下面幾列固定的草案格 */
+.pt-in { display: flex; align-items: center; gap: 6px; max-width: 220px; }
+.pt-in input, .pt-in select, .pt-pick { width: 100%; min-width: 0; font-size: 1em; padding: 5px 9px; border: 1px solid var(--line-strong); border-radius: 7px; background: var(--surface); text-align: left; }
+.pt-in input:hover, .pt-in select:hover, .pt-pick:hover { border-color: var(--accent); }
+.pt-in > span { flex: none; color: var(--ink-2); }
+.pt-was { display: block; color: var(--muted); text-decoration: line-through; font-size: .88em; }
+.pt-big { font-size: 1.3em; font-weight: 700; }
+.pt-pop { position: relative; }
+.pt-pick { cursor: pointer; line-height: 1.5; }
+.pt-pop > div { position: absolute; z-index: 25; left: 0; top: calc(100% + 4px); min-width: 100%; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; box-shadow: var(--shadow); padding: 6px; }
+.pt-pop label { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 6px; cursor: pointer; white-space: nowrap; }
+.pt-pop label:hover { background: var(--accent-soft); }
+.pt-pop input { accent-color: var(--accent); width: 16px; height: 16px; }
+.pt-seg { display: flex; gap: 2px; height: 26px; }
+.pt-seg span { flex: 1 1 0; min-width: max-content; display: grid; place-items: center; font-variant-numeric: tabular-nums; font-weight: 600; font-size: .92em; white-space: nowrap; padding: 0 5px; background: var(--surface-2); color: var(--ink-2); }
+.pt-seg span:first-child { border-radius: 6px 0 0 6px; }
+.pt-seg span:last-child { border-radius: 0 6px 6px 0; }
+.pt-seg span:only-child { border-radius: 6px; }
+.pt-seg .lo { background: var(--accent-soft); color: var(--accent); }
+.pt-seg .eq { background: var(--accent); color: var(--accent-ink); }
+.pt-rule td { cursor: default; }
+.pt-rule .pt-rq { display: flex; flex-wrap: wrap; gap: 8px 18px; margin-top: 8px; }
+.pt-rule .pt-rq label { display: inline-flex; align-items: center; gap: 8px; color: var(--ink-2); }
+.pt-rule .pt-rq input, .pt-rule .pt-rq select { padding: 5px 9px; width: 9em; background: var(--surface); }
+.pt-hit { color: var(--warn-ink); }
+.ii { display: inline-grid; place-items: center; width: 17px; height: 17px; margin-left: 6px; padding: 0; border: 1.4px solid currentColor; border-radius: 50%; background: none; color: var(--muted); font: italic 700 11px/1 Georgia, "Times New Roman", serif; cursor: help; vertical-align: .08em; flex: none; }
+.ii:hover, .ii:focus-visible { color: var(--accent); }
+.tip:has(.tip-i) { max-width: min(380px, calc(100vw - 24px)); padding: 12px 14px; border-radius: 10px; }
+.tip-i { font-size: 14px; line-height: 1.6; display: flex; flex-direction: column; gap: 6px; }
 .cx-ai .md { font-size: 15px; }
 
 /* 相似商品工作台（F72，js/workbench.js） */
@@ -1469,6 +1506,9 @@ html.projecting .asst, html.print-cx .asst, html.print-cx .asst-fab { display: n
 <script src="js/data-fixes.js"></script>
 <script src="real-data-en.js"></script>
 <script src="js/compare-core.js"></script>
+<script src="js/position-cost.js"></script>
+<script src="js/position-rules.js"></script>
+<script src="js/position-core.js"></script>
 <script src="real-merge.js"></script>
 <script src="real-db.js"></script>
 <script src="js/mock-summaries.js"></script>
@@ -1483,6 +1523,7 @@ html.projecting .asst, html.print-cx .asst, html.print-cx .asst-fab { display: n
 <script src="js/pages.js"></script>
 <script src="js/pen.js"></script>
 <script src="js/compare.js"></script>
+<script src="js/position.js"></script>
 <script src="js/workbench.js"></script>
 <script src="js/assistant.js"></script>
 <script src="js/account.js"></script>

@@ -3,7 +3,7 @@
 原生 JS 單頁網站＋8 支 Vercel Function（AI 代理、AI agent、帳號、團隊共享、檔案、知識庫、PDF 轉送、條款檢索），資料來自另一個 repo 的爬蟲匯出的靜態檔 `real-data.js`。
 
 - 最後更新：2026-12-14
-- 對應 commit：`57ae8cd`（相似商品的條件小標題改成主題綠粗體（F72）） 之後的「小助手與找相似商品改用 DeepSeek V4.1 Flash，加 agent 考卷（F42、F50、F72）」這個 commit
+- 對應 commit：`57ae8cd`（相似商品的條件小標題改成主題綠粗體（F72）） 之後的「小助手與找相似商品改用 DeepSeek V4.1 Flash，加 agent 考卷（F42、F50、F72）」與「小助手的語音停頓時不再搶著送出（F66）」
 - 更新規則見文末。產品規格看 [README.md](README.md)，進度看 [PROGRESS.md](PROGRESS.md)。
 - 目標：只讀 README、PROGRESS、ARCHITECTURE 就能知道程式的最新狀況。
 

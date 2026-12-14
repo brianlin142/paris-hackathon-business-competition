@@ -122,7 +122,8 @@
     box = doc.getElementById("asst");
     doc.getElementById("asstFab").onclick = () => open();
     doc.getElementById("asstX").onclick = () => close();
-    doc.getElementById("asstF").onsubmit = (e) => { e.preventDefault(); const i = doc.getElementById("asstIn"); const q = i.value.trim(); if (q) { i.value = ""; ask(q); } };
+    doc.getElementById("asstF").onsubmit = (e) => { e.preventDefault(); stopRec(); const i = doc.getElementById("asstIn"); const q = i.value.trim(); if (q) { i.value = ""; ask(q); } };
+    doc.getElementById("asstIn").oninput = stopRec;   // 邊講邊改字：停止錄音，免得打的字被蓋掉
     const mic = doc.getElementById("asstMic"); if (mic) mic.onclick = () => listen(mic);
     box.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.stopPropagation(); close(); } });
     draw();
@@ -164,9 +165,12 @@
   });
 
   // ================= 語音（瀏覽器支援時） =================
-  let rec = null;
-  const micOff = () => { const b = doc.getElementById("asstMic"); if (b) { b.setAttribute("aria-pressed", "false"); b.classList.remove("on"); } };
-  // 取消錄音（關對話框）：拿掉回呼，講到一半的話不會被執行
+  // 講話中間停頓不會送出：字先放在輸入框，按送出、Enter 或再按一次麥克風才送。
+  // 瀏覽器自己斷掉時接著聽；QUIET 毫秒都沒聲音才關麥克風，字留在框裡不送。
+  const QUIET = 15000;
+  let rec = null, quiet = 0;
+  const micOff = () => { clearTimeout(quiet); const b = doc.getElementById("asstMic"); if (b) { b.setAttribute("aria-pressed", "false"); b.classList.remove("on"); } };
+  // 停止錄音，不送出（關對話框、自己打字、按送出）：拿掉回呼，之後才到的辨識結果不會再改輸入框
   function stopRec() {
     const r = rec; rec = null; micOff();
     if (!r) return;
@@ -174,20 +178,34 @@
     try { r.abort(); } catch (e) { /* 已停止 */ }
   }
   function listen(btn) {
-    if (rec) { rec.stop(); return; }   // 再按一次：講完了，照講的內容送出（onend）
+    if (rec) { rec.done = true; rec.stop(); return; }   // 再按一次：講完了，等最後幾個字辨識完就送出（onend）
+    const en = root.I18N && root.I18N.lang === "en";   // I18N.lang 是屬性（getter）
     let r;
     try {
       r = new Speech();
-      r.lang = root.I18N && root.I18N.lang === "en" ? "en-US" : "zh-TW";   // I18N.lang 是屬性（getter）
-      r.interimResults = true;
+      r.lang = en ? "en-US" : "zh-TW";
+      r.interimResults = true; r.continuous = true;
     } catch (e) { return say(t("這個瀏覽器不能用語音"), "err"); }
-    const inp = doc.getElementById("asstIn");
-    let said = "";
-    r.onresult = (e) => { said = Array.from(e.results).map((x) => x[0].transcript).join(""); inp.value = said; };
-    r.onerror = (e) => { if (e.error === "not-allowed") say(t("麥克風沒有權限"), "err"); };
-    r.onend = () => { if (rec !== r) return; rec = null; micOff(); if (said.trim()) { inp.value = ""; ask(said.trim()); } };
-    rec = r; btn.setAttribute("aria-pressed", "true"); btn.classList.add("on");
-    try { r.start(); } catch (e) { rec = null; micOff(); }
+    const inp = doc.getElementById("asstIn"), wait = () => { clearTimeout(quiet); quiet = setTimeout(() => { stopRec(); inp.focus(); }, QUIET); };
+    let before = inp.value.trim();   // 框裡原本的字，加上前幾段已經講的
+    r.onresult = (e) => {
+      const said = Array.from(e.results).map((x) => x[0].transcript).join("").trim();
+      inp.value = before + (en && before && said ? " " : "") + said; inp.scrollLeft = inp.scrollWidth;
+      if (!r.done) wait();
+    };
+    r.onerror = (e) => {
+      if (e.error === "no-speech") return;   // 只是沒聲音，onend 會接著聽
+      if (e.error === "not-allowed") say(t("麥克風沒有權限"), "err");
+      stopRec();
+    };
+    r.onend = () => {
+      if (rec !== r) return;
+      if (!r.done) { before = inp.value.trim(); try { r.start(); } catch (e) { stopRec(); } return; }
+      rec = null; micOff();
+      const q = inp.value.trim(); if (q) { inp.value = ""; ask(q); }
+    };
+    rec = r; btn.setAttribute("aria-pressed", "true"); btn.classList.add("on"); wait();
+    try { r.start(); } catch (e) { stopRec(); }
   }
 
   // ================= 執行 =================

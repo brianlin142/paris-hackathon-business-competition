@@ -53,6 +53,22 @@ export function evaluate(gold, ask) {
     const i = texts.findIndex((x) => hit(x, c.g)), b = (by[c.f] ||= { n: 0, r1: 0, r5: 0 }); b.n++; if (i >= 0 && i < 5) { r5++; b.r5++; mrr += 1 / (i + 1); } if (i >= 0 && i < 3) r3++; if (i === 0) { r1++; b.r1++; } }
   const n = gold.length; return { n, r1: r1 / n, r3: r3 / n, r5: r5 / n, mrr: mrr / n, p50: pct(ms, 0.5), p95: pct(ms, 0.95), chars: Math.round(chars / n), by };
 }
+/** 一次問好幾張商品、好幾件事（「比較 P400、P528：解約費用、借款成數」）：每張 × 每件事算一格，附給模型的段落裡有沒有那一格的原文。固定種子，每次同一批題目。
+ *  ask(q) → { text } 或 null；words(c) → 那一格的問法。→ { n 格數, ok, full 全部都有的題數比例, chars, ms } */
+export function evaluateGrid(gold, ask, words, { products = [2, 3, 4], fields = [2, 3, 4, 5], rounds = 40, named = false } = {}) {
+  let seed = 20261214, n = 0, ok = 0, full = 0, t = 0, chars = 0; const rnd = (k) => { seed = (seed * 1103515245 + 12345) % 2147483648; return Math.floor((seed / 2147483648) * k); }, ms = [], miss = {};
+  const by = new Map(); for (const c of gold) if (words(c)) by.set(c.id, (by.get(c.id) || new Map()).set(c.f, c)); const all = [...by.keys()];
+  for (const np of products) for (const nf of fields) for (let r = 0, guard = 0; r < rounds && guard < 5000; guard++) {
+    const ids = []; while (ids.length < np) { const id = all[rnd(all.length)]; if (!ids.includes(id)) ids.push(id); }
+    const common = [...by.get(ids[0]).keys()].filter((f) => ids.every((id) => by.get(id).has(f))); if (common.length < nf) continue;
+    const fs = []; while (fs.length < nf) { const f = common[rnd(common.length)]; if (!fs.includes(f)) fs.push(f); } r++;
+    const cell = (id, f) => by.get(id).get(f), q = `請比較 ${ids.map((id) => (named ? cell(id, fs[0]).name : id)).join("、")}，列成表格：${fs.map((f) => words(cell(ids[0], f)).replace(/[?？]$/, "")).join("、")}`;
+    const t0 = performance.now(), a = ask(q); ms.push(performance.now() - t0); const seg = a ? a.text.split(/\n\n(?=\[P)/) : []; chars += a ? a.text.length : 0; let got = 0;
+    for (const id of ids) for (const f of fs) { n++; if (seg.some((x) => x.includes(`[${id}]`) && hit(x, cell(id, f).g))) { ok++; got++; } else miss[f] = (miss[f] || 0) + 1; }
+    t++; if (got === np * nf) full++;
+  }
+  return { n, t, ok: ok / n, full: full / t, chars: Math.round(chars / t), p50: pct(ms, 0.5), p95: pct(ms, 0.95), miss };
+}
 const P = (x) => (x * 100).toFixed(1) + "%";
 const line = (name, r) => console.log(`${name.padEnd(30)} 前1名 ${P(r.r1)}  前3名 ${P(r.r3)}  前5名 ${P(r.r5)}  MRR ${r.mrr.toFixed(3)}  中位 ${r.p50.toFixed(1)}ms  p95 ${r.p95.toFixed(1)}ms  每題 ${r.chars} 字`);
 
@@ -69,8 +85,12 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1
   line("新：dev，商品名寫在句子裡", evaluate(gold, rag(0, true)));
   // 一般模式實際附給模型的段落（api/_rag/plan.js passages()）：原文在不在裡面、沒附的比例、附錯商品的比例
   const { passages } = await import("../api/_rag/plan.js");
+  const J2 = J("tools/rag_blind2.json");
   for (const [file, n] of [["tools/rag_blind.json", "blind（看過錯題）"], ["tools/rag_blind2.json", "blind2（不要照它改）"]]) { const q = J(file); for (const [how, lead] of [["編號", (c) => c.id], ["商品名", (c) => c.name]]) {
     let t = 0, ok = 0, none = 0, wrong = 0; for (const c of gold) for (const x of q[c.f] || []) { t++; const r = passages(`${lead(c)} ${x}`); if (!r) none++; else { if (!r.text.includes(`[${c.id}]`)) wrong++; if (hit(r.text, c.g)) ok++; } }
     if (t) console.log(`一般模式 ${n} ${how}：${t} 題，附到原文 ${P(ok / t)}，沒附 ${P(none / t)}，沒有那張商品 ${P(wrong / t)}`); } }
+  for (const [n, words] of [["dev 問法", (c) => c.qs[0]], ["blind2 商品經理", (c) => (J2[c.f] || [])[0]], ["blind2 銀行業務", (c) => (J2[c.f] || [])[1]]]) for (const named of [false, true]) {
+    const g = evaluateGrid(gold, (q) => passages(q), words, { named });
+    console.log(`一般模式 好幾張 × 好幾件 ${n}${named ? "（商品名）" : ""}：${g.t} 題 ${g.n} 格，附到原文 ${P(g.ok)}，整題都有 ${P(g.full)}，每題 ${g.chars} 字，中位 ${g.p50.toFixed(1)}ms p95 ${g.p95.toFixed(1)}ms`); }
   if (process.argv.includes("--fail")) { console.log("\n各欄位（題數｜dev 前1／前5｜held 前1／前5）"); for (const [f, b] of Object.entries(dev.by).sort((a, b) => a[1].r5 / a[1].n - b[1].r5 / b[1].n)) console.log(`  ${f.padEnd(20)} ${String(b.n).padStart(4)}  ${P(b.r1 / b.n)}／${P(b.r5 / b.n)}   ${P(held.by[f].r1 / b.n)}／${P(held.by[f].r5 / b.n)}`); }
 }

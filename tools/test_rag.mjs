@@ -5,8 +5,8 @@ import { fileURLToPath } from "node:url";
 import vm from "node:vm";
 delete process.env.ACCESS_CODE;
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const { chunk } = await import("./build_rag.mjs"), T = await import("../api/_rag/text.js"), S = await import("../api/_rag/search.js"), { plan, passages, followUp, condense } = await import("../api/_rag/plan.js");
-const { REGISTRY } = await import("../agent/tools/index.js"), { runAgent } = await import("../api/_agent/loop.js"), { evaluate, goldSet } = await import("./rag_eval.mjs"), { site } = await import("../api/_agent/data.js"), api = await import("../api/rag.js");
+const { chunk } = await import("./build_rag.mjs"), T = await import("../api/_rag/text.js"), S = await import("../api/_rag/search.js"), { plan, passages, followUp, condense, topics } = await import("../api/_rag/plan.js");
+const { REGISTRY } = await import("../agent/tools/index.js"), { runAgent } = await import("../api/_agent/loop.js"), { evaluate, evaluateGrid, goldSet } = await import("./rag_eval.mjs"), { site } = await import("../api/_agent/data.js"), api = await import("../api/rag.js");
 let pass = 0, bad = 0;
 const check = (name, ok, extra = "") => { if (ok) { pass++; console.log("✓", name); } else { bad++; console.log("✗", name, extra); } };
 
@@ -65,6 +65,19 @@ check("RG07 沒有的編號直接說沒有，不附別的商品；混著問時�
 {
   const ids = site().products.filter((p) => p.line === "inv").slice(0, 18).map((p) => p.id), r = passages(ids.join(" ") + " 解約費用率");
   check("RG07 一次問 18 張：前 15 張都有，其餘列出來請使用者另外問", ids.slice(0, 15).every((id) => r.text.includes(`[${id}]`)) && new RegExp(`沒有附到原文的商品：.*${ids[17]}`).test(r.text) && r.text.length < 10500, r.text.length);
+}
+// 2026-12-14：一次問好幾張商品、好幾件事，每一格都要有原文
+{
+  const q = "請比較 P400、P528、P576，列成表格：每年的解約費用率、保單借款最高可借幾成、每年免費轉換幾次、年金保證期間有哪幾種。每一格附文件和頁碼。", seg = passages(q).text.split(/\n\n(?=\[P)/), has = (id, re) => seg.some((x) => x.includes(`[${id}]`) && re.test(x));
+  check("RG07 三張 × 四件：十二格都有原文", topics(q).length === 4 && [["P400", /7\.5%/, /二十%/, /十二次/, /十年、十五/], ["P528", /6%/, /五十%/, /前 ?6 ?次/, /5、10、15、20 ?年/], ["P576", /第 ?1 ?年:5%/, /50%/, /六次/, /五年、十年、十五年/]].every(([id, ...re]) => re.every((x) => has(id, x))));
+  check("RG07 只問一件事、講格式的不拆", !topics("P400 的解約費用率").length && !topics("P400 的解約費用率，列成表格，附頁碼").length && topics("P400 解約跟借款").length === 2);
+  const g = evaluateGrid(goldSet(), (x) => passages(x), (c) => c.qs[0], { rounds: 8 }), m = evaluateGrid(goldSet(), (x) => passages(x), (c) => c.qs[0], { rounds: 8, named: true });
+  check(`RG07 好幾張 × 好幾件：寫編號、寫商品名都有 ≥ 85% 的格子附到原文（${(g.ok * 100).toFixed(0)}%、${(m.ok * 100).toFixed(0)}%）`, g.ok >= 0.85 && m.ok >= 0.85);
+  const ids = site().products.filter((p) => p.line === "inv").slice(0, 15).map((p) => p.id), big = passages(ids.join("、") + " 的解約費用率、借款成數、免費轉換次數、部分提領費用、保費費用率、最低保費、身故保證、加值給付、停效怎麼復效、撤銷期限").text;
+  check("RG07 15 張 × 10 件裝不下：字數有上限，沒附到的項目列出來請使用者另外問", big.length < 16000 && /沒有附到原文的項目：.*撤銷期限/.test(big), big.length);
+  const ps = site().products, bad = ps.filter((p, i) => { const a = [p, ps[(i * 7 + 31) % ps.length], ps[(i * 13 + 97) % ps.length]], want = new Set(a.map((x) => x.id)), got = S.parse(`比較 ${a.map((x) => x.short || x.name).join("、")} 的解約費用率`).ids; return got.length !== want.size || got.some((id) => !want.has(id)); });
+  check("RG07 一句話寫三張商品的全名，三張都認對（別張的「外幣」「年金」不影響）", !bad.length, bad.slice(0, 5).map((p) => p.id).join());
+  const many = plan(q).prefetch[0].args; check("RG05 好幾件事：Agent 模式預先檢索時一件一件查", many.queries.length === 4 && many.ids.length === 3);
 }
 check("RG07 很長的問題：重點在最後、在中間都找得到", refsOf("我是法巴商品部的同事，".repeat(30) + "P400 解約費用率多少") === "P400" && refsOf("開場白，".repeat(60) + "P528 保單借款可以借幾成？" + "謝謝你的幫忙，".repeat(60)) === "P528" && condense("解約費用".repeat(9000)).length <= 200);
 {

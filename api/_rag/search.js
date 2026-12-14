@@ -55,8 +55,9 @@ const KIND = /外幣|美元|澳幣|人民幣|新臺幣|台幣|變額|萬能|利�
 // 專名後面跟著的險種用語：從要查的內容裡拿掉。「年金最晚幾歲」「分紅怎麼算」的年金、分紅是問題，不拿掉
 const TAIL = "(?:外幣計價|外幣|美元|新臺幣|台幣|變額年金|變額萬能|變額|萬能壽險|壽險|年金保險|利率變動型|不?分紅(?=終身|養老|還本|保險|壽險)|終身|養老|還本|定期給付型|定期|保險|附約|[(（][^)）]*[)）]|[－–-])*";
 const FX = /外幣|美元|美金|澳幣|人民幣/, TW = /[台臺]幣/;
+export const SPLIT = /[、,，;；。:：?？!！/\n]|和|與|跟|以及|還有|vs/i;   // 一串商品名稱、一串要查的事，從這裡切開
 let _names = null;
-const names = () => (_names = _names || site().products.map((p) => { const full = squash(toTrad(norm(p.name))).toLowerCase(), bare = full.replace(CO_HEAD, "").replace(CUR_HEAD, ""), at = bare.search(KIND); return { id: p.id, co: p.co, line: p.line, full, core: at < 0 ? bare : bare.slice(0, at) }; }));
+const names = () => (_names = _names || site().products.map((p) => { const full = squash(toTrad(norm(p.name))).toLowerCase(), bare = full.replace(CO_HEAD, "").replace(CUR_HEAD, ""), at = bare.search(KIND); return { id: p.id, co: p.co, line: p.line, full, bare, core: at < 0 ? bare : bare.slice(0, at) }; }));
 const esc = (x) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 export const resetNames = () => { _names = null; };
 const nameOf = (id) => { const p = site().products.find((x) => x.id === id); return p ? { id, company: (COMPANIES.find(([c]) => c === p.co) || [p.co])[0], name: p.short || p.name } : { id }; };
@@ -67,12 +68,17 @@ export function parse(q) {
   const codes = [...new Set([...text.matchAll(/(?<![A-Za-z0-9])P\d{2,6}(?!\d)/gi)].map((m) => m[0].toUpperCase()))], unknown = codes.filter((id) => !known.has(id));
   let ids = codes.filter((id) => known.has(id)), rest = text.replace(/(?<![A-Za-z0-9])P\d{2,6}(?!\d)/gi, " ");
   const companies = COMPANIES.filter(([, re]) => re.test(text)).map(([c]) => c);
-  const hit = all.filter((p) => p.core.length >= 3 && flat.includes(p.core) && (!companies.length || companies.includes(p.co)));
-  const cores = [...new Set(hit.map((p) => p.core))].filter((c, _, a) => !a.some((x) => x.length > c.length && x.includes(c)));
-  for (const c of cores) {   // 同一個專名有好幾張（外幣／台幣、年金／壽險、甲乙型）：照問題裡的字縮小，沒講就全部留著
-    const around = flat.split(c).join(" "); let left = hit.filter((p) => p.core === c);
+  const hit = all.filter((p) => p.core.length >= 3 && flat.includes(p.core)), taken = [], spots = [];   // spots：專名在句子裡的位置，長的先認（「好利滿滿」裡的「好利」不算）
+  for (const c of [...new Set(hit.map((p) => p.core))].sort((x, y) => y.length - x.length)) for (let i = flat.indexOf(c); i >= 0; i = flat.indexOf(c, i + c.length)) if (!taken.some(([a, b]) => i < b && i + c.length > a)) { taken.push([i, i + c.length]); spots.push([i, c]); }
+  spots.sort((x, y) => x[0] - y[0]); const many = new Set(spots.map(([, c]) => c)).size + ids.length > 1;
+  for (const [k, [i, c]] of spots.entries()) {   // 同一個專名有好幾張（外幣／台幣、年金／壽險、甲乙型）：照問題裡的字縮小，沒講就全部留著
+    let left = hit.filter((p) => p.core === c); const mine = companies.length ? left.filter((p) => companies.includes(p.co)) : left;
+    if (mine.length) left = mine; else if (!many) continue;   // 講了公司卻對不上：只有一個名稱時當作不是在講這張
     const keep = (f) => { const a = left.filter(f); if (a.length) left = a; };
-    if (FX.test(around)) keep((p) => FX.test(p.full)); else if (TW.test(around) || new RegExp(esc(c) + "(?:變額|萬能)").test(flat)) keep((p) => !FX.test(p.full));
+    // 寫了好幾個名稱時，只看這個名稱前後的字，不看別張的「外幣」「年金」
+    const tail = flat.slice(i, spots[k + 1] ? spots[k + 1][0] : undefined), own = c + tail.slice(c.length).split(SPLIT)[0], around = spots.length > 1 ? flat.slice(k ? spots[k - 1][0] + spots[k - 1][1].length : 0, i).split(SPLIT).at(-1) + " " + own.slice(c.length) : flat.split(c).join(" ");
+    if (FX.test(around)) keep((p) => FX.test(p.full)); else if (TW.test(around) || /^(?:變額|萬能)/.test(own.slice(c.length))) keep((p) => !FX.test(p.full));
+    const whole = Math.max(0, ...left.filter((p) => own.startsWith(p.bare)).map((p) => p.bare.length)); if (whole > c.length) keep((p) => p.bare.length === whole && own.startsWith(p.bare));   // 寫了全名
     for (const w of ["年金", "萬能", "壽險", "甲型", "乙型"]) if (around.includes(w)) keep((p) => p.full.includes(w));
     ids.push(...left.map((p) => p.id).filter((id) => !ids.includes(id)));
     rest = squash(rest).replace(new RegExp(esc(c) + TAIL, "gi"), " ");
@@ -109,7 +115,7 @@ function bm25(ix, weights, mask) {
 const count = (s, w) => { let n = 0; for (let i = s.indexOf(w); i >= 0 && n < 4; i = s.indexOf(w, i + w.length)) n++; return n; };
 // 問「多少、幾次、上限」時，關鍵詞後面緊跟著數字的段落（費用表、寫死的上限）比只講定義、流程的更可能是答案
 const ASK_NUM = /多少|幾|率|費用|成本|上限|下限|最高|最低|最短|最長|最多|最少|最快|範圍|限制|門檻|金額|何時|什麼時候|多久|多老|歲|要錢|手續費|%|趴|成數/;
-const NUM = /\d|百分之|[二三四五六七八九十百千萬]+(?:次|年|歲|日|元|個月|成|分之)/;
+const NUM = /\d|百分之|[二三四五六七八九十百千萬]+(?:次|年|歲|日|元|個月|成|分之|%)/;
 function numNear(sq, words) { let best = 0; for (const w of words) for (let i = sq.indexOf(w), n = 0; i >= 0 && n < 6; i = sq.indexOf(w, i + w.length), n++) { const at = sq.slice(i + w.length, i + w.length + 70).search(NUM); if (at >= 0) best = Math.max(best, at < 30 ? 1 : 0.6); } return best; }
 /** 「最短幾年」→ 關鍵詞後面有沒有「不得低於」這種寫法。 */
 function limitNear(sq, words, lim) { for (const w of words) for (let i = sq.indexOf(w), n = 0; i >= 0 && n < 6; i = sq.indexOf(w, i + w.length), n++) { const s = sq.slice(i + w.length, i + w.length + 60); if (lim.some((x) => s.includes(x))) return 1; } return 0; }
@@ -135,14 +141,19 @@ export function rank(p, scope) {
 }
 
 // ---------- 組結果 ----------
-/** 段落太長時，留下關鍵詞最密的那一截（在句子或列的開頭切）。 */
+/** 段落太長時，留下最像答案的那一截（在句子或列的開頭切）：不同的關鍵詞越多越好；問數字時，數字要跟關鍵詞一起在這一截裡。 */
 function clip(c, p, max) {
   if (c.text.length <= max) return { text: c.text, at: 0 };
-  const lines = c.text.split("\n"), keys = [...p.phrases, ...p.concepts.flat()], val = lines.map((l) => { const s = squash(l).toLowerCase(); return keys.reduce((n, k) => n + (s.includes(k) ? 1 : 0), 0); });
+  const parts = c.text.split(/(?<=\n)|(?<=[。;；])(?!\n)/), sq = parts.map((l) => squash(l).toLowerCase()), keys = [...new Set([...p.phrases, ...p.concepts.flat()])].filter((k) => c.sq.includes(k));
+  const main = [...new Set([...p.phrases, ...p.concepts.flatMap((t) => t.slice(0, 4))])].filter((k) => k.length > 1 && c.sq.includes(k)), ask = ASK_NUM.test(p.rest), val = sq.map((s) => keys.reduce((n, k) => n + (s.includes(k) ? 1 : 0), 0));
   let best = [0, 0], bs = -1;
-  for (let a = 0; a < lines.length; a++) { let n = 0, v = 0, b = a; while (b < lines.length && n + lines[b].length + 1 <= max) { n += lines[b].length + 1; v += val[b++]; } if (v > bs) { bs = v; best = [a, b]; } if (b >= lines.length) break; }
+  for (let a = 0; a < parts.length; a++) {
+    let n = 0, v = 0, b = a; while (b < parts.length && n + parts[b].length <= max) { n += parts[b].length; v += val[b++]; }
+    if (b > a) { const w = sq.slice(a, b).join(""), x = 0.1 * v + keys.reduce((m, k) => m + (w.includes(k) ? Math.min(1.5, k.length / 4) : 0), 0) + (ask ? 2.5 * numNear(w, main) : 0); if (x > bs + 1e-9) { bs = x; best = [a, b]; } }
+    if (b >= parts.length) break;
+  }
   if (best[1] === best[0]) return { text: c.text.slice(0, max), at: 0 };
-  return { text: lines.slice(...best).join("\n"), at: squash(lines.slice(0, best[0]).join("")).length };
+  return { text: parts.slice(...best).join("").replace(/\n$/, ""), at: sq.slice(0, best[0]).join("").length };
 }
 const pageOf = (o, at) => (o.brk && at >= o.brk ? o.page + 1 : o.page);
 /** 在段落裡最先出現的關鍵詞在哪（跨頁時用來決定頁碼）。 */
@@ -171,7 +182,12 @@ export function search(q, { k = DEFAULT_K, ids, companies, line, doc, per, chars
   const take = (scope, limit, perProduct) => {
     const cnt = new Map(), grams = []; let got = 0;
     for (const [i, s] of rank(p, scope)) {
-      if (got >= limit) break; if (used.has(i)) continue;
+      if (got >= limit) break;
+      if (used.has(i)) {   // 前面的商品已經給過一字不差的同一段：記在那一段的 same，這張也算有了
+        const prev = scope && scope.ids && results.find((r) => r.chunk === i), me = prev && row(i, s, p, scope, chars);
+        if (me && me.ref && me.ref !== prev.ref) { (prev.same ||= []).push({ id: me.ref, doc: me.doc, page: me.page }); prev.same_count = prev.same.length; grams.push(gram(chunk(i).sq)); got++; }
+        continue;
+      }
       const r = row(i, s, p, scope, chars); if (perProduct && (cnt.get(r.ref) || 0) >= perProduct) continue;
       const g = gram(chunk(i).sq); if (grams.some((x) => near(g, x))) continue;
       grams.push(g); used.add(i); cnt.set(r.ref, (cnt.get(r.ref) || 0) + 1); results.push(r); got++;

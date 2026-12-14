@@ -3,7 +3,7 @@
 原生 JS 單頁網站＋8 支 Vercel Function（AI 代理、AI agent、帳號、團隊共享、檔案、知識庫、PDF 轉送、條款檢索），資料來自另一個 repo 的爬蟲匯出的靜態檔 `real-data.js`。
 
 - 最後更新：2026-12-14
-- 對應 commit：`57ae8cd`（相似商品的條件小標題改成主題綠粗體（F72）） 之後的「小助手與找相似商品改用 DeepSeek V4.1 Flash，加 agent 考卷（F42、F50、F72）」、「小助手的語音停頓時不再搶著送出（F66）」與「比較表匯出前先勾欄位（F92）」，再之後的「規格定位後端重做與新畫面（F90、R22）」；另有「找相似商品接上欄位篩選與條款檢索（F72、F82）」
+- 對應 commit：`57ae8cd`（相似商品的條件小標題改成主題綠粗體（F72）） 之後的「小助手與找相似商品改用 DeepSeek V4.1 Flash，加 agent 考卷（F42、F50、F72）」、「小助手的語音停頓時不再搶著送出（F66）」與「比較表匯出前先勾欄位（F92）」，再之後的「規格定位後端重做與新畫面（F90、R22）」；另有「找相似商品接上欄位篩選與條款檢索（F72、F82）」、「一次問好幾張商品、好幾件事時，每一格都附條款原文（F82、F83、F84）」
 - 更新規則見文末。產品規格看 [README.md](README.md)，進度看 [PROGRESS.md](PROGRESS.md)。
 - 目標：只讀 README、PROGRESS、ARCHITECTURE 就能知道程式的最新狀況。
 
@@ -240,7 +240,7 @@
    - 2026-11-27 實測（Gemini `gemini-3.5-flash`）：「各家美元利變商品的宣告利率水準如何？」→ `use_skill` → `get_rates`，數字 29／29、出處 10／10 查證通過，約 47 秒；「最近哪些新聞跟分紅保單有關？」→ `list_news` 三次（知識庫還沒建），查證全過。
    - 同一次執行中途換供應商時（例如 Gemini 逾時換 Groq），之後的輪次優先沿用 Groq，而且對話裡有別家的工具呼叫時跳過 Gemini（Gemini 要求每個工具呼叫都有它自己的 `thought_signature`，不然 400）。
 
-**C13 條款檢索（F81–F84）** — 離線：`node tools/build_rag.mjs` 讀本機全部 PDF → `data/rag/`（進 git）。線上：`POST /api/agent` → `api/_rag/plan.js` `plan()`（問的是條款內容、而且最好的一段分數夠高才啟用）→ `runAgent({ prefetch, presetBy })` 在第一輪模型之前先執行 `search_docs`，結果包進資料區附在問題後面 → 模型直接回答，不夠再自己呼叫 `search_docs`、`read_doc`（`agent/tools/docs.js`）→ `api/_rag/search.js` `search()`：`parse()` 認出商品、公司、概念 → BM25 取 400 段 → 重新排序 → 多張商品或多家公司輪流取。一般模式：`POST /api/ai` 帶 `docs` → `passages()`（`followUp()` 補上前面問過的商品與內容）→ 段落附在問題後面，只問模型一次（F84）。`GET /api/rag` 走同一個 `search()`、`read()`。
+**C13 條款檢索（F81–F84）** — 離線：`node tools/build_rag.mjs` 讀本機全部 PDF → `data/rag/`（進 git）。線上：`POST /api/agent` → `api/_rag/plan.js` `plan()`（問的是條款內容、而且最好的一段分數夠高才啟用）→ `runAgent({ prefetch, presetBy })` 在第一輪模型之前先執行 `search_docs`，結果包進資料區附在問題後面 → 模型直接回答，不夠再自己呼叫 `search_docs`、`read_doc`（`agent/tools/docs.js`）→ `api/_rag/search.js` `search()`：`parse()` 認出商品、公司、概念 → BM25 取 400 段 → 重新排序 → 多張商品或多家公司輪流取。一般模式：`POST /api/ai` 帶 `docs` → `passages()`（`followUp()` 補上前面問過的商品與內容；`topics()` 拆成幾件事，每張商品的每件事各找各的）→ 段落附在問題後面，只問模型一次（F84）。`GET /api/rag` 走同一個 `search()`、`read()`。
 
 **C8 搬移舊資料（F31）** — `R.sync.start` 時 `R.files.migrate()`：`radar-library-uploads-v1` 裡有 `b64` 的紀錄 → `fetch(dataURL)` 轉成 Blob → `R.files.upload(..., { scope: "library", id })`（路徑固定，重跑覆蓋）→ 紀錄改存 `url`、刪 `b64` → 發 `syncdirty`；接著 `R.collab._migrateFiles()`：自己的訊息與提交裡沒有 `url` 的附件 → 從 IndexedDB 讀出 → 上傳 → 存 `url` → 刪 IndexedDB 裡的檔案。檔案儲存沒設定時跳過。
 

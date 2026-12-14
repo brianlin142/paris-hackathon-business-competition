@@ -1,6 +1,7 @@
 /* js/pen.js — 條款原文的螢光筆：引用原文裡只畫哪幾個字、每一筆什麼時候畫（F80）。純函式，網頁與 tools/test_compare.mjs（CP26）共用，掛在 globalThis.PEN。
  *   words(quote, value) → [[起, 訖)…]：AI 讀條款、工作台、知識庫的引用沒有事先算好的位置，在引用裡找跟 value 一樣的數字（含中文數字），沒有數字就找一樣的詞；都沒有時畫第一小句。位置是去掉空白後的第幾個字
  *   edges(str) → 一串字裡每個字的 [左緣, 右緣]（0–1），照全形、半形字寬比例切
+ *   tidy(rects, ratio) → 同一行重疊或相連的接成一筆、高低對齊，由上往下、由左往右排；ratio 是頁高÷頁寬
  *   timing(widths) → 每一筆的 [開始, 長度]（毫秒），一筆接一筆，全部畫完不到 1 秒
  * 比較表一般格子的位置由 tools/marks.mjs 事先算好，不經過 words。 */
 (function () {
@@ -42,6 +43,23 @@
     const w = [...str].map(wide), all = w.reduce((a, b) => a + b, 0) || 1; let x = 0;
     return w.map((k) => [x / all, (x += k) / all]);
   }
+  function tidy(rects, ratio = 1.414) {
+    const lines = [], hi = (r) => r[3] - r[1];
+    for (const r of rects.map((x) => x.slice(0, 4)).sort((a, b) => a[1] - b[1])) {
+      const l = lines.find(([f]) => Math.min(f[3], r[3]) - Math.max(f[1], r[1]) > Math.min(hi(f), hi(r)) / 2);   // 上下重疊超過一半算同一行
+      if (l) l.push(r); else lines.push([r]);
+    }
+    return lines.flatMap((l) => {
+      const out = [];
+      for (const r of l.sort((a, b) => a[0] - b[0])) {
+        const p = out[out.length - 1];
+        if (p && r[0] - p[2] < Math.min(hi(p), hi(r)) * ratio * 0.2) { p[1] = Math.min(p[1], r[1]); p[2] = Math.max(p[2], r[2]); p[3] = Math.max(p[3], r[3]); } else out.push(r);
+      }
+      const tall = Math.max(...out.map(hi)), same = out.filter((r) => hi(r) > tall * 0.7), y0 = Math.min(...same.map((r) => r[1])), y1 = Math.max(...same.map((r) => r[3]));
+      same.forEach((r) => { r[1] = y0; r[3] = y1; });   // 字級差不多的一樣高；差很多的（例如旁邊的大標題）各自照字的高度
+      return out;
+    });
+  }
   const MAX = 850;   // 一頁的螢光筆全部畫完的上限（毫秒）；加上開頭的 LEAD 不到 1 秒
   const LEAD = 80;
   function timing(widths) {
@@ -49,5 +67,5 @@
     const total = Math.min(MAX, 380 + 110 * (n - 1)), w = widths.map((x) => Math.sqrt(Math.max(x, 1e-4))), all = w.reduce((a, b) => a + b, 0); let t = LEAD;
     return w.map((x) => { const d = total * x / all, o = [Math.round(t), Math.round(d)]; t += d; return o; });
   }
-  globalThis.PEN = { words, edges, timing, sq, MAX, LEAD };
+  globalThis.PEN = { words, edges, tidy, timing, sq, MAX, LEAD };
 })();

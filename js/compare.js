@@ -599,6 +599,7 @@
       return;
     } finally { clearTimeout(timer); }
     if (!alive()) return;
+    for (const i of Object.keys(marks)) marks[i] = PEN.tidy(marks[i], vp0.height / vp0.width);
     const W = Math.min(view.clientWidth - 32, 900), slots = [];
     const size = (sl, vp) => { sl.d.style.height = Math.round(vp.height * W / vp.width) + "px"; };
     view.innerHTML = "";

@@ -531,6 +531,12 @@ else {
   check("CP26 位置切在字上：同一個字串只框到那兩個字，換行的分成兩筆", b.length === 1 && b[0].rects.length === 2 && Math.abs(b[0].rects[0][0] - 0.18) < 0.002 && Math.abs(b[0].rects[0][2] - 0.2) < 0.002 && b[0].rects[1][0] < 0.061, JSON.stringify(b));
   const pw = (q, v) => PEN.words(q, v).map(([i, j]) => PEN.sq(q).slice(i, j)).join("|");
   check("CP26 沒有事先算好位置的引用：畫一樣的數字（含中文數字），沒有數字就畫一樣的詞", pw("自第五保單年度起,每年提領十二次免收", "第 5 年起每年 12 次") === "第五保單年度|十二次" && pw("按百分之八十計算", "80%") === "百分之八十" && pw("年金給付期間不得終止契約", "可以在年金給付期間解約嗎") === "年金給付期間" && PEN.words("", "x").length === 0);
+  const tr = PEN.tidy([[0.5, 0.2, 0.6, 0.212], [0.1, 0.1, 0.2, 0.11], [0.199, 0.101, 0.3, 0.112], [0.4, 0.1, 0.45, 0.111]]);
+  check("CP26 同一行重疊或相連的螢光筆接成一筆、高低對齊，分開的不接", tr.length === 3 && tr[0].join() === "0.1,0.1,0.3,0.112" && tr[1].join() === "0.4,0.1,0.45,0.112" && tr[2][1] === 0.2, JSON.stringify(tr));
+  const laps = [J("data/compare-quotes.json"), J("data/clauses/quotes.json")].flatMap((q) => Object.values(q).flatMap((x) => Object.values(x))).flatMap((x) => [x.hl, ...Object.values(x.sub || {})]).flatMap((h) => h || []).map((h) => PEN.tidy(h.rects))
+    .filter((r) => r.some((a, i) => r.some((b, k) => k > i && Math.min(a[2], b[2]) > Math.max(a[0], b[0]) && Math.min(a[3], b[3]) - Math.max(a[1], b[1]) > Math.min(a[3] - a[1], b[3] - b[1]) / 2)));
+  check("CP26 真資料：同一行沒有兩筆疊在一起", laps.length === 0, JSON.stringify(laps.slice(0, 2)));
+  check("CP26 螢光筆是不透明的純黃（疊到也不會變深）", /\.cx-pdf-hl::before \{[^}]*background: #ff0;/.test(readFileSync(resolve(ROOT, "index.html"), "utf8")));
   check("CP26 螢光筆一筆接一筆，不管幾筆都在 1 秒內畫完", [1, 2, 5, 12, 40].every((n) => { const s = PEN.timing(Array.from({ length: n }, (_, i) => 0.02 + (i % 3) * 0.1)); return s.length === n && s.every(([d, l], i) => l > 0 && (!i || Math.abs(d - s[i - 1][0] - s[i - 1][1]) <= 2)) && s[n - 1][0] + s[n - 1][1] < 1000; }));
 
   // 真資料：每一個點得到「條款原文」的格子都有要畫的字，而且都是短的（不是整句、整張表）

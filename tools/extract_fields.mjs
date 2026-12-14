@@ -20,7 +20,7 @@ import { marksOn } from "./marks.mjs";
 import { pdfPlace, registryFind } from "./registry_pdf.mjs";
 import { NONE, NOT_OFFERED, Doc, frontFee, surrenderFee, switchFee, withdrawalFee, accountFee, maintFee, coiTable, illustration } from "./fields_fees.mjs";
 import * as T from "./fields_terms.mjs";
-import { TRAD, loadRegistry } from "./fields_trad.mjs";
+import { TRAD, loadRegistry, unmisread, unmisreadWords } from "./fields_trad.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const OUT = resolve(ROOT, "data/compare-fields.json"), QUOTES = resolve(ROOT, "data/compare-quotes.json");
@@ -28,16 +28,16 @@ const SAME = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
 /** 比較表欄位 key → 規則。值的格式：{ value, display, detail, … }；規則回傳的 v 只用來比對兩份文件 */
 export const RULES = {
-  currency: T.currencies, pay_term: T.payTerm, issue_age: T.issueAge, min_amount: T.minAmount, coverage_end: T.coverageEnd,
+  code: T.productCode, coverage: T.coverage, currency: T.currencies, pay_term: T.payTerm, issue_age: T.issueAge, min_amount: T.minAmount, coverage_end: T.coverageEnd,
   front_fee: frontFee, account_fee: accountFee, maint_fee: maintFee, coi: coiTable, switch_fee: switchFee,
   surrender_schedule: surrenderFee, withdrawal: withdrawalFee, loan_ratio: T.loanRatio, topup: T.topup,
   death_type: T.deathType, death_floor: T.deathFloor, corridor_mode: T.corridorMode, withdrawal_sa: T.withdrawalSa, sa_rule: T.saRule, lapse_age: T.lapseAge,
   min_guarantee: (d, p) => T.minGuaranteeVA(d, p) || T.minGuaranteeLife(d, p), gmdb_fee: T.gmdbFee, bonus: T.bonus,
   annuity_min_accum: T.annuityMinAccum, annuity_age: T.annuityAge, annuity_guarantee: T.annuityGuarantee, annuity_cap: T.annuityCap, annuity_adjust: T.annuityAdjust,
-  annuity_remainder: T.annuityRemainder, annuity_freq: T.annuityFreq, annuity_max_age: T.annuityMaxAge, account_rule: T.accountRule, payout: T.payout,
+  annuity_remainder: T.annuityRemainder, annuity_freq: T.annuityFreq, annuity_max_age: T.annuityMaxAge, account_rule: T.accountRule, payout: T.payout, funds: T.funds,
 };
 /** 規則回傳 absent:true ＝ 全文沒提到這一項（不是文件明寫「無」）。給付類：完整條款裡沒有 → 「未提供」；費用類、限制類，或文件不齊 → 不填（畫面是「條款未載明」） */
-const BENEFITS = { min_guarantee: /保證最低身故|最低身故保證|身故保證|保證身故/, bonus: /加值給付|加值回饋|忠誠|回饋金/ };
+const BENEFITS = { min_guarantee: /保證最低身故|最低身故保證|身故保證|保證身故/, bonus: /加值給付|加值回饋(?!金之投入)|忠誠|(?<!加值)回饋金/ };   // 「加值回饋金之投入」是凱基 P606、P607 匯率條款的通用文字
 /** 「未提供」要條款、說明書都查過（批註條款印在說明書裡，只有條款不算完整）；說明書提到但規則讀不出來的也不寫。
  *  身故保證費用跟著最低身故保證走：保證是「未提供」，費用就是「無（無此保證）」。回傳 null ＝ 不填。 */
 export function absentValue(key, kind, r, docs, fields) {
@@ -56,9 +56,9 @@ const KEEP = ["value", "display", "unit", "detail", "rates", "plans", "pay", "ce
 /** 一張商品 → { fields, spans（原文位置）, conflicts } */
 export function readProduct(p, docs) {
   const fields = {}, spans = {}, conflicts = [];
-  const put = (key, kind, x, extra = {}) => {
-    const at = docs[kind].span(x.a, Math.max(x.b, x.a + 1)), f = {}; for (const k of KEEP) { const v = k in extra ? extra[k] : x[k]; if (v != null && !(Array.isArray(v) && !v.length)) f[k] = v; }
-    fields[key] = Object.assign(f, { doc: kind, page: at.page }); spans[key] = { kind, page: at.page, excerpt: at.excerpt, ctx: docs[kind].around(x.a, Math.max(x.b, x.a + 1)) };
+  const put = (key, kind, x, extra = {}) => {   // x.at：頁首的字（富邦商品代號）不在 doc.t 裡，規則自己給頁碼與原文
+    const at = x.at || docs[kind].span(x.a, Math.max(x.b, x.a + 1)), f = {}; for (const k of KEEP) { const v = k in extra ? extra[k] : x[k]; if (v != null && !(Array.isArray(v) && !v.length)) f[k] = v; }
+    fields[key] = Object.assign(f, { doc: kind, page: at.page }); spans[key] = { kind, page: at.page, excerpt: at.excerpt, ...(x.at ? {} : { ctx: docs[kind].around(x.a, Math.max(x.b, x.a + 1)) }) };
   };
   // real-data 只寫「FX」的外幣商品：先從文件找幣別，後面的金額才知道是哪一種
   const fx = /^FX$/.test(p.cur) ? ["clause", "prospectus"].map((k) => docs[k] && RULES.currency(docs[k], p)).find(Boolean) : null;
@@ -91,11 +91,13 @@ export function readTrad(p, doc, reg) {
     const f = {}; for (const k of KEEP) { const v = x[k]; if (v != null && !(Array.isArray(v) && !v.length)) f[k] = v; }
     if (x.absent) { fields[key] = Object.assign(f, { doc: "clause", basis: "absent_in_full_clause" }); continue; }
     if (x.sec) { fields[key] = Object.assign(f, { doc: "registry", sec: x.sec }); spans[key] = { kind: "registry", sec: x.sec, excerpt: x.excerpt }; continue; }
-    const at = doc.span(x.a, Math.max(x.b, x.a + 1)); fields[key] = Object.assign(f, { doc: "clause", page: at.page }); spans[key] = { kind: "clause", page: at.page, excerpt: at.excerpt, ctx: doc.around(x.a, Math.max(x.b, x.a + 1)) };
+    const at = x.at || doc.span(x.a, Math.max(x.b, x.a + 1)); fields[key] = Object.assign(f, { doc: "clause", page: at.page }); spans[key] = { kind: "clause", page: at.page, excerpt: at.excerpt, ...(x.at ? {} : { ctx: doc.around(x.a, Math.max(x.b, x.a + 1)) }) };
   }
   return { fields, spans };
 }
 
+/** 條款 PDF：官網抓下來的；抓不到的（富邦投資型）用觀測站的那一份（scripts/fetch_insinfo.py --publish-clauses） */
+export const clauseFile = (id) => [`data/clauses/pdf/${id}.pdf`, `data/clauses/insinfo/${id}.pdf`].map((f) => resolve(ROOT, f)).find((f) => existsSync(f)) || resolve(ROOT, `data/clauses/pdf/${id}.pdf`);
 export function loadProducts() {
   const ctx = { window: {} }; vm.createContext(ctx); vm.runInContext(readFileSync(resolve(ROOT, "real-data.js"), "utf8"), ctx);
   const data = JSON.parse(JSON.stringify(ctx.window.REAL_DATA)); globalThis.DATA_FIXES.apply(data); return data;
@@ -110,10 +112,10 @@ async function tradAll(data, only) {
     const F0 = JSON.parse(readFileSync(OUT, "utf8")), Q0 = JSON.parse(readFileSync(QUOTES, "utf8")); for (const p of list) { if (F0[p.id]) fields[p.id] = F0[p.id]; if (Q0[p.id]) quotes[p.id] = Q0[p.id]; }
   } else for (const p of list) {
     const file = resolve(ROOT, `data/clauses/insinfo/${p.id}.pdf`); if (!existsSync(file) || !reg[p.id]) continue;
-    const pages = pagesOf(file, "raw"), r = readTrad(p, new Doc(pages, "clause"), reg[p.id]); fields[p.id] = r.fields;
+    const pages = pagesOf(file, "raw").map((t) => unmisread(p.id, t)), r = readTrad(p, new Doc(pages, "clause"), reg[p.id]); fields[p.id] = r.fields;
     const cost = resolve(ROOT, `data/clauses/insinfo/${p.id}-cost.pdf`), files = { clause: { file, pages }, cost: existsSync(cost) ? { file: cost, pages: pagesOf(cost, "raw"), alt: ["plain", "layout"].map((m) => pagesOf(cost, m)) } : null };   // 成本分析附件（F89）
     if (only.length) { console.log(`\n${p.id} ${p.name}`); for (const [k, f] of Object.entries(r.fields)) console.log(`  ${k.padEnd(19)} ${f.display || JSON.stringify(f.rates)}  〔${f.basis ? "條款全文沒有" : f.doc === "clause" ? `條款 p${f.page}` : `觀測站 ${f.sec}`}〕`); continue; }
-    const memo = {}, words = (f, a, b, raw) => (memo[[f, a, b, raw]] = memo[[f, a, b, raw]] || wordsOf(f, a, b, raw)), q = {};
+    const memo = {}, words = (f, a, b, raw) => (memo[[f, a, b, raw]] = memo[[f, a, b, raw]] || unmisreadWords(p.id, wordsOf(f, a, b, raw))), q = {};
     for (const [k, s] of Object.entries(r.spans)) {
       const ex = cut(s.excerpt), x = s.kind === "registry" && pdfPlace(p.id, k, r.fields[k], files, reg[p.id], marksOn, words);
       if (x) { const f = r.fields[k]; delete f.sec; Object.assign(f, { doc: x.doc, page: x.page }); q[k] = { ...x, excerpt: cut(x.excerpt) }; continue; }   // PDF 上印著同一個值：出處改成那一頁（F89）
@@ -130,7 +132,7 @@ async function main() {
   const only = process.argv.slice(2).filter((x) => /^P\d+$/.test(x)), data = loadProducts(), pros = JSON.parse(readFileSync(resolve(ROOT, "data/prospectus/prospectus.json"), "utf8"));
   const list = data.products.filter((p) => p.line === "inv" && (!only.length || only.includes(p.id))), out = {}, quotes = {}, conflicts = {}, count = {}; let docsN = [0, 0];
   for (const p of list) {
-    const files = { clause: resolve(ROOT, `data/clauses/pdf/${p.id}.pdf`), prospectus: pros[p.id] && pros[p.id].status === "ok" && pros[p.id].file ? resolve(ROOT, pros[p.id].file) : null }, docs = {}, pages = {};
+    const files = { clause: clauseFile(p.id), prospectus: pros[p.id] && pros[p.id].status === "ok" && pros[p.id].file ? resolve(ROOT, pros[p.id].file) : null }, docs = {}, pages = {};
     for (const k of ["clause", "prospectus"]) if (files[k] && existsSync(files[k])) { pages[k] = pagesOf(files[k], "raw"); if (pages[k].join("").replace(/\s/g, "").length > 500) docs[k] = new Doc(pages[k], k); }
     if (!docs.clause && !docs.prospectus) continue;
     docsN = [docsN[0] + !!docs.clause, docsN[1] + !!docs.prospectus];

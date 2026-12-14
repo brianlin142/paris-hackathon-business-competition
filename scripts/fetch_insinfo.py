@@ -629,12 +629,14 @@ def build_json(db, products):
 
 
 def publish_clauses(db, products):
-    """沒有官網條款網址的商品：把觀測站的條款 PDF 放到 data/clauses/insinfo/{編號}.pdf（進 git，網站直接開），寫索引。
+    """沒有官網條款網址、或官網條款抓不到（clauses.json 的 not_pdf：富邦投資型）的商品：把觀測站的條款 PDF 放到 data/clauses/insinfo/{編號}.pdf（進 git，網站直接開），寫索引。
     PDF 前三頁要看得到商品名稱才放；看不到的列出來，不放。"""
     out, bad, total = {}, [], 0
+    with open(os.path.join(fp.ROOT, "data", "clauses", "clauses.json"), encoding="utf-8") as f:
+        clauses = json.load(f)
     os.makedirs(PUB_DIR, exist_ok=True)
     for p in products:
-        if p.get("src"):
+        if p.get("src") and clauses.get(p["id"], {}).get("status") != "not_pdf":
             continue
         rows = db.execute("SELECT f.sha256, f.local_path, p.ins_name FROM insinfo_files f JOIN insinfo_products p USING(product_id) "
                           "WHERE product_id=? AND f.label LIKE '%契約條款%' AND f.status='ok'", (p["id"],)).fetchall()

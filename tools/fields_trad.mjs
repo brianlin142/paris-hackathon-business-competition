@@ -20,7 +20,28 @@ export async function loadRegistry(path) {
   each("select product_id, age, loading_text, high_sa_text, is_minmax from insinfo_loading order by product_id, seq", (o, r) => o.loading.push(r));
   each("select f.product_id, f.label, f.file_name, p.text from insinfo_files f join pages p on p.sha256 = f.sha256 where f.label like '%成本分析%' or f.label like '%紅利之計算%' order by f.product_id, p.page", (o, r) => { o[/成本分析/.test(r.label) ? "cost" : "div"] += `${r.text || ""}\n`; });
   each("select product_id, file_name from insinfo_files", (o, r) => o.files.push(r.file_name || ""));
+  // 「解約金例表」分頁是空的：例表印在「保單價值準備金、解約金…計算公式」附件裡（法巴 P681）
+  each("select f.product_id, p.text from insinfo_files f join pages p on p.sha256 = f.sha256 where f.label like '%解約金計算公式%' order by f.product_id, p.page", (o, r) => { const m = !o.cv.length && String(r.text || "").replace(/\s+/g, "").match(/例:投保年齡:\d+\/性別:[男女]\/繳費期間:(\d+年|躉繳)\/保險期間:([^(（]{1,8})/); if (m) { o.cv.push({ pay_period: m[1], term: m[2], pay_pattern: "" }); o.cvText = `保單價值準備金與解約金金額例表 ${m[0]}`; } });
   db.close(); return out;
+}
+
+// ---------- 字型對照表有錯的條款 ----------
+// 富邦 P689、P698：畫面上的字是對的，抽出來的字有一部分被換成別的字（「年」→「日」「度」）。錯法固定，照頁面影像核對過的詞還原；每一組前後一樣長，字的位置不變
+const MISREAD = {
+  P689: [["日數保單紅利", "年度保單紅利"], ["保單日數", "保單年度"], ["當日數", "當年度"], ["保日數", "該年度"], ["會計日數", "會計年度"], ["保單年日日", "保單週年日"], ["於一一保單", "於每一保單"], ["括匯保年度保單紅利:、保終期保單紅利:", "包含「年度保單紅利」、「終期保單紅利」"], ["之保年度保單紅利:", "之「年度保單紅利」"], ["式加加保險", "式增加保險"], ["本公司投", "本公司按"], ["即所終止", "即行終止"], ["日繳保險費保」", "年繳保險費總和"], ["時之保保單", "時之總保單"], ["保險日」", "保險年齡"], ["一百一十計", "一百一十歲"], ["將)時", "將同時"], ["改保)類", "改保同類"], ["保減額繳清保險:", "「減額繳清保險」"], ["保展期定期保險:", "「展期定期保險」"], ["給付保身故或喪葬費用紅利:", "給付「身故或喪葬費用紅利」"], ["給付保解約紅利:", "給付「解約紅利」"], ["給付保祝壽紅利:", "給付「祝壽紅利」"], ["附一二", "附表二"], ["附一三", "附表三"], ["借款附限一", "借款上限表"], ["繳費日期", "繳費年期"], ["10日(匯)以附", "10年(含)以上"], ["分期繳2日", "分期繳2年"], ["用後的」額", "用後的數額"]],
+  P698: [["度數", "年度"], ["保單週度日", "保單週年日"], ["本公司投", "本公司按"], ["即所終止", "即行終止"], ["度繳保險費", "年繳保險費"], ["保險度」", "保險年齡"], ["式之", "方式"], ["括含", "包含"], ["改保)類", "改保同類"], ["繳費度期", "繳費年期"], ["10度(含)", "10年(含)"], ["分期繳2度", "分期繳2年"], ["分紅公之", "分紅公式"], ["用後的」額", "用後的數額"], ["應投時", "應按時"]],
+};
+/** 還原一段文字（空白、換行留在原位） */
+export function unmisread(id, text) {
+  const l = MISREAD[id]; if (!l) return text;
+  const at = [], cs = [...text]; cs.forEach((c, i) => { if (/\S/.test(c)) at.push(i); }); let s = at.map((i) => cs[i]).join("");
+  for (const [a, b] of l) s = s.split(a).join(b);
+  [...s].forEach((c, k) => { cs[at[k]] = c; }); return cs.join("");
+}
+/** 畫重點用的字串流（tools/marks.mjs 的 words）也照樣還原，兩邊才對得起來 */
+export function unmisreadWords(id, w) {
+  if (!MISREAD[id]) return w;
+  const s = unmisread(id, w.words.map((x) => x.t).join("")); let n = 0; return { ...w, words: w.words.map((x) => ({ ...x, t: s.slice(n, (n += x.t.length)) })) };
 }
 
 // ---------- 小工具 ----------
@@ -35,7 +56,7 @@ export function pct(s) {
 /** 「一點零六倍」「1.06 倍」→ 1.06 */
 const times = (s) => { const d = s.match(/^(\d+(?:\.\d+)?)/); if (d) return +d[1]; const m = s.match(new RegExp(`^(${CN}+)(?:點(${CN}+))?`)); return m ? +`${num(m[1])}${m[2] ? "." + [...m[2]].map(num).join("") : ""}` : NaN; };
 const AGE = "(一百(?:[一二三四五六七八九]?十[一二三四五六七八九]?|零[一二三四五六七八九])?|[六七八九]十[一二三四五六七八九]?|一一[一○0]|\\d{2,3})";
-const age = (s) => (/^一一/.test(s) ? 111 : num(s));
+const age = (s) => (/^一一/.test(s) ? (s[2] === "一" ? 111 : 110) : num(s));   // 「一一○歲」是 110、「一一一歲」是 111
 const cnYear = (s) => num(s);
 const yr = (n) => (n === 0 ? "躉繳" : `${n} 年`);
 const uniq = (l) => [...new Set(l)];
@@ -60,7 +81,9 @@ function payTerm(doc, p, reg) {
   const tabs = p._layer === "mortgage" ? [] : costTables(reg.cost); if (tabs.length && tabs.every((x) => x.label && /繳/.test(x.label))) return { sec: 1, excerpt: "保險商品成本分析：年繳、彈性繳", display: "年繳・彈性繳" };
   // 解約金例表有的公司只印一種年期，成本分析的表比較全：兩邊合起來
   const cv = uniq(reg.cv.map((r) => r.pay_period)).map((s) => (/躉繳|1年以下/.test(s) ? 0 : parseInt(s))), l = uniq([...cv, ...tabs.map((x) => x.term).filter((x) => x != null)]).sort((a, b) => a - b);   // 富邦 P698 的「1年以下」，條款匯費表與成本分析寫的是躉繳
+  if (!l.length && doc && p._layer === "mortgage") return at1(doc, /本附約保險期間為一年,保險期間屆滿時且於主契約有效期間內,要保人得交付續保保險費,以逐年使本附約繼續有效/, () => ({ display: "1 年（逐年續繳）" }));
   if (!l.length || l.some((x) => !(x >= 0))) return null;
+  if (reg.cvText) return { sec: 5, excerpt: reg.cvText, display: l.map(yr).join("／") };
   return { sec: cv.length === l.length ? 5 : 1, excerpt: `繳費期間：${l.map(yr).join("、")}`, display: l.map(yr).join("／") };
 }
 function coverageEnd(doc, p, reg) {
@@ -86,11 +109,19 @@ function launch(doc, p, reg) {
   const l = [[f, i.first_filing_no], [a, i.last_filing_no]].filter((x) => x[0]).sort((x, y) => y[0].localeCompare(x[0])).filter((x, k, s) => !k || x[0] !== s[k - 1][0]);
   return { sec: 1, excerpt: l.map(([x, n]) => `${x} ${n || ""}`).join("\n"), value: d, display: d, detail: l.length > 1 ? l.map(([x, n]) => [x, n || ""]) : [] };
 }
-/** 商品代碼：公司自己的代碼（觀測站代碼是公司代碼的，或附件檔名裡的）；只有產險業編碼的寫那一串 */
+/** 條款第一頁頁首印的公司商品代號：富邦「商品代號：PFX」、凱基「【APPKPL】- 1/14」 */
+function printedCode(doc, p) {
+  const re = { fubon: /^商品代[號碼][:：]([A-Z]{2,4}\d{0,2}(?:\/[A-Z]{2,4}\d{0,2})*)(?![A-Z\d])/, kgi: /^【([A-Z]{5,8})】-?\d+\/\d+/ }[p.co]; if (!doc || !re) return null;
+  for (const l of doc.pages[0].split("\n").slice(0, 8)) { const m = sq(l).match(re); if (m) return { codes: m[1].split("/"), excerpt: l.replace(/\s+/g, " ").trim() }; }
+  return null;
+}
+/** 商品代碼：公司自己的代碼（觀測站代碼是公司代碼的、條款頁首印的，或附件檔名裡的）；只有產險業編碼的寫那一串 */
 function code(doc, p, reg) {
   const c = reg && reg.info.proc; if (!c) return null;
-  const own = c.length <= 12 ? c.replace(/^VIE/, "") : uniq(reg.files.map((f) => (f.match(/[-_]((?:S|\d{1,2})?[A-Z]{2,6}\d{0,4})\.pdf$/) || [])[1]).filter((x) => x && x.length > 2)); const printed = doc && doc.find(/商品代號:([A-Z]{2,6}\d{0,4})(?=富邦)/); if (Array.isArray(own) && !own.length && printed) own.push(printed.m[1]); const v = Array.isArray(own) ? (own.length ? own.join("・") : c) : own;
-  return { sec: 1, excerpt: `商品代碼 ${c}`, display: v, detail: v === c ? [] : [["觀測站商品代碼", c]] };
+  const h = c.length > 12 && printedCode(doc, p), more = [["觀測站商品代碼", c]];
+  if (h) { const l = h.codes, run = l.length > 3 && l.every((x, i) => x.slice(0, -1) === l[0].slice(0, -1) && x.charCodeAt(x.length - 1) === l[0].charCodeAt(l[0].length - 1) + i); return { a: 0, b: 1, at: { page: 1, excerpt: h.excerpt }, display: run ? `${l[0]}–${l[l.length - 1]}` : l.join("／"), detail: more }; }
+  const own = c.length <= 12 ? c.replace(/^VIE/, "") : uniq(reg.files.map((f) => (f.match(/[-_]((?:S|\d{1,2})?[A-Z]{2,6}\d{0,4}[A-Z]?)\.pdf$/) || [])[1]).filter((x) => x && x.length > 2)), v = Array.isArray(own) ? (own.length ? own.join("・") : c) : own;
+  return { sec: 1, excerpt: `商品代碼 ${c}`, display: v, detail: v === c ? [] : more };
 }
 
 // ---------- 結果：觀測站「保險商品成本分析」的比值表 ----------
@@ -141,6 +172,7 @@ function amount(s) {
   if (PREM.test(s) && /保險費給付係數/.test(s)) return "已繳保費×係數";
   if (/躉繳保險費/.test(s)) return `躉繳保費${x}`;
   if (PREM.test(s)) return `已繳保費${x}${less}`;
+  if (/當年度保險金額」?加計「(?:累計增額繳清保險)?基本保額」的百分之二十/.test(s)) return "當年度保額＋保額×20%";   // 南山 P740
   if (/當年度(?:約定)?保險金額/.test(s)) return /係數/.test(s) && !/當年度保險金額係數/.test(s) ? "當年度保額×係數" : `當年度保額${x}`;
   if (/每萬元之祝壽保險金|祝壽保險金係數/.test(s)) return "保額×祝壽金係數";
   if (/保險金額|基本保額/.test(s)) return `保額${x}`;
@@ -225,7 +257,7 @@ function predetermined(doc, p, reg) {
 function loadingRate(doc, p, reg) {
   const r = reg && reg.loading.filter((x) => x.is_minmax).pop(); if (!r || p._layer === "mortgage" || p._layer === "annuity") return null;
   const t = line(r.loading_text.normalize("NFKC")), l = [...t.matchAll(/(\d+(?:\.\d+)?)%/g)].map((m) => +m[1]); if (l.length < 2) return null;
-  return { sec: 7, excerpt: `附加費用率最低及最高值\n${t}`, display: `${trim0(Math.round(Math.min(...l) * 100) / 100)}–${trim0(Math.round(Math.max(...l) * 100) / 100)}%`, detail: l.length > 2 ? t.split(/\n|(?= 女性)/).filter((x) => /%/.test(x)).map((x) => { const k = x.trim().split(/[:：]/); return k.length > 1 ? [k[0], k.slice(1).join("：")] : ["", x.trim()]; }) : [] };
+  return { sec: 7, excerpt: `附加費用率最低及最高值\n${t}`, display: `${trim0(Math.round(Math.min(...l) * 100) / 100)}–${trim0(Math.round(Math.max(...l) * 100) / 100)}%`, detail: l.length > 2 ? (() => { let g = ""; return t.split(/\n|(?= 女性)/).flatMap((x) => { x = x.trim(); if (!/%/.test(x)) { g = x.replace(/[:：【】\s]/g, ""); return []; } const k = x.split(/[:：]/); return [k.length > 1 ? [[g, k[0]].filter(Boolean).join("・"), k.slice(1).join("：")] : [g, x]]; }); })() : [] };
 }
 /** 增值回饋分享金怎麼算：拿哪一個宣告利率減預定利率 */
 function bonusBasis(doc, p, reg) {
@@ -283,11 +315,12 @@ function extraBenefits(doc, p) {
 }
 function discount(doc, p, reg) {
   if (!reg || p._layer === "annuity") return null;
-  const t = reg.sec[1].normalize("NFKC"), o = (t.match(/優惠方式\n([\s\S]*?)\n保險商品成本分析/) || [])[1] || "", h = o.search(/高保[額費](?:保費)?(?:折|件)/), rows = reg.loading.filter((x) => !x.is_minmax).map((x) => line((x.high_sa_text || "").normalize("NFKC"))), r7 = rows.find(Boolean);
+  const t = reg.sec[1].normalize("NFKC"), o = (t.match(/優惠方式\n([\s\S]*?)\n保險商品成本分析/) || [])[1] || "", h = o.search(/高保[額費](?:保費)?(?:折|件)/), rows = reg.loading.filter((x) => !x.is_minmax).map((x) => line((x.high_sa_text || "").normalize("NFKC"))), r7 = rows.find(Boolean) || reg.loading.filter((x) => x.is_minmax).map((x) => line(x.high_sa_text)).find((x) => x === "無");   // 有的商品只在「最低及最高值」那一列寫「無」（新光 P763）
   const read = (x) => { const c = x.replace(/\s+/g, ""), v = [...c.matchAll(/(\d{1,3}(?:\.\d+)?)%/g)].map((m) => +m[1]), y = v.map((n) => (n >= 90 ? Math.round((100 - n) * 100) / 100 : n)).filter((n) => n > 0 && n <= 10); return y.length ? range(y) : null; };
-  if (h >= 0) { const s0 = o.slice(h), k = s0.slice(4).search(/\n\s*(?:[三四五]、|\([三四五]\)|[3-9]\.)|\n[^\n]{0,6}(?:員工|集彙件|健康管理|保費折扣上限)|、\s*無集體/), s = k >= 0 ? s0.slice(0, k + 4) : s0, d = read(s); if (d) return { sec: 1, excerpt: line(o), display: d, detail: [["級距", line(s).replace(/\n/g, "；").replace(/^高保[額費](?:保費)?折(?:扣|減)(?:條件)?\s*[:：]?；?\s*/, "")]] }; }
-  if (/^無$/.test(o.trim()) || (r7 && /^(?:無|不適用|無適用)$/.test(r7))) return { sec: /^無$/.test(o.trim()) ? 1 : 7, excerpt: /^無$/.test(o.trim()) ? "優惠方式：無" : `高保額投保保件預定附加費用率之計算方式或原則：${r7}`, display: "無" };
-  if (r7 && /折|調整比例|表訂費率|g\s*[=為]/.test(r7)) { const x = /nGPx/.test(r7) ? (r7.match(/g\s*=\s*\d+(?:\.\d+)?%/g) || []).join(" ") : r7, d = read(x.replace(/\*各項保費折扣[\s\S]*/, "")); if (d) return { sec: 7, excerpt: r7, display: d, detail: [["級距", r7.replace(/\n/g, "；")]] }; }
+  if (h >= 0) { const s0 = o.slice(h), k = s0.slice(4).search(/\n\s*(?:[三四五]、|\([三四五]\)|[3-9]\.)(?!\s*(?:保額|保險金額|基本保額|投保金額))|\n[^\n]{0,6}(?:員工|集彙件|健康管理|保費折扣上限)|、\s*無集體/), s = k >= 0 ? s0.slice(0, k + 4) : s0, d = read(s); if (d) return { sec: 1, excerpt: line(o), display: d, detail: [["級距", line(s).replace(/\n/g, "；").replace(/^高保[額費](?:保費)?折(?:扣|減)(?:條件)?\s*[:：]?；?\s*/, "")]] }; }
+  const by7 = r7 && /折|調整比例|表訂費率|g\s*[=為]/.test(r7);   // 「優惠方式」寫「無」、第 7 分頁卻印了級距（法巴 P677）：以印了級距的為準
+  if ((/^無$/.test(o.trim()) && !by7) || (r7 && /^(?:無|不適用|無適用)$/.test(r7))) return { sec: /^無$/.test(o.trim()) ? 1 : 7, excerpt: /^無$/.test(o.trim()) ? "優惠方式：無" : `高保額投保保件預定附加費用率之計算方式或原則：${r7}`, display: "無" };
+  if (by7) { const x = /nGPx/.test(r7) ? (r7.match(/g\s*=\s*\d+(?:\.\d+)?%/g) || []).join(" ") : r7, d = read(x.replace(/\*各項保費折扣[\s\S]*/, "")); if (d) return { sec: 7, excerpt: r7, display: d, detail: [["級距", r7.replace(/\n/g, "；")]] }; }
   return null;
 }
 
@@ -297,7 +330,7 @@ const PAR_HEAD = [
   ["增額分紅保額＋額外分紅保額", /包括「增額分紅保額」與「額外分紅保額」/], ["增額分紅保額＋終極紅利", /包含「週年紅利」、「終極紅利」/], ["年度紅利＋滿期紅利", /包含「?年度保單紅利」?、「?滿期紅利/],
   ["年度紅利＋終期紅利", /「?年度保單紅利」?(?:、|及|與)「?終期保單紅利/], ["終期紅利", /下列方式給付「終期保單紅利」/],
 ];
-/** 條款 PDF 抽不出字（富邦 P689、P698）時，看觀測站的「保單紅利之計算公式」附件 */
+/** 條款沒有抽出字時，看觀測站的「保單紅利之計算公式」附件 */
 const DIV = (doc, p, reg, re, f) => { const m = p._layer === "par" && !PAR(doc, p) && reg && norm(reg.div).match(re); return m ? { sec: 1, excerpt: `保單紅利之計算公式：${m[0].slice(0, 300)}`, ...f(m) } : null; };
 function parStyle(doc, p, reg) { if (!PAR(doc, p)) return DIV(doc, p, reg, /年度保單紅利計算公式:[\s\S]*終期保單紅利計算公式:[^。]*/, () => ({ display: "年度紅利＋終期紅利" })); for (const [v, re] of PAR_HEAD) { const m = doc.find(re); if (m) return { a: m.a, b: m.b, display: v }; } return null; }
 function parOption(doc, p) {
@@ -360,25 +393,27 @@ const survivalOf = (k) => (doc, p) => {
 };
 
 // ---------- 結果：用成本分析的比值算 ----------
-const I = 0.0175;   // 比值表用的利率（各家成本分析都印 1.75%，見 ratioRate）
-const ratioRate = (t) => /1\.75%/.test(sq(t).normalize("NFKC"));
+/** 比值表用的利率：各家成本分析都印 1.75%，富邦 P704 印「i=1.72%」；沒印回 null，不算 */
+const ratioRate = (t) => { const m = sq(t).normalize("NFKC").match(/1\.7[25]%/); return m ? parseFloat(m[0]) / 100 : null; };
 const label = (x) => [x.term == null ? null : yr(x.term), x.label].filter(Boolean).join("・");
-const FORMULA = (par) => ["算法", `（解約金＋已領生存金${par ? "＋可能紅利" : ""}）÷ 應繳保費，兩邊都加計 1.75% 利息`];
+const FORMULA = (par, i) => ["算法", `（解約金＋已領生存金${par ? "＋可能紅利" : ""}）÷ 應繳保費，兩邊都加計 ${Math.round(i * 1e4) / 100}% 利息`];
 function ratio(doc, p, reg) {
   if (!reg || p._layer === "mortgage" || !ratioRate(reg.cost)) return null;
   const l = costTables(reg.cost).map((x) => ({ ...x, at10: x.v[x.years.indexOf(10)] })).filter((x) => x.at10 > 0); if (!l.length) return null;
   // 同一種年期有好幾個方案（起領年齡）時寫區間
   const by = new Map(); for (const x of l) { const k = x.term == null ? x.label || "" : yr(x.term); by.set(k, [...(by.get(k) || []), x.at10]); }
-  const ages = uniq(l.map((x) => x.age)), v = [...by].map(([k, xs]) => `${by.size > 1 ? `${k} ` : ""}${range(xs)}`).join("／"), one = uniq(l.map((x) => x.at10));
+  const ages = uniq(l.map((x) => x.age)), v = [...by].map(([k, xs]) => `${by.size > 1 || partly(reg, l) ? `${k} ` : ""}${range(xs)}`).join("／"), one = uniq(l.map((x) => x.at10));
   return { sec: 1, excerpt: `保險商品成本分析（${ages.length === 1 ? `${ages[0]} 歲男性` : "男性"}）\n${l.map((x) => `${label(x) || "比值"}：${x.years.map((y, i) => `第 ${y} 年 ${x.v[i] == null ? "—" : x.v[i] + "%"}`).join("、")}`).join("\n")}`, ...(one.length === 1 ? { value: one[0] } : {}), unit: "%",
-    display: `${v}${ages.length === 1 && ages[0] !== 35 ? `（${ages[0]} 歲男）` : ""}`, detail: [...l.slice(0, 12).map((x) => [`${label(x) || "各年"}${x.age === 35 ? "" : `（${x.age} 歲男）`}`, x.years.map((y, i) => `第 ${y} 年 ${x.v[i] == null ? "—" : `${trim0(x.v[i])}%`}`).join("、")]), FORMULA(p._layer === "par")] };
+    display: `${v}${ages.length === 1 && ages[0] !== 35 ? `（${ages[0]} 歲男）` : ""}`, detail: [...l.slice(0, 12).map((x) => [`${label(x) || "各年"}${x.age === 35 ? "" : `（${x.age} 歲男）`}`, x.years.map((y, i) => `第 ${y} 年 ${x.v[i] == null ? "—" : `${trim0(x.v[i])}%`}`).join("、")]), FORMULA(p._layer === "par", ratioRate(reg.cost))] };
 }
+/** 成本分析只印一種繳費年期、這張商品有好幾種時（國泰 P683 只印 2 年期）：值前面要寫是哪一種 */
+const partly = (reg, l) => uniq(l.map((x) => x.term)).length === 1 && l[0].term != null && uniq(reg.cv.map((r) => r.pay_period)).length > 1;
 /** 應繳保費加計利息後的倍數：S(m) ÷ 已繳期數 */
-const grow = (m, n) => { const k = Math.min(m, n || 1); let s = 0; for (let t = 1; t <= k; t++) s += (1 + I) ** (m - t + 1); return s / k; };
+const grow = (m, n, I) => { const k = Math.min(m, n || 1); let s = 0; for (let t = 1; t <= k; t++) s += (1 + I) ** (m - t + 1); return s / k; };
 /** 第幾年拿回本：只用表上印的年度，換回不加計利息的金額；取位誤差 ±0.5 或 ±0.005 個百分點，落在中間的不判定 */
-function paybackOf(x, cash, dec) {
+function paybackOf(x, cash, dec, I) {
   if (x.term == null) return null; let lo = 0, hi = null;
-  x.years.forEach((y, i) => { const r = x.v[i]; if (r == null) return; const k = grow(y, x.term), up = ((r + dec) / 100) * k, dn = ((r - dec) / 100) * (cash ? 1 : k); if (up < 1 && hi == null) lo = y; if (dn >= 1 && hi == null) hi = y; });
+  x.years.forEach((y, i) => { const r = x.v[i]; if (r == null) return; const k = grow(y, x.term, I), up = ((r + dec) / 100) * k, dn = ((r - dec) / 100) * (cash ? 1 : k); if (up < 1 && hi == null) lo = y; if (dn >= 1 && hi == null) hi = y; });
   return hi ? (!lo ? `第 ${hi} 年內` : lo + 1 >= hi ? `第 ${hi} 年` : `第 ${lo + 1}–${hi} 年`) : lo === 20 ? "20 年內未回本" : lo ? `第 ${lo} 年仍未回本` : null;
 }
 const withTerm = (p, reg, l) => l.map((x) => (x.term == null && uniq(reg.cv.map((r) => r.pay_period)).length === 1 ? { ...x, term: /躉繳|1年以下/.test(reg.cv[0].pay_period) ? 0 : parseInt(reg.cv[0].pay_period) } : x));
@@ -386,16 +421,16 @@ function payback(doc, p, reg) {
   if (!reg || !["par", "savings"].includes(p._layer) || !ratioRate(reg.cost)) return null;
   const l = withTerm(p, reg, costTables(reg.cost)); if (!l.length || l.some((x) => x.term == null)) return null;
   const opt = parOption(doc, p), cash = SURVIVAL.some((x) => x[0].includes(p.id)) || (p._layer === "par" && !(opt && /增/.test(opt.display)));   // 有領現金的（生存金、現金紅利）：要連利息都回本才算，保守一點
-  const by = new Map(); for (const x of l) { const v = paybackOf(x, cash, x.v.some((n) => n % 1) ? 0.005 : 0.5); by.set(yr(x.term), uniq([...(by.get(yr(x.term)) || []), v])); }
+  const by = new Map(); for (const x of l) { const v = paybackOf(x, cash, x.v.some((n) => n % 1) ? 0.005 : 0.5, ratioRate(reg.cost)); by.set(yr(x.term), uniq([...(by.get(yr(x.term)) || []), v])); }
   if ([...by.values()].some((v) => v.length > 1 || !v[0])) return null;
   const e = [...by].map(([k, v]) => [k, v[0]]), same = uniq(e.map((x) => x[1])).length === 1, r = ratio(doc, p, reg);
-  return { sec: 1, excerpt: r ? r.excerpt : "保險商品成本分析", display: same ? e[0][1] : e.map((x) => x.join(" ")).join("／"), detail: [["算法", `${p._layer === "par" ? "含可能紅利，不是保證；" : ""}只看成本分析表印出來的年度，換回不加計利息的金額`], ...(r ? r.detail.slice(0, -1) : [])] };
+  return { sec: 1, excerpt: r ? r.excerpt : "保險商品成本分析", display: same && !partly(reg, l) ? e[0][1] : e.map((x) => x.join(" ")).join("／"), detail: [["算法", `${p._layer === "par" ? "含可能紅利，不是保證；" : ""}只看成本分析表印出來的年度，換回不加計利息的金額`], ...(r ? r.detail.slice(0, -1) : [])] };
 }
 function lossY1(doc, p, reg) {
   if (!reg || !["par", "savings"].includes(p._layer) || !ratioRate(reg.cost)) return null;
   const l = costTables(reg.cost).filter((x) => x.years[0] === 1 && x.v[0] != null && !x.label); if (!l.length) return null;
-  const e = l.map((x) => [label(x), Math.round((100 - x.v[0] * (1 + I)) * 10) / 10]), whole = l.every((x) => x.v[0] % 1 === 0), f = (n) => (whole ? `${Math.round(n)}%` : `${n.toFixed(1)}%`);
-  return { sec: 1, excerpt: ratio(doc, p, reg).excerpt, ...(e.length === 1 ? { value: e[0][1] } : {}), unit: "%", display: e.length === 1 ? f(e[0][1]) : e.map((x) => `${x[0]} ${f(x[1])}`).join("／"), formula: l.map((x, i) => `${e.length > 1 ? `${e[i][0]}：` : ""}1 − 第 1 年比值 ${trim0(x.v[0])}% × 1.0175 ＝ ${f(e[i][1])}`).join("；") };
+  const e = l.map((x) => [label(x), Math.round((100 - x.v[0] * (1 + ratioRate(reg.cost))) * 10) / 10]), whole = l.every((x) => x.v.every((n) => n % 1 === 0)), f = (n) => (whole ? `${Math.round(n)}%` : `${n.toFixed(1)}%`);
+  return { sec: 1, excerpt: ratio(doc, p, reg).excerpt, ...(e.length === 1 ? { value: e[0][1] } : {}), unit: "%", display: e.length === 1 && !partly(reg, l) ? f(e[0][1]) : e.map((x) => `${x[0]} ${f(x[1])}`).join("／"), formula: l.map((x, i) => `${e.length > 1 ? `${e[i][0]}：` : ""}1 − 第 1 年比值 ${trim0(x.v[0])}% × ${1 + ratioRate(reg.cost)} ＝ ${f(e[i][1])}`).join("；") };
 }
 
 // ---------- 房貸壽險 ----------

@@ -45,7 +45,7 @@
 
 ### 3.2 `real-data.js`：`window.REAL_DATA`
 
-抽錯的值由 `js/data-fixes.js` 在載入後更正（F73）：`feat.dist`（連同 `dividend`、`pros`）、`premCharge`（連同 `feat.front`、`fees.front`、`cons`）、`src`（爬蟲沒抓到條款網址的法巴 8 張）。直接讀檔的程式要自己呼叫 `DATA_FIXES.apply(data)`；`kb/`、`tools/translate-data.mjs` 沒有用到這些欄位，不套用。
+抽錯的值由 `js/data-fixes.js` 在載入後更正（F73）：`feat.dist`（連同 `dividend`、`pros`）、`premCharge`（連同 `feat.front`、`fees.front`、`cons`）、`src`（爬蟲沒抓到條款網址的法巴 8 張）、`cur`（P769 記成台幣，改成美元）。直接讀檔的程式要自己呼叫 `DATA_FIXES.apply(data)`；`kb/`、`tools/translate-data.mjs` 沒有用到這些欄位，不套用。
 
 寫入：爬蟲 repo `scripts/export_radar.py`。讀取：`real-merge.js`、`real-db.js`、`views-market.js`、`js/chartlab.js`、`tools/translate-data.mjs`（經 `R.REAL`、`D.REAL`）。
 
@@ -181,7 +181,7 @@ CSV（全部有 `is_mock` bool 欄）：
 | `insinfo_loading` | `product_id`＋`seq` PK、`age`、`loading_text`、`group_text`、`high_sa_text`、`is_minmax` | 預定附加費用率，原文字不拆 |
 | `insinfo_files` | `product_id`＋`section`＋`link_id` PK、`label`、`file_name`、`sha256`、`local_path`、`bytes`、`status`（`ok`／`pending`／`error`／`skipped_generic`／`skipped_have_clause`）、`note`、`fetched_at` | PDF、Word 全文另存 `docs`、`pages`、`pages_fts`（`docs.title` 開頭「觀測站附件」） |
 
-進 git 的：`data/prospectus/insinfo.json`（索引）、`insinfo-links.json`（`{編號: 商品頁網址}`）、`data/clauses/insinfo.json`（`{編號: "data/clauses/insinfo/P741.pdf"}`，只有沒有官網條款的商品）。同一個資料夾的 `{編號}-cost.pdf` 是「保險商品成本分析」附件（F89），不進索引，`compare-fields.json` 的 `doc: "cost"` 直接用這個路徑。附件是 Word 的 38 份是轉檔：LibreOffice `--headless --convert-to pdf`，先在它的設定檔把新細明體、標楷體換成本機有的中文字型（沒換的話中文會整片空白，轉完一定要看畫面），再用 `fetch_insinfo.py --publish-costs --converted <資料夾>` 放進來；只有公式、沒有比值表的不放。
+進 git 的：`data/prospectus/insinfo.json`（索引）、`insinfo-links.json`（`{編號: 商品頁網址}`）、`data/clauses/insinfo.json`（`{編號: "data/clauses/insinfo/P741.pdf"}`，沒有官網條款的商品，加上官網條款抓不下來的富邦投資型 19 張，F88）。同一個資料夾的 `{編號}-cost.pdf` 是「保險商品成本分析」附件（F89），不進索引，`compare-fields.json` 的 `doc: "cost"` 直接用這個路徑。附件是 Word 的 38 份是轉檔：LibreOffice `--headless --convert-to pdf`，先在它的設定檔把新細明體、標楷體換成本機有的中文字型（沒換的話中文會整片空白，轉完一定要看畫面），再用 `fetch_insinfo.py --publish-costs --converted <資料夾>` 放進來；只有公式、沒有比值表的不放。
 
 ### 3.10 條款資料 `data/clauses/clauses.json`、`data/clauses/quotes.json`（進 git；F68、F71）
 
@@ -217,7 +217,7 @@ CSV（全部有 `is_mock` bool 欄）：
 
 ### 3.11 比較表的值 `data/compare-fields.json`、`data/compare-quotes.json`（進 git；F76、F79）
 
-`node tools/extract_fields.mjs` 產生。投資型讀本機的條款與說明書 PDF（不進 git）；非投資型（F79）讀 `data/clauses/insinfo/` 的條款 PDF（進 git）與本機 `prospectus.db` 的 `insinfo_*` 表，沒有資料庫時沿用上次的值。不手改；條款改版或規則改了要重跑。
+`node tools/extract_fields.mjs` 產生。投資型讀本機的條款與說明書 PDF（不進 git），本機沒有條款的用 `data/clauses/insinfo/` 那一份（`clauseFile()`）；非投資型（F79）讀 `data/clauses/insinfo/` 的條款 PDF（進 git）與本機 `prospectus.db` 的 `insinfo_*` 表，沒有資料庫時沿用上次的值。不手改；條款改版或規則改了要重跑。
 
 ```
 { "_meta": { generated_by, products, clause_docs, prospectus_docs, counts, trad_products, trad_counts, conflicts: { 編號: [{ key, clause, clause_page, prospectus, prospectus_page }] } },
@@ -228,6 +228,7 @@ CSV（全部有 `is_mock` bool 欄）：
 - 非投資型（F79）：`doc: "registry"` 是觀測站的法定揭露，`sec` 是分頁號（成本分析等附件在第 1 頁），沒有 `page`；`find` 是那一個分頁裡要標亮的字（已編碼的文字片段，第一個是欄名），`docSrc()` 接成 `insinfo-links.json` 的網址＋`#:~:text=…`；`doc: "cost"`（F89）是觀測站附件「保險商品成本分析」PDF `data/clauses/insinfo/{編號}-cost.pdf`，`page` 是第幾頁；`basis: "absent_in_full_clause"` 在非投資型是完整條款裡沒有這一項給付或選擇權，沒有 `page`，`compare-quotes.json` 也沒有這一格。
 - `av_ratio.cells`：`[{ label: "0%", values: [{ year, av 帳戶價值, cv 解約金, paid 累計已繳保費 }] }]`，只有說明書印的情境，年度 1、3、5、10；`cond` 是範例的年齡、性別、保費。
 - `plans`（A／B 型）、`pay`（依繳費次數）用在解約費率不是單一逐年表的商品。
+- `funds`（F88）：連結投資標的的種類，`display` 用「・」連接，只有「共同基金、ETF、全委帳戶、債券、結構型商品、其他（詳見批註條款）」這幾種；`detail` 的「另有」是暫放用的貨幣帳戶，「投資標的清單」是批註條款名稱。`coverage`：投資型只有 `real-data.js` 沒填時才有，是條款封面的給付項目；`code`：富邦、凱基等印在頁首或封面的商品代碼。
 - `data/compare-quotes.json`：`{ 編號: { 欄位 key: { doc, page, excerpt, hl, sub? } } }`，格式同 `quotes.json`；`sub` 是小格的位置：解約費率 `y1`–`y10`、帳戶價值比 `情境|年`（例如 `0%|5`）（F80）；「未提供」又沒有字可以指的沒有 `hl`，畫面不放連結，每個值都有一段（「未提供」除外）；觀測站的是 `{ doc: "registry", sec, excerpt }`。
 
 ### 3.12 條款檢索 `data/rag/`（進 git；F81）

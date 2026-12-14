@@ -191,6 +191,8 @@
     { name: "富邦人壽外幣計價真豐利變額年金保險", was: 4, now: 5 },   // 說明書附表一：依保費金額 5%、4%、3%、2%
     { name: "法商法國巴黎人壽繽紛人生變額萬能壽險", was: 1.5, now: 3 },   // 條款附表：依保費金額 3%、2.76%、2.52%、2.25%、2.04%、1.8%、1.5%
   ];
+  // 幣別：銀行上架清單沒有幣別欄，爬蟲記成台幣；商品名稱就寫著美元（記成台幣時「匯兌處理」會變成不適用）。
+  const CUR = [{ name: "神力盈多福利率變動型美元終身壽險(定額給付型)", was: "TWD", now: "USD" }];
   // 條款網址：爬蟲沒抓到，法巴官網有。2026-12-12 逐份打開，封面的商品全名都對得上。scripts/fetch_prospectus.py 也讀這一段（一行一張，格式不要改）。
   const SRC = {
     "法商法國巴黎人壽新年年富足外幣變額年金保險(乙型)": "https://life.cardif.com.tw/documents/418719/462100/XAN0079_Provision.pdf",
@@ -225,6 +227,11 @@
       if (p.fees && p.fees.front === a) p.fees.front = b;
       p.cons = (p.cons || []).map((x) => (x === "前置費用 " + a ? "前置費用 " + b : x));
       done.push({ id: p.id, field: "front_fee", was: f.was, now: f.now });
+    }
+    for (const f of CUR) {
+      const p = byName.get(f.name);
+      if (!p || p.cur !== f.was) continue;
+      p.cur = f.now; done.push({ id: p.id, field: "cur", was: f.was, now: f.now });
     }
     for (const [n, url] of Object.entries(SRC)) {
       const p = byName.get(n);

@@ -113,7 +113,8 @@ export function registryFind(key, sec, f, html) {
     const v = tds.slice(i + 1).find((l, k) => k % 4 === 3 && l.length && !NONE.test(l.join(""))); return [...body(tds[i]), ...(v ? body(v) : [])];
   }
   if (key !== "pay_term" && key !== "coverage_end") return null;
-  const h = flat.indexOf("繳費期間"); if (h < 0 || flat[h + 1] !== "保險期間") return null;
+  const h = flat.indexOf("繳費期間"), file = h < 0 && key === "pay_term" && flat.find((x) => /解約金計算公式與說明$/.test(x)); if (file) return [enc(file)];   // 例表分頁是空的（法巴 P681）：值印在這個附件裡，標亮附件那一列
+  if (h < 0 || flat[h + 1] !== "保險期間") return null;
   const col = key === "pay_term" ? 0 : 1, seen = new Set(), out = [key === "pay_term" ? `${enc("繳費期間")},-${enc("保險期間")}` : `${enc("繳費期間")}-,${enc("保險期間")}`];
   for (let i = h + 7; i + 6 < flat.length && out.length < 9; i += 7) {   // 房貸壽險的保險期間有二十幾種：標前 8 種就找得到那一欄
     if (!/^第\d+年/.test(flat[i + 4] || "")) continue;

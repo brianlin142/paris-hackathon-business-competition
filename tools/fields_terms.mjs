@@ -1,6 +1,6 @@
 /* tools/fields_terms.mjs — 讀條款與商品說明書：保障、年金、投保規則、標的（F76；由 tools/extract_fields.mjs 呼叫）
  * 規則的寫法同 tools/fields_fees.mjs：讀不到或讀不確定回 null，不猜。 */
-import { num, N, CUR, CURS, trim0, comma, money, NOT_OFFERED, mainCur, pick, pcts, range, feeAmounts, feeTable, docCurrency } from "./fields_fees.mjs";
+import { num, N, CUR, CURS, trim0, comma, money, NOT_OFFERED, mainCur, pick, pcts, range, feeAmounts, feeTable, docCurrency, illustrationTables, scenarioHeads } from "./fields_fees.mjs";
 
 const isVA = (p) => /年金/.test(p.sub);
 const isLife = (p) => !isVA(p);
@@ -42,10 +42,10 @@ export function deathType(doc, p) {
 export function deathFloor(doc, p) {
   const d = deathTypes(doc, p); if (!d) return null;
   // 最低比率表（12 張都一樣）：條款有印才放
-  const r = doc.find(/三十歲以下(?:者)?[:：]?(?:百分之一百九十|190%)/), detail = [];
-  if (r) { const rows = [...doc.t.slice(Math.max(0, r.a - 60), r.b + 420).matchAll(/在?(?:(滿十五足歲)?[^,。:]{0,12}?([一二三四五六七八九十]+)歲以上,?)?(?:([一二三四五六七八九十]+)歲以下)?者?[:：]?(?:百分之([一二三四五六七八九十百零]+)|(\d{3})%)/g)].map((m) => [m[2] ? num(m[2]) : null, m[3] ? num(m[3]) : null, m[4] ? num(m[4]) : +m[5]]);
-    const ok = rows.length === 7 && rows[0][1] === 30 && rows.every((x, i) => !i || x[2] < rows[i - 1][2]) && rows[6][2] === 100;
-    if (ok) detail.push(["最低比率", rows.map(([lo, hi, v]) => `${lo == null ? `${hi} 歲以下` : hi == null ? `${lo} 歲以上` : `${lo}–${hi} 歲`} ${v}%`).join("、")]); }
+  const r = doc.find(/(?:三十|30)歲(?:以下)?者?[:：為]?(?:百分之一百九十|190%)/), detail = [];
+  if (r) { const rows = [...doc.t.slice(Math.max(0, r.a - 60), r.b + 560).matchAll(/在?(?:(滿十五足歲)?[^,。:]{0,12}?([一二三四五六七八九十]+|\d{2})歲以上[,、]?)?(?:([一二三四五六七八九十]+|\d{2})歲(以下)?)?者?[:：為]?(?:百分之([一二三四五六七八九十百零]+)|(\d{3})%)/g)].map((m) => [m[2] ? num(m[2]) : m[3] && !m[4] ? num(m[3]) : null, m[3] ? num(m[3]) : null, m[5] ? num(m[5]) : +m[6]]).filter((x) => x[2] >= 100);   // 後面的「百分之零點六」是加值回饋金
+    const ok = (rows.length === 7 && rows[6][2] === 100 || rows.length === 6 && rows[5][1] && rows[5][2] === 102) && rows[0][1] === 30 && rows.every((x, i) => !i || x[2] < rows[i - 1][2]);   // 台壽 P652 只到 75 歲，六級
+    if (ok) detail.push(["最低比率", rows.map(([lo, hi, v]) => `${lo == null ? `${hi} 歲以下` : hi == null ? `${lo} 歲以上` : lo === hi ? `${lo} 歲` : `${lo}–${hi} 歲`} ${v}%`).join("、")]); }
   return { a: d.a, b: d.b, v: d.types.map((x) => x.items), display: perType(d.types, (x) => x.items.join("・")), detail };
 }
 export function corridorMode(doc, p) {
@@ -53,7 +53,9 @@ export function corridorMode(doc, p) {
   const raise = doc.find(/應在一定數值以上,未達一定數值以上者,將變更基本保額使其符合一定數值/), pay = doc.find(/應在一定數值以上,始得繳交該次保險費/), chg = doc.find(/應在一定數值以上,始得變更基本保額/), keep = d.types.some((x) => x.ratio);
   const at = doc.find(/門檻保額:係指/), hit = raise || pay || chg;
   const gate = raise ? "繳費時調高保額" : pay ? "繳費時檢查" : chg ? "變更保額時檢查" : null;
-  if (at && d.types.some((x) => x.ratio)) return null;   // 法巴 P527：門檻保額只在投保、繳費、提領時重算，跟「持續」不同，另外看
+  if (at && d.types.some((x) => x.ratio)) {   // 法巴 P446、P447、P527：門檻保額只在投保、繳費、提領（、變更保額）時重算，跟「持續」不同
+    const m = doc.find(/門檻保額:係指要保人投保、每次繳納保險費(、申請變更基本保額)?或部分提領時,[^。]*。/); return m && { a: m.a, b: m.b, v: !!m.m[1], display: `繳費、提領${m.m[1] ? "、變更保額" : ""}時重算` };
+  }
   if (!keep && !gate) return null;
   const s = keep ? { a: d.a, b: d.b } : { a: hit.a, b: hit.b };
   return { ...s, v: null, display: perType(d.types, (x) => (x.ratio ? "持續" : gate || "條款未載明")) };
@@ -69,7 +71,7 @@ export function withdrawalSa(doc, p) {
   if ((m = doc.find(/基本保額:係指各期已繳納的保險費總額扣除所有部分提領帳戶金額之餘額,乘上要保人於要保書中所指定之百分比或倍數。/)) && doc.find(/部分提領後之基本保額將依第.{1,5}條第一款約定重新計算/)) return { a: m.a, b: m.b, v: "重算", display: "保額依「已繳−提領」重算" };
   if ((m = doc.find(/要保人申請部分提領時,本公司將自動調整本契約基本保額,其方式如下:|部分提領時,本公司將自動調整本契約基本保額,其方式如下:/))) {
     const s = doc.t.slice(m.b, m.b + 420); if (!/^一、若申請當時基本保額大於或等於申請當時保單帳戶價值時,則調整後基本保額為申請當時基本保額扣除申請減少金額之餘額/.test(s)) return null;
-    const no = s.match(/若要保人投保(.)型者,要保人申請部分提領時,本契約之基本保額不受影響|(乙)型適用:若要保人申請部分提領者,本契約之基本保額不受影響/), n = no && (no[1] || no[2]) + "型", e = doc.find(/申請當時保單帳戶價值扣除申請減少金額之餘額。/, m.b);
+    const no = s.match(/若要保人投保(.)型者,要保人申請部分提領時,本契約之基本保額不受影響|(乙)型適用:若要保人申請部分提領者,本契約之基本保額不受影響/), pre = doc.t.slice(Math.max(0, m.a - 60), m.a).match(/若要保人投保(.)型者,要保人申請部分提領時,本契約之基本保額不受影響/), n = no ? (no[1] || no[2]) + "型" : pre ? pre[1] + "型" : null, e = doc.find(/申請當時保單帳戶價值扣除申請減少金額之餘額。/, m.b);
     return { a: m.a, b: e ? e.b : m.b, v: ["等額", n], display: n ? d.types.map((x) => `${x.name} ${x.name === n ? "不影響" : "保額等額扣減"}`).join("／") : "保額等額扣減" };
   }
   const keep = doc.find(/(?:本契約之)?基本保額不受影響/);
@@ -105,6 +107,11 @@ export function gmdbFee(doc, p) {
   if (c) {
     const raw = doc.raw(c.a, c.a + 260).replace(/\s+/g, ""), ms = [...raw.matchAll(/(5?5?\d\d)~(\d)?(\d)?/g)], m = raw.match(/55~59(0\.\d{4})%(0\.\d{4})%/) || raw.match(/55~5(0\.\d{4})%(0\.\d{4})%9/) || raw.match(/55~59?(0\.\d{4})%?(0\.\d{4})%/);
     return m && { a: c.a, b: c.a + 150, v: [+m[1], +m[2]], value: +m[1], display: `55–59 歲男 ${m[1]}%／月（撥回型）`, detail: [["撥回型 55–59 歲", `男 ${m[1]}%／女 ${m[2]}%`]], _ms: ms.length };
+  }
+  const fb = doc.find(/身故保證費用係指[^。]*。依條款約定之保單帳戶價值乘以下列費率:單位:萬分之一年齡((?:\d{2}~\d{2}){4,}(?:\d{2})?)男((?:\d+\.\d){4,})女((?:\d+\.\d){4,})/);   // 富邦 P576、P582：橫式表，每月萬分之幾
+  if (fb) {
+    const ages = fb.m[1].match(/\d{2}(?:~\d{2})?/g), m = fb.m[2].match(/\d+\.\d/g).map(Number), f = fb.m[3].match(/\d+\.\d/g).map(Number), i = ages.indexOf("50~54"), pc = (x) => trim0(x / 100); if (ages.length !== m.length || m.length !== f.length || i < 0 || m.some((x, k) => x <= f[k])) return null;
+    return { a: fb.a, b: fb.b, v: [ages, m, f], value: m[i] / 100, display: `50–54 歲男 ${pc(m[i])}%／月`, detail: ages.map((a, k) => [`${a.replace("~", "–")} 歲`, `男 ${pc(m[k])}%／女 ${pc(f[k])}%`]) };
   }
   const tables = []; let cur = null, gap = 0;
   for (const [n, pi, li] of doc.seg) {
@@ -143,10 +150,15 @@ export function annuityAge(doc, p) {
 export function annuityGuarantee(doc, p) {
   if (!isVA(p)) return null;
   const list = (s) => [...new Set((s.match(new RegExp(`(${N})(?=年|、|或|,|及|和)`, "g")) || []).map(num))].filter((x) => x >= 5 && x <= 30);
-  const a = doc.find(new RegExp(`保證期間」?(?:[^。]{0,20}?)(?:可選擇為?|為|分為|可選擇)((?:${N}年?[、或,及]?)+年)`)) , b = doc.find(/本公司保證給付年金之期間。(?:該期間為|本契約「保證期間」(?:可選擇|為)|(?:若要保人於投保時選擇分期給付者,應另選擇|要保人於投保時得選擇)「保證期間」為)([^。]{2,30})。/), c = doc.find(/年金保證期間[:：]?[^。]{0,30}(?:可選擇|分為|為)((?:\d+[、或年,及]*)+年)/);
+  const a = doc.find(new RegExp(`保證期間」?(?:[^。]{0,20}?)(?:可選擇為?|為|分為|可選擇)((?:${N}年?[、或,及]?)+年)`)) , b = doc.find(/本公司保證給付年金之期間。(?:該期間(?:可選擇)?為|本契約「保證期間」(?:可選擇|為)|(?:若要保人於投保時選擇分期給付者,應另選擇|要保人於投保時得選擇)「保證期間」為)([^。]{2,30})。/), c = doc.find(/年金保證期間[:：]?[^。]{0,30}(?:可選擇|分為|為)((?:\d+[、或年,及]*)+年)/);
   const tw = doc.find(/年金給付開始[日時]*被保險人保險年齡保證期間21~90((?:5、10、15或20)年)91~95((?:5、10或15)年)/) || doc.find(/年金給付開始日時被保險人保險年齡保證期間21~90((?:5、10、15或20)年)91~95((?:5、10或15)年)/);   // 台壽附表：依年金開始的年齡
   if (tw) return { a: tw.a, b: tw.b, v: [5, 10, 15, 20], value: null, display: "5／10／15／20 年", detail: [["21–90 歲開始", "5／10／15／20 年"], ["91–95 歲開始", "5／10／15 年"]] };
-  const h = b || c || doc.find(/本公司保證給付年金之期間。可選擇((?:\d+[、或]?)+年)/) || (doc.kind === "clause" && a); if (!h) return null;
+  const by = doc.find(/保證期間年金給付開始時被保險人保險年齡保證期間((?:\d{2}~\d{2}\d{1,2}(?:[、或]\d{1,2})*年)+)/);   // 台壽 P646、P647 附表五
+  if (by) {
+    const rows = [...by.m[1].matchAll(/(\d{2})~(\d{2})(\d{1,2}(?:[、或]\d{1,2})*)年/g)].map((m) => [+m[1], +m[2], m[3].match(/\d+/g).map(Number)]); if (rows.some((r, i) => i && r[0] !== rows[i - 1][1] + 1)) return null;
+    const ys = rows[0][2]; return { a: by.a, b: by.b, v: rows, value: null, display: `${ys.join("／")} 年`, detail: rows.map(([x, y, l]) => [`${x}–${y} 歲開始`, `${l.join("／")} 年`]) };
+  }
+  const h = b || c || doc.find(/本公司保證給付年金之期間。可選擇((?:\d+[、或]?)+年)/) || doc.find(/本公司保證給付年金之期間。當年金給付方式選擇分期給付時,保證期間可選擇((?:\d+[、或]?)+年)/) || (doc.kind === "clause" && a); if (!h) return null;
   const ys = list(h.m[1]).sort((x, y) => x - y); if (!ys.length) return null;
   const lim = doc.find(/年齡(?:\+|加計?|與)保證期間[^。]{0,16}不得超過[^。]{0,12}?(\d+|一百一?十?)歲/);
   return { a: h.a, b: h.b, v: ys, value: null, display: `${ys.join("／")} 年${ys.length === 1 ? "（固定）" : ""}`, detail: lim ? [["年齡限制", `開始年齡＋保證期間 ≤ ${num(lim.m[1])} 歲`]] : [] };
@@ -154,19 +166,30 @@ export function annuityGuarantee(doc, p) {
 export function annuityCap(doc, p) {
   if (!isVA(p)) return null;
   const h = doc.find(/每?(期|年)?(?:領取之)?(?:年領)?年金金額若低於([^。]{2,60}?)時,本公司改依/); if (!h) return null;
-  const top = doc.find(/年金累積期間屆滿日之保單帳戶價值如(?:已逾|高於)(?:年領年金給付金額)?([^。]{2,60}?)所需之金額時/, h.b, h.b + 900); if (!top) return null;
+  const top = doc.find(/年金累積期間屆滿日之保單帳戶價值如?(?:已逾|高於)(?:年領年金給付金額)?([^。]{2,60}?)所需之(?:金額|保單帳戶價值)時/, h.b, h.b + 900);
+  if (!top) {   // 富邦：只有下限（v null：另一份文件印了上限時用那一份）
+    const x = !/附表|附件|標準/.test(h.m[2]) && feeAmounts(h.m[2]); if (!x || !x.length) return null; const y = pick(x, p), per = h.m[1] === "期" ? "每期" : "每年", eq = /等值/.test(h.m[2]) ? " 等值" : "";
+    return { a: h.a, b: h.b, v: null, value: null, display: `${per} ≥ ${money(...y)}${eq}`, detail: [...(x.length > 1 ? [["各幣別", x.map((z) => money(...z)).join("、")]] : []), ["低於下限", "改一次給付"]] };
+  }
   let lo = h.m[2], hi = top.m[1], unit = h.m[1] === "期" ? "每期" : "每年", tail = null;
   const amt = (s) => { const back = s.match(new RegExp(`^(${N})(${CURS})`)), m = back ? [0, back[2], back[1]] : s.match(new RegExp(`(${CURS})(${N})元`)); return m && { cur: CUR[m[1]], n: num(m[2]), eq: /等值/.test(s) }; };
   let L = amt(lo), H = amt(hi);
   if (/附表|附件|標準/.test(lo + hi)) {   // 凱基附表四、國泰附件二：金額列在後面的表
     const t = doc.find(/年金給付金額之限制:約定外幣((?:美元|歐元|澳幣|日圓|人民幣|港幣|紐幣|英鎊|加幣|南非幣)+)最低年領年金金額\(外幣\/元\)(\d{1,3}(?:,\d{3})*)最高年領年金金額\(外幣\/元\)(\d{1,3}(?:,\d{3})*)/, top.b)
-      || doc.find(/本契約計價貨幣(新臺幣|美元)最低年金金額標準\(元\)(\d{1,3}(?:,\d{3})*)最高年金金額標準\(元\)(\d{1,3}(?:,\d{3})*)/, top.b);
+      || doc.find(/本契約計價貨幣(新臺幣|美元|澳幣)最低年金金額標準\(元\)(\d{1,3}(?:,\d{3})*)最高年金金額標準\(元\)(\d{1,3}(?:,\d{3})*)/, top.b);
+    const two = !t && doc.find(/本契約計價貨幣美元澳幣最低年金金額標準\(元\)(\d{3})(\d{3})最高年金金額標準\(元\)(\d{2},\d{3})(\d{2},\d{3})/, top.b);   // 國泰 P568：兩種幣別並列
+    if (two) { const [a, b, c, d] = two.m.slice(1).map(num); return { a: two.a, b: two.b, v: [a, b, c, d], value: null, display: `每年 ≥ ${money("USD", a)}／年 ≤ ${money("USD", c)}`, detail: [["各幣別", `${money("USD", a)}–${money("USD", c)}、${money("AUD", b)}–${money("AUD", d)}`], ["低於下限", "改一次給付"], ["超過上限", "超出部分退還要保人"]] }; }
     if (!t || !CUR[t.m[1]]) return null;
     L = { cur: CUR[t.m[1]], n: num(t.m[2]) }; H = { cur: CUR[t.m[1]], n: num(t.m[3]) }; unit = "每年"; tail = t;
   }
   if (!L || !H || !(L.n > 0) || !(H.n > L.n)) return null;
   const say = (x) => `${money(x.cur, x.n)}${x.eq ? " 等值" : ""}`;
-  return { a: (tail || h).a, b: (tail || top).b, v: [unit, L.cur, L.n, H.n], value: null, display: `${unit} ≥ ${say(L)}／年 ≤ ${say(H)}`, detail: [["低於下限", "改一次給付"], ["超過上限", "超出部分退還要保人"]] };
+  return { a: (tail || h).a, b: (tail || top).b, v: [unit, L.cur, L.n, H.n], value: null, display: `${unit} ≥ ${say(L)}／年 ≤ ${say(H)}`, detail: [...annuityByCur(lo, hi, unit), ["低於下限", "改一次給付"], ["超過上限", "超出部分退還要保人"]] };
+}
+/** 台壽 P668：「美元二百元或澳幣二百四十元或人民幣一千元」，每種約定外幣各有門檻 */
+function annuityByCur(lo, hi, unit) {
+  const a = feeAmounts(lo), b = feeAmounts(hi); if (a.length < 2 || a.length !== b.length || a.some((x, i) => x[0] !== b[i][0])) return [];
+  return [["各幣別", a.map((x, i) => `${unit} ≥ ${money(...x)}／年 ≤ ${money(...b[i])}`).join("、")]];
 }
 export function annuityAdjust(doc, p) {
   if (!isVA(p)) return null;
@@ -182,26 +205,32 @@ export function annuityRemainder(doc, p) {
   if (/貼現至給付日,按約定一次給付/.test(s)) return { a: h.a, b: h.b, v: "貼現", display: "貼現一次給付", detail: [["貼現率", "計算年金金額時的預定利率"], ...detail] };
   const two = doc.find(/得依以下二種方式擇一受領:一、繼續按期受領年金金額,直至保證期間屆滿。二、申請提前一次受領[^。]*。/), by = doc.find(/身故受益人對於未支領(?:之)?年金餘額亦?得申請提前給付|若身故受益人申請提前給付,則本公司將未支領年金餘額,貼現一次給付/), x = two || by;
   if (x) return { a: x.a, b: x.b, v: "可選", display: "可選（繼續領／提前一次領）", detail: [["提前領貼現率", "年金預定利率"], ...detail] };
-  return /依約定給付/.test(s) ? { a: h.a, b: h.b, v: null, display: "繼續給付", detail } : null;   // v null：另一份文件寫得更清楚時用那一份
+  return /依約定給付|約定分期給付予/.test(s) ? { a: h.a, b: h.b, v: null, display: "繼續給付", detail } : null;   // v null：另一份文件寫得更清楚時用那一份
 }
 export function annuityMaxAge(doc, p) {
   if (!isVA(p)) return null;
-  const h = doc.find(/最高給付年齡以被保險人(?:之)?(?:保險)?年齡(?:到達|達|屆滿)(一一○|一百一十|一百零五|一百|\d{2,3})歲/); if (!h) return null;
+  const h = doc.find(/最高給付年齡以被保險人(?:之)?(?:保險)?年齡(?:到達|達|屆滿)(一一○|一百一?十|一百零五|一百|\d{2,3})歲/); if (!h) return null;
   const n = num(h.m[1].replace("一一○", "110")); return n >= 90 ? { a: h.a, b: h.b, v: n, value: n, display: `${n} 歲` } : null;
 }
 export function annuityFreq(doc, p) {
   if (!isVA(p)) return null;
   let h;
   if ((h = doc.find(/分期給付,分為((?:(?:年|半年|季|月)給付[、及]?)+)[一二三四]種/))) { const v = ["年", "半年", "季", "月"].filter((x) => new RegExp(`(?:^|[、及付])${x}給付`).test(h.m[1])); return { a: h.a, b: h.b, v, display: v.join("／") }; }
-  if ((h = doc.find(/(?:年金)?(?:給付(?:方式|週期|頻率)|分期給付)[:：(]?[^。]{0,20}?((?:(?:按)?(?:每?年|每?半年|每?季|每?月)給?付?[、/或及]?){2,4})/))) { const v = ["年", "半年", "季", "月"].filter((x) => h.m[1].replace(/半年/g, "#").includes(x === "半年" ? "#" : x)); return { a: h.a, b: h.b, v, display: v.join("／") }; }
+  if ((h = doc.find(/(?<!配息)(?:年金)?(?:給付(?:方式|週期|頻率)|分期給付)[:：(]?[^。]{0,20}?((?:(?:按)?(?:每?年|每?半年|每?季|每?月)給?付?[、/或及]?){2,4})/))) { const v = ["年", "半年", "季", "月"].filter((x) => h.m[1].replace(/半年/g, "#").includes(x === "半年" ? "#" : x)); return { a: h.a, b: h.b, v, display: v.join("／") }; }
   if ((h = doc.find(/\(二\)每年分期給付|計算每年給付年金金額|每年給付定額年金|選擇[^。]{0,20}每年給付/))) return { a: h.a, b: h.b, v: ["年"], display: "年" };
   return null;
 }
 
-// ---------- 共通：保險期間、借款、加值給付 ----------
+// ---------- 共通：給付項目、保險期間、借款、加值給付 ----------
+/** 封面的「給付項目:…」。只讀 real-data.js 沒有填的商品（法巴 P436…P517） */
+export function coverage(doc, p) {
+  if (p.coverage && p.coverage !== "—") return null;
+  const h = doc.find(/給付項目:((?:[^。,:、]{2,26}、)+[^。,:、]{2,12}?)(?=本商品|備查文號)/, 0, 1200); return h && { a: h.a, b: h.b, v: h.m[1], value: null, display: h.m[1] };
+}
 export function coverageEnd(doc, p) {
   if (isVA(p)) return null;
-  const A = "(一百一十[一二]?|一百零?[一二三四五六七八九]?|[七八九]十[一二三四五六七八九]?|\\d{2,3})";
+  const run = doc.find(/滿期保險金的給付】第.{1,4}條本契約於[^。]{0,60}投資標的運用期屆滿時/); if (run) return { a: run.a, b: run.b, v: "運用期", value: null, display: "至投資標的運用期屆滿" };   // 台壽 P667
+  const A = "(一百一?十[一二]?|一百零?[一二三四五六七八九]?|[七八九]十[一二三四五六七八九]?|\\d{2,3})";
   const h = doc.find(new RegExp(`滿期日:係指被保險人(?:之)?(?:保險)?年齡(到達|屆滿|達)${A}歲`)) || doc.find(new RegExp(`(?:保險)?年齡(到達|屆滿|達)${A}歲(?:之保單週年日|當年度[^。]{0,12}|之日)?(?:仍|時仍|且仍)生存`)) || doc.find(new RegExp(`(屆滿|到達|達)${A}歲仍生存者`));
   if (!h) return null; const n = num(h.m[2]); if (!(n >= 70 && n <= 112)) return null;
   const pay = doc.find(/(?:祝壽|滿期)保險金的(?:申領|給付)[^。]{0,120}(?:按|依)[^。]{0,120}。/);
@@ -248,7 +277,7 @@ const dot = (s) => { const [i, f] = s.split("點"); return f ? +`${num(i) || 0}.
 /** 累積型可不可以轉成撥回型（只有 P409、P410 有這項約定） */
 export function accountRule(doc, p) {
   if (!isVA(p)) return null;
-  const h = doc.find(/投資帳戶類型變更開始日:係指/); if (!h) { const x = doc.find(/年金累積期間:係指/); return x && { a: x.a, b: x.b, v: 0, absent: true }; }
+  const h = doc.find(/投資帳戶類型變更開始日:係指/); if (!h) return null;   // 限制類：文件沒提到就是「條款未載明」
   const m = doc.find(new RegExp(`保險年齡${AGE}歲\\(含\\)後,但不得超過被保險人保險年齡達${AGE}歲之保單週年日`), h.b, h.b + 300); return m && { a: h.a, b: m.b, v: [num(m.m[1]), num(m.m[2])], display: `${num(m.m[1])} 歲起可選撥回型`, detail: [["累積型轉撥回型", `${num(m.m[1])}–${num(m.m[2])} 歲`]] };
 }
 
@@ -264,8 +293,13 @@ const cell = (h, v, value, display, detail = []) => ({ a: h.a, b: h.b, v, value,
 export function premiumTerms(doc, p) {
   const r = { pay: null, first: null, topup: null, age: null, cap: null };
   const F = (re, a, b) => doc.find(re, a, b);
-  if (doc.kind === "clause") return p.co === "taiwanlife" ? taiwanTerms(doc, r) : r;
   let h, m;
+  if (doc.kind === "clause") {
+    if (p.co === "taiwanlife") return taiwanTerms(doc, r);
+    if (p.co === "cardif" && (h = F(/保險費:係指要保人於本契約投保時所繳付之躉繳保險費。/))) { r.pay = cell(h, "躉繳", null, "躉繳"); r.topup = cell(h, "不可", null, "不可"); }   // P497 沒有說明書
+    if (p.co === "fubon" && (h = F(/「不定期保險費」:係指要保人於本契約年金給付開始日前三十日止之有效期間內,以書面申請經本公司同意所繳交之保險費/))) r.topup = cell(h, null, null, "可（須經公司同意）");   // P578、P586 沒有說明書
+    return r;
+  }
   if (p.co === "cardif") {
     const s0 = F(/保險費交付原則、限制及不交付之效果/); if (!s0) return r;
     if ((h = F(new RegExp(`本保險之保險費交付方式限躉繳,所繳保險費最低限制為(新臺幣|美元)(${N})元,最高為(新臺幣|美元)(${N})元`)))) {
@@ -275,9 +309,18 @@ export function premiumTerms(doc, p) {
     else if ((h = F(/定期保險費交付期間為(.)年,/, s0.a, s0.a + 90))) r.pay = cell(h, h.m[1], null, `定期 ${num(h.m[1])} 年＋不定期`);
     else if ((h = F(/月繳交付保險費/, s0.a, s0.a + 90))) r.pay = cell(h, "月繳", null, "月繳");
     else if ((h = F(/得月繳和年繳交付保險費,亦得於首次投資配置日後不定期繳付保險費/, s0.a, s0.a + 130))) r.pay = cell(h, "月年", null, "月繳／年繳＋不定期");
+    if ((h = F(/得依要保書所載之繳費方式\(月繳、季繳、半年繳或年繳\)交付目標保險費,亦得於首次投資配置日後申請不定期繳付超額保險費/, s0.a, s0.a + 160))) r.pay = cell(h, "目標＋超額", null, "年／半年／季／月繳＋超額");
+    if ((h = F(new RegExp(`分期保險費交付期間為(.)年,分期交付保險費時,每期最低保險費為(新臺幣|美元)(${N})元整?(之等值約定外幣)?;要保人[^。]{0,20}得不定期交付保險費,每次最低交付金額為(新臺幣|美元)(${N})元整?(之等值約定外幣)?`), s0.a, s0.a + 200))) {
+      const g = h.m, say = (c, n, eq) => money(fcur(c), num(n)) + (eq ? " 等值" : "");
+      r.pay = cell(h, g[1], null, `定期 ${num(g[1])} 年＋不定期`); r.first = cell(h, num(g[3]), num(g[3]), `每期 ${say(g[2], g[3], g[4])}`); r.topup = cell(h, num(g[6]), num(g[6]), `每次 ≥ ${say(g[5], g[6], g[7])}`); return r;
+    }
+    if ((h = F(new RegExp(`每月繳交之最低保險費為(新臺幣|美元)(${N})元`), s0.a, s0.a + 700))) r.first = cell(h, num(h.m[2]), num(h.m[2]), `每月 ${money(fcur(h.m[1]), num(h.m[2]))}`);
+    if ((h = F(new RegExp(`目標保險費:單位:元幣別繳別((?:${FC})+)下限月繳([\\d,]+)季繳([\\d,]+)半年繳([\\d,]+)年繳([\\d,]+)上限`)))) {   // P446、P447：各繳別的下限
+      const t = [2, 3, 4, 5].map((i) => curTable(h.m[1], h.m[i])); if (t.every(Boolean)) { const y = pick(t[3], p); r.first = cell(h, t, y[1], `目標每年 ${money(...y)}`, [...["月繳", "季繳", "半年繳"].map((k, i) => [k, money(...pick(t[i], p))]), ...each(t[3])]); }
+    }
     const T = `((?:${FC})+)下限((?:\\d{1,3}(?:,\\d{3})*)+)`;
     if ((h = F(new RegExp(`新契約保險費下限:單位:元幣別${T}`)))) { const t = curTable(h.m[1], h.m[2]); if (t) { const x = pick(t, p); r.first = cell(h, t, x[1], money(...x), each(t)); } }
-    if ((h = F(new RegExp(`單筆增額保險費下限:單位:元幣別${T}`)))) { const t = curTable(h.m[1], h.m[2]); if (t) { const x = pick(t, p); r.topup = cell(h, t, x[1], `每次 ≥ ${money(...x)}`, each(t)); } }
+    if ((h = F(new RegExp(`單筆(?:增額|超額)保險費下限:單位:元幣別${T}`)))) { const t = curTable(h.m[1], h.m[2]); if (t) { const x = pick(t, p); r.topup = cell(h, t, x[1], `每次 ≥ ${money(...x)}`, each(t)); } }
     if ((h = F(new RegExp(`單位:元幣別((?:${FC})+)定期保險費下限([\\d,]+)定期保險費上限[\\d,]+增額保險費下限([\\d,]+)當期`)))) { const a = curTable(h.m[1], h.m[2]), b = curTable(h.m[1], h.m[3]); if (a && b) { r.first = cell(h, a, pick(a, p)[1], `定期 ${money(...pick(a, p))}`, each(a)); r.topup = cell(h, b, pick(b, p)[1], `每次 ≥ ${money(...pick(b, p))}`, each(b)); } }
     if (!r.first && (h = F(/(?:交付首次投資配置金額時|交付保險費時),[^。]*。/))) {
       const t = h.m[0], A = `(新臺幣|美元)(${N})元整?(之等值約定外幣)?`, say = (x, i) => money(fcur(x[i]), num(x[i + 1])) + (x[i + 2] ? " 等值" : "");
@@ -296,7 +339,8 @@ export function premiumTerms(doc, p) {
     const lim = F(/(?:所繳保險費|保險費)限制(?:\((萬美元|美元|新臺幣萬元|新臺幣)\))?[:：]/); if (!lim) return r;
     const end = lim.b + 700, unit = lim.m[1] || "", cur = /美元/.test(unit) ? "USD" : /新臺幣/.test(unit) ? "TWD" : null, k = /萬/.test(unit) ? 1e4 : 1;
     const set = (q, c, n, pre = "", more = []) => { r.first = cell(q, [c, n], n, pre + money(c, n), more); };
-    if ((h = F(new RegExp(`(?:最低限制為|最低為|第一次保險費:?(?:\\(以10美元為單位\\))?最低限制為|月繳保險費最低限制為)(新臺幣)?([\\d.,]+(?:萬|千)?)(美元|元)?[,;]最高(?:以|為)(新臺幣)?([\\d.,]+萬?)(美元|元)?`), lim.b, lim.b + 160))) {
+    if ((h = F(new RegExp(`最低限制為([\\d,]+)美元\\/([\\d,]+)澳幣,最高以([\\d,]+萬)美元\\/澳幣為上限`), lim.b, lim.b + 160))) { const am = [["USD", num(h.m[1])], ["AUD", num(h.m[2])]]; r.first = cell(h, am, am[0][1], money(...am[0]), [...each(am), ["最高", `USD／AUD ${h.m[3]}`]]); }
+    else if ((h = F(new RegExp(`(?:最低限制為|最低為|第一次保險費:?(?:\\(以10美元為單位\\))?最低限制為|月繳保險費最低限制為)(新臺幣)?([\\d.,]+(?:萬|千)?)(美元|元)?[,;]最高(?:以|為)(新臺幣)?([\\d.,]+萬?)(美元|元)?`), lim.b, lim.b + 160))) {
       const c = h.m[1] ? "TWD" : "USD", n = /千$/.test(h.m[2]) ? num(h.m[2].slice(0, -1)) * 1e3 : num(h.m[2]), month = /月繳保險費/.test(doc.t.slice(h.a - 6, h.b)); if (n > 0) set(h, c, n, month ? "每月 " : "", [["最高", money(c, num(h.m[5]))]]);
     } else if ((h = F(/投保年齡\(歲\)1[58]足~30[^下]{0,40}下限([\d.]+)上限/, lim.b, lim.b + 160)) && cur && k > 1) { const s = h.m[1]; if (/^(?:\d\.\d|30)$/.test(s)) set(h, cur, num(s) * k); else r.first = null; if (!r.first) { const y = h.m[1].match(/^(\d\.\d)/); if (y) set(h, cur, +y[1] * k); } }
     else if ((h = F(/彈性繳費別不定期保險費第一次(?:最低)?([\d,]+萬)/, lim.b, end)) && cur) { const g = F(/定期保險費第一次\(含\)以後\(僅限月繳\)(?:最低)?(\d{1,3}(?:,\d{3})*)(?=\(|美元|最高)/, lim.b, end); r.first = cell(h, num(h.m[1]), num(h.m[1]), `彈性 ${money(cur, num(h.m[1]))}${g ? `／月繳 ${money(cur, num(g.m[1]))}` : ""}`); }
@@ -305,6 +349,8 @@ export function premiumTerms(doc, p) {
     // 追加
     const t1 = F(new RegExp(`第二次\\(含\\)以後(?:每次繳交之)?保險費(?:第二次\\(含\\)以後每次繳交之保險費金額)?:?(?:\\(以10美元為單位\\))?不得低於(新臺幣)?([\\d,]+萬?)(美元|元)`), lim.b, end), t2 = F(/彈性繳費別不定期保險費第一次(?:最低)?[\d,]+萬(?:美元|元)?第二次\(含\)以後(?:最低)?(\d{1,3}(?:,\d{3})*)/, lim.b, end);
     if (t1) { const c = t1.m[1] ? "TWD" : "USD"; r.topup = cell(t1, num(t1.m[2]), num(t1.m[2]), `每次 ≥ ${money(c, num(t1.m[2]))}`); }
+    else if ((h = F(/每次所繳交之超額保險費,不得低於新臺幣([\d,]+)元\(若採銀行轉帳者則為([\d,]+)元\)/, lim.b, lim.b + 1500))) r.topup = cell(h, num(h.m[1]), num(h.m[1]), `每次 ≥ ${money("TWD", num(h.m[1]))}`, [["銀行轉帳", `每次 ≥ ${money("TWD", num(h.m[2]))}`]]);
+    else if ((h = F(/本險為定期繳型商品,無法繳交超額保險費/))) r.topup = cell(h, "不可", null, "不可");
     else if (t2 && cur) r.topup = cell(t2, num(t2.m[1]), num(t2.m[1]), `每次 ≥ ${money(cur, num(t2.m[1]))}`);
     else if (!r.topup && w && (/躉繳/.test(w.m[1]) || w.m[3])) r.topup = cell(w, "不可", null, "不可");
     return r;
@@ -312,19 +358,29 @@ export function premiumTerms(doc, p) {
   if (p.co === "kgi") {
     if ((h = F(/投保年齡[:：](?:保險年齡)?(\d+)~(\d+)歲/))) r.age = cell(h, [+h.m[1], +h.m[2]], +h.m[2], `${h.m[1]}–${h.m[2]} 歲`);
     else if ((h = F(/投保年齡\/投保限額[:：](?:單位[:：](?:新臺幣\(元\)|美元))?投保年齡投保限額(?:丙型[:：](\d+)足歲~(\d+)歲丁型[:：](\d+)足歲~(\d+)歲|(\d+)足歲~(\d+)歲)/))) { const g = h.m; r.age = g[5] ? cell(h, [+g[5], +g[6]], +g[6], `${g[5]}–${g[6]} 歲`) : cell(h, g.slice(1, 5).map(Number), Math.max(+g[2], +g[4]), `${Math.min(+g[1], +g[3])}–${Math.max(+g[2], +g[4])} 歲`, [["丙型", `${g[1]}–${g[2]} 歲`], ["丁型", `${g[3]}–${g[4]} 歲`]]); }
+    else if ((h = F(/投保年齡\/投保限額[:：]投保年齡最高投保限額(\d+)足歲~(\d+)歲/))) r.age = cell(h, [+h.m[1], +h.m[2]], +h.m[2], `${h.m[1]}–${h.m[2]} 歲`);
+    else if ((h = F(/投保年齡\/投保限額[:：]單位[:：]新臺幣\(元\)投保年齡投保限額甲型[:：](\d+)足歲~(\d+)歲乙型[:：](\d+)足歲~(\d+)歲/))) { const g = h.m.slice(1, 5).map(Number); r.age = cell(h, g, Math.max(g[1], g[3]), `甲型 ${g[0]}–${g[1]} 歲／乙型 ${g[2]}–${g[3]} 歲`); }
     const pw = F(/\d\.繳別[:：]((?:躉繳|年繳、半年繳、季繳及月繳|月繳))。/), lim = F(/保費限制[:：]/); if (!lim) return r; const end = lim.b + 900;
     const amt = (q, i) => { const s = q.m[i], x = s.match(new RegExp(`^(新臺幣)?(${N})(千)?(美元|元)$`)); return x && [x[4] === "美元" ? "USD" : "TWD", num(x[2]) * (x[3] ? 1e3 : 1)]; }, A = `((?:新臺幣)?${N}千?(?:美元|元))`;
     if ((h = F(new RegExp(`(?:躉繳目標保險費:|目標保險費:(?:躉繳,)?)最低為?${A}`), lim.b, end))) { const x = amt(h, 1); r.first = cell(h, x, x[1], `目標 ${money(...x)}`); }
     else if ((h = F(new RegExp(`最低年繳化目標保險費為${A}`), lim.a, end))) { const x = amt(h, 1); r.first = cell(h, x, x[1], `目標每年 ${money(...x)}`); }
+    else if ((h = F(/目標保險費:最低年繳化不得低於本公司規定之下限,最高年繳化目標保險費為新臺幣(\d+萬)元/, lim.a, end))) r.first = cell(h, null, null, "依公司規定", [["最高", `目標每年 ${money("TWD", num(h.m[1]))}`]]);   // P634
+    if ((h = F(/\(定期\/不定期\)超額保險費\(新契約首期不適用\):[^一-龥]?須繳足第一年保單年度目標保險費/, lim.a, end))) r.topup = cell(h, null, null, "可（先繳足第 1 年目標保費）");
     const no = F(/(?:除經本公司催告或要保人申請復效時,依保單條款約定辦理外,不受理超額保險費|本商品不接受超額保險費\(惟要保人申請復效始可繳交超額保險費)/, lim.b, end);
-    const un = F(new RegExp(`不定期超額保險費須先繳足第一保單年度目標保險費,始得以書面申請繳付超額保險費。最低每次為${A}`), lim.b, end + 400) || F(new RegExp(`不定期超額保險費(?:的限制)?:(?:須先繳足第一保單年度目標保險費,)?每次最低(?:為)?${A}`), lim.b, end) || F(new RegExp(`不定期超額保險費[^。]{0,60}?每次最低(?:金額)?(?:為)?${A}`), lim.b, end), fx = F(new RegExp(`。定期超額保險費須先繳足第一保單年度目標保險費,始得以書面申請繳付超額保險費。最低每期為${A}`), lim.b, end + 400) || F(new RegExp(`[^不]定期超額保險費(?:的限制)?:(?:須先繳足第一保單年度目標保險費,)?每[次期]最低(?:為)?${A}`), lim.b, end);
+    const un = F(new RegExp(`不定期超額保險費須先繳足第一保單年度目標保險費,始得以書面申請繳付超額保險費。最低每次為${A}`), lim.b, end + 400) || F(new RegExp(`不定期超額保險費(?:的限制)?:(?:須先繳足第一保單年度目標保險費,)?每次最低(?:為)?${A}`), lim.b, end) || F(new RegExp(`不定期超額保險費[^。]{0,60}?每次最低(?:金額)?(?:為)?${A}`), lim.b, end), fx = F(new RegExp(`(?<!不)定期超額保險費須先繳足第一保單年度目標保險費,始得以書面申請繳付超額保險費。最低每期為${A}`), lim.b, end + 700) || F(new RegExp(`[^不]定期超額保險費(?:的限制)?(?::|\\(限月繳\\))(?:限月繳,)?(?:須先繳足第一保單年度目標保險費,)?每[次期]最低(?:為)?${A}`), lim.b, end);
     if (no) r.topup = cell(no, "不可", null, "不可", [["例外", "催告補繳或申請復效"]]);
     else if (un) { const x = amt(un, 1), y = fx && amt(fx, 1); r.topup = cell(un, [x, y], x[1], `每次 ≥ ${money(...x)}`, [["不定期超額", `每次 ≥ ${money(...x)}`], ...(y ? [["定期超額", `每次 ≥ ${money(...y)}`]] : [])]); }
     if (pw) r.pay = cell(pw, pw.m[1], null, (/躉繳/.test(pw.m[1]) ? "躉繳" : pw.m[1].replace(/、半年繳、季繳及月繳/, "／半年／季／月繳").replace("年繳／", "年／")) + (r.topup && r.topup.v !== "不可" ? (/躉繳/.test(pw.m[1]) ? "目標＋超額" : "＋超額") : ""));
     return r;
   }
   if (p.co === "fubon") {
-    const s0 = F(/保險費交付原則及限制[:：]/), lump = F(/本保險商品為躉繳繳費之投資型保險商品/); if (lump) r.pay = cell(lump, "躉繳", null, "躉繳"); if (!s0) return r; const end = s0.b + 900;
+    const s0 = F(/保險費交付原則及限制[:：]/), lump = F(/本保險商品為躉繳繳費之投資型保險商品/); if (lump) r.pay = cell(lump, "躉繳", null, "躉繳");
+    const top = F(/最低保險費(?:幣別|新臺幣\(元\))被保險人投保年齡(?:最低保險費)?U[A-Z]{2}AU[A-Z]{2}B(?:美元)?未滿15足歲[^歲]{0,30}15足歲~(\d+)歲/); if (top) r.age = cell(top, [0, +top.m[1]], +top.m[1], `≤ ${top.m[1]} 歲`, [["分級", `未滿 15 足歲、15 足歲–${top.m[1]} 歲，最低保費不同`]]);
+    const only = F(/本商品為躉繳,且保單帳戶管理費之計算/), fst1 = F(new RegExp(`所繳保費原則及限制:\\(1\\)首次繳費不得低於(新臺幣)?(${N})(美元|元),最高不得超過(?:新臺幣)?(${N})(?:美元|元)`));   // P576、P582
+    if (only && !lump) r.pay = cell(only, "躉繳", null, "躉繳");
+    if (!s0 && (only || lump)) r.topup = cell(only || lump, "不可", null, "不可");
+    if (fst1) { const c = fst1.m[1] ? "TWD" : "USD"; r.first = cell(fst1, num(fst1.m[2]), num(fst1.m[2]), money(c, num(fst1.m[2])), [["最高", money(c, num(fst1.m[4]))]]); }
+    if (!s0) return r; const end = s0.b + 900;
     const mult = (s) => { const back = [...s.matchAll(new RegExp(`(${N})(${FC})`, "g"))].map((x) => [fcur(x[2]), num(x[1])]); if (back.length) return back; const t = s.match(new RegExp(`新臺幣(${N})元`)); return t ? [["TWD", num(t[1])]] : []; };
     const per = F(/每次繳費金額(?:依保單幣別)?不得低於((?:[^,。]|,(?=\d{3}))+)(?:,|。)/, s0.b, end), fst = F(/首期保(?:險)?費(?:依保單幣別)?不得低於([^。]+?)。/, s0.b, end), one = F(new RegExp(`保險費不得低於新臺幣(${N})元,最高不得超過新臺幣(${N})元`), s0.b, end), tb = F(/保險費:新臺幣\(元\)最低保險費([\d,]+萬?)元最高保險費([\d,]+萬?)元/, s0.b, end), ag = F(/最低保險費新臺幣\(元\)被保險人投保年齡最低保險費U[A-Z]{2}AU[A-Z]{2}B未滿15足歲(\d+萬)元(\d+萬)元15足歲~(\d+)歲(\d+萬)元/, s0.b, end);
     const tgt = F(/每期最低目標保險費新臺幣\(元\)被保險人投保年齡每期最低目標保險費年繳半年繳季繳月繳未滿15足歲(\d{1,3},\d{3})-+15足歲以上(\d{1,3},\d{3})/, s0.b, end), ov = F(/每次繳交之不定期超額保險費不得低於新臺幣([\d,]+)元/, s0.b, end), cap = F(/同一保單年度所繳之超額保險費累計最高不超過該年度所繳目標保險費之(\d+)倍/, s0.b, end), usd = F(/幣別最低保險費每次繳交之保費上限美元(\d+萬)美元/, s0.b, end), tw = F(/最低保險費幣別被保險人投保年齡U[A-Z]{2}AU[A-Z]{2}B美元未滿15足歲([\d,]+)美元([\d,]+)美元15足歲~(\d+)歲([\d,]+)美元/, s0.b, end);
@@ -355,6 +411,9 @@ function taiwanTerms(doc, r) {
     const c = fcur(h.m[1]), n = num(h.m[3]); r.first = cell(h, n, n, money(c, n), [["最高", money(c, num(h.m[4].replace(/^(\d+)\.(\d)億$/, (_, x, y) => String((+x * 10 + +y) * 1e7))))]]);
     const t = F(/第一期(?:之後|以後)(?:所繳交之)?保險費下限\(元\)([\d,]+萬?)/, h.b, h.b + 200); if (t) r.topup = cell(t, num(t.m[1]), num(t.m[1]), `每次 ≥ ${money(c, num(t.m[1]))}`);
   } else if ((h = F(/最高金額不得高於(美元|新臺幣)([\d,]+萬?)元;最低金額不得低於(?:美元|新臺幣)([\d,]+萬?)元/))) { const c = fcur(h.m[1]); r.first = cell(h, num(h.m[3]), num(h.m[3]), money(c, num(h.m[3])), [["最高", money(c, num(h.m[2]))]]); }
+  // 條款只寫「不得超過本公司網站公佈之上、下限範圍」：照寫，不寫成沒載明
+  else if ((h = F(/(?:每次交付之保險費|交付之保險費|且)金額不得超過本公司網站公佈之上、下限範圍/, d ? d.a : 0))) { r.first = cell(h, null, null, "依公司網站公告"); if (!r.topup && d && !d.m[3]) r.topup = cell(h, null, null, "可（金額依公司網站公告）"); }
+  if (!r.pay && (h = F(/超額保險費得以(定期或不定期|不定期)方式繳交,要保人應先繳足[^。]*。/))) { r.pay = cell(h, h.m[1], null, "定期（目標）＋超額"); r.topup = cell(h, null, null, "可（先繳足目標保費）"); }
   return r;
 }
 export const payTerm = (d, p) => premiumTerms(d, p).pay, minAmount = (d, p) => premiumTerms(d, p).first, topup = (d, p) => premiumTerms(d, p).topup, issueAge = (d, p) => premiumTerms(d, p).age;
@@ -393,7 +452,14 @@ export function saRule(doc, p) {
   }
   if ((h = doc.find(/最高為(躉繳目標|躉繳|年繳化目標)保險費之(\d+)倍/))) {   // 凱基：各年齡最低比率＋最高倍數
     const s = doc.t.slice(h.b, h.b + 700), m = s.match(/15足?歲~30歲31歲~40歲41歲~50歲新契約基本保額≧(\d+)%≧(\d+)%≧(\d+)%/); if (!m) return null;
+    // 凱基 P596、P598：乙型看「基本保額＋目標保費」，戊型只看基本保額，兩張表分開印
+    const two = s.match(/^.{0,60}?(.)型:被保險人當時之保險年齡15足?歲~30歲31歲~40歲41歲~50歲新契約基本保額\+新契約目標保險費≧(\d+)%≧(\d+)%≧(\d+)%新契約目標保險費.*?51歲~60歲61歲~7\d歲(?:--)?新契約基本保額\+新契約目標保險費≧(\d+)%.*?(.)型:被保險人當時之保險年齡15足?歲~30歲/);
+    if (/新契約基本保額\+新契約目標保險費≧/.test(s) && !two) return null;
     const q = s.match(/51歲~60歲61歲~6\d歲(?:--)?新契約基本保額≧(\d+)%≧(\d+)%/);
+    if (two) {
+      const lo = two.slice(2, 6).map((x) => +x / 100 - 1), hi = [m[1], m[2], m[3], q && q[1]].map((x) => +x / 100), ages = ["15–30 歲", "31–40 歲", "41–50 歲", "51–60 歲"], say = (x) => `目標保費×${trim0(x)} 起`;
+      return { a: h.a, b: h.b + m.index + m[0].length, v: [+h.m[2], ...lo, ...hi], value: null, display: `${two[1]}型 ${say(lo[2])}／${two[6]}型 ${say(hi[2])}，最高 ${h.m[2]} 倍（41–50 歲）`, detail: [...ages.map((k, i) => [`${two[1]}型 ${k}`, `保額＋目標保費 ≥ ${two[i + 2]}%`]), ...ages.filter((_, i) => hi[i]).map((k, i) => [`${two[6]}型 ${k}`, `≥ ${trim0(hi[i] * 100)}%`]), ["最高", `目標保費的 ${h.m[2]} 倍`]] };
+    }
     return { a: h.a, b: h.b + m.index + m[0].length, v: [+h.m[2], ...m.slice(1, 4).map(Number)], value: +m[3] / 100, display: `目標保費×${trim0(m[3] / 100)} 起，最高 ${h.m[2]} 倍（41–50 歲）`, detail: [["15–30 歲", `≥ ${m[1]}%`], ["31–40 歲", `≥ ${m[2]}%`], ["41–50 歲", `≥ ${m[3]}%`], ...(q ? [["51–60 歲", `≥ ${q[1]}%`]] : []), ["最高", `目標保費的 ${h.m[2]} 倍`]] };
   }
   if ((h = doc.find(/保額倍數表年齡男性女性年齡男性女性最低倍數最高倍數/))) {   // 凱基 P605：逐歲的最低、最高倍數
@@ -418,18 +484,90 @@ export function currencies(doc, p) {
 /** 範例停效年齡：說明書印出「報酬率 X% 時，N 歲停止效力」的最差情境；甲型、乙型範例各一組 */
 export function lapseAge(doc, p) {
   if (isVA(p) || doc.kind !== "prospectus") return null;
-  const hs = doc.all(/在假設投資報酬率([+-]?\d+)%的情形下,此保單將於被保險人(?:到達)?(\d+)歲時,因保單帳戶價值不足/); if (!hs.length) return null;
+  const hs = doc.all(/在假設投資報酬率([+-]?\d+)%的情形下,此保單將於被保險人(?:到達)?(\d+)歲時,因保單帳戶價值不足/); if (!hs.length) return lapseInTable(doc);
   const sets = []; for (const h of hs) { const r = +h.m[1], last = sets[sets.length - 1]; if (!last || r >= last[last.length - 1].r) sets.push([]); sets[sets.length - 1].push({ r, age: +h.m[2], h }); }   // 報酬率由高到低；又變高就是下一組範例
   const kind = (s) => { const t = doc.t.slice(Math.max(0, s[0].h.a - 6000), s[0].h.a), m = [...t.matchAll(/(甲|乙)型範例/g)].pop(); return m ? m[1] + "型" : null; }, ks = sets.map(kind);
   if (sets.length > 2 || ks.some((k) => !k) || new Set(ks).size !== ks.length) return null;
   const sg = (r) => (r > 0 ? "+" : r < 0 ? "−" : "") + Math.abs(r) + "%", low = sets.map((s) => s[s.length - 1]), f = low[0]; if (!(f.r < 0)) return null;
   return { a: f.h.a, b: f.h.b, v: sets.map((s) => s.map((x) => [x.r, x.age])), value: f.age, display: `${sg(f.r)}：${low.map((x, i) => `${ks[i]} ${x.age} 歲`).join("／")}停效`, detail: sets.flatMap((s, i) => s.map((x) => [`${ks[i]} ${sg(x.r)}`, `${x.age} 歲停效`])) };
 }
+/** 法巴：範例情境表只印第 1–5、10、20、30…年，停效的情境整排印「停效」。只知道「到那一歲已停效」，不推算是哪一年 */
+function lapseInTable(doc) {
+  for (const t of illustrationTables(doc)) {
+    const hs = scenarioHeads(t.head), n = t.rows.get(1).length, w = (n - 2) / hs.length | 0, ys = [...t.rows.keys()], run = (r) => { let k = 0; while (r[r.length - 1 - k] === "停效") k++; return k / w; };
+    if (hs.length < 3 || new Set(hs).size !== hs.length || !(hs[hs.length - 1] < 0)) continue;
+    const seen = hs.map((h, i) => { const y = ys.find((k) => run(t.rows.get(k)) >= hs.length - i); return y && { h, y, age: +t.rows.get(y)[1], prev: ys[ys.indexOf(y) - 1] }; }).filter(Boolean), z = seen[seen.length - 1]; if (!z || z.h !== hs[hs.length - 1]) continue;
+    const seg = doc.seg.find(([k, pi, li]) => k > t.a && new RegExp(`^\\s*${z.y}\\s+${z.age}\\s.*停效`).test(doc.pages[pi].split("\n")[li])); if (!seg) return null;
+    const type = ([...doc.t.slice(Math.max(0, t.a - 2500), t.a).matchAll(/([甲乙丙])型/g)].pop() || [])[1], sg = (r) => (r > 0 ? "+" : r < 0 ? "−" : "") + Math.abs(r) + "%";
+    return { a: seg[0], b: seg[0] + doc.pages[seg[1]].split("\n")[seg[2]].replace(/\s+/g, "").length, v: seen.map((x) => [x.h, x.age]), value: null, display: `${sg(z.h)}：${type ? type + "型 " : ""}${z.age} 歲已停效`,
+      detail: seen.slice().reverse().map((x) => [sg(x.h), `第 ${x.prev} 年（${x.age - (x.y - x.prev)} 歲）有效，第 ${x.y} 年（${x.age} 歲）已停效`]) };
+  }
+  return null;
+}
+/** 富邦每頁頁首的「商品代號:VAUF」（其他公司的代碼在條款檔名，js/compare-core.js codeOf） */
+export function productCode(doc, p) {
+  if (p.co !== "fubon") return null; const re = /商品代[號碼][:：]([A-Z]{3,4}(?:\/[A-Z]{3,4})?)(?![A-Z])/;
+  for (let i = 0; i < Math.min(3, doc.pages.length); i++) { const ls = doc.pages[i].split("\n"), li = ls.findIndex((l) => re.test(l.replace(/\s+/g, ""))); if (li < 0) continue;
+    const v = ls[li].replace(/\s+/g, "").match(re)[1], s = doc.seg.find((x) => x[1] === i); return s && { a: s[0], b: s[0] + 1, v, value: v, display: v, at: { page: i + 1, excerpt: ls[li].replace(/\s+/g, " ").trim() } }; }
+  return null;
+}
 /** 收益分配與撥回怎麼給：條款列出的選項（現金、再投入、停泊帳戶） */
 export function payout(doc) {
-  const cash = doc.find(/當次收益分配金額以匯款方式給付予要保人|以現金給付方式匯入要保人|約定以現金給付者|現金收益者\(指投資標的名稱有標明配息或撥現之投資標的\):本公司於該收益實際分配日起算十五日內主動給付|主動給付(?:之|並|予)/);
-  const again = doc.find(/再購原(?:收益分配或撥回資產之)?投資標的|二、非現金收益者:本公司應將分配之收益[^。]{0,60}投入該投資標的|若非現金者,[^。]{0,60}按下列方式處理|二、投資標的單位數:本公司應於實際分配日[^。]{0,40}配置於同一投資標的/);
-  const park = doc.find(/投資配置於配息停泊標的|「配置於同幣別停泊帳戶」|投入(?:該投資標的相同幣別之)?(?:「[^」]{0,20})?(?:資金)?停泊帳戶|配置於同投資標的幣別之專屬帳戶/);
-  const on = [[cash, "現金"], [again, "再投入"], [park, "停泊帳戶"]].filter((x) => x[0]); if (!cash || on.length < 2) return null;   // 只認出一種時可能是漏讀，不寫
-  const h = cash; return { a: h.a, b: h.b, v: null, _v: on.map((x) => x[1]), value: null, display: on.map((x) => x[1]).join("／") };
+  const cash = doc.find(/當次收益分配金額以匯款方式給付予要保人|以現金(?:給付)?方式匯入要保人|約定以現金給付者|現金收益者\(指投資標的名稱有標明配息或撥現之投資標的\):本公司於該收益實際分配日起算十五日內主動給付|主動給付(?:之|並|予)|要保人得選擇將收益分配以現金給付|所約定以匯款方式給付之條件時(?=,本契約用以配置當次提減)/);
+  const again = doc.find(/再購原(?:收益分配或撥回資產之)?投資標的|二、非現金收益者:本公司應將分配之收益[^。]{0,60}投入該投資標的|若非現金者,[^。]{0,60}按下列方式處理|累積單位數:?本公司應於該實際分配日,依[^。]{0,60}換算單位數|二、收益投資機制:當次收益分配金額|將分配之收益於該收益實際分配日投入該(?:指數股票型基金|共同基金|投資標的)|二、投資標的單位數:本公司應於實際分配日[^。]{0,40}配置於同一投資標的/);
+  const park = doc.find(/投資配置於配息停泊標的|「配置於同幣別停泊帳戶」|投入(?:該投資標的相同幣別之|本公司|美元之)?(?:「[^」]{0,20})?(?:資金)?停泊帳戶|配置於同投資標的幣別之專屬帳戶|配置於與該?投資標的計價幣別相同之停泊帳戶/);
+  const move = doc.find(/轉入(?:與其所購買結構型商品相同幣別之)?貨幣帳戶或共同基金/), coin = doc.find(/配置於[^。、:]{2,14}貨幣帳戶:?本公司應於該實際分配日|貨幣帳戶:係指[^。]{0,90}本契約用以配置當次提減\(撥回\)投資資產金額/);   // 法巴 P404、P480、P497；凱基 P604、P634；法巴 P409、P410
+  const on = [[cash, "現金"], [again, "再投入"], [park, "停泊帳戶"], [move, "貨幣帳戶或基金"], [coin, "貨幣帳戶"]].filter((x) => x[0]); const only = cash && on.length === 1 && doc.find(/當次收益分配金額併入保單帳戶價值中尚未投入投資標的之未投資金額/); if (!cash || (on.length < 2 && !only)) return null;   // 只認出一種時可能是漏讀，不寫
+  const h = cash, rider = doc.kind === "prospectus" && doc.find(/申請本批註條款並指定現金提解再投入原投資之全委標的/), kinds = ["現金", "再投入", "停泊帳戶", "貨幣帳戶或基金", "貨幣帳戶"].filter((k) => on.some((x) => x[1] === k) || (rider && k === "再投入"));   // 富邦：再投入寫在說明書後面附的批註條款，保單條款本文沒有，這時以說明書為準
+  return { a: h.a, b: h.b, v: rider ? kinds : null, _v: kinds, value: null, display: kinds.join("／"), ...(rider ? { detail: [["再投入", "申請「全委標的現金提解金額之再投入批註條款」，自己選比例"]] } : {}) };
+}
+
+/** 連結投資標的的種類。各家叫法不同，統一成五種：共同基金、ETF（指數股票型、主動式交易所交易基金）、全委帳戶（投資帳戶、委託投資帳戶、全權委託管理帳戶）、債券、結構型商品。
+ *  只認文件列出來的投資標的；費用表的通用文字（「共同基金：由投資機構收取」）不算，因為沒有連結的種類也會印。貨幣帳戶、停泊帳戶是暫放用的，放在明細。清單寫在另外的批註條款、看不出種類時照寫「詳見批註條款」 */
+const FUND_KINDS = ["共同基金", "ETF", "全委帳戶", "債券", "結構型商品"];
+export function funds(doc, p) {
+  const out = (h, b, has, o = {}) => {
+    const kinds = FUND_KINDS.filter((k) => has.includes(k)), list = kinds.concat(o.more ? ["其他（詳見批註條款）"] : []); if (!list.length) return null;
+    const notes = [...new Set(o.notes || [])];
+    return { a: h.a, b, v: o.weak ? null : list, value: null, display: list.join("・"), detail: [...(o.detail || []), ...(notes.length ? [["投資標的清單", notes.join("、")]] : [])] };
+  };
+  const last = (re) => doc.all(re).pop() || null;
+  if (p.co === "cardif") {
+    if (doc.kind !== "clause") return null;
+    const h = last(/附表[二三]投資標的表/); if (!h) return null; const e = doc.find(/計價幣別投資標的是否|一、發行條件/, h.b, h.b + 900), b = e ? e.a : h.b + 160, s = doc.t.slice(h.b, b), has = [];
+    if (/共同基金/.test(s)) has.push("共同基金"); if (/指數股票型基金/.test(s)) has.push("ETF"); if (/投資帳戶/.test(s)) has.push("全委帳戶"); if (/普通公司債/.test(s)) has.push("債券"); if (/結構型商品/.test(s)) has.push("結構型商品");
+    return out(h, b, has, { notes: [...s.matchAll(/「([^」]+批註條款[^」]*)」/g)].map((m) => m[1]), detail: /貨幣帳戶/.test(s) ? [["另有", "貨幣帳戶"]] : [] });
+  }
+  if (p.co === "cathay") {
+    const h = doc.find(/附件一?[:：]投資標的表/), general = (at) => { const s = doc.t.slice(h.b, at); return s.lastIndexOf("停泊標的(") <= s.lastIndexOf("一般投資標的"); }, CU = "(?=美元|新臺幣|澳幣|歐元|日圓|人民幣)";
+    const t = h && doc.all(new RegExp(`(?:委託投資帳戶|指數股票型|股票型|債券型|平衡型|組合型|多重資產型|貨幣市場型)(?:基金)?${CU}`), h.b)
+      .filter((x) => !/^貨幣/.test(x.m[0]) || general(x.a));   // 貨幣市場基金：列在「一般投資標的」才算，停泊標的不算
+    if (doc.kind === "clause") {
+      if (!t || !t.length) return null; const n = (re) => t.filter((x) => re.test(x.m[0])).length, a = n(/^委託/), e = n(/^指數/), f = t.length - a - e;
+      return out(t[0], t[0].b, [...(f ? ["共同基金"] : []), ...(e ? ["ETF"] : []), ...(a ? ["全委帳戶"] : [])]);   // 條款後面附好幾份批註條款，每份各有一張表，全部都算
+    }
+    const q = doc.find(/投資標的名稱如下表(?:一般投資標的名稱簡稱\(註\)國泰人壽委託)?/); if (!q) return null;   // P574、P575 的條款只寫「詳如批註條款」，要靠說明書的清單
+    const s = doc.t.slice(q.b, q.b + 9000).split(/投資機構如下表/)[0].split(/(?:配息|募集)停泊標的名稱/)[0];
+    return out(q, q.b, [...(/基金(?=\(|-|[A-Z]|國|$)/.test(s) ? ["共同基金"] : []), ...(/國泰人壽委託/.test(q.m[0] + s) ? ["全委帳戶"] : [])]);
+  }
+  if (p.co === "fubon") {
+    const h = doc.find(/(?:提供多檔|自由選擇多檔)([^。]{2,80}?)(?=作為投資標的|。)/); if (!h) return null; const s = h.m[1];
+    return out(h, h.b, [...(/精選基金/.test(s) ? ["共同基金"] : []), ...(/指數股票型基金|交易所交易基金/.test(s) ? ["ETF"] : []), ...(/全權委託投資帳戶/.test(s) ? ["全委帳戶"] : [])], { detail: /貨幣帳戶/.test(s) ? [["另有", "貨幣帳戶"]] : [] });
+  }
+  if (p.co === "kgi") {
+    if (doc.kind === "clause") {   // 附表一只寫清單在哪一份批註條款；說明書有完整的表時用說明書
+      const h = last(/附表一、投資標的一覽表/); if (!h) return null; const e = doc.find(/附表二、相關費用/, h.b), b = e ? Math.min(e.a, h.b + 260) : h.b + 160, s = doc.t.slice(h.b, b);
+      return out(h, b, [...(/一般投資標的/.test(s) ? ["共同基金"] : []), ...(/指數股票型基金/.test(s) ? ["ETF"] : []), ...(/全權委託管理帳戶|全委帳戶/.test(s) ? ["全委帳戶"] : [])], { weak: true, notes: [...s.matchAll(/詳如(凱基人壽[^。]+?批註條款(?:\([^)]+\))?)/g)].map((m) => m[1]) });
+    }
+    const f = doc.find(/開放式(?:股票|債券|固定收益|多重資產|平衡|指數|組合)型基金(?=無|\d|不超過)/), e = doc.find(/(?:開放式指數股票型基金|主動式交易所交易基金)(?=每月收取)/), a = doc.find(/全權委託管理帳戶(?=無[\d不每]|每月收取|投資標的名稱|\(單位)/), at = [f, e, a].filter(Boolean).sort((x, y) => x.a - y.a)[0];
+    return at ? out(at, at.b, [...(f ? ["共同基金"] : []), ...(e ? ["ETF"] : []), ...(a ? ["全委帳戶"] : [])]) : null;
+  }
+  if (p.co === "taiwanlife") {
+    if (doc.kind !== "clause") return null;
+    const h = last(/附表[四五六]:投資標的一覽表/); if (!h) return null; const s = doc.t.slice(h.b, h.b + 200), notes = [...s.matchAll(/(台灣人壽[^。:]{2,30}?批註條款)/g)].map((m) => m[1]), b = h.b + Math.min(180, notes.length ? s.lastIndexOf(notes[notes.length - 1]) + notes[notes.length - 1].length : 120);
+    const etf = doc.find(/投資標的:係指[^。]{0,80}區分為下列[一二三四]種標的:\(一\)指數股票型基金/); if (etf) return out(etf, etf.b, ["ETF"], { notes });
+    const only = /投資標的一覽表附表[^。]{0,4}之一:共同基金|^[^附]{0,200}附表六之一:共同基金/.test(s) || /^若投資標的為配息型基金/.test(s);
+    return out(h, b, [...(only ? ["共同基金"] : []), ...(/全權委託帳戶/.test(s) ? ["全委帳戶"] : []), ...(/國際債券/.test(s) ? ["債券"] : [])], { notes, more: notes.some((x) => !/全權委託帳戶|國際債券/.test(x)) });
+  }
+  return null;
 }

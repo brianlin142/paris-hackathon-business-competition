@@ -83,8 +83,8 @@
 | `data/prospectus/README.md` | 欄位說明、怎麼重建、每家公司覆蓋率、找不到的原因 | |
 | `data/prospectus/prospectus.json` | 給前端讀的索引 `{商品編號: {url, file, issue, filing, pages, status, note?, pageOf}}` | `status`：`ok`／`not_found`／`error`；`pageOf`：`{比較表欄位key: 說明書頁碼}` |
 | `data/prospectus/insinfo.json` | 觀測站索引：每個商品的代碼、狀態、核准日期、分頁、附件（F77） | `scripts/fetch_insinfo.py` 寫；格式見 `data/prospectus/README.md` |
-| `data/clauses/insinfo.json` | 觀測站條款 PDF 索引 `{商品編號: 路徑}`（F77） | `scripts/fetch_insinfo.py --publish-clauses` 寫；`js/api.js` `compareDocs` 與 `api/_agent/data.js` `docs()` 讀，傳給 `docs.registryPdf`；`tools/extract_fields.mjs` 也讀這些 PDF（F79） |
-| `data/clauses/insinfo/` | [整批] 沒有官網條款的商品的條款 PDF，`{商品編號}.pdf`，與「保險商品成本分析」附件 `{商品編號}-cost.pdf`（F89），來源是保險業公開資訊觀測站（F77） | 網站靜態提供，欄頭「開啟條款原文」直接開 |
+| `data/clauses/insinfo.json` | 觀測站條款 PDF 索引 `{商品編號: 路徑}`（F77） | `scripts/fetch_insinfo.py --publish-clauses` 寫；`js/api.js` `compareDocs` 與 `api/_agent/data.js` `docs()` 讀，傳給 `docs.registryPdf`；`tools/extract_fields.mjs` 也讀這些 PDF（F79；官網條款抓不下來的富邦投資型 19 張也用這裡的，F88） |
+| `data/clauses/insinfo/` | [整批] 沒有官網條款（或官網條款抓不下來，F88）的商品的條款 PDF，`{商品編號}.pdf`，與「保險商品成本分析」附件 `{商品編號}-cost.pdf`（F89），來源是保險業公開資訊觀測站（F77） | 網站靜態提供，欄頭「開啟條款原文」直接開 |
 | `data/prospectus/insinfo-links.json` | 觀測站商品頁連結 `{商品編號: 網址}`（F77） | `scripts/fetch_insinfo.py` 寫；`js/api.js`、`api/_agent/data.js` 讀，只印在觀測站網頁上的值連到那一個分頁（F89） |
 | `data/prospectus/field_keywords.json` | 比較表欄位 → 找頁碼的關鍵字 | 改了執行 `--build-only` 重算 `pageOf` |
 

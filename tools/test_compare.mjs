@@ -562,7 +562,7 @@ else {
   const J = JSON.stringify, raw = Object.fromEntries(RAW.products.map((p) => [p.id, p])), now = Object.fromEntries(X.products.map((p) => [p.id, p])), AP = globalThis.DATA_FIXES.apply;
   const di = FIXED.filter((f) => f.field === "distribution"), other = X.products.filter((p) => J(p) !== J(raw[p.id]) && !FIXED.some((f) => f.id === p.id));
   check("CP18 只動到更正名單上的商品；再套一次不會再改", !other.length && AP(X).length === 0, other.map((p) => p.id).join(","));
-  check("CP18 爬蟲自己修好、或值變成別的，就不再改", (() => { const d = JSON.parse(J(RAW)); d.products.forEach((p) => { if (p.premCharge != null) p.premCharge = 20; if (p.feat) p.feat.dist = true; if (!p.src) p.src = "https://example.com/x.pdf"; }); return AP(d).length === 0 && d.products.every((p) => p.premCharge == null || p.premCharge === 20); })());
+  check("CP18 爬蟲自己修好、或值變成別的，就不再改", (() => { const d = JSON.parse(J(RAW)); d.products.forEach((p) => { if (p.premCharge != null) p.premCharge = 20; if (p.feat) p.feat.dist = true; if (!p.src) p.src = "https://example.com/x.pdf"; if (/美元/.test(p.name)) p.cur = "USD"; }); return AP(d).length === 0 && d.products.every((p) => p.premCharge == null || p.premCharge === 20); })());
   check("CP18 沒有資料、欄位缺的不會壞掉", AP(null).length === 0 && AP({}).length === 0 && AP({ products: [{ name: "x" }] }).length === 0);
   if (di.length) {
     check("CP18 提解／撥回改成「有」的，條款原文都寫到提減或撥回", CL ? (() => { const q = JSON.parse(readFileSync(new URL("../data/clauses/quotes.json", import.meta.url), "utf8")); return di.every(({ id }) => q[id] && q[id].distribution && /提減|撥回|提解/.test(q[id].distribution.excerpt.split("\n").slice(1).join(""))); })() : true);
@@ -672,7 +672,7 @@ else {
   const tw = real(["P529", "P625", "P540", "P538"]), twc = (k, id) => row(tw, k).cells[id];
   check("CP24 畫面：沒提到的費用與限制是條款未載明，不退回爬蟲的「無」或 0；明寫的是無", twc("front_fee", "P529").missing && twc("gmdb_fee", "P540").display === "無（無此保證）" && twc("account_rule", "P538").missing && twc("front_fee", "P625").display === "無" && twc("bonus", "P529").display === "未提供" && !twc("bonus", "P529").missing);
   check("CP24 「未提供」排在有提供的後面（better: yes），跟「無」一樣算 0", row(tw, "bonus").best.join() === "P625");
-  check("CP24 法巴 P446：保費費用與加值給付依「累積繳費次數」分級，不寫成年度；幣別讀不到時不印 FX", (FD.P446.front_fee || {}).display === "目標 33%→0%（第 61 次繳費起）／超額 3%" && (FD.P446.bonus || {}).display === "目標保費第 61–120 次繳費給 3–33%" && FD.P515.coi.display === "2.01（約定外幣）" && !ents.some(([, o]) => Object.values(o).some((f) => /FX/.test(f.display))));
+  check("CP24 法巴 P446：保費費用與加值給付依「累積繳費次數」分級，不寫成年度；幣別讀不到時不印 FX", (FD.P446.front_fee || {}).display === "目標 33%→0%（第 61 次繳費起）／超額 3%" && (FD.P446.bonus || {}).display === "目標保費第 61–120 次繳費給 3–33%" && FD.P515.coi.display === "USD 2.01" && !ents.some(([, o]) => Object.values(o).some((f) => /\bFX\b/.test(f.display))));
   check("CP24 補上網址的 8 張法巴：條款與說明書都有，跟清單同一份", ["P436", "P437", "P446", "P447", "P514", "P515", "P516", "P517"].every((id) => CL[id].status === "ok" && CL[id].url === X.products.find((p) => p.id === id).src && PR[id].status === "ok" && FD[id]));
   const lo = row(real(["P625", "P529"]), "loan_ratio").cells;
   check("CP21 凱基 P625 借款成數（條款 30%、說明書 50%）：條款未載明，格子帶矛盾內容與查過的文件", lo.P625.missing && lo.P625.conflict.clause === "30%" && lo.P625.conflict.prospectus === "50%" && lo.P625.checked.join() === "商品條款,商品說明書" && lo.P529.value === 50);
@@ -718,7 +718,8 @@ else {
   {
     const { registryFind } = await import("./registry_pdf.mjs"), td = (...l) => l.map((x) => `<td class="tb3"> ${x} </td>`).join(""), d = (l) => l && l.map(decodeURIComponent);
     check("CP28 標亮的字：換行的格子用「第一列,最後一列」，連字號與逗號要編碼，找不到欄名回 null", d(registryFind("loading_rate", 7, {}, td("附加費用率最低及最高值", "<pre>男性：最高 2%\n女性：最高 3%</pre>"))).join("|") === "附加費用率最低及最高值|附加費用率最低及最高值-,男性：最高 2%,女性：最高 3%"
-      && registryFind("code", 1, {}, td("商品代碼", "A-1,2"))[1].endsWith("-,A%2D1%2C2") && registryFind("code", 1, {}, td("別的")) === null);
+      && registryFind("code", 1, {}, td("商品代碼", "A-1,2"))[1].endsWith("-,A%2D1%2C2") && registryFind("code", 1, {}, td("別的")) === null
+      && d(registryFind("pay_term", 5, {}, td("商品名稱", "甲", "解約金計算公式與說明", "a.docx"))).join() === "解約金計算公式與說明");
   }
   {
     const { pdfPlace } = await import("./registry_pdf.mjs"), at = (k, display, text) => pdfPlace("T1", k, { display }, { clause: { file: "x", pages: [text] } }, null, () => null, null);
@@ -794,6 +795,21 @@ else {
   check("CP27 只看差異時只算印出來的列；全部「條款未載明」的列不算", CC.sourceDocs(tb, only).every((d) => d.doc === "clause" && d.pages.length === 1) && CC.sourceDocs(tb, tb.groups.flatMap((g) => g.rows).filter((r) => Object.values(r.cells).every((c) => c.missing || c.na))).length === 0);
   const tr = CC.sourceDocs(CC.build(X.products, ["P682", "P711"], { meta: X.meta, docs })), reg = tr.find((d) => d.product === "P682" && d.doc === "registry"), cost = tr.find((d) => d.product === "P682" && d.doc === "cost"), shelf = tr.find((d) => d.product === "P682" && !d.doc);
   check("CP27 非投資型：補上公司全名、觀測站列出分頁、成本分析 PDF 自己一筆（F89）、上架清單寫出銀行", tr[0].title === "法商法國巴黎人壽鴻運滿億分紅終身保險(定期給付型)" && tr.find((d) => d.product === "P711").title.startsWith("凱基人壽恆給利") && cost && cost.name === "保險商品成本分析" && cost.title === tr[0].title && cost.url === "data/clauses/insinfo/P682-cost.pdf" && cost.pages.length && reg.parts.includes("預定附加費用率") && !reg.parts.includes("保險商品成本分析") && shelf.banks && shelf.name === "銀行官網上架清單", JSON.stringify(tr));
+}
+
+// ---------- CP29 重查「條款未載明」「不適用」（F88） ----------
+{
+  const FD = JSON.parse(readFileSync(resolve(ROOT, "data/compare-fields.json"), "utf8")), T = await import("./fields_terms.mjs"), R = await import("./fields_trad.mjs"), { Doc } = await import("./fields_fees.mjs"), d = (id, k) => (FD[id] && FD[id][k] || {}).display;
+  const inv = X.products.filter((p) => p.line === "inv" && FD[p.id]), KIND = ["共同基金", "ETF", "全委帳戶", "債券", "結構型商品", "其他（詳見批註條款）"];
+  check("CP29 連結投資標的：每張有文件的投資型都有值，只用這幾種寫法", inv.filter((p) => !d(p.id, "funds")).map((p) => p.id).join() === "P578,P586" && inv.every((p) => !d(p.id, "funds") || d(p.id, "funds").split("・").every((x) => KIND.includes(x))), inv.filter((p) => !d(p.id, "funds")).map((p) => p.id).join());
+  check("CP29 連結投資標的：條款後面附好幾張表時全部都算（P533、P571），停泊標的不算（P534）", d("P533", "funds") === "共同基金・全委帳戶" && d("P571", "funds") === "共同基金・全委帳戶" && d("P534", "funds") === "全委帳戶");
+  check("CP29 類全委撥回：凱基的「累積單位數」是再投入，富邦的再投入在批註條款", d("P606", "payout") === "現金／再投入／停泊帳戶" && d("P604", "payout") === "現金／再投入／貨幣帳戶" && d("P580", "payout") === "現金／再投入／停泊帳戶");
+  check("CP29 更正：配息頻率不是年金給付頻率、年金下限 3.2 萬日圓、免費提領次數、甲乙戊型分開寫", /JPY 3\.2萬/.test(JSON.stringify(FD.P581.annuity_cap.detail)) && !d("P404", "annuity_freq") && d("P581", "min_amount") === "USD 1萬" && /每年 4 次免費/.test(d("P551", "withdrawal")) && /乙型.*戊型/.test(d("P596", "sa_rule")) && /乙型.*戊型/.test(d("P596", "withdrawal_sa")), [d("P404", "annuity_freq"), d("P581", "min_amount"), d("P551", "withdrawal"), d("P596", "sa_rule"), d("P596", "withdrawal_sa")].join(" | "));
+  const doc = (t, k) => new Doc([t], k || "clause"), pay = (t) => (T.payout(doc(t)) || {}).display;
+  check("CP29 撥回：只認出一種給付方式時不寫，除非條款寫明其他情況併入保單帳戶價值", !pay("本公司應於該收益實際分配日起算十五日內主動給付之。") && pay("本公司應將當次收益分配金額以匯款方式給付予要保人;帳號錯誤時,將當次收益分配金額併入保單帳戶價值中尚未投入投資標的之未投資金額。") === "現金");
+  check("CP29 字形對錯的 PDF：換字前後長度一樣，位置才對得上", ["P689", "P698"].every((id) => { const t = "保單日數 當日數,即所終止 度繳保險費 式之用後的」額"; return R.unmisread(id, t) !== t && R.unmisread(id, t).length === t.length; }) && ["P689", "P698"].every((id) => Object.values(FD[id]).some((f) => f.doc === "clause")));
+  const p769 = X.products.find((p) => p.id === "P769"), tb = CC.build(X.products, ["P769", "P695"], { meta: X.meta, docs: { fields: FD } }), fx = row(tb, "fx_handling");
+  check("CP29 美元保單的匯兌處理不會寫「不適用」（P769 的幣別更正成美元）", p769.cur === "USD" && (!fx || !fx.cells.P769.na));
 }
 
 console.log(`\n${pass} 通過，${bad} 失敗`);

@@ -207,7 +207,7 @@
   /** 「條款未載明」：帶查過哪些文件；兩份文件寫的不一樣時帶兩邊的原文值與頁碼 */
   function missCell(c, key, unit) {
     const m = missingCell(unit, c.base), x = c.conflicts.find((y) => y.key === key);
-    m.checked = [((c.clause && c.clause.status !== "no_text") || (c.registryPdf && c.fields)) && "商品條款", c.pros && "商品說明書", c.registryPdf && c.fields && "保險業公開資訊觀測站"].filter(Boolean);
+    m.checked = [((c.clause && !["no_text", "not_pdf"].includes(c.clause.status)) || (c.registryPdf && c.fields)) && "商品條款", c.pros && "商品說明書", c.registryPdf && c.fields && c.p.line !== "inv" && "保險業公開資訊觀測站"].filter(Boolean);
     if (x) m.conflict = x;
     return m;
   }
@@ -270,16 +270,19 @@
   // 給付項目：各家叫法不同，先歸成同一種再看是不是每張都有；每張依法都有的（變額年金返還帳戶價值、壽險身故與完全失能…）不列
   const COVER = [[/保證(?:最低)?身故/, "保證身故"], [/身故|喪葬/, "身故"], [/完全失能/, "完全失能"], [/祝壽|滿期/, "祝壽"], [/帳戶價值之返還|返還保單帳戶價值/, "返還"], [/未支領/, "未支領"], [/^年金(?:給付)?$/, "年金"]];
   const COVER_STD = { va: ["身故", "返還", "未支領", "年金"], life: ["身故", "完全失能", "祝壽", "返還"] };
-  const coverItems = (p) => (blank(p.coverage) ? [] : String(p.coverage).split("、").map((x) => x.trim()).filter(Boolean).map((x) => [x, (COVER.find(([re]) => re.test(x)) || [0, x])[1]]));
-  function coverCommon(ps) {
-    const sets = ps.filter((p) => !blank(p.coverage)).map((p) => new Set(coverItems(p).map((x) => x[1]).concat(COVER_STD[invKind(p)] || [])));
+  /** 給付項目的文字：real-data.js 沒有填的投資型（法巴 12 張），用條款封面的「給付項目」 */
+  const coverText = (p, fields) => (blank(p.coverage) && fields && fields.coverage ? fields.coverage.display : p.coverage);
+  const coverItems = (text) => (blank(text) ? [] : String(text).split("、").map((x) => x.trim()).filter(Boolean).map((x) => [x, (COVER.find(([re]) => re.test(x)) || [0, x])[1]]));
+  function coverCommon(ps, fieldsOf) {
+    const sets = ps.map((p) => [p, coverText(p, fieldsOf(p.id))]).filter(([, t]) => !blank(t)).map(([p, t]) => new Set(coverItems(t).map((x) => x[1]).concat(COVER_STD[invKind(p)] || [])));
     return sets.length ? new Set([...sets[0]].filter((x) => sets.every((s) => s.has(x)))) : new Set();
   }
   function coverageCell(p, c) {
-    if (fieldOf(c, "coverage")) return fieldCell(c, "coverage");
-    if (blank(p.coverage) || (p.line === "inv" && !p.src)) return missCell(c, "coverage");
-    const own = [...new Set(coverItems(p).filter(([, k]) => !c.batch.common.has(k)).map((x) => x[0]))];
-    return Object.assign(textCell(own.join("、") || "無其他項目", c.base), { detail: [["完整給付項目", p.coverage]] });
+    const f = fieldOf(c, "coverage"), text = coverText(p, c.fields);
+    if (f && p.line !== "inv") return fieldCell(c, "coverage");
+    if (blank(text) || (p.line === "inv" && !p.src && !f)) return missCell(c, "coverage");
+    const own = [...new Set(coverItems(text).filter(([, k]) => !c.batch.common.has(k)).map((x) => x[0]))];
+    return Object.assign(textCell(own.join("、") || "無其他項目", f ? docSrc(c, f) : c.base), { detail: [["完整給付項目", text]] });
   }
   const yesCell = (b, text, src) => (b ? textCell(text, src) : null);
 
@@ -480,11 +483,13 @@
     const docs = opts.docs || {}, clauseOf = (id) => (docs.clauses && docs.clauses[id]) || null;
     const prosOf = (id) => { const x = docs.prospectus && docs.prospectus[id]; return x && x.status === "ok" && x.url ? x : null; };
     // 沒有官網條款網址的（F77）：開觀測站的條款 PDF（data/clauses/insinfo/，docs.registryPdf）；不連觀測站網頁（F89）
-    const registryOf = (p) => (!p.src && docs.registryPdf && docs.registryPdf[p.id]) || null;
+    // 官網條款抓不到的（富邦投資型，clauses.json 的 not_pdf）也開觀測站的那一份
+    const pdfOf = (p) => ((!p.src || (clauseOf(p.id) || {}).status === "not_pdf") && docs.registryPdf && docs.registryPdf[p.id]) || null;
+    const srcOf = (p) => (p.src && pdfOf(p)) || p.src || null, registryOf = pdfOf;
     const fields = docs.fields || {}, conflicts = (fields._meta && fields._meta.conflicts) || {}, fieldsOf = (id) => (id !== "_meta" && fields[id]) || null;
-    const batch = { common: coverCommon(ps) }, { only, groups } = groupsFor(ps);
+    const batch = { common: coverCommon(ps, fieldsOf) }, { only, groups } = groupsFor(ps);
     const ctx = new Map(ps.map((p) => [p.id, { p, co: p.co, cc: curClass(p.cur), roundingMode, base: baseSrc(p, meta), shelf: shelfSrc(p, meta), sur: surrenderSchedule(p, clauseOf(p.id), fieldsOf(p.id) && fieldsOf(p.id).surrender_schedule),
-      clause: clauseOf(p.id), pros: prosOf(p.id), src: p.src || null, registry: (docs.registry && docs.registry[p.id]) || null, registryPdf: (!p.src && docs.registryPdf && docs.registryPdf[p.id]) || null, fields: fieldsOf(p.id), conflicts: conflicts[p.id] || [], batch }]));
+      clause: clauseOf(p.id), pros: prosOf(p.id), src: srcOf(p), registry: (docs.registry && docs.registry[p.id]) || null, registryPdf: pdfOf(p), fields: fieldsOf(p.id), conflicts: conflicts[p.id] || [], batch }]));
     const cellOf = (def, it) => {
       const p = byId.get(it.id), c = ctx.get(it.id);
       if (notFor(def, p, c)) return naCell(c.base);
@@ -492,7 +497,7 @@
     };
     const table = assemble("insurance", ps.map((p) => ({ id: p.id, name: p.short && p.auto ? p.short : p.name, full_name: p.name, company: p.co, company_name: coName(p.co), line: p.line, line_name: LINES[p.line] || p.line,
       layer: layerOf(p), premium_structure: premiumStructure(p, fieldsOf(p.id)), is_self: isSelf(p), cur_class: curClass(p.cur), src: p.src || null, as_of: lastVer(p) || meta.today || null, is_mock: false,
-      docs: { clause: p.src || null, registry: registryOf(p), prospectus: (prosOf(p.id) || {}).url || null } })),
+      docs: { clause: srcOf(p), registry: registryOf(p), prospectus: (prosOf(p.id) || {}).url || null } })),
     groups, cellOf, baseId, opts, meta, roundingMode);
     return Object.assign(table, { layer: only, layer_name: only ? LAYERS[only] : null });
   }

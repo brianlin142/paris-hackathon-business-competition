@@ -608,15 +608,17 @@
   R.go = (id) => { if (location.hash === "#" + id) R.route(); else location.hash = id; };
 
   // ---------- global search ----------
+  // 搜尋規則在 js/search.js（F87）：最像的排前面；先每一類最多 5 筆，有空位再補，情報多的時候商品才不會被擠掉
   R.search = (q) => {
-    q = q.trim().toLowerCase(); if (!q) return [];
-    const hit = (s) => String(s).toLowerCase().includes(q);
-    const res = [];
-    R.allNews().forEach((n) => { if (hit(n.t) || hit(n.sum.join("")) || n.co.some((c) => hit(R.coName(c)))) res.push({ k: "情報", id: n.id, t: n.t, s: n.d }); });
-    R.allProducts().forEach((p) => { if (hit(p.name) || hit(R.coName(p.co)) || hit(D.LINES[p.line].name)) res.push({ k: "商品", id: p.id, t: `${R.coName(p.co)}｜${p.name}`, s: D.LINES[p.line].name }); });
-    D.COMPANIES.forEach((c) => { if (hit(c.name) || hit(c.group)) res.push({ k: "公司", id: "co:" + c.id, t: c.name, s: c.type }); });
-    D.REGS.forEach((g) => { if (hit(g.t) || hit(g.topic)) res.push({ k: "法規", id: g.id, t: g.t, s: g.status }); });
-    return res.slice(0, 14);
+    q = q.trim(); if (!q) return [];
+    const SR = window.SEARCH, Q = SR.parse(q), all = [], add = (k, n, o) => { if (n > 0) all.push({ k, n, ...o }); };
+    D.COMPANIES.forEach((c) => add("公司", Q.parts.every((x) => x.co === c.id) ? 2000 : SR.text(q, c.name, c.group), { id: "co:" + c.id, t: c.name, s: c.type }));
+    R.allProducts().forEach((p) => { const n = SR.score({ id: p.id, name: p.name, co: p.co, co_name: R.coName(p.co), line: p.line, cur: p.cur }, q); add("商品", n && n + 40, { id: p.id, t: `${R.coName(p.co)}｜${p.name}`, s: D.LINES[p.line].name }); });
+    R.allNews().forEach((n) => add("情報", SR.text(q, n.t, n.sum.join(""), n.co), { id: n.id, t: n.t, s: n.d }));
+    D.REGS.forEach((g) => add("法規", SR.text(q, g.t, g.topic), { id: g.id, t: g.t, s: g.status }));
+    all.sort((a, b) => b.n - a.n);
+    const cnt = {}, first = all.filter((x) => (cnt[x.k] = (cnt[x.k] || 0) + 1) <= 5), rest = all.filter((x) => !first.includes(x));
+    return first.concat(rest).slice(0, 14).sort((a, b) => b.n - a.n);
   };
 
   // ---------- global delegation ----------

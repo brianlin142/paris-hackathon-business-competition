@@ -256,6 +256,11 @@
     const s = b.replace(/\.pdf$/i, "").replace(/^Vie\+/, "").replace(/_Provision$/i, "");
     return /^(?:[A-Za-z]{2,10}\d{0,4}\+?|[A-Z]\d[A-Z])$/.test(s) ? s.toUpperCase() : null;
   }
+  /** 一張商品的全部商品代碼（比較表顯示的那個，加上觀測站的），給搜尋用（F86）。f：compare-fields.json 的那一張 */
+  function productCodes(p, f) {
+    const x = f && f.code; if (!x) return [codeOf(p)].filter(Boolean);
+    return [...new Set([x.display].concat((x.detail || []).map((d) => d[1])))].filter((s) => /^[A-Za-z0-9+]+$/.test(s || ""));
+  }
   function launchCell(p, c) {
     if (fieldOf(c, "launch")) return fieldCell(c, "launch");
     const v = (p.versions || []).filter((x) => x && x.d).slice().sort((a, b) => b.d.localeCompare(a.d)), m = textCell((v[0] || {}).d || p.launch, c.base);
@@ -885,7 +890,7 @@
 
   root.CompareCore = {
     MAX, MIN, YEARS, MISSING_TEXT, KINDS, COMPANIES, LINES, ROUNDING, FORMULAS, FORMULA_LABEL, LAYERS, RETIRED, NA_TEXT, DEFAULT_CRITERIA, DEFAULT_FUND_CRITERIA, FUNDS, FUND_TYPES, CRIT_LABEL,
-    curClass, round, coName, surrenderSchedule, layerOf, invKind, premiumStructure, groupsFor, subCell, build, buildFunds, similar, similarFunds, ruleDescribe, matches, attrList, ATTR_KEYS: ATTRS.map((a) => ({ key: a.key, label: a.label })), sameAs, withExtra,
+    curClass, round, coName, productCodes, surrenderSchedule, layerOf, invKind, premiumStructure, groupsFor, subCell, build, buildFunds, similar, similarFunds, ruleDescribe, matches, attrList, ATTR_KEYS: ATTRS.map((a) => ({ key: a.key, label: a.label })), sameAs, withExtra,
     exportSheets, sourceDocs, compact, findCompanies, findLine,
   };
 })(typeof window !== "undefined" ? window : globalThis);

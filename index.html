@@ -268,6 +268,7 @@ table.t { width: 100%; border-collapse: collapse; font-size: 13px; }
 .ag-steps summary { cursor: pointer; color: var(--muted); }
 .ag-steps ol { margin: 6px 0 0 20px; padding: 0; display: grid; gap: 3px; }
 .ag-steps li.err { color: var(--crit-ink); }
+mark.hit { background: none; color: var(--ink); font-weight: 700; }   /* 搜尋結果裡符合的字（F87） */
 mark.vf { background: var(--warn-soft); color: inherit; border-bottom: 2px solid var(--warn); padding: 0 1px; }
 .ag-verify { margin-top: 10px; padding: 8px 10px; border-radius: 6px; font-size: 13px; }
 .ag-verify.ok { background: var(--accent-soft); }
@@ -1461,6 +1462,8 @@ html.projecting .asst, html.print-cx .asst, html.print-cx .asst-fab { display: n
 <script src="js/i18n-data-en.js"></script>
 <script src="js/decimal-rules.js"></script>
 <script src="js/components.js"></script>
+<script src="js/s2t.js"></script>
+<script src="js/search.js"></script>
 <script src="data.js"></script>
 <script src="real-data.js"></script>
 <script src="js/data-fixes.js"></script>

@@ -148,7 +148,7 @@
     const left = CC.MIN - st.ids.length;
     panel.innerHTML = `${st.ids.length ? `<div class="cx-pick" id="cxPick"></div>` : ""}
       <div class="cx-blank"><h2>${t(st.ids.length ? "再選 {n} 張就能比較" : "選 {n} 張以上商品開始比較", { n: left })}</h2>
-        <div class="cx-blank-s"><input type="search" placeholder="${t("搜尋公司或商品名稱")}" aria-label="${t("搜尋")}"><div class="cx-add-list" role="listbox"></div></div></div>`;
+        <div class="cx-blank-s"><input type="search" placeholder="${t("搜尋公司、商品名稱或代碼")}" aria-label="${t("搜尋")}"><div class="cx-add-list" role="listbox"></div></div></div>`;
     st.loading = false; flushReady(true);
     drawPick(v);
     let cat; try { cat = await catalog(); } catch (e) { panel.querySelector(".cx-add-list").innerHTML = window.UI.errorHTML(e); return; }
@@ -202,7 +202,7 @@
       return `<span class="cx-chip ${p.is_self ? "self" : ""}"><b>${esc(t(p.company_name))}</b><span class="cx-chip-n" title="${esc(p.name)}">${esc(p.name)}</span>${canRm ? `<button type="button" data-rm="${esc(id)}" aria-label="${t("移除")} ${esc(p.name)}">${ICON.x}</button>` : ""}</span>`; }).join("")}
       ${more > 0 ? `<button class="btn cx-more" type="button" aria-expanded="${st.chipsOpen}"></button>` : ""}
       ${canAdd ? `<div class="cx-add"><button class="btn cx-add-b" type="button" aria-expanded="false">${ICON.plus}${t("加入")}</button>
-        <div class="cx-add-pop" hidden><input type="search" placeholder="${t(st.tab === "funds" ? "搜尋標的名稱" : "搜尋公司或商品名稱")}" aria-label="${t("搜尋")}"><div class="cx-add-list" role="listbox"></div></div></div>` : ""}</div>
+        <div class="cx-add-pop" hidden><input type="search" placeholder="${t(st.tab === "funds" ? "搜尋標的名稱" : "搜尋公司、商品名稱或代碼")}" aria-label="${t("搜尋")}"><div class="cx-add-list" role="listbox"></div></div></div>` : ""}</div>
       <div class="cx-pick-r"><span class="cx-count tnum">${st.ids.length}／${CC.MAX}</span>${st.tab === "ins" ? `<button class="btn btn-clear cx-clear" type="button" id="cxClear">${window.UI.clearIcon}${t("一鍵清空")}</button>` : ""}</div>`;
     const cb = box.querySelector("#cxClear"); if (cb) cb.onclick = clearAll;
     const mb = box.querySelector(".cx-more");
@@ -232,13 +232,14 @@
   function bindSearch(inp, lst, list) {
     const base = list.find((x) => x.id === st.ids[0]) || {};
     const draw = () => {
-      const k = inp.value.trim().toLowerCase();
-      const rows = list.filter((x) => !st.ids.includes(x.id) && (!k || `${x.company_name}${x.name}`.toLowerCase().includes(k)))
-        .sort((a, b) => ((b.line === base.line) - (a.line === base.line)) || ((b.sub === base.sub) - (a.sub === base.sub))).slice(0, 40);
-      lst.innerHTML = rows.length ? rows.map((x) => `<button type="button" role="option" data-add="${esc(x.id)}"><b>${esc(t(x.company_name))}</b><span>${esc(x.name)}</span></button>`).join("") : `<div class="cx-add-none">${t("沒有符合的項目")}</div>`;
+      const k = inp.value.trim(), m = (s) => (k ? SEARCH.mark(s, k) : esc(s));   // 搜尋規則跟商品資料庫同一套（F87）；同分的，跟基準同險種的排前面
+      const left = list.filter((x) => !st.ids.includes(x.id)).sort((a, b) => ((b.line === base.line) - (a.line === base.line)) || ((b.sub === base.sub) - (a.sub === base.sub)));
+      const rows = SEARCH.rank(left, k, (x) => ({ id: x.id, name: x.name, co: x.company || x.company_name, co_name: x.company_name, line: x.line, cur: x.cur })).slice(0, 40);
+      lst.innerHTML = rows.length ? rows.map((x) => `<button type="button" role="option" data-add="${esc(x.id)}"><b>${m(x.company_name)}</b><span>${m(x.name)}</span></button>`).join("") : `<div class="cx-add-none">${t("沒有符合的項目")}</div>`;
       lst.querySelectorAll("[data-add]").forEach((b) => (b.onclick = () => go({ ids: st.ids.concat(b.dataset.add) })));
     };
-    inp.oninput = draw;
+    inp.oninput = () => { draw(); SEARCH.load(draw); };   // 商品代碼第一次用到才讀，讀好再畫一次（F86）
+    inp.addEventListener("focus", () => SEARCH.load());
     return draw;
   }
 

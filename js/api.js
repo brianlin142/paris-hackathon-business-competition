@@ -443,7 +443,11 @@
   // 條款與說明書的頁碼、逐年解約費率（F68）、文件抓到的各欄位值（F76）：三份靜態 JSON，第一次用到時讀一次；讀不到的格子顯示「條款未載明」
   let docsP = null;
   const getJSON = (u) => fetch(u, { cache: "no-cache" }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
-  const compareDocs = () => (docsP = docsP || Promise.all([getJSON("data/clauses/clauses.json"), getJSON("data/prospectus/prospectus.json"), getJSON("data/compare-fields.json"), getJSON("data/prospectus/insinfo-links.json"), getJSON("data/clauses/insinfo.json")]).then(([clauses, prospectus, fields, registry, registryPdf]) => ({ clauses, prospectus, fields, registry, registryPdf })));
+  let fieldsP = null;
+  const compareFields = () => (fieldsP = fieldsP || getJSON("data/compare-fields.json"));
+  // productCodes() → { 商品編號: [商品代碼, …] }：搜尋用（F86），沒有代碼的商品不列
+  async function mockProductCodes() { const f = (await compareFields()) || {}, C = core(); return ok(Object.fromEntries(realProducts().map((p) => [p.id, C.productCodes(p, f[p.id])]).filter((x) => x[1].length))); }
+  const compareDocs = () => (docsP = docsP || Promise.all([getJSON("data/clauses/clauses.json"), getJSON("data/prospectus/prospectus.json"), compareFields(), getJSON("data/prospectus/insinfo-links.json"), getJSON("data/clauses/insinfo.json")]).then(([clauses, prospectus, fields, registry, registryPdf]) => ({ clauses, prospectus, fields, registry, registryPdf })));
   // compareQuotes() → { 商品編號: { 欄位 key: { doc?, page, excerpt, hl } } }：其他條款欄位的原文段落（F71）。檔案比較大，跟比較表分開讀
   // compare-quotes.json（F76，跟 compare-fields.json 同一次產生）優先；沒有的欄位用 quotes.json，舊 key 對到新 key
   const QUOTE_KEY = { pay: "pay_term", distribution: "payout" };
@@ -495,6 +499,7 @@
     similarAttrs: route("similarAttrs", mockSimilarAttrs, null),
     similarSame: route("similarSame", mockSimilarSame, null),
     compareCatalog: route("compareCatalog", mockCompareCatalog, null),
+    productCodes: route("productCodes", mockProductCodes, null),
     compareExport: route("compareExport", mockCompareExport, null),
     marketPeers: route("marketPeers", mockMarketPeers,
       (f = {}) => http("GET", `/market/peers?line=${f.line || ""}&product_type=${encodeURIComponent(f.product_type || "")}`)),

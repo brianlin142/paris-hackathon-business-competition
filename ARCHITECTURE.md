@@ -3,7 +3,7 @@
 原生 JS 單頁網站＋7 支 Vercel Function（AI 代理、AI agent、帳號、團隊共享、檔案、知識庫、PDF 轉送），資料來自另一個 repo 的爬蟲匯出的靜態檔 `real-data.js`。
 
 - 最後更新：2026-12-14
-- 對應 commit：`7a996fd`（拿掉機制矩陣、投影四邊留白，F59、F63）之後的「匯出的 PDF 加資料來源附錄、取位模式加粗（F64）」這個 commit
+- 對應 commit：`0bc558f`（匯出的 PDF 加資料來源附錄、取位模式加粗，F64）之後的「搜尋改版：商品編號與代碼、多個詞一起找（F86、F87）」這個 commit
 - 更新規則見文末。產品規格看 [README.md](README.md)，進度看 [PROGRESS.md](PROGRESS.md)。
 - 目標：只讀 README、PROGRESS、ARCHITECTURE 就能知道程式的最新狀況。
 
@@ -117,7 +117,7 @@
 
 **A3 換頁** — hash 改變 → `core.js` `R.route()`：`R.current()` 取頁面代碼（找不到就是 `home`）→ `R.renderNav()` → 關掉彈窗 → `R.ROUTES[代碼](view)`；頁面出錯時顯示「這一頁載入失敗」。
 
-**A4 全站搜尋** — 頁首搜尋框 → `core.js` `R.search(q)` 在情報、商品、公司、法規找最多 14 筆 → 點結果經 `R.openTarget` 打開。
+**A4 全站搜尋** — 頁首搜尋框 → `core.js` `R.search(q)` 用 `js/search.js` 的規則（F87）在情報、商品（名稱、編號或代碼，F86）、公司、法規找最多 14 筆（每一類先取 5 筆，照分數排） → 點結果經 `R.openTarget` 打開。
 
 **A5 通知鈴** — `core.js` `R.notifications()`（追蹤的公司、通知規則 `S.rules`、任務 `R.collab.taskNotifs`）→ `R.renderBell` → 點一則 `R.openNotif`。
 
@@ -147,7 +147,7 @@
 
 **B4 事件詳細 `#event?id=`** — `js/pages.js` `R.ROUTES.event` → `API.getEvent`（`js/api.js` → `MOCK_DB.events`，已被 `real-db.js` 換成真實事件）→ `UI.renderEventCard`、相關商品、`UI.renderHandoffList`；交辦按鈕 `UI.openHandoffDialog` → `API.createHandoff`。
 
-**B5 商品資料庫 `#products`** — `js/pages.js` `R.ROUTES.products` → `API.listProducts`（篩公司、險種、已追蹤公司 `R.productFilter`）→ 勾 2–10 張 → `#compare?ids=`；「一鍵清空」→ `R.comparePicks.clear()`，提示可「復原」。
+**B5 商品資料庫 `#products`** — `js/pages.js` `R.ROUTES.products` → `API.listProducts`（篩公司、險種、已追蹤公司 `R.productFilter`；關鍵字用 `SEARCH.rank()` 篩選與排序、`SEARCH.mark()` 標示，F86、F87）→ 勾 2–10 張 → `#compare?ids=`；「一鍵清空」→ `R.comparePicks.clear()`，提示可「復原」。
 
 **B6 商品詳細 `#product?id=`** — `js/pages.js` `R.ROUTES.product` → `API.getProduct`（規格、版本、相關事件）→ `API.diffProduct` → `UI.renderDiffTable`；規格欄位名稱用 `R.SPEC`（`views-product.js`）。
 

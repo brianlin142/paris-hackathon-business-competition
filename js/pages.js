@@ -59,14 +59,14 @@
   });
 
   // ================= 商品清單 =================
-  // 篩選：關鍵字（商品名稱）、公司、險種、全部／已追蹤（帳戶 → 追蹤與通知裡追蹤的公司）；每頁 30 筆；勾選 2–10 張可並排比較
+  // 篩選：關鍵字（js/search.js：名稱、公司、險種、幣別、編號）、公司、險種、全部／已追蹤（帳戶 → 追蹤與通知裡追蹤的公司）；每頁 30 筆；勾選 2–10 張可並排比較
   const pf = { q: "", company: "", line: "", follow: "", page: 1 };
   // 其他頁面帶篩選條件進商品資料庫（例如競爭公司的「看全部」、利率頁的公司列）
   R.productFilter = (o) => Object.assign(pf, { q: "", company: "", line: "", follow: "", page: 1 }, o);
   R.ROUTES.products = (v) => {
     v.innerHTML = `<div class="ph"><div class="ph-row"><h1>${t("商品資料庫")}</h1><div class="p-acts"><a class="btn primary lg" id="pGo" href="#compare" role="button">${t("並排比較")}</a><button class="btn lg btn-clear" type="button" id="pClear" hidden>${U.clearIcon}${t("一鍵清空")}</button></div></div></div>
       <div class="filters pfilters">
-        <div class="field f-q"><label for="pfQ">${t("關鍵字")}</label><input id="pfQ" type="search" value="${esc(pf.q)}" placeholder="${t("輸入商品名稱，例如：美元、變額年金")}"></div>
+        <div class="field f-q"><label for="pfQ">${t("關鍵字")}</label><input id="pfQ" type="search" value="${esc(pf.q)}" placeholder="${t("輸入公司、商品名稱或代碼，例如：國泰 美元")}"></div>
         <div class="field"><label for="pfCo">${t("公司")}</label><select id="pfCo"><option value="">${t("全部公司")}</option></select></div>
         <div class="field"><label for="pfLine">${t("險種")}</label><select id="pfLine"><option value="">${t("全部險種")}</option>${Object.keys(API.LINES).map((k) => `<option value="${k}" ${pf.line === k ? "selected" : ""}>${esc(U.lineName(k))}</option>`).join("")}</select></div>
         <div class="field"><span class="flabel" id="pfFollowL">${t("已追蹤公司")}</span><div class="seg seg-lg" role="group" aria-labelledby="pfFollowL">${[["", "全部"], ["followed", "已追蹤"]].map(([k, label]) => `<button type="button" data-follow="${k}" aria-pressed="${pf.follow === k}">${t(label)}</button>`).join("")}</div></div>
@@ -77,6 +77,7 @@
       const cos = [...new Map(r.data.map((p) => [p.company_id, p.company_name])).entries()].sort((a, b) => (a[0] === "cardif" ? -1 : b[0] === "cardif" ? 1 : 0));
       v.querySelector("#pfCo").insertAdjacentHTML("beforeend", cos.map(([id, n]) => `<option value="${esc(id)}" ${pf.company === id ? "selected" : ""}>${esc(n)}</option>`).join(""));
     }).catch(() => {});
+    v.querySelector("#pfQ").onfocus = () => SEARCH.load();
     v.querySelector("#pfQ").oninput = (e) => { pf.q = e.target.value.trim(); pf.page = 1; loadProducts(v); };
     v.querySelector("#pfCo").onchange = (e) => { pf.company = e.target.value; pf.page = 1; loadProducts(v); };
     v.querySelector("#pfLine").onchange = (e) => { pf.line = e.target.value; pf.page = 1; loadProducts(v); };
@@ -107,19 +108,21 @@
     if (pf.line) q.line = pf.line;
     U.loadInto(el, async () => {
       let rows = (await API.listProducts(q)).data.slice().sort((a, b) => (isSelf(b) ? 1 : 0) - (isSelf(a) ? 1 : 0) || a.line.localeCompare(b.line));
-      if (pf.q) { const k = pf.q.toLowerCase(); rows = rows.filter((p) => p.name.toLowerCase().includes(k)); }
+      if (pf.q) await SEARCH.load();
+      if (pf.q) rows = SEARCH.rank(rows, pf.q, (p) => ({ id: p.id, name: p.name, co: p.company_id, co_name: p.company_name, line: p.line, cur: p.currency }));   // 最像的排前面（F87）
       // 已追蹤：讀「追蹤與通知」的追蹤清單（R.followMap，跟著登入帳號）
       if (pf.follow === "followed") {
         const fm = R.followMap();
         if (!Object.keys(fm).some((c) => R.co(c))) { pager.innerHTML = ""; return `<div class="empty stack" style="align-items:center"><p>${t("你還沒有追蹤任何公司")}</p><a class="btn primary" href="#watch">${t("前往追蹤公司")}</a></div>`; }
         rows = rows.filter((p) => fm[p.company_id]);
       }
+      const m = (s) => (pf.q ? SEARCH.mark(s, pf.q) : esc(s));   // 把符合的字加深
       const pg = R.paginate(rows, pf.page, 30); pf.page = pg.page;
       pager.innerHTML = R.pagerHTML(pg);
       if (!rows.length) return `<div class="empty">${t("沒有符合條件的商品")}</div>`;
       return `<div class="tw tw-plain"><table class="t t-lg"><thead><tr><th><span class="sr">${t("選取比較")}</span></th><th>${t("公司")}</th><th>${t("商品")}</th><th>${t("險種")}</th><th>${t("幣別")}</th><th>${t("通路")}</th><th>${t("上市日")}</th><th>${t("狀態")}</th></tr></thead><tbody>${pg.rows.map((p) =>
         `<tr class="${isSelf(p) ? "self" : ""}"><td><input type="checkbox" data-pick="${esc(p.id)}" aria-label="${t("選取")} ${esc(p.name)}" ${picked.includes(p.id) ? "checked" : ""}></td>
-          <td>${esc(p.company_name)}</td><td><a href="#product?id=${encodeURIComponent(p.id)}">${esc(p.name)}</a></td><td>${esc(U.lineName(p.line))}</td><td>${esc(p.currency)}</td>
+          <td>${m(p.company_name)}</td><td><a href="#product?id=${encodeURIComponent(p.id)}">${m(p.name)}</a></td><td>${m(U.lineName(p.line))}</td><td>${m(p.currency)}</td>
           <td>${esc((p.channels || []).map((c) => t(CHANNEL[c] || c)).join("、"))}</td><td class="tnum">${U.fmtDate(p.launch_date)}</td><td>${esc(t(STATUS[p.status] || p.status))}</td></tr>`).join("")}</tbody></table></div>`;
     }, (box) => box.querySelectorAll("[data-pick]").forEach((c) => (c.onchange = () => {
       if (c.checked) { pick(c.dataset.pick); if (picked.length === MAXPICK) box.querySelectorAll("[data-pick]").forEach((x) => (x.checked = picked.includes(x.dataset.pick))); }

@@ -70,12 +70,12 @@
   const drawSearch = () => {
     const q = gi.value.trim(); if (!q) { gp.hidden = true; return; }
     const res = R.search(q);
-    gp.innerHTML = res.map((r) => `<button data-sid="${esc(r.id)}"><span class="chip">${esc(r.k)}</span><span style="flex:1;min-width:0">${esc(r.t)}</span><span class="note">${esc(r.s)}</span></button>`).join("") + `<button data-ask="1"><span class="tag-ai">AI</span><span>${T("問 AI 研究助理：「")}${esc(q)}」</span></button>`;
+    gp.innerHTML = res.map((r) => `<button data-sid="${esc(r.id)}"><span class="chip">${esc(r.k)}</span><span style="flex:1;min-width:0">${window.SEARCH.mark(r.t, q)}</span><span class="note">${esc(r.s)}</span></button>`).join("") + `<button data-ask="1"><span class="tag-ai">AI</span><span>${T("問 AI 研究助理：「")}${esc(q)}」</span></button>`;
     gp.hidden = false;
     gp.querySelectorAll("[data-sid]").forEach((b) => (b.onclick = () => { closeSearch(); gi.value = ""; const id = b.dataset.sid; if (id.startsWith("co:")) R.openCompany(id.slice(3)); else R.openTarget(id); }));
     gp.querySelector("[data-ask]").onclick = () => { closeSearch(); R.askAssistant(q); gi.value = ""; };
   };
-  gi.oninput = drawSearch; gi.onfocus = drawSearch;
+  gi.oninput = gi.onfocus = () => { drawSearch(); window.SEARCH.load(() => { if (!sPanel.hidden) drawSearch(); }); };
   gi.onkeydown = (e) => { if (e.key === "Enter") { const first = gp.querySelector("button"); if (first) first.click(); } if (e.key === "Escape") closeSearch(); };
   // AI chip
   const AI = R.AI;

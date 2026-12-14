@@ -97,4 +97,5 @@ const viaServer = await fetch(`http://127.0.0.1:${srv.address().port}/api/rag?id
 check("RG06 經過網站伺服器（server/app.js）也通", viaServer.status === 200 && jv.results[0].ref === "P400");
 const vj = JSON.parse(readFileSync(resolve(ROOT, "vercel.json"), "utf8"));
 check("RG06 索引隨 api/agent.js、api/ai.js、api/rag.js 部署", ["api/agent.js", "api/ai.js", "api/rag.js"].every((f) => /data\/rag\/\*\.br/.test(vj.functions[f].includeFiles)));
+check("RG06 vercel.json 的 includeFiles 都在 256 字以內（超過的話 Vercel 整個部署會失敗）", Object.values(vj.functions).every((x) => (x.includeFiles || "").length <= 256));
 console.log(`\n${pass} 通過，${bad} 失敗`); process.exitCode = bad ? 1 : 0;

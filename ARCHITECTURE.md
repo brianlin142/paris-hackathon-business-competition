@@ -3,7 +3,7 @@
 原生 JS 單頁網站＋8 支 Vercel Function（AI 代理、AI agent、帳號、團隊共享、檔案、知識庫、PDF 轉送、條款檢索），資料來自另一個 repo 的爬蟲匯出的靜態檔 `real-data.js`。
 
 - 最後更新：2026-12-14
-- 對應 commit：「條款檢索：PDF 轉成 AI 讀得快的資料，先檢索再問模型（F81–F85）」之後的「重查比較表的條款未載明與不適用（F88）」這個 commit
+- 對應 commit：`fc9cf33`（重查比較表的「條款未載明」與「不適用」，F88）之後的「修正部署失敗：vercel.json 的 includeFiles 縮到 256 字以內（F82）」這個 commit
 - 更新規則見文末。產品規格看 [README.md](README.md)，進度看 [PROGRESS.md](PROGRESS.md)。
 - 目標：只讀 README、PROGRESS、ARCHITECTURE 就能知道程式的最新狀況。
 

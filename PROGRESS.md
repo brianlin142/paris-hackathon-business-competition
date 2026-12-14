@@ -15,6 +15,11 @@
 
 ## 紀錄（新的在上）
 
+### 2026-12-14 修正部署失敗：includeFiles 太長（F82）
+- 現象：F81–F85、F88 推上 `main` 後 Vercel 部署失敗，網站停在前一版。
+- 原因：Vercel 規定 `includeFiles` 每條最多 256 字；加上 `data/rag/*.br` 後 `api/agent.js` 那條是 263 字。本機測試沒有檢查長度。
+- 做法：`data/clauses/clauses.json`、`data/clauses/insinfo.json` 合成 `data/clauses/*.json`；RG06 加一項檢查長度。
+
 ### 2026-12-14 重查比較表的「條款未載明」「不適用」（F88）
 - 使用者：有些格子寫「不適用」「條款未載明」，要查是真的沒寫還是第一次沒解析到，補上缺的；也要檢查格子裡有沒有錯的資訊。
 - 做法：376 張商品每一列逐項對條款、說明書、觀測站揭露，規則改在 `tools/fields_fees.mjs`、`fields_terms.mjs`、`fields_trad.mjs`，資料全部重產。

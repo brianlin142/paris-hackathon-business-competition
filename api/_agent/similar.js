@@ -1,16 +1,20 @@
 /* api/_agent/similar.js — 相似商品工作台（F72）給 agent 的準備與查證。
  *   prepare({ kind, base, same, text, lang })：驗證輸入；用共用核心把勾選的條件先篩成候選範圍（agent 的工具跑不出這個範圍）；組出第一則訊息。
- *     回傳 runAgent 的參數 { request, ctx, budget, backup, finish }。
+ *     第一則訊息帶欄位總表（這個範圍裡每個欄位有哪些值、各幾張，fields.js），並先用 F82 的檢索找好段落（prefetch），少一到兩輪來回。
+ *     回傳 runAgent 的參數 { request, ctx, budget, backup, prefetch, finish }。
  *   finish(result, evidence)：程式查證（R13）——商品要在候選範圍；引用的原文要真的在那張條款裡（頁碼由程式找，不用 AI 給的）；
- *     比較內容裡的數字要在引用的原文裡；不過的不當事實顯示（status：ok、absent 條款沒寫、see 見條款、unverified 未能查證、no_clause 沒收錄全文）。 */
+ *     AI 寫的 criteria（欄位條件）由程式重算一次，不符合的商品拿掉（check.dropped）；比較內容裡的數字要在引用的原文裡；不過的不當事實顯示（status：ok、absent 條款沒寫、see 見條款、unverified 未能查證、no_clause 沒收錄全文）。 */
 import "../../js/compare-core.js";
 import { site, docs } from "./data.js";
-import { doc, findQuote, hasText, searchDoc } from "./clauses.js";
+import { doc, findQuote, hasText, searchDoc, squash } from "./clauses.js";
+import { catalog, select } from "./fields.js";
+import { available, search } from "../_rag/search.js";
 
 const CC = globalThis.CompareCore;
-export const BUDGET_SIMILAR = { toolCalls: 24, tokens: 400000, ms: 220000 };   // 工程預設：讀條款比一般問答多；時間留給最後寫答案（Vercel 上限 300 秒）
+export const BUDGET_SIMILAR = { toolCalls: 20, tokens: 200000, ms: 220000 };   // 工程預設：讀條款比一般問答多；時間留給最後寫答案（Vercel 上限 300 秒）
 export const MAX_TEXT = 1000;
-const LIST_MAX = 120;
+const LIST_MAX = 40, NEAREST = 12;   // 候選不多就全部列出來；多的只列最接近的幾張，其他用工具篩
+const EXCEPT = /(?:不要|不含|不看|排除|扣掉|除了)[^，。,；;、]*/g;   // 「不要國泰」拿去檢索會變成只找國泰
 const bad = (m) => Object.assign(new Error(m), { code: "bad_request" });
 
 export function prepare(input) {
@@ -33,10 +37,13 @@ export function prepare(input) {
     `使用者勾選（程式已經篩過，候選都符合）：${r.text || "沒有勾選"}`,
     `使用者的需求：「${need}」`,
     ...(lang === "en" ? ["介面是英文：understood、reason、label、value 用英文寫；quote 照抄條款原文，不要翻譯。"] : []),
-    `候選 ${r.total} ${kind === "funds" ? "檔" : "張"}${r.total > LIST_MAX ? `（下面是最接近基準的 ${LIST_MAX} 張，其他用 list_candidates、search_clauses 找得到）` : ""}：\n${r.ids.slice(0, LIST_MAX).map((id) => line(byId.get(id))).join("\n")}`,
+    `候選 ${r.total} ${kind === "funds" ? "檔" : "張"}${r.total > LIST_MAX ? `（這裡只列最接近基準的 ${NEAREST} 張，其他用工具找）` : ""}：\n${r.ids.slice(0, r.total > LIST_MAX ? NEAREST : LIST_MAX).map((id) => line(byId.get(id))).join("\n")}`,
+    ...(kind === "funds" ? [] : [`欄位總表（候選在比較表上的值與張數，已核對過出處；list_candidates 的 where 用這裡的欄位代碼與值）：\n${catalog(r.ids)}`]),
   ].join("\n\n");
   const scope = r.ids;
-  return { request, ctx: { kind, base, scope }, budget: BUDGET_SIMILAR, backup: true, finish: (res, evidence) => finish(res, { kind, base, scope, evidence: request + "\n" + (evidence || "") }) };
+  const q = need.replace(EXCEPT, " ").trim().slice(0, 200);
+  const prefetch = kind === "funds" || q.length < 2 || !available() ? [] : [{ tool: "search_docs", args: { queries: [q], k: 5 } }, ...(hasText(base) ? [{ tool: "search_docs", args: { queries: [q], ids: [base], k: 2 } }] : [])];
+  return { request, ctx: { kind, base, scope }, budget: BUDGET_SIMILAR, backup: true, prefetch, prefetchNote: "只是先找好的幾段，不是全部符合的商品", finish: (res, evidence) => finish(res, { kind, base, scope, evidence: request + "\n" + (evidence || "") }) };
 }
 
 // ---------- 數字查證：國字與阿拉伯數字視為一樣（百分之五＝5%、第三年＝第 3 年） ----------
@@ -50,34 +57,52 @@ function cn(s) {
 }
 const PCT = /百分之([〇零一二三四五六七八九十百點]+)/g;                        // 先換掉，不然「百」會被當成 100
 export function numsOf(s) {
-  const t = String(s || "").normalize("NFKC").replace(PCT, (_, x) => ` ${cn(x)}% `).replace(/(\d),(?=\d{3})/g, "$1").replace(/(\d+(?:\.\d+)?)\s*(萬|億)/g, (_, n, u) => String(+(Number(n) * (u === "萬" ? 1e4 : 1e8)).toFixed(4)));
+  const t = String(s || "").normalize("NFKC").replace(/○/g, "〇").replace(PCT, (_, x) => ` ${cn(x)}% `).replace(/(\d),(?=\d{3})/g, "$1").replace(/(\d+(?:\.\d+)?)\s*(萬|億)/g, (_, n, u) => String(+(Number(n) * (u === "萬" ? 1e4 : 1e8)).toFixed(4)));
   const out = (t.match(/\d+(?:\.\d+)?/g) || []).map(Number);
   for (const m of t.match(CJK) || []) out.push(cn(m));
   return out;
 }
 // 只查 AI 寫的阿拉伯數字與「百分之…」：國字「一」常是「一定」「一次」，不當數字
-const claimed = (s) => numsOf(String(s || "").normalize("NFKC").replace(PCT, (_, x) => ` ${cn(x)}% `).replace(CJK, " "));
+const claimed = (s) => numsOf(String(s || "").normalize("NFKC").replace(/○/g, "〇").replace(PCT, (_, x) => ` ${cn(x)}% `).replace(CJK, " "));
 const numbersOk = (value, source) => { const have = new Set(numsOf(source)); return claimed(value).every((n) => have.has(n)); };
 
 // 列名本身的關鍵詞也要查（「自動撥回機制」→ 撥回）：模型給的說法可能太窄
 const GENERIC = /自動|機制|條件|方式|規則|規定|期限|期間|費用|費率|比例|金額|上限|下限|門檻|處理|程序|影響|給付|主動|最高|最低|次數|時點|範圍|有無|[^\p{Script=Han}]+/gu;
 export const labelTerms = (label) => String(label || "").normalize("NFKC").split(GENERIC).filter((x) => x && x.length >= 2);
+/** 沒過的格子 → 程式替它把那張商品的原文找出來，修正時給模型照抄（沒有原文可抄，模型只會再編一次）。一樣的段落合併，總長不超過 max 字。 */
+export function hintsFor(list, max = 7000) {
+  const out = new Map(); let size = 0;
+  try {
+    for (const { id, label, terms } of list) {
+      const r = search([label, ...terms.join("|").split("|").slice(0, 3)].join(" "), { ids: [id], doc: "clause", k: 2, chars: 320 }).results;
+      for (const x of r) { const k = squash(x.text); if (out.has(k)) { const h = out.get(k); if (!h.ids.includes(id)) h.ids.push(id); continue; } if (size + x.text.length > max) continue; size += x.text.length; out.set(k, { ids: [id], section: x.section, text: x.text }); }
+    }
+  } catch (e) { console.error("[rag]", e.message); }
+  return [...out.values()].map((h) => `[${h.ids.join("、")}] ${h.section || ""}\n${h.text}`).join("\n\n");
+}
 const NONE = /^(無|沒有|未提及|未載明|條款未載明|條款沒寫|none|no|n\/a|not (stated|mentioned|specified))[。.]?$/i;
 export function finish(res, { kind, base, scope, evidence }) {
   const arr = (x) => (Array.isArray(x) ? x.filter((y) => y && typeof y === "object") : []);
   if (!res || !Array.isArray(res.picks)) return { result: { understood: "", not_found: true, failed: true, picks: [], rows: [] }, check: { ok: false, flagged: [{ problem: "模型沒有照格式回答" }] } };   // 重寫一次還是不對
-  const inScope = new Set(scope), seen = new Set(), flagged = [];
+  const inScope = new Set(scope), seen = new Set(), flagged = [], dropped = [];
+  // AI 說「照這些欄位挑」：程式重算，不符合的拿掉。欄位沒資料的，有引用到條款原文才留
+  let rule = null; const c0 = kind === "funds" ? null : res.criteria;
+  if (c0 && typeof c0 === "object" && ((c0.where || []).length || (c0.companies || []).length || (c0.not_companies || []).length)) {
+    try { const r = select(scope, c0); rule = { ok: new Set(r.ids), unknown: new Set(r.unknown), text: r.text }; } catch (e) { flagged.push({ problem: "criteria 寫錯：" + e.message }); }
+  }
   const picks = [];
   for (const x of arr(res.picks).slice(0, 9)) {
     if (!inScope.has(x.id) || seen.has(x.id)) { if (!seen.has(x.id) && x.id !== base) flagged.push({ id: x.id, problem: "不在候選範圍" }); continue; }
     seen.add(x.id);
     const q = kind === "funds" ? null : x.quote && findQuote(x.id, x.quote);
     if (x.quote && !q && kind !== "funds") flagged.push({ id: x.id, problem: "引用的原文不在條款裡" });
+    if (rule && !rule.ok.has(x.id) && !(rule.unknown.has(x.id) && q)) { dropped.push(x.id); continue; }
     const ok = numbersOk(x.reason, `${x.quote && q ? x.quote : ""}\n${evidence}`);
     if (!ok) flagged.push({ id: x.id, problem: "理由的數字查不到" });
     picks.push({ id: x.id, reason: String(x.reason || ""), ...(q ? { quote: String(x.quote).trim(), page: q.page } : {}), ...(ok ? {} : { number_unverified: true }) });
   }
-  const ids = [base].concat(picks.map((x) => x.id)), rows = [];
+  if (dropped.length && !picks.length) flagged.push({ problem: `挑的商品都不符合 criteria（${rule.text}）：${dropped.join("、")}` });
+  const ids = [base].concat(picks.map((x) => x.id)), rows = [], redo = [];
   for (const r of kind === "funds" ? [] : arr(res.rows).slice(0, 6)) {
     const terms = (Array.isArray(r.terms) ? r.terms : []).map(String).filter((t) => t.trim().length >= 2);
     const by = new Map(arr(r.cells).map((c) => [c.id, c])), cells = {};
@@ -89,16 +114,16 @@ export function finish(res, { kind, base, scope, evidence }) {
       if (!value || NONE.test(value)) {                                        // 「條款沒寫」也要查證：這個性質的說法在全文裡一個都找不到才算，不然是 AI 沒讀到
         const gone = terms.length > 0 && !searchDoc(id, terms.concat(labelTerms(r.label)));
         cells[id] = { status: gone ? "absent" : "unverified" };
-        if (!gone) flagged.push({ id, problem: `「${r.label}」說條款沒寫，但沒有查證過` });
+        if (!gone) redo.push({ id, label: String(r.label || ""), terms }), flagged.push({ id, problem: `「${r.label}」說條款沒寫，但沒有查證過` });
         continue;
       }
       const q = c.quote && findQuote(id, c.quote);
-      if (!q) { cells[id] = { status: "unverified" }; flagged.push({ id, problem: `「${r.label}」引用的原文不在條款裡` }); continue; }
+      if (!q) { cells[id] = { status: "unverified" }; redo.push({ id, label: String(r.label || ""), terms }); flagged.push({ id, problem: `「${r.label}」引用的原文不在條款裡` }); continue; }
       const ok = numbersOk(value, c.quote);
-      if (!ok) flagged.push({ id, problem: `「${r.label}」的數字不在引用的原文裡` });
+      if (!ok) redo.push({ id, label: String(r.label || ""), terms }), flagged.push({ id, problem: `「${r.label}」的數字不在引用的原文裡` });
       cells[id] = { status: ok ? "ok" : "see", ...(ok ? { value } : {}), quote: String(c.quote).trim(), page: q.page };
     }
     if (Object.values(cells).some((c) => c.status === "ok" || c.status === "see")) rows.push({ label: String(r.label || "").trim().slice(0, 20), cells });
   }
-  return { result: { understood: String(res.understood || ""), not_found: !picks.length, picks, rows, ...(res.incomplete ? { incomplete: res.incomplete } : {}) }, check: { ok: !flagged.length, flagged } };
+  return { result: { understood: String(res.understood || ""), not_found: !picks.length, picks, rows, ...(res.incomplete ? { incomplete: res.incomplete } : {}) }, check: { ok: !flagged.length, flagged, ...(dropped.length ? { dropped } : {}) }, ...(redo.length ? { hints: () => hintsFor(redo) } : {}) };
 }

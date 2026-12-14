@@ -1,52 +1,63 @@
 /* agent/tools/clauses.js — 相似商品工作台的工具（F72，全部唯讀）：list_candidates、search_clauses、read_clause。
+ * list_candidates 可以用比較表的欄位篩（where，api/_agent/fields.js），比大小、有沒有的需求一次就篩完，不用讀條款。
+ * search_clauses 把一字不差的段落合併（各家條款大量重複：查「保單借款」255 張其實只有 62 種寫法，7.6 萬字 → 約 1 萬字）。
  * 執行迴圈把這次的範圍放在 ctx（api/_agent/similar.js）：{ kind, base, scope:[編號] }；使用者勾的條件已經先篩過，工具不會跑出範圍。沒有 ctx 時範圍是全部商品。
  * maxChars：這個工具的結果交給模型的上限（條款段落比一般結果長）。 */
 import "../../js/compare-core.js";
-import { site, docs } from "../../api/_agent/data.js";
+import { site } from "../../api/_agent/data.js";
 import { doc, hasText, searchDoc, squash } from "../../api/_agent/clauses.js";
+import { FIELDS, select, valuesOf, WHERE } from "../../api/_agent/fields.js";
 
 const CC = globalThis.CompareCore;
 const ids = (ctx) => (ctx && ctx.scope) || site().products.map((p) => p.id);
 const label = (p) => ({ id: p.id, company: CC.coName(p.co), name: p.short || p.name });
-const specs = (p) => Object.fromEntries(CC.attrList([p], { base: p.id, docs: docs() }).filter((a) => a.available).map((a) => [a.label, a.value]));
+const LINE = Object.entries(CC.LINES).flat();   // 模型有時給代碼、有時給中文名稱，都收
+const COS = { type: "array", maxItems: 20, items: { type: "string" } };
+const byCompany = (list) => { const o = {}; for (const p of list) (o[CC.coName(p.co)] = o[CC.coName(p.co)] || []).push(p.id); return o; };
 const pool = (ctx) => { const m = new Map(site().products.map((p) => [p.id, p])); return ids(ctx).map((id) => m.get(id)).filter(Boolean); };
 const known = (ctx, id) => site().products.some((p) => p.id === id) && (!ctx || !ctx.scope || ctx.scope.includes(id) || ctx.base === id);
 
 export const list_candidates = {
-  name: "list_candidates", readOnly: true, maxChars: 14000,
-  description: "列出這次可以挑的候選（使用者勾選的條件已經篩過），帶結構化欄位（跟工作台的勾選項目同一份：險種、幣別、最低保費、各項費用、解約與提領、保障、年金化、利率與紅利…，沒有資料的不列；clause 是有沒有條款全文）。可再用 line、currency、companies、query（名稱關鍵字）縮小；一次最多 50 張，太長會少回幾張並給 next_offset，用 offset 看後面的。投資標的也用這個。",
-  schema: { type: "object", additionalProperties: false, properties: { line: { type: "string", enum: Object.keys(CC.LINES) }, currency: { type: "string", enum: ["TWD", "FX"] },
-    companies: { type: "array", items: { type: "string" } }, query: { type: "string", maxLength: 40 }, has_clause: { type: "boolean" }, offset: { type: "integer", minimum: 0 }, limit: { type: "integer", minimum: 1, maximum: 50 } } },
-  run({ line, currency, companies, query, has_clause, offset = 0, limit = 30 }, ctx) {
+  name: "list_candidates", readOnly: true, hideRefs: true, maxChars: 9000,
+  description: `用比較表的欄位篩候選（程式篩的，值都核對過出處）。where 每項 { field, is:[值], not:[值], min, max, best:"high"|"low" }，全部都要符合；best＝其他條件篩完後最高或最低的那一群，值寫欄位總表裡的原文。companies、not_companies 是公司代碼（cardif 法巴、cathay 國泰、fubon 富邦、kgi 凱基、taiwanlife 台灣人壽、nanshan 南山）。回傳符合的張數、每家幾張、商品清單（帶用到的欄位；fields 可以多帶最多 8 個欄位）；no_data 是其他條件都符合、但這個欄位沒資料的。欄位：${[...FIELDS].map(([k, l]) => `${k} ${l}`).join("、")}。投資標的不用給 where。`,
+  schema: { type: "object", additionalProperties: false, properties: { where: WHERE, companies: COS, not_companies: COS, query: { type: "string", maxLength: 40 }, line: { type: "string", enum: LINE }, fields: { type: "array", maxItems: 40, items: { type: "string" } },
+    offset: { type: "integer", minimum: 0 }, limit: { type: "integer", minimum: 1, maximum: 50 } } },
+  run({ where = [], line, companies, not_companies, query, fields = [], offset = 0, limit = 30 }, ctx) {
     if (ctx && ctx.kind === "funds") {
       const fs = CC.FUNDS.filter((f) => ctx.scope.includes(f.id) && (!query || f.name.includes(query)));
       return { total: fs.length, note: "投資標的是模擬資料", products: fs.map((f) => ({ ...f, type: CC.FUND_TYPES[f.type] })), refs: fs.map((f) => f.id) };
     }
-    const hit = pool(ctx).filter((p) => (!line || p.line === line) && (!currency || CC.curClass(p.cur) === currency) && (!companies || !companies.length || companies.includes(p.co)) && (!query || p.name.includes(query)) && (has_clause == null || hasText(p.id) === has_clause));
-    const rows = []; let n = 0;   // 依字數裝滿就停（不切斷 JSON）
-    for (const p of hit.slice(offset, offset + limit)) { const r = { ...label(p), clause: hasText(p.id), ...specs(p) }; n += JSON.stringify(r).length + 1; if (n > 13000) break; rows.push(r); }
+    const all = pool(ctx).filter((p) => (!query || p.name.includes(query)) && (!line || p.line === line || CC.LINES[p.line] === line)), byId = new Map(all.map((p) => [p.id, p]));
+    let r; try { r = select(all.map((p) => p.id), { where, companies, not_companies }); } catch (e) { return { error: e.message, refs: [] }; }
+    const keys = [...new Set([...where.map((w) => w.field), ...fields.filter((f) => FIELDS.has(f)).slice(0, 8)])], rows = []; let n = 0, hit = r.ids.map((id) => byId.get(id));
+    if (offset === 0) { const turn = new Map(), k = new Map(hit.map((p) => { const i = turn.get(p.co) || 0; turn.set(p.co, i + 1); return [p.id, i]; })); hit = hit.map((p, i) => [k.get(p.id), i, p]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map((x) => x[2]); }   // 各公司輪流排，截斷時每家都看得到
+    for (const p of hit.slice(offset, offset + limit)) { const v = valuesOf(p.id), x = { ...label(p), ...Object.fromEntries(keys.filter((y) => v[y] != null).map((y) => [FIELDS.get(y), v[y]])) }; n += JSON.stringify(x).length + 1; if (n > 7000) break; rows.push(x); }
     const next = offset + rows.length;
-    return { total: hit.length, offset, products: rows, ...(next < hit.length ? { next_offset: next } : {}), refs: rows.map((r) => r.id) };
+    return { total: r.ids.length, ...(r.text ? { conditions: r.text } : {}), by_company: Object.fromEntries(Object.entries(byCompany(hit)).map(([c, l]) => [c, l.length])), products: rows, ...(next < hit.length ? { next_offset: next } : {}),
+      ...(r.unknown.length ? { no_data: { total: r.unknown.length, ids: r.unknown.slice(0, 12) } } : {}), refs: rows.map((x) => x.id) };
   },
 };
 
 export const search_clauses = {
-  name: "search_clauses", readOnly: true, maxChars: 16000,
-  description: "在候選商品的條款全文裡找詞，每張商品回傳最相關的段落、頁碼、條號。terms 每個詞可以寫「甲|乙」表示任一個（同義詞要一起寫，例如「保證|最低給付」）；match=all 表示每個詞都要有。ids 可只查幾張（例如並排比較時給 10 張、chars 給 400）。without 是有條款但沒出現這些詞的張數。",
+  name: "search_clauses", readOnly: true, hideRefs: true, maxChars: 12000,
+  description: "在候選商品的條款全文裡逐字找詞，列出「全部」有寫的商品；寫法一字不差的合併成一段，products 是這樣寫的商品（依公司）。terms 每個詞可以寫「甲|乙」表示任一個（同義詞要一起寫，例如「保證|最低給付」）；match=all 表示每個詞都要有。ids 可只查幾張。without 是有條款但沒出現這些詞的張數。要找意思、不確定條款用什麼詞時用 search_docs。",
   schema: { type: "object", additionalProperties: false, required: ["terms"], properties: { terms: { type: "array", minItems: 1, maxItems: 8, items: { type: "string", minLength: 2, maxLength: 60 } }, match: { type: "string", enum: ["any", "all"] },
-    ids: { type: "array", maxItems: 40, items: { type: "string" } }, per: { type: "integer", minimum: 1, maximum: 4 }, chars: { type: "integer", minimum: 60, maximum: 600 }, offset: { type: "integer", minimum: 0 } } },
-  run({ terms, match = "any", ids: only, per = 1, chars = 140, offset = 0 }, ctx) {
+    ids: { type: "array", maxItems: 40, items: { type: "string" } }, companies: COS, per: { type: "integer", minimum: 1, maximum: 10 }, chars: { type: "integer", minimum: 60, maximum: 600 }, offset: { type: "integer", minimum: 0 } } },
+  run({ terms, match = "any", ids: only, companies, per = 1, chars = 140, offset = 0 }, ctx) {
     if (ctx && ctx.kind === "funds") return { error: "投資標的沒有條款，用 list_candidates", refs: [] };
     const bad = (only || []).filter((id) => !known(ctx, id));
     if (bad.length) return { error: "不在候選範圍：" + bad.join("、"), refs: [] };
     const base = ctx && ctx.base ? site().products.filter((p) => p.id === ctx.base) : [];
-    const list = only && only.length ? only.map((id) => site().products.find((p) => p.id === id)) : base.concat(pool(ctx).filter((p) => p.id !== (ctx && ctx.base)));
-    const withText = list.filter((p) => hasText(p.id)), hit = [];
-    for (const p of withText) { const r = searchDoc(p.id, terms, { all: match === "all", per, chars }); if (r) hit.push({ ...label(p), hits: r.count, passages: r.passages }); }
+    const list = only && only.length ? only.map((id) => site().products.find((p) => p.id === id)) : base.concat(pool(ctx).filter((p) => p.id !== (ctx && ctx.base) && (!companies || !companies.length || companies.includes(p.co))));
+    const withText = list.filter((p) => hasText(p.id)), groups = new Map(); let hit = 0;
+    for (const p of withText) {
+      const r = searchDoc(p.id, terms, { all: match === "all", per: Math.min(per, 4), chars }); if (!r) continue; hit++;
+      for (const x of r.passages) { const k = squash(x.text); if (!groups.has(k)) groups.set(k, { x, list: [] }); if (!groups.get(k).list.includes(p)) groups.get(k).list.push(p); }
+    }
     // 依字數裝滿就停（不切斷 JSON）；用 offset 看後面的
-    const rows = []; let n = 0;
-    for (const h of hit.slice(offset)) { n += JSON.stringify(h).length + 1; if (n > 14500) break; rows.push(h); }
-    return { total: hit.length, offset, without: withText.length - hit.length, no_clause: list.length - withText.length, products: rows, ...(offset + rows.length < hit.length ? { next_offset: offset + rows.length, more_ids: hit.slice(offset + rows.length).map((h) => h.id) } : {}), refs: rows.map((h) => h.id) };
+    const rows = [], all = [...groups.values()], refs = new Set(); let n = 0;
+    for (const g of all.slice(offset)) { const row = { products: byCompany(g.list), ...(g.x.article ? { article: g.x.article } : {}), text: g.x.text }; n += JSON.stringify(row).length + 1; if (n > 10500) break; rows.push(row); g.list.forEach((p) => refs.add(p.id)); }
+    return { total: hit, without: withText.length - hit, no_clause: list.length - withText.length, passages: rows, ...(offset + rows.length < all.length ? { next_offset: offset + rows.length, left: all.length - offset - rows.length } : {}), refs: [...refs] };
   },
 };
 

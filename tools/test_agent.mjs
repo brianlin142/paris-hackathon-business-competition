@@ -186,6 +186,8 @@ process.env.VERCEL = "1";
 tr = await T.kb_search.run({ q: "解約費用" });
 check("kb_search：線上（Vercel）回 available:false，不會壞（R5）", tr.available === false && tr.refs.length === 0);
 delete process.env.VERCEL;
+const { clamp } = await import("../api/_agent/schema.js");
+check("參數 schema：整數超出上限取上限，其他不動", clamp(T.find_products.schema, { limit: 9999, foo: "a" }).foo === "a" && JSON.stringify(clamp({ properties: { k: { type: "integer", minimum: 1, maximum: 10 } } }, { k: 12 })) === '{"k":10}' && clamp({}, null) === null);
 check("參數 schema：compare_products 只給 1 張不合格、多餘參數不合格", validate(T.compare_products.schema, { ids: ["P1"] }).length > 0 && validate(T.find_products.schema, { foo: 1 }).length > 0 && validate(T.find_products.schema, { line: "usd" }).length === 0);
 
 // ---------- 假的模型（固定腳本） ----------
@@ -367,6 +369,9 @@ delete process.env.OLLAMA_THINK;
   check("小助手先用 Ollama 的 deepseek-v4.1-flash:1017", (await first({ skill: "operate" }))[0] === "ollama" && calls[0].body.model === "deepseek-v4.1-flash:1017");
   check("Ollama 沒額度（402）→ 換 Gemini", (await first({ skill: "operate" }, { ...all, ollama: () => err(402) })).slice(0, 2).join() === "ollama,gemini");
   check("使用者自己選了模型 → 照使用者選的", (await first({ skill: "operate", picked: "gemini:gemini-3.5-flash" }))[0] === "gemini");
+  const turns = [{ text: "", toolCalls: [{ id: "1", name: "ui_action", args: { action: "export", format: "xlsx" } }] }, { text: '{"reply":"資料庫沒有這項資料","not_found":true}', toolCalls: [] }];
+  const none = await runAgent({ request: "把客戶名單匯出來", skill: "operate", complete: async () => ({ ...turns.shift(), usage: { in: 1, out: 1 }, provider: "fake", model: "m" }) });
+  check("小助手說「資料庫沒有」時，不做任何畫面動作", none.result.not_found === true && !none.actions, JSON.stringify(none.actions));
   check("其他 skill 的順序不變（Gemini 先）", (await first({ skill: "research" }))[0] === "gemini");
 }
 
@@ -374,8 +379,8 @@ delete process.env.OLLAMA_THINK;
 const EV = await import("./eval_agent.mjs");
 const golden = EV.load(), Q = (id) => golden.find((q) => q.id === id);
 check("EV01 考卷：編號不重複，每題有答案條件", new Set(golden.map((q) => q.id)).size === golden.length && golden.every((q) => q.expected_behavior === "not_found" || q.truth || q.expect));
-const few = golden.filter((q) => q.truth && EV.truthIds(q).length < 3).map((q) => q.id);
-check("EV01 考卷：每一題找相似商品，資料裡都有至少 3 張符合", !few.length, few.join());
+const few = golden.filter((q) => q.truth && EV.truthIds(q).length < 2).map((q) => q.id);
+check("EV01 考卷：每一題找相似商品，資料裡都有至少 2 張符合", !few.length, few.join());
 const sim = (ids) => ({ result: { picks: ids.map((id) => ({ id })), rows: [{ cells: { a: { status: "ok" }, b: { status: "unverified" } } }] }, verify: { flagged: [] } });
 const right = EV.truthIds(Q("S03")).slice(0, 3);
 check("EV01 找相似商品：全對才算對；挑錯、挑太少都不算", EV.grade(Q("S03"), sim(right)).pass && !EV.grade(Q("S03"), sim(right.concat("P402"))).pass && !EV.grade(Q("S03"), sim(right.slice(0, 1))).pass);

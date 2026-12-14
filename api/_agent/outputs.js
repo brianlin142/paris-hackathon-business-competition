@@ -1,5 +1,6 @@
 /* api/_agent/outputs.js — skill 的輸出格式（SKILL.md 的 output 欄位指到這裡的名稱）。AI 只回 JSON，版面由前端程式依格式渲染（views-ai.js）。
  * TABLE_FROM：這種輸出要附上哪個工具的結果（由程式算的表），執行迴圈放在 final.data。 */
+import { WHERE } from "./fields.js";
 const str = { type: "string" }, strs = { type: "array", items: str };
 export const OUTPUTS = {
   research: {
@@ -33,6 +34,7 @@ export const OUTPUTS = {
     type: "object", required: ["understood", "picks", "rows"],
     properties: {
       understood: { type: "string", minLength: 1 }, not_found: { type: "boolean" },
+      criteria: { type: ["object", "null"], properties: { where: WHERE, companies: strs, not_companies: strs } },   // 照比較表欄位挑的條件，程式會重算一次
       picks: { type: "array", maxItems: 9, items: { type: "object", required: ["id", "reason"], properties: { id: str, reason: str, quote: { type: ["string", "null"] } } } },
       rows: { type: "array", maxItems: 6, items: { type: "object", required: ["label", "cells"], properties: { label: str, terms: { type: ["array", "null"], items: str },
         cells: { type: "array", items: { type: "object", required: ["id"], properties: { id: str, value: { type: ["string", "null"] }, quote: { type: ["string", "null"] } } } } } } },

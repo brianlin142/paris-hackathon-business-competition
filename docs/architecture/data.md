@@ -202,7 +202,7 @@ CSV（全部有 `is_mock` bool 欄）：
 - `admin`（F70）：後收費用 `{kind, page, rates[10]|null, tiered, fixed|null, excerpt?, hl?}`。`rates` 是每月費率（%）；`fixed` 是 `{amounts: [[幣別, 金額]…], waivable（達門檻免收）, years（只收前幾年，沒限制是 null）}`；`tiered` 是有分級，`rates`、`fixed` 列最高一級。`kind`：`table` 有逐年費率；`fixed` 只有定額（`rates` 全 0）；`none` 條款寫「無」；`absent` 費用表沒列這一項（沒有 `excerpt`）；`unparsed` 有收但條件太複雜，不猜。找不到費用表就沒有 `admin`。
 - `pageOf`：條文標題（`第 N 條`）對到的欄位：`withdrawal`、`death_type`、`min_guarantee`、`coverage`、`distribution`、`bonus`、`pay`；有附表時 `surrender_years`、`surrender_free_from`、`surrender_schedule`、`break_even` 是附表那頁。
 - 2026-12-12：268 個有條款網址的商品，248 份是 PDF（富邦 20 個網址是網頁）；205 張逐年表＋30 個「無」，另由 8 個 agent 逐頁對過 PDF 原文（235 個正確、1 個 A／B 型改成不解析）。2026-12-13 補法巴 8 張後是 276 個網址、256 份 PDF、211 張逐年表＋32 個「無」。
-- `data/clauses/text.json.br`（F72，進 git）：brotli 壓縮的 JSON `{ _meta: { generated, products }, 編號: [第 1 頁文字, 第 2 頁文字, …] }`；256 份；文字 NFKC、頁尾拿掉。
+- `data/clauses/text.json.br`（F72，進 git）：brotli 壓縮的 JSON `{ _meta: { generated, products, registry }, 編號: [第 1 頁文字, 第 2 頁文字, …] }`；368 份，其中 112 份沒有官網條款，用觀測站的條款 PDF（`data/clauses/insinfo.json`；跟比較表的出處開同一份，頁碼才對得上）；文字 NFKC、頁尾拿掉。
 
 `data/clauses/quotes.json`（F71）：其他條款欄位的原文段落，同一支工具產生，只有網頁讀（`API.compareQuotes()`）。一個商品一列。
 

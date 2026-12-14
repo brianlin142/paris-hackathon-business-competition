@@ -46,7 +46,7 @@ export function gradeSimilar(q, fin) {
   if (r.failed) return { pass: false, why: "沒有照格式回答", picks, quotes };
   if (q.expected_behavior === "not_found") return { pass: !picks.length, why: picks.length ? "查無的題目還是挑了 " + picks.join("、") : "", picks, quotes };
   const truth = new Set(truthIds(q)), wrong = picks.filter((id) => !truth.has(id)), need = Math.min(3, truth.size);
-  return { pass: !wrong.length && picks.length >= need, why: wrong.length ? "挑錯 " + wrong.join("、") : picks.length < need ? `只挑 ${picks.length} 張（符合的有 ${truth.size} 張）` : "", picks, right: picks.length - wrong.length, truth: truth.size, quotes, flagged: flagged.length };
+  return { pass: !wrong.length && picks.length >= need, why: wrong.length ? "挑錯 " + wrong.join("、") : picks.length < need ? `只挑 ${picks.length} 張（符合的有 ${truth.size} 張）` : "", picks, right: picks.length - wrong.length, truth: truth.size, quotes, flagged: flagged.length, problems: flagged };
 }
 const eq = (want, got) => (Array.isArray(want) ? want.includes(got) : want === got);
 function actionProblem(e, a) {

@@ -35,3 +35,11 @@ export function validate(schema, v, path = "") {
   }
   return errs;
 }
+
+/** 工具參數的整數超出上下限 → 取上下限（「一次 80 張」給 50 張）：不值得為了這個退回去讓模型重來一輪。其他錯誤照舊由 validate 擋。 */
+export function clamp(schema, args) {
+  if (!args || typeof args !== "object" || Array.isArray(args)) return args;
+  const out = { ...args };
+  for (const [k, p] of Object.entries((schema && schema.properties) || {})) if (p.type === "integer" && Number.isInteger(out[k])) out[k] = Math.min(p.maximum ?? Infinity, Math.max(p.minimum ?? -Infinity, out[k]));
+  return out;
+}

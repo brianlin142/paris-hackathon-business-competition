@@ -1,5 +1,5 @@
 /* agent/tools/docs.js — 查全部條款、商品說明書、觀測站文件的工具（F82，唯讀，線上也有）：search_docs、read_doc。檢索在 api/_rag/search.js。
- * ctx.scope（相似商品工作台的候選範圍）有給時，只在範圍內找。 */
+ * ctx.scope（相似商品工作台的候選範圍）有給時，只在範圍內找，而且預設只找條款：工作台的原文查證（findQuote）比對的是條款全文。 */
 import { search, read } from "../../api/_rag/search.js";
 import { site } from "../../api/_agent/data.js";
 
@@ -8,12 +8,14 @@ const DOC = { type: "string", enum: ["clause", "prospectus", "filing"] };
 const known = (id) => site().products.some((p) => p.id === id);
 
 export const search_docs = {
-  name: "search_docs", readOnly: true, maxChars: 14000,
+  name: "search_docs", readOnly: true, hideRefs: true, maxChars: 14000,
   description: "在全部商品的保單條款、商品說明書、觀測站文件裡找原文段落（語意與關鍵字，毫秒級）。queries 一次放 1–5 件要查的事，每件寫成一個短句，用條款用語最準（例如「各保單年度解約費用率」「部分提領免費次數」「年金給付開始日最晚幾歲」）。知道商品編號就給 ids（每張都會回）；不知道時可以把商品名稱寫在 query 裡，或用 companies、line 縮小。每段有商品編號 ref、文件、頁碼 page、章節 section；same_ids 是條文一字不差的其他商品。",
   schema: { type: "object", additionalProperties: false, required: ["queries"], properties: {
     queries: { type: "array", minItems: 1, maxItems: 5, items: { type: "string", minLength: 2, maxLength: 200 } }, ids: { type: "array", maxItems: 10, items: { type: "string" } },
     companies: { type: "array", maxItems: 13, items: { type: "string" } }, line: { type: "string", enum: ["inv", "par", "mort", "usd"] }, doc: DOC, k: { type: "integer", minimum: 1, maximum: 10 } } },
   run({ queries, ids, companies, line, doc, k }, ctx) {
+    if (ctx && ctx.kind === "funds") return { error: "投資標的沒有條款，用 list_candidates", refs: [] };
+    if (ctx && ctx.scope && !doc) doc = "clause";
     const bad = (ids || []).filter((id) => !known(id) || (ctx && ctx.scope && !ctx.scope.includes(id) && id !== ctx.base));
     if (bad.length) return { error: "沒有這些商品或不在候選範圍：" + bad.join("、"), refs: [] };
     const scope = ids && ids.length ? ids : ctx && ctx.scope ? [ctx.base, ...ctx.scope].filter(Boolean) : undefined, n = k || (queries.length > 2 ? 3 : 5), noDoc = new Set();

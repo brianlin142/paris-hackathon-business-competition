@@ -1380,7 +1380,7 @@ Object.assign(window.I18N_EN, {
   "{n} 個競品系列，不含法巴。同一個系列的外幣版、台幣版與甲乙型算一個。": "{n} competitor series, excluding BNP Paribas Cardif. Currency versions and types A/B of one series count once.",
   "只算銀行架上找得到，或三年內核備過的商品。": "Only products found on bank shelves or filed within the last three years.",
   "拿草稿的數字跟市場上每一個系列比：「高於 32」是草稿比其中 32 個系列高，「低於 13」是草稿比其中 13 個系列低。": "The draft's figure compared with every series on the market: \"Above 32\" means the draft is higher than 32 of them, \"Below 13\" means it is lower than 13.",
-  "去填費用（{n}）": "Enter charges ({n})", "這一格是算出來的，不能直接填。填好這幾項就會算出來：{x}。": "This is calculated and can't be typed in. It appears once these are filled: {x}.", "真的不收的費用請填 0；空白是還沒決定。": "Enter 0 for a charge you won't collect; blank means undecided.",
+  "尚缺 {n} 欄": "{n} fields missing",
   "「無」是確定不提供，會拿去跟市場比。": "\"None\" means it is definitely not offered, and it is compared with the market.", "空白是還沒決定，先不比，也不會當成「無」或 0。": "Blank means undecided: it is not compared, and not treated as none or 0.",
   "從 100% 開始，跟草稿不一樣的規格會扣分：": "Starts at 100%. Points are taken off for specs that differ from the draft:", "100% − {a} ＝ {b}": "100% − {a} = {b}", "一樣，不扣分：{x}": "Same, nothing taken off: {x}", "有一邊沒寫，不比：{x}": "Not stated on one side, not compared: {x}",
   "占比：費用 {a}%、保證與給付 {b}%、計價幣別 {c}%、其他 {d}%。不比的項目，占比分給其他項目。": "Weights: charges {a}%, guarantees & benefits {b}%, currency {c}%, other {d}%. The weight of specs not compared is shared among the rest.",

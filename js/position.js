@@ -88,7 +88,7 @@
   function editor(f) {
     const s = res.after.side, c = s.cells[f.key] || {}, T = tiersOf();
     switch (f.key) {
-      case "riy10": return s.cost.computable && s.cost.riy ? `<span class="pt-big">${show(f, s)}</span>` : toFill(s).length ? `<button type="button" class="btn pt-go" data-go>${t("去填費用（{n}）", { n: toFill(s).length })}</button>${info(t("這一格是算出來的，不能直接填。填好這幾項就會算出來：{x}。", { x: s.cost.missing_labels.map((x) => t(x)).join("、") }), t("真的不收的費用請填 0；空白是還沒決定。"))}` : show(f, s);
+      case "riy10": return s.cost.computable && s.cost.riy ? `<span class="pt-big">${show(f, s)}</span>` : toFill(s).length ? `<button type="button" class="btn pt-go" data-go>${t("尚缺 {n} 欄", { n: toFill(s).length })}</button>` : show(f, s);
       case "front_load_max": return T && T[1].length > 1 ? show(f, s) : input("premium_load_pct", c.v, "%");
       case "acct_fee_total": case "surrender_y1": return years(f, s);
       case "surrender_years": case "load_structure": return text(f, s) == null ? "" : show(f, s);

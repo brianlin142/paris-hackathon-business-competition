@@ -68,9 +68,11 @@ export const ui_action = {
   schema: { type: "object", additionalProperties: false, required: ["action"], properties: {
     action: { type: "string", enum: Object.keys(ACTIONS) }, ids: { type: "array", maxItems: CC.MAX, items: { type: "string" } }, company: { type: "string" },
     value: { type: "string", enum: ["on", "off", "s", "m", "l", "xl"] }, format: { type: "string", enum: ["xlsx", "pdf"] }, page: { type: "string", enum: PAGES } } },
-  run(a) {
+  run(a, ctx) {
     const ids = a.ids || [], bad = ids.filter((id) => !exists(id));
     if (bad.length) return { error: "找不到商品 " + bad.join("、"), refs: [] };
+    const out = ctx && ctx.filter && ["open_compare", "add_products"].includes(a.action) ? ids.filter((id) => !ctx.filter.ok.has(id)) : [];
+    if (out.length) return { error: `${out.join("、")} 不在篩過的商品裡：使用者有挑選條件，先用 list_candidates 的 where 把條件篩出來（例如保本＝min_guar 有、不收解約費用＝surrender 不收），再開符合的那幾張`, refs: [] };
     const need = (cond, msg) => (cond ? null : { error: msg, refs: [] });
     const chk = {
       open_compare: () => need(ids.length >= CC.MIN && ids.length <= CC.MAX, `open_compare 要 ${CC.MIN}–${CC.MAX} 張`),

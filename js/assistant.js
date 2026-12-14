@@ -1,7 +1,8 @@
 /* js/assistant.js — 小助手（F66）：任何一頁按 ⌘K／Ctrl+K 叫出右下角的小對話框，打字或用講的下指令。
  *   parse(text, ctx)：先用規則解析常見指令（開比較表、加入／移除公司、只看差異、跳到某一列、字體、投影、匯出、找相似商品（打開工作台，F72）、換頁、
  *                     問資料庫沒有的事）→ 回傳意圖物件；解析不了回 null。純函式，tools/test_compare.mjs CP11 測。
- *   解析不了才問 agent（skill operate，api/agent.js）：final.actions 由 run() 照做，final.result.reply 顯示在對話框。
+ *   complex(text, names)：一句話有兩個以上的動作、有挑選條件（不收費用的、成數最高的）、點名特定商品 → 規則只會做對一部分，改交給 agent。
+ *   解析不了或 complex 才問 agent（skill operate，api/agent.js）：final.actions 由 run() 照做，final.result.reply 顯示在對話框。
  *   動作只改網址參數與設定，不改資料（R14）。Esc 關閉，畫面停在它打開的頁。
  *   瀏覽器：靠 window.R、window.API、window.CompareCore、R.compareCtl（js/compare.js）；Node 測試只用 parse()。 */
 (function (root) {
@@ -33,7 +34,8 @@
     // 2. 投影（「不用投影了」「別投影」也是關）
     if (/(結束|離開|關掉|關閉|退出|取消|停止|不用|不要|別|先不)投影|投影.{0,3}(結束|關掉|關閉|不用|不要)/.test(s)) return { type: "projection", on: false };
     if (/投影/.test(s)) return { type: "projection", on: true };
-    // 3. 匯出
+    // 3. 匯出（匯出的是比較表；名單、個資不是我們有的東西）
+    if (/(客戶|保戶).{0,4}(名單|資料|名冊|個資)/.test(s)) return { type: "not_found", topic: "客戶名單" };
     if (/匯出|下載|輸出|存成|列印|印出|印成|export/i.test(s)) return { type: "export", format: /pdf|列印|印/i.test(s) ? "pdf" : "xlsx" };
     // 4. 只看差異
     if (/(取消|關掉|關閉|不要)只(看|顯示)差異|(顯示|看)(全部|所有)(欄位)?/.test(s)) return { type: "diff", on: false };
@@ -67,6 +69,18 @@
     return null;
   }
 
+  // ================= 規則做不完整的句子 =================
+  const KINDS = [/只(看|顯示|列|留).{0,3}(差異|不同|不一樣)|有差的/, /匯出|下載|輸出|存成|列印|印出|印成|export/i, /投影/, /字.{0,6}(大|小)|放大|縮小/];
+  // 商品名稱的專名：拿掉幣別與險種用語，「享富足外幣變額年金保險」→「享富足」
+  const coreOf = (n) => String(n || "").replace(/^.{2,5}人壽/, "").replace(/^(外幣計價|新臺幣計價|美元|外幣)+/, "").split(/外幣|美元|澳幣|新臺幣|台幣|變額|萬能|利率變動|分紅|不分紅|年金|終身|壽險|保險|定期|[(（－–-]/)[0];
+  /** 開比較表的句子，規則只看公司、險種、幣別；還有別的要求時回 true。names：商品名稱清單（認點名的商品用）。 */
+  function complex(text, names = []) {
+    const s = String(text || ""), C = CC(), what = C.findCompanies(s).length || C.findLine(s);
+    if (!what || !OPEN_VERB.test(s)) return false;
+    if (KINDS.some((re) => re.test(s)) || C.hasCondition(s)) return true;
+    return names.some((n) => { const c = coreOf(n); return c.length >= 3 && s.includes(c); });
+  }
+
   /** 開比較表要放哪幾張：跟直接打開比較表同一套挑法——先定一張基準（法巴優先，投資型以變額年金優先），再找同險種、同幣別類（投資型再加同細類）的。
    *  太嚴會讓點名的公司整家不見時才放寬幣別、細類。similar：API.similarProducts（回傳 ids）；list：compareCatalog 的 products；it：{ companies, line, cur, sub? }。回傳商品編號陣列。 */
   async function pick(similar, list, it) {
@@ -88,6 +102,7 @@
   }
 
   root.AssistantParse = parse;
+  root.AssistantComplex = complex;
   root.AssistantPick = pick;
   const R = root.R, doc = root.document;
   if (!R || !doc) return;   // Node 測試只要 parse()
@@ -232,8 +247,8 @@
     log.push({ who: "me", text: q }); draw();
     const it = parse(q, { onCompare: onCompare() });
     try {
-      if (it) await run(it);
-      else await askAgent(q);
+      if (it && !(it.type !== "not_found" && complex(q, (await catalog()).products.map((p) => p.name)))) await run(it);
+      else await askAgent(q, it);
     } catch (e) { say(t("這一步沒做成，請再說一次"), "err"); }
   }
 
@@ -286,6 +301,13 @@
     }
   }
 
+  /** 打開了幾張、哪幾家，一律由程式數（AI 會數錯）；指定的公司沒有這類商品：照實說，不默默略過。 */
+  function openedLines(ids, list, companies) {
+    const got = new Set(names(ids, list).map((p) => p.company)), miss = (companies || []).filter((c) => !got.has(c));
+    return [[t("已打開比較表：{n} 張（{c}）", { n: ids.length, c: coLabel(names(ids, list)) }), "act"],
+      ...(miss.length ? [[t("{c}沒有這類商品", { c: miss.map((c) => t(CC().coName(c))).join("、") }), "none"]] : [])];
+  }
+
   async function openCompare(it) {
     const C = CC(), list = (await catalog()).products;
     if (!it.companies.length && !it.line && !it.cur) return (await doThen(() => R.go("compare"))) ? opened([[t("已打開比較表"), "act"]]) : FAIL();
@@ -296,15 +318,11 @@
     const ids = await pick(async (o) => (await root.API.similarProducts(o)).data.ids, list, Object.assign({}, it, { line }));
     if (ids.length < C.MIN) return say(t("找不到符合的商品"), "none");
     if (!(await doThen(() => ctl().open(ids)))) return FAIL();
-    // 指定的公司沒有這類商品：照實說，不默默略過
-    const got = new Set(names(ids, list).map((p) => p.company));
-    const miss = it.companies.filter((c) => !got.has(c));
-    opened([[t("已打開比較表：{n} 張（{c}）", { n: ids.length, c: coLabel(names(ids, list)) }), "act"],
-      ...(miss.length ? [[t("{c}沒有這類商品", { c: miss.map((c) => t(C.coName(c))).join("、") }), "none"]] : [])]);
+    opened(openedLines(ids, list, it.companies));
   }
 
   // ================= 解析不了：問 agent（skill operate） =================
-  async function askAgent(q) {
+  async function askAgent(q, simple) {
     if (busy) busy.abort();   // 上一題還在跑：新的一題取代它
     const ac = (busy = new AbortController()); draw();
     let fin = null;
@@ -315,11 +333,14 @@
     } catch (e) { /* 連不上、沒額度、被取消：下面處理 */ }
     if (busy === ac) busy = null;
     if (ac.signal.aborted) { draw(); return; }   // 關掉對話框或換了一題：不做任何動作
+    if (!fin && simple && simple.type === "open") { say(t("AI 沒有回應，先只照公司與險種挑，其他條件沒有套用"), "none"); return run(simple); }
     if (!fin) { log.push({ who: "bot", text: t("這句我還不會，可以這樣說："), kind: "none", chips: EXAMPLES.slice(0, 4) }); return draw(); }
     for (const a of fin.actions || []) { if (ac.signal.aborted) return; try { await apply(a); } catch (e) { /* 一個動作失敗不影響其他 */ } }
     const res = fin.result || {};
     const line = [res.not_found ? t("資料庫沒有這項資料") : res.reply || t("好了"), res.not_found ? "none" : (fin.actions || []).length ? "act" : ""];
-    if (!res.not_found && (fin.actions || []).some((a) => a.action === "open_compare") && R.compareCtl.state().on) opened([line]); else say(...line);
+    const shown = !res.not_found && (fin.actions || []).filter((a) => a.action === "open_compare").pop();
+    if (shown && R.compareCtl.state().on) opened([...openedLines(shown.ids || [], (await catalog()).products, CC().findCompanies(q)), ...((fin.actions || []).some((a) => a.action === "only_diff" && (a.value === true || a.value === "on")) ? [[t("已切到只看差異"), "act"]] : [])]);
+    else say(...line);
   }
 
   async function apply(a) {

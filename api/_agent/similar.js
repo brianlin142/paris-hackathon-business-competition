@@ -14,7 +14,8 @@ const CC = globalThis.CompareCore;
 export const BUDGET_SIMILAR = { toolCalls: 20, tokens: 200000, ms: 220000 };   // 工程預設：讀條款比一般問答多；時間留給最後寫答案（Vercel 上限 300 秒）
 export const MAX_TEXT = 1000;
 const LIST_MAX = 40, NEAREST = 12;   // 候選不多就全部列出來；多的只列最接近的幾張，其他用工具篩
-const EXCEPT = /(?:不要|不含|不看|排除|扣掉|除了)[^，。,；;、]*/g;   // 「不要國泰」拿去檢索會變成只找國泰
+// 「不要國泰」拿去檢索會變成只找國泰，先拿掉；「不要按比例縮水」是需求本身，留著
+const withoutCompanies = (s) => s.replace(/(?:不要|不含|不看|排除|扣掉|除了)[^，。,；;、]*/g, (m) => (CC.findCompanies(m).length || /自家|本公司|我們/.test(m) ? " " : m));
 const bad = (m) => Object.assign(new Error(m), { code: "bad_request" });
 
 export function prepare(input) {
@@ -41,9 +42,9 @@ export function prepare(input) {
     ...(kind === "funds" ? [] : [`欄位總表（候選在比較表上的值與張數，已核對過出處；list_candidates 的 where 用這裡的欄位代碼與值）：\n${catalog(r.ids)}`]),
   ].join("\n\n");
   const scope = r.ids;
-  const q = need.replace(EXCEPT, " ").trim().slice(0, 200);
+  const q = withoutCompanies(need).trim().slice(0, 200);
   const prefetch = kind === "funds" || q.length < 2 || !available() ? [] : [{ tool: "search_docs", args: { queries: [q], k: 5 } }, ...(hasText(base) ? [{ tool: "search_docs", args: { queries: [q], ids: [base], k: 2 } }] : [])];
-  return { request, ctx: { kind, base, scope }, budget: BUDGET_SIMILAR, backup: true, prefetch, prefetchNote: "只是先找好的幾段，不是全部符合的商品", finish: (res, evidence) => finish(res, { kind, base, scope, evidence: request + "\n" + (evidence || "") }) };
+  return { request, ctx: { kind, base, scope }, budget: BUDGET_SIMILAR, backup: true, prefetch, prefetchNote: "只是先找好的幾段，不是全部符合的商品", finish: (res, evidence) => finish(res, { kind, base, scope, need: q, evidence: request + "\n" + (evidence || "") }) };
 }
 
 // ---------- 數字查證：國字與阿拉伯數字視為一樣（百分之五＝5%、第三年＝第 3 年） ----------
@@ -67,21 +68,23 @@ const claimed = (s) => numsOf(String(s || "").normalize("NFKC").replace(/○/g, 
 const numbersOk = (value, source) => { const have = new Set(numsOf(source)); return claimed(value).every((n) => have.has(n)); };
 
 // 列名本身的關鍵詞也要查（「自動撥回機制」→ 撥回）：模型給的說法可能太窄
-const GENERIC = /自動|機制|條件|方式|規則|規定|期限|期間|費用|費率|比例|金額|上限|下限|門檻|處理|程序|影響|給付|主動|最高|最低|次數|時點|範圍|有無|[^\p{Script=Han}]+/gu;
+const GENERIC = /自動|機制|條件|方式|規則|規定|期限|期間|費用|費率|比例|金額|上限|下限|門檻|處理|程序|影響|給付|主動|最高|最低|次數|時點|範圍|有無|是否|怎麼|計算|調整|以後|之後|後|前|時|[^\p{Script=Han}]+/gu;
 export const labelTerms = (label) => String(label || "").normalize("NFKC").split(GENERIC).filter((x) => x && x.length >= 2);
 /** 沒過的格子 → 程式替它把那張商品的原文找出來，修正時給模型照抄（沒有原文可抄，模型只會再編一次）。一樣的段落合併，總長不超過 max 字。 */
-export function hintsFor(list, max = 7000) {
+export function hintsFor(list, need = "", max = 7000) {
   const out = new Map(); let size = 0;
   try {
     for (const { id, label, terms } of list) {
-      const r = search([label, ...terms.join("|").split("|").slice(0, 3)].join(" "), { ids: [id], doc: "clause", k: 2, chars: 320 }).results;
+const look = (q, k) => search(q, { ids: [id], doc: "clause", k, chars: 320 }).results;
+      const r = [...(need ? look(`${need} ${label}`, 1) : []), ...look([label, ...terms.join("|").split("|").slice(0, 3)].join(" "), need ? 1 : 2)];   // 用需求原話與 AI 的說法各找一次
       for (const x of r) { const k = squash(x.text); if (out.has(k)) { const h = out.get(k); if (!h.ids.includes(id)) h.ids.push(id); continue; } if (size + x.text.length > max) continue; size += x.text.length; out.set(k, { ids: [id], section: x.section, text: x.text }); }
     }
   } catch (e) { console.error("[rag]", e.message); }
   return [...out.values()].map((h) => `[${h.ids.join("、")}] ${h.section || ""}\n${h.text}`).join("\n\n");
 }
 const NONE = /^(無|沒有|未提及|未載明|條款未載明|條款沒寫|none|no|n\/a|not (stated|mentioned|specified))[。.]?$/i;
-export function finish(res, { kind, base, scope, evidence }) {
+const NOT_MATCH = /(不|未)(完全)?符合.{0,4}(需求|條件|要求)|[跟與和](使用者的?)?需求.{0,8}(不同|不符|相反)/;   // AI 自己都說不符合，還是放進來湊數
+export function finish(res, { kind, base, scope, evidence, need }) {
   const arr = (x) => (Array.isArray(x) ? x.filter((y) => y && typeof y === "object") : []);
   if (!res || !Array.isArray(res.picks)) return { result: { understood: "", not_found: true, failed: true, picks: [], rows: [] }, check: { ok: false, flagged: [{ problem: "模型沒有照格式回答" }] } };   // 重寫一次還是不對
   const inScope = new Set(scope), seen = new Set(), flagged = [], dropped = [];
@@ -97,11 +100,12 @@ export function finish(res, { kind, base, scope, evidence }) {
     const q = kind === "funds" ? null : x.quote && findQuote(x.id, x.quote);
     if (x.quote && !q && kind !== "funds") flagged.push({ id: x.id, problem: "引用的原文不在條款裡" });
     if (rule && !rule.ok.has(x.id) && !(rule.unknown.has(x.id) && q)) { dropped.push(x.id); continue; }
+    if (NOT_MATCH.test(String(x.reason || ""))) { dropped.push(x.id); continue; }
     const ok = numbersOk(x.reason, `${x.quote && q ? x.quote : ""}\n${evidence}`);
     if (!ok) flagged.push({ id: x.id, problem: "理由的數字查不到" });
     picks.push({ id: x.id, reason: String(x.reason || ""), ...(q ? { quote: String(x.quote).trim(), page: q.page } : {}), ...(ok ? {} : { number_unverified: true }) });
   }
-  if (dropped.length && !picks.length) flagged.push({ problem: `挑的商品都不符合 criteria（${rule.text}）：${dropped.join("、")}` });
+  if (dropped.length && !picks.length) flagged.push({ problem: `挑的商品都不符合${rule ? `criteria（${rule.text}）或` : ""}使用者的需求：${dropped.join("、")}` });
   const ids = [base].concat(picks.map((x) => x.id)), rows = [], redo = [];
   for (const r of kind === "funds" ? [] : arr(res.rows).slice(0, 6)) {
     const terms = (Array.isArray(r.terms) ? r.terms : []).map(String).filter((t) => t.trim().length >= 2);
@@ -125,5 +129,5 @@ export function finish(res, { kind, base, scope, evidence }) {
     }
     if (Object.values(cells).some((c) => c.status === "ok" || c.status === "see")) rows.push({ label: String(r.label || "").trim().slice(0, 20), cells });
   }
-  return { result: { understood: String(res.understood || ""), not_found: !picks.length, picks, rows, ...(res.incomplete ? { incomplete: res.incomplete } : {}) }, check: { ok: !flagged.length, flagged, ...(dropped.length ? { dropped } : {}) }, ...(redo.length ? { hints: () => hintsFor(redo) } : {}) };
+  return { result: { understood: String(res.understood || ""), not_found: !picks.length, picks, rows, ...(res.incomplete ? { incomplete: res.incomplete } : {}) }, check: { ok: !flagged.length, flagged, ...(dropped.length ? { dropped } : {}) }, ...(redo.length ? { hints: () => hintsFor(redo, need) } : {}) };
 }

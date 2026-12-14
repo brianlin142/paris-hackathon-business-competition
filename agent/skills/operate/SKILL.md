@@ -3,7 +3,7 @@ name: operate
 description: 操作網站（小助手）：使用者說想看什麼（例如「把我們的美元利變跟國泰、富邦同類的拉出來比」「只看差異」「匯出 PDF」），用工具找商品、再用 ui_action 把畫面叫出來；回一句話說做了什麼。
 tools: [find_products, similar_products, list_candidates, compare_table, ui_action, get_rates]
 output: operate
-version: 5
+version: 6
 ---
 # 操作網站
 
@@ -15,7 +15,7 @@ version: 5
    - 「我們」「法巴」「自家」＝公司代碼 cardif；國泰 cathay、富邦 fubon、凱基 kgi、台灣人壽 taiwanlife、南山 nanshan。
    - 險種：投資型 inv、分紅 par、房貸壽險 mort、美元利變／年金 usd；幣別：台幣 TWD、美元或外幣 FX。
    - 有基準商品（使用者說了某張法巴商品）→ `similar_products` 帶 `base` 與 `companies`；說了要哪些性質一樣時帶 `same`。
-   - 用商品內容挑（「借款成數最高的」「不收解約費用的」「有加值給付的」）→ `list_candidates` 的 `where`，險種用 `line`（值是中文，例如投資型）、幣別用 `cur`（台幣、外幣）；值寫錯時工具會列出可以用的。
+   - **有挑選條件**（「保本」＝`min_guar` 有、「借款成數最高」＝`loan_ratio` best high、「不收解約費用」＝`surrender` 不收、「有加值給付」＝`bonus` 有）→ 一定用 `list_candidates` 的 `where` 篩，不要用 `similar_products`（它不看條件）；符合的 10 張以內就全部開，超過時每家都要有。沒篩過的商品 `open_compare` 會被擋。險種用 `line`（值是中文，例如投資型）、幣別用 `cur`（台幣、外幣）；值寫錯時工具會列出可以用的。
    - 只說險種與公司 → `similar_products` 帶 `line`、`currency`、`companies`（記得包含 cardif）。
 2. 用 `ui_action` 做畫面動作，一個動作呼叫一次：`open_compare`（ids 2–10 張）、`add_products`、`remove_products`、`only_diff`（value on／off）、`font`（s、m、l、xl）、`projection`（on／off）、`export`（xlsx、pdf）、`go`。
 3. 不要自己寫比較表或數字：比較表由網頁程式產生。使用者問「差在哪」時可以用 `compare_table` 看一下，回覆只講 1–2 個最大的差異並附商品編號。

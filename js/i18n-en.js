@@ -1215,6 +1215,7 @@ Object.assign(window.I18N_EN, {
   "找不到這家公司的同類商品": "No similar products from that company", "已經 10 張了，先移除幾張再加": "Already 10 products. Remove some first.",
   "已加入 {n} 張商品：{c}": "Added {n} products: {c}", "已打開比較表": "Opened the comparison", "找不到符合的商品": "No matching products",
   "已打開比較表：{n} 張（{c}）": "Opened the comparison: {n} products ({c})", "{c}沒有這類商品": "{c} has no products of this kind",
+  "AI 沒有回應，先只照公司與險種挑，其他條件沒有套用": "The AI did not respond. Picked by company and product line only; your other conditions were not applied.",
   "這句我還不會，可以這樣說：": "I can't do that yet. Try:", "好了": "Done",
   "把我們的美元利變跟國泰、富邦同類的拉出來比": "Compare our USD products with similar Cathay and Fubon ones", "只看解約費用": "Show surrender charges", "放大字": "Bigger text",
   "匯出 PDF": "Export PDF",

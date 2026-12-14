@@ -9,6 +9,7 @@ import "../js/compare-core.js";
 import { site, docs } from "../api/_agent/data.js";
 import { doc, hasText } from "../api/_agent/clauses.js";
 import { prepare } from "../api/_agent/similar.js";
+import { prepareOperate } from "../api/_agent/operate.js";
 import { runAgent } from "../api/_agent/loop.js";
 import { complete, PROVIDERS } from "../api/_ai/providers.js";
 
@@ -34,6 +35,7 @@ export function truthIds(q) {
   const said = t.or_clause ? new RegExp(t.or_clause) : null;                    // 欄位沒有資料時，條款全文寫得出來也算（2026-12-14：4 張的最高給付年齡）
   for (const [k, v] of Object.entries(t.attr || {})) list = list.filter((p) => A.get(p.id)[k] === v || (said && A.get(p.id)[k] === undefined && hasText(p.id) && said.test(doc(p.id).sq)));
   if (t.clause) list = list.filter((p) => hasText(p.id) && doc(p.id).sq.includes(t.clause));
+  if (t.clause_re) list = list.filter((p) => hasText(p.id) && new RegExp(t.clause_re).test(doc(p.id).sq));
   if (t.max) { const top = Math.max(...list.map((p) => num(A.get(p.id)[t.max]) ?? -1)); list = list.filter((p) => num(A.get(p.id)[t.max]) === top); }
   return list.map((p) => p.id);
 }
@@ -79,7 +81,7 @@ export const grade = (q, fin) => (q.task === "similar" ? gradeSimilar(q, fin) : 
 export async function runOne(q, { provider, model, call = complete }) {
   const route = [{ provider, model }], usage = { in: 0, out: 0 }, t0 = Date.now();
   const asked = async (o) => { const r = await call({ ...o, route }); usage.in += r.usage.in; usage.out += r.usage.out; return r; };
-  const opts = q.task === "similar" ? { ...prepare({ kind: "insurance", ...q.input }), skill: "similar" } : { request: q.q, skill: "operate" };
+  const opts = q.task === "similar" ? { ...prepare({ kind: "insurance", ...q.input }), skill: "similar" } : { request: q.q, skill: "operate", ...prepareOperate(q.q) };
   try {
     const { messages, steps, ...fin } = await runAgent({ ...opts, complete: asked });
     return { id: q.id, task: q.task, subset: q.subset, ...grade(q, fin), ms: Date.now() - t0, usage, calls: fin.tool_calls, ...(fin.result.incomplete ? { incomplete: fin.result.incomplete } : {}), steps: steps.map((s) => ({ tool: s.tool, args: s.args, error: s.error })), result: fin.result };

@@ -372,6 +372,11 @@ delete process.env.OLLAMA_THINK;
   const turns = [{ text: "", toolCalls: [{ id: "1", name: "ui_action", args: { action: "export", format: "xlsx" } }] }, { text: '{"reply":"資料庫沒有這項資料","not_found":true}', toolCalls: [] }];
   const none = await runAgent({ request: "把客戶名單匯出來", skill: "operate", complete: async () => ({ ...turns.shift(), usage: { in: 1, out: 1 }, provider: "fake", model: "m" }) });
   check("小助手說「資料庫沒有」時，不做任何畫面動作", none.result.not_found === true && !none.actions, JSON.stringify(none.actions));
+  const { prepareOperate } = await import("../api/_agent/operate.js"), ask = "把我們跟國泰身故保本的外幣變額年金拉出來比", seq = [
+    { name: "ui_action", args: { action: "open_compare", ids: ["P400", "P528"] } }, { name: "list_candidates", args: { where: [{ field: "min_guar", is: ["有"] }, { field: "cur", is: ["外幣"] }], companies: ["cardif", "cathay"] } }, { name: "ui_action", args: { action: "open_compare", ids: ["P409", "P538"] } }];
+  const g = await runAgent({ request: ask, skill: "operate", ...prepareOperate(ask), complete: async () => { const c = seq.shift(); return { text: c ? "" : '{"reply":"好","not_found":false}', toolCalls: c ? [{ id: "x" + seq.length, ...c }] : [], usage: { in: 1, out: 1 }, provider: "fake", model: "m" }; } });
+  check("小助手：有挑選條件時，沒篩過的商品開不了比較表，篩過的才行", /不在篩過的商品裡/.test(g.steps[0].error || "") && g.actions.length === 1 && g.actions[0].ids.join() === "P409,P538", JSON.stringify(g.actions));
+  check("小助手：沒有挑選條件時照舊不擋", Object.keys(prepareOperate("把我們的美元利變跟國泰、富邦同類的拉出來比")).length === 0);
   check("其他 skill 的順序不變（Gemini 先）", (await first({ skill: "research" }))[0] === "gemini");
 }
 

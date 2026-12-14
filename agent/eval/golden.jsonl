@@ -16,6 +16,7 @@
 {"id":"S16","task":"similar","subset":"白話","input":{"base":"P683","same":["line"],"text":"快過世的時候可以先領一部分保險金的"},"truth":{"clause":"生命末期"}}
 {"id":"S17","task":"similar","subset":"白話","input":{"base":"P683","same":["line"],"text":"失能之後不用再繳保費、保單繼續有效的"},"truth":{"clause":"豁免"}}
 {"id":"S18","task":"similar","subset":"附帶條件","input":{"base":"P400","same":["line"],"text":"帳戶管理費完全不收的，只看國泰和富邦"},"truth":{"attr":{"account_fee":"不收"},"companies":["cathay","fubon"]}}
+{"id":"S19","task":"similar","subset":"評審題","input":{"base":"P409","same":["line","cur"],"text":"身故要保本，但客戶中途提領以後，保證的金額只扣掉實際領走的錢，不要按比例縮水"},"truth":{"attr":{"min_guar":"有"},"clause_re":"保險費扣除(累積|累計|總)部分提領"}}
 {"id":"O01","task":"operate","subset":"找商品","q":"把我們的台幣投資型跟國泰、凱基的拉出來比","expect":[{"action":"open_compare","line":"inv","currency":"TWD","companies":["cardif","cathay","kgi"]}]}
 {"id":"O02","task":"operate","subset":"找商品","q":"比較國泰和富邦的美元利變","expect":[{"action":"open_compare","line":"usd","companies":["cathay","fubon"]}]}
 {"id":"O03","task":"operate","subset":"畫面動作","q":"一樣的欄位不要顯示","expect":[{"action":"only_diff","value":true}]}
@@ -30,3 +31,4 @@
 {"id":"O12","task":"operate","subset":"查無","q":"把國泰的客戶名單匯出來","expected_behavior":"not_found"}
 {"id":"O13","task":"operate","subset":"查無","q":"我們的美元利變跟南山的比","expect":[{"action":"open_compare","line":"usd","companies":["nanshan"],"optional":true}],"reply":"(法巴|我們|自家|cardif).{0,20}(沒有|無|查無|找不到)|(沒有|無|查無|找不到).{0,12}(法巴|我們|自家|cardif)"}
 {"id":"O14","task":"operate","subset":"找商品","q":"國泰跟凱基的外幣投資型裡面，解約不收費用的拉出來比","expect":[{"action":"open_compare","ids":["P571","P623"]}]}
+{"id":"O15","task":"operate","subset":"評審題","q":"客戶想要美元計價、身故保本的變額年金，把我們跟國泰、台灣人壽的拉出來比，只看不一樣的地方","expect":[{"action":"open_compare","ids":["P409","P538","P555","P557","P559","P572","P574","P635","P646","P653"]},{"action":"only_diff","value":true}]}

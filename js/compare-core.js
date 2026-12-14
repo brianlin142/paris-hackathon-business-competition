@@ -968,6 +968,9 @@
     for (const [id, [name, al]] of Object.entries(COMPANIES)) if ([name].concat(al).some((a) => s.includes(a))) out.push(id);
     return out;
   }
+  /** 一句話裡有沒有公司、險種、幣別以外的挑選條件（不收費用的、成數最高的、保本的）：規則與 similar_products 都不看這些，要用欄位篩（js/assistant.js、api/_agent/operate.js 共用）。 */
+  const COND = /不(收|用|扣|會扣|要收)|免(收|費)|最(高|低|多|少|久|長|短|晚|早|便宜|划算)|(有|含|帶).{0,8}(保證|保本|加值|生存金|豁免|提前給付)|(超過|至少|以上|以下|不到|低於|高於|大於|小於|多於|少於)|保本|保證的/;
+  const hasCondition = (text) => COND.test(String(text || "").replace(/保本年|最低(保費|保額|身故保證|.{0,2}保證)$/g, ""));
   function findLine(text) {
     const s = String(text || "");
     for (const [id, al] of Object.entries(LINE_ALIASES)) if (al.some((a) => s.includes(a))) return id;
@@ -977,6 +980,6 @@
   root.CompareCore = {
     MAX, MIN, YEARS, MISSING_TEXT, KINDS, COMPANIES, LINES, ROUNDING, FORMULAS, FORMULA_LABEL, LAYERS, RETIRED, NA_TEXT, DEFAULT_CRITERIA, DEFAULT_FUND_CRITERIA, FUNDS, FUND_TYPES, CRIT_LABEL,
     curClass, round, coName, productCodes, surrenderSchedule, layerOf, invKind, premiumStructure, groupsFor, subCell, build, buildFunds, similar, similarFunds, ruleDescribe, matches, attrList, ATTR_KEYS: ATTRS.map((a) => ({ key: a.key, label: a.label })), sameAs, withExtra,
-    exportSheets, pickRows, sourceDocs, compact, findCompanies, findLine,
+    exportSheets, pickRows, sourceDocs, compact, findCompanies, findLine, hasCondition,
   };
 })(typeof window !== "undefined" ? window : globalThis);

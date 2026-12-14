@@ -253,6 +253,14 @@ check("CP11 「把字體大小調小」→ 小、「字體大小改中」→ 中
 check("CP11 「不用投影了」「別投影」「不要投影」→ 關投影", ["不用投影了", "別投影", "不要投影"].every((q) => pa(q).type === "projection" && pa(q).on === false));
 check("CP11 「看最低身故保證」→ 最低身故保證那一列", pa("看最低身故保證", oc).key === "min_guarantee");
 check("CP11 「把我們的美元利變跟國泰比解約費用」仍是開比較表（有「比」）", pa("把我們的美元利變跟國泰比解約費用", oc).type === "open" && pa("把我們的美元利變跟國泰比解約費用", oc).companies.includes("cardif"));
+{   // 規則只會做對一部分的句子要交給 agent（complex）；簡單的照舊馬上做
+  const N = X.products.map((p) => p.short || p.name), cx = (q) => globalThis.AssistantComplex(q, N);
+  const ai = ["台灣人壽和凱基的分紅保單比一比，只看不一樣的地方，再存成 PDF", "國泰跟凱基的外幣投資型裡面，解約不收費用的拉出來比", "把國泰跟台灣人壽借款成數最高的投資型拉出來比", "法巴享富足外幣變額年金和國泰基優人生外幣變額年金，這兩張比一下", "把我們家跟國泰、台灣人壽身故有最低保證的外幣變額年金拉出來比，只看不一樣的地方"];
+  const fast = ["把我們的美元利變跟國泰、富邦同類的拉出來比", "把我們的台幣投資型跟國泰、凱基的拉出來比", "比較國泰和富邦的美元利變", "只看差異", "匯出 PDF", "匯出比較表", "放大字", "拿掉凱基", "加入安聯", "把我們的美元利變跟國泰比解約費用", "看最低身故保證", "只看國泰的解約費用"];
+  check("CP11 有好幾個動作、有挑選條件、點名特定商品 → 交給 AI，不會只做一半", ai.every(cx), ai.filter((q) => !cx(q)).join("｜"));
+  check("CP11 簡單的指令照舊用規則馬上做", !fast.some(cx), fast.filter(cx).join("｜"));
+  check("CP11 「把國泰的客戶名單匯出來」→ 資料庫沒有，不會匯出比較表", pa("把國泰的客戶名單匯出來").type === "not_found");
+}
 check("CP11 解析不了的回 null（才交給 agent）", parse("今天天氣如何") === null && parse("") === null);
 // 小助手挑商品跟直接打開比較表同一套：同險種、同細類、同幣別，不把年金跟萬能、外幣跟台幣混在一張表
 {
@@ -417,6 +425,13 @@ else {
   check("CP17 重寫還是不對：回 failed，不把沒查證的內容交給畫面", o.result.failed === true && !o.result.picks.length);
   const badq = { ...good, picks: [{ ...good.picks[0], quote: "這是模型自己編出來的條文" }] };
   seen.length = 0; o = await runAgent({ ...pre, skill: "similar", complete: play([ans(badq), ans(good)]) });
+  {   // 2026-12-14 評審模擬題抓到的：年金的身故保證提領後按比例減，壽險是扣實際金額
+    const t0 = "身故要保本，但客戶中途提領以後，保證的金額只扣掉實際領走的錢，不要按比例縮水", p9 = sim.prepare({ base: "P409", same: ["line", "cur"], text: t0 });
+    check("CP17 「不要按比例縮水」「扣掉實際領走的錢」是需求，檢索前不會被刪掉", p9.prefetch[0].args.queries[0] === t0);
+    const r9 = p9.finish({ understood: "x", picks: [{ id: "P529", reason: "提領多少扣多少" }, { id: "P538", reason: "按比例減，與需求不同" }], rows: [{ label: "提領後保額", terms: ["保險金扣除額"], cells: [{ id: "P409", value: null }, { id: "P529", value: "扣總提領", quote: "總繳保險費扣除總部分提領金額後之餘額" }] }] }, "");
+    check("CP17 條款有寫「提領」時，不會說「條款未載明」，並找得到該抄的那一段", r9.result.rows[0].cells.P409.status === "unverified" && /應按\s*下列比例減少/.test(r9.hints().replace(/\n/g, "")));
+    check("CP17 AI 自己都說與需求不同的商品不放進來", r9.result.picks.map((p) => p.id).join() === "P529" && r9.check.dropped.join() === "P538");
+  }
   {   // 並排的格子沒過：程式把那張商品的原文找出來附給模型，只送短的內容
     const row = (quote) => ({ ...good, rows: [{ label: "保證身故給付", terms: ["保證最低|保證身故"], cells: [{ id: "P555", value: "保費的 80%", quote }] }] });
     const before = seen.length, r = await runAgent({ ...pre, skill: "similar", complete: play([ans(row("這是模型自己編出來的條文")), ans(row(q80))]) }), m = seen.at(-1).messages;

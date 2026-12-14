@@ -33,6 +33,7 @@ export const list_candidates = {
     if (offset === 0) { const turn = new Map(), k = new Map(hit.map((p) => { const i = turn.get(p.co) || 0; turn.set(p.co, i + 1); return [p.id, i]; })); hit = hit.map((p, i) => [k.get(p.id), i, p]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map((x) => x[2]); }   // 各公司輪流排，截斷時每家都看得到
     for (const p of hit.slice(offset, offset + limit)) { const v = valuesOf(p.id), x = { ...label(p), ...Object.fromEntries(keys.filter((y) => v[y] != null).map((y) => [FIELDS.get(y), v[y]])) }; n += JSON.stringify(x).length + 1; if (n > 7000) break; rows.push(x); }
     const next = offset + rows.length;
+    if (ctx && ctx.filter && where.some((w) => !["line", "sub", "cur"].includes(w.field))) r.ids.forEach((id) => ctx.filter.ok.add(id));   // 小助手：記下篩過的（api/_agent/operate.js）
     return { total: r.ids.length, ...(r.text ? { conditions: r.text } : {}), by_company: Object.fromEntries(Object.entries(byCompany(hit)).map(([c, l]) => [c, l.length])), products: rows, ...(next < hit.length ? { next_offset: next } : {}),
       ...(r.unknown.length ? { no_data: { total: r.unknown.length, ids: r.unknown.slice(0, 12) } } : {}), refs: rows.map((x) => x.id) };
   },
@@ -40,8 +41,8 @@ export const list_candidates = {
 
 export const search_clauses = {
   name: "search_clauses", readOnly: true, hideRefs: true, maxChars: 12000,
-  description: "在候選商品的條款全文裡逐字找詞，列出「全部」有寫的商品；寫法一字不差的合併成一段，products 是這樣寫的商品（依公司）。terms 每個詞可以寫「甲|乙」表示任一個（同義詞要一起寫，例如「保證|最低給付」）；match=all 表示每個詞都要有。ids 可只查幾張。without 是有條款但沒出現這些詞的張數。要找意思、不確定條款用什麼詞時用 search_docs。",
-  schema: { type: "object", additionalProperties: false, required: ["terms"], properties: { terms: { type: "array", minItems: 1, maxItems: 8, items: { type: "string", minLength: 2, maxLength: 60 } }, match: { type: "string", enum: ["any", "all"] },
+  description: "在候選商品的條款全文裡逐字找詞，列出「全部」有寫的商品；寫法一字不差的合併成一段，products 是這樣寫的商品（依公司）。terms 每個詞可以寫「甲|乙」表示任一個（同義詞要一起寫，例如「保證|最低給付」）；不支援萬用字元。match=all 表示每個詞都要有。ids 可只查幾張。without 是有條款但沒出現這些詞的張數。要找意思、不確定條款用什麼詞時用 search_docs。",
+  schema: { type: "object", additionalProperties: false, required: ["terms"], properties: { terms: { type: "array", minItems: 1, maxItems: 8, items: { type: "string", minLength: 2, maxLength: 200 } }, match: { type: "string", enum: ["any", "all"] },
     ids: { type: "array", maxItems: 40, items: { type: "string" } }, companies: COS, per: { type: "integer", minimum: 1, maximum: 10 }, chars: { type: "integer", minimum: 60, maximum: 600 }, offset: { type: "integer", minimum: 0 } } },
   run({ terms, match = "any", ids: only, companies, per = 1, chars = 140, offset = 0 }, ctx) {
     if (ctx && ctx.kind === "funds") return { error: "投資標的沒有條款，用 list_candidates", refs: [] };

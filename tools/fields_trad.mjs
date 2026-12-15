@@ -148,7 +148,7 @@ export function costTables(text) {
     const ages = by6 ? (alt ? ((head.match(/(\d{1,2}) ?歲? (\d{1,2}) ?歲? (\d{1,2}) ?歲? (?:保單年度 )?(?:末 )?男/) || []).slice(1).map(Number)) : hs.slice(-6, -3)) : g.slice(0, 3).map((r) => r.n);
     if (ages.length !== 3 || !(ages[0] < ages[1] && ages[1] < ages[2]) || (by6 ? !alt && String(hs.slice(-3)) !== String(ages) : String(g.slice(3).map((r) => r.n)) !== String(ages))) continue;
     const k = ages.includes(35) ? ages.indexOf(35) : ages.map((x) => Math.abs(x - 35)).reduce((bi, d, j, l) => (d < l[bi] ? j : bi), 0);
-    const ts = [...gap.matchAll(/躉繳|(?<![\d.])(\d{1,2}) ?年(?:期(?!定)|繳(?!\d)|(?= ?(?::|保單年度)))|([二三四五六七八九十]+)年(?:期|繳)(?!定期)|【(S|\d{1,2})B[A-Z]|保單年度(?: \d+)+ (\d{1,2}) 男性 ?$/g)].filter((m) => !/二年期定|年期定|躉繳利率變動/.test(gap.slice(m.index, m.index + 8))), m = ts.pop();
+    const ts = [...gap.matchAll(/躉繳|(?<![\d.])(\d{1,2}) ?年(?:期(?!定)|繳(?!\d)|(?= ?(?::|保單年度)))|([二三四五六七八九十]+)年(?:期|繳)(?!定期)|【(S|\d{1,2})B[A-Z]|保單年度(?: \d+)+ (\d{1,2}) 男性 ?$/g)].filter((m) => !/二年期定|年期定|躉繳利率變動/.test(gap.slice(m.index, m.index + 8)) && !/^保單年度 1 2 3 4 5 10 15 20 男性/.test(m[0])), m = ts.pop();   // 合庫 P792：表頭的保單年度 20 不是繳費年期（F114）
     const pay = gap.match(/生存金給付年齡(\d{2})歲/);
     out.push({ term: !m ? null : m[0] === "躉繳" || m[3] === "S" ? 0 : +(m[1] || m[3] || m[4] || num(m[2])), label: /彈性繳/.test(gap) ? "彈性繳" : /年繳50萬/.test(gap) ? "年繳" : pay ? `${pay[1]} 歲起領` : null, age: ages[k], years, v: by6 ? g.map((r) => r.v[alt ? k * 2 : k]) : g[k].v, at: by6 ? g.map((r) => r.at[alt ? k * 2 : k]) : g[k].at, termAt: m ? spots(from + m.index, m[0].replace(/ /g, ""))[0] : null });
   }

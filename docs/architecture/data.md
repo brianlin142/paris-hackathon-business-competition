@@ -184,7 +184,7 @@ CSV（全部有 `is_mock` bool 欄）：
 | `insinfo_loading` | `product_id`＋`seq` PK、`age`、`loading_text`、`group_text`、`high_sa_text`、`is_minmax` | 預定附加費用率，原文字不拆 |
 | `insinfo_files` | `product_id`＋`section`＋`link_id` PK、`label`、`file_name`、`sha256`、`local_path`、`bytes`、`status`（`ok`／`pending`／`error`／`skipped_generic`／`skipped_have_clause`）、`note`、`fetched_at` | PDF、Word 全文另存 `docs`、`pages`、`pages_fts`（`docs.title` 開頭「觀測站附件」） |
 
-進 git 的：`data/prospectus/insinfo.json`（索引）、`insinfo-links.json`（`{編號: 商品頁網址}`）、`data/clauses/insinfo.json`（`{編號: "data/clauses/insinfo/P741.pdf"}`，沒有官網條款的商品，加上官網條款抓不下來的富邦投資型 19 張，F88）。同一個資料夾的 `{編號}-cost.pdf` 是「保險商品成本分析」附件（F89），不進索引，`compare-fields.json` 的 `doc: "cost"` 直接用這個路徑。附件是 Word 的 38 份是轉檔：LibreOffice `--headless --convert-to pdf`，先在它的設定檔把新細明體、標楷體換成本機有的中文字型（沒換的話中文會整片空白，轉完一定要看畫面），再用 `fetch_insinfo.py --publish-costs --converted <資料夾>` 放進來；只有公式、沒有比值表的不放。
+進 git 的：`data/prospectus/insinfo.json`（索引）、`insinfo-links.json`（`{編號: 商品頁網址}`）、`data/clauses/insinfo.json`（`{編號: "data/clauses/insinfo/P741.pdf"}`，沒有官網條款的商品，加上官網條款抓不下來的富邦投資型 19 張，F88）。同一個資料夾的 `{編號}-cost.pdf` 是「保險商品成本分析」附件（F89），不進索引，`compare-fields.json` 的 `doc: "cost"` 直接用這個路徑。附件是 Word 的 44 份是轉檔（P688、P707、P792、P794–P796 是 F114 轉的）：LibreOffice 無介面模式用 fontconfig 找字型、不套設定檔的字型替換表，所以 (1) `--convert-to fodt`，(2) 把 .fodt 裡的新細明體、細明體、標楷體等字型名稱直接換成 Songti TC、Heiti TC，(3) 用 `FONTCONFIG_FILE` 指到一份列了 `/System/Library/Fonts`、`/System/Library/Fonts/Supplemental` 的 fonts.conf，再 `--convert-to pdf`（少一步中文都會整片空白，轉完一定要看畫面、`pdffonts` 要看到中文字型），再用 `fetch_insinfo.py --publish-costs --converted <資料夾>` 放進來；只有公式、沒有比值表的不放。
 
 ### 3.10 條款資料 `data/clauses/clauses.json`、`data/clauses/quotes.json`（進 git；F68、F71）
 

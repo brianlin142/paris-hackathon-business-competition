@@ -809,9 +809,8 @@ else {
   const c4 = row(tt, "loading_rate").cells.P711, all = have.flatMap((id) => Object.entries(FD[id]).map(([k, f]) => [id, k, f]));
   check("CP28 成本分析的值開成本分析 PDF、日期開條款 PDF 那一頁", c2.source.doc === "cost" && c2.source.url === "data/clauses/insinfo/P711-cost.pdf#page=1" && c3.source.doc === "clause" && c3.source.url === `${PDFS.P679}#page=1`);
   check("CP28 只印在觀測站網頁上的值：連到那一個分頁、帶要標亮的字", !c4.missing && c4.source.doc === "registry" && c4.source.label === "保險業公開資訊觀測站" && /^https:\/\/ins-info\.ib\.gov\.tw\/customer\/life5-1-7\.aspx\?UID=\d+&proc=\w+#:~:text=/.test(c4.source.url) && decodeURIComponent(c4.source.url).includes("附加費用率最低及最高值"), c4.source.url);
-  // 成本分析附件是 Word、還沒轉成 PDF 的（F109 新收的 P792、P794–P796，與 F109 才有條款的 P688、P707）：值照觀測站網頁，標不出字。
-  // 用 LibreOffice 轉好、fetch_insinfo.py --publish-costs --converted 放進來、重跑 extract_fields 後，從這裡拿掉
-  const WORD_COST = ["P688", "P707", "P792", "P794", "P795", "P796"], ok = ([id]) => !WORD_COST.includes(id);
+  // 成本分析附件是 Word、還沒轉成 PDF 的：值照觀測站網頁，標不出字。轉好、fetch_insinfo.py --publish-costs --converted 放進來、重跑 extract_fields 後從這裡拿掉（P688、P707、P792、P794–P796 已轉，F114）
+  const WORD_COST = [], ok = ([id]) => !WORD_COST.includes(id);
   check("CP28 每一格觀測站的值都有要標亮的字，其他來源沒有（成本分析還是 Word 的除外）", all.filter(ok).every(([, , f]) => (f.doc === "registry") === !!(f.find && f.find.length)) && all.every(([, , f]) => f.doc === "registry" || !(f.find && f.find.length)));
   check("CP28 記 cost 的商品都有那份 PDF；有 PDF 的成本分析值不留在觀測站", all.filter(([, , f]) => f.doc === "cost").length > 200 && !all.filter(ok).some(([, k, f]) => f.doc === "registry" && ["cv_ratio", "par_surrender_ratio", "payback_year", "loss_y1"].includes(k)) && all.every(([id, k, f]) => existsSync(resolve(ROOT, `data/clauses/insinfo/${id}-cost.pdf`)) ? !(f.doc === "registry" && ["cv_ratio", "par_surrender_ratio", "payback_year", "loss_y1"].includes(k)) : f.doc !== "cost"));
   check("CP28 連到觀測站網頁的只有 PDF 上沒有的值", real(have.slice(0, 10)).groups.flatMap((g) => g.rows).flatMap((r) => Object.values(r.cells)).every((c) => !/ins-info/.test((c.source && c.source.url) || "") || c.source.doc === "registry"));

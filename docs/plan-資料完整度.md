@@ -49,8 +49,11 @@ P646、P647、P648、P650、P670 補上代號後剛好 20%，留著。
 - 富邦、台壽擋伺服器，正式網站的 `/api/pdf` 抓不到；檔案空間（`data/pdf-hosted.json`）要 Brian 用 `.env` 上傳。還沒上傳的 13 份放在 `data/site-pdf/`，`js/compare.js` 的檢視器先讀 `data/site-pdf.json`，網站上直接開，不經 `/api/pdf`。上傳到檔案空間後可以拿掉。
 - 測試：`tools/test_compare.mjs` CP35（site-pdf 每一份都在、是 PDF、只放擋伺服器的；不收錄 13 張不留在資料檔）。
 
-## 6. 還沒有的
+## 6. 成本分析的 Word 檔
 
-- P688、P707、P792、P794–P796 的「保險商品成本分析」是 Word 檔，本機沒有 LibreOffice（安裝被權限擋下），比值照觀測站網頁的值。
+P688、P707、P792、P794–P796 的「保險商品成本分析」是 Word 檔。使用者同意安裝 LibreOffice 後轉成 PDF，放進 `data/clauses/insinfo/{編號}-cost.pdf`，比值改成指到 PDF、可以標亮（CP28 的 `WORD_COST` 清空）。轉法見 `docs/architecture/data.md`：無介面模式要自己換字型名稱、指定 fontconfig，不然中文整片空白。
+
+## 7. 還沒有的
+
 - 富邦、台壽的分紅實現率官網沒有公開，分紅商品這格維持空白。
 - 台壽 P788、P790、P791 等沒有說明書，投保年齡、保單帳戶價值等格子空白（都在兩成以內）。

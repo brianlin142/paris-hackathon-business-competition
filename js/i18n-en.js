@@ -304,7 +304,7 @@ window.I18N_EN = {
   "選取比較": "Select to compare",
   "選取": "Select",
   "幣別": "Currency",
-  "上市日": "Launched", "排序": "Sort", "預設": "Default", "上市日期：新到舊": "Launch date: newest first", "上市日期：舊到新": "Launch date: oldest first", "幣別：A 到 Z": "Currency: A to Z", "上市日期是首次核准日": "Launch date is the date the product was first approved",
+  "上市日": "Launched", "排序": "Sort", "預設": "Default", "上市日指首次核准日": "Launch date means the date the product was first approved",
   "狀態": "Status",
   "銷售中": "On sale",
   "停售": "Discontinued",

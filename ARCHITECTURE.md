@@ -3,7 +3,7 @@
 原生 JS 單頁網站＋8 支 Vercel Function（AI 代理、AI agent、帳號、團隊共享、檔案、知識庫、PDF 轉送、條款檢索），資料來自另一個 repo 的爬蟲匯出的靜態檔 `real-data.js`。
 
 - 最後更新：2026-12-15
-- 對應 commit：`6091e6a`（商品資料庫的結果可以排序：上市日期、幣別、公司（F115））之後的「上市日改用首次核准日（F117）」這個 commit
+- 對應 commit：`74463b1`（上市日改用首次核准日（F117））之後的「商品資料庫點欄名排序（F118）」這個 commit
 - 更新規則見文末。產品規格看 [README.md](README.md)，進度看 [PROGRESS.md](PROGRESS.md)。
 - 目標：只讀 README、PROGRESS、ARCHITECTURE 就能知道程式的最新狀況。
 

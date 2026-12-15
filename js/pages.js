@@ -61,13 +61,14 @@
   // ================= 商品清單 =================
   // 篩選：關鍵字（js/search.js：名稱、公司、險種、幣別、編號）、公司、險種、全部／已追蹤（帳戶 → 追蹤與通知裡追蹤的公司）；每頁 30 筆；勾選 2–10 張可並排比較
   const pf = { q: "", company: "", line: "", follow: "", sort: "", page: 1 };
-  // 結果的排序（F115）：上市日是首次核准日；沒有日期的排最後；同值時維持預設順序（Array.sort 是穩定排序）
-  const SORTS = [["", "預設"], ["launch_desc", "上市日期：新到舊"], ["launch_asc", "上市日期：舊到新"], ["cur", "幣別：A 到 Z"], ["co", "公司"]];
-  const byDate = (dir) => (a, b) => (!a.launch_date) - (!b.launch_date) || dir * String(a.launch_date || "").localeCompare(String(b.launch_date || ""));
-  const SORT_FN = { launch_desc: byDate(-1), launch_asc: byDate(1),
-    cur: (a, b) => String(a.currency || "").localeCompare(String(b.currency || ""), "en") || byDate(-1)(a, b),
-    co: (a, b) => String(a.company_name || "").localeCompare(String(b.company_name || ""), "zh-Hant") || byDate(-1)(a, b) };
-  const SORT_COL = { launch_desc: ["launch", "descending"], launch_asc: ["launch", "ascending"], cur: ["cur", "ascending"], co: ["co", "ascending"] };
+  // 結果的排序（F115；F118 改成點欄名排序，使用者 2026-12-15）：pf.sort 是「欄:asc|desc」，空字串＝預設順序。
+  // 點一欄先排一個方向（上市日新到舊，其他 A 到 Z），再點同一欄反過來；沒有值的一律排最後；同值依上市日新到舊，再維持預設順序（Array.sort 是穩定排序）
+  const SORT_VAL = { co: (p) => p.company_name, name: (p) => p.name, line: (p) => U.lineName(p.line), cur: (p) => p.currency,
+    ch: (p) => (p.channels || []).map((c) => t(CHANNEL[c] || c)).join("、"), launch: (p) => p.launch_date, status: (p) => t(STATUS[p.status] || p.status) };
+  const SORT_FIRST = { launch: "desc" };
+  const cmpBy = (k, dir) => (a, b) => { const x = String(SORT_VAL[k](a) || ""), y = String(SORT_VAL[k](b) || ""); return (!x) - (!y) || dir * x.localeCompare(y, k === "cur" ? "en" : "zh-Hant", { numeric: true }); };
+  const sortRows = (rows, s) => { const [k, d] = String(s || "").split(":"); if (!SORT_VAL[k]) return rows; const f = cmpBy(k, d === "desc" ? -1 : 1), g = cmpBy("launch", -1); return rows.slice().sort((a, b) => f(a, b) || (k === "launch" ? 0 : g(a, b))); };
+  const nextSort = (cur, k) => { const [ck, cd] = String(cur || "").split(":"); const first = SORT_FIRST[k] || "asc"; return `${k}:${ck === k ? (cd === "asc" ? "desc" : "asc") : first}`; };
   // 其他頁面帶篩選條件進商品資料庫（例如競爭公司的「看全部」、利率頁的公司列）
   R.productFilter = (o) => Object.assign(pf, { q: "", company: "", line: "", follow: "", page: 1 }, o);
   R.ROUTES.products = (v) => {
@@ -76,7 +77,6 @@
         <div class="field f-q"><label for="pfQ">${t("關鍵字")}</label><input id="pfQ" type="search" value="${esc(pf.q)}" placeholder="${t("輸入公司、商品名稱或代碼，例如：國泰 美元")}"></div>
         <div class="field"><label for="pfCo">${t("公司")}</label><select id="pfCo"><option value="">${t("全部公司")}</option></select></div>
         <div class="field"><label for="pfLine">${t("險種")}</label><select id="pfLine"><option value="">${t("全部險種")}</option>${Object.keys(API.LINES).map((k) => `<option value="${k}" ${pf.line === k ? "selected" : ""}>${esc(U.lineName(k))}</option>`).join("")}</select></div>
-        <div class="field"><div class="flabel-i"><label for="pfSort">${t("排序")}</label>${U.info(t("上市日期是首次核准日"))}</div><select id="pfSort">${SORTS.map(([k, l]) => `<option value="${k}" ${pf.sort === k ? "selected" : ""}>${t(l)}</option>`).join("")}</select></div>
         <div class="field"><span class="flabel" id="pfFollowL">${t("已追蹤公司")}</span><div class="seg seg-lg" role="group" aria-labelledby="pfFollowL">${[["", "全部"], ["followed", "已追蹤"]].map(([k, label]) => `<button type="button" data-follow="${k}" aria-pressed="${pf.follow === k}">${t(label)}</button>`).join("")}</div></div>
       </div>
       <section class="card list-card"><div id="pList"></div><div id="pPager"></div></section>`;
@@ -89,7 +89,7 @@
     v.querySelector("#pfQ").oninput = (e) => { pf.q = e.target.value.trim(); pf.page = 1; loadProducts(v); };
     v.querySelector("#pfCo").onchange = (e) => { pf.company = e.target.value; pf.page = 1; loadProducts(v); };
     v.querySelector("#pfLine").onchange = (e) => { pf.line = e.target.value; pf.page = 1; loadProducts(v); };
-    v.querySelector("#pfSort").onchange = (e) => { pf.sort = e.target.value; pf.page = 1; loadProducts(v); };
+    v.querySelector("#pList").addEventListener("click", (e) => { const b = e.target.closest("[data-sort]"); if (!b) return; pf.sort = nextSort(pf.sort, b.dataset.sort); pf.page = 1; loadProducts(v); });
     v.querySelectorAll("[data-follow]").forEach((b) => (b.onclick = () => { pf.follow = b.dataset.follow; pf.page = 1; v.querySelectorAll("[data-follow]").forEach((x) => x.setAttribute("aria-pressed", String(x === b))); loadProducts(v); }));
     v.querySelector("#pPager").onclick = (e) => { const b = e.target.closest("[data-page]"); if (!b) return; pf.page = +b.dataset.page; loadProducts(v); v.querySelector("#pList").scrollIntoView({ block: "start", behavior: "smooth" }); };
     v.querySelector("#pGo").onclick = (e) => { if (picked.length < 2) e.preventDefault(); };
@@ -125,13 +125,13 @@
         if (!Object.keys(fm).some((c) => R.co(c))) { pager.innerHTML = ""; return `<div class="empty stack" style="align-items:center"><p>${t("你還沒有追蹤任何公司")}</p><a class="btn primary" href="#watch">${t("前往追蹤公司")}</a></div>`; }
         rows = rows.filter((p) => fm[p.company_id]);
       }
-      if (SORT_FN[pf.sort]) rows = rows.slice().sort(SORT_FN[pf.sort]);
-      const [sc, sd] = SORT_COL[pf.sort] || [], th = (k, l) => `<th${sc === k ? ` aria-sort="${sd}"` : ""}>${t(l)}</th>`;
+      rows = sortRows(rows, pf.sort);
+      const [sc, sd] = String(pf.sort || "").split(":"), th = (k, l, info = "") => `<th${sc === k ? ` aria-sort="${sd === "desc" ? "descending" : "ascending"}"` : ""}><span class="th-s"><button type="button" class="th-sort" data-sort="${k}">${t(l)}</button>${info}</span></th>`;
       const m = (s) => (pf.q ? SEARCH.mark(s, pf.q) : esc(s));   // 把符合的字加深
       const pg = R.paginate(rows, pf.page, 30); pf.page = pg.page;
       pager.innerHTML = R.pagerHTML(pg);
       if (!rows.length) return `<div class="empty">${t("沒有符合條件的商品")}</div>`;
-      return `<div class="tw tw-plain"><table class="t t-lg"><thead><tr><th><span class="sr">${t("選取比較")}</span></th>${th("co", "公司")}<th>${t("商品")}</th><th>${t("險種")}</th>${th("cur", "幣別")}<th>${t("通路")}</th>${th("launch", "上市日")}<th>${t("狀態")}</th></tr></thead><tbody>${pg.rows.map((p) =>
+      return `<div class="tw tw-plain"><table class="t t-lg"><thead><tr><th><span class="sr">${t("選取比較")}</span></th>${th("co", "公司")}${th("name", "商品")}${th("line", "險種")}${th("cur", "幣別")}${th("ch", "通路")}${th("launch", "上市日", U.info(t("上市日指首次核准日")))}${th("status", "狀態")}</tr></thead><tbody>${pg.rows.map((p) =>
         `<tr class="${isSelf(p) ? "self" : ""}"><td><input type="checkbox" data-pick="${esc(p.id)}" aria-label="${t("選取")} ${esc(p.name)}" ${picked.includes(p.id) ? "checked" : ""}></td>
           <td>${m(p.company_name)}</td><td><a href="#product?id=${encodeURIComponent(p.id)}">${m(p.name)}</a></td><td>${m(U.lineName(p.line))}</td><td>${m(p.currency)}</td>
           <td>${esc((p.channels || []).map((c) => t(CHANNEL[c] || c)).join("、"))}</td><td class="tnum">${U.fmtDate(p.launch_date)}</td><td>${esc(t(STATUS[p.status] || p.status))}</td></tr>`).join("")}</tbody></table></div>`;

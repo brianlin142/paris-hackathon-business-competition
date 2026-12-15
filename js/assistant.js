@@ -182,7 +182,7 @@
     const el = doc.getElementById("asstLog"); if (!el) return;
     el.innerHTML = log.length ? log.map((m) => m.who === "me"
       ? `<div class="asst-m me">${esc(m.text)}</div>`
-      : `<div class="asst-m bot ${m.kind || ""}">${m.kind === "act" ? `<span class="asst-ok">${ICON.ok}</span>` : ""}<span>${esc(m.text)}</span></div>${m.chips ? chipsHTML(m.chips) : ""}`).join("")
+      : `<div class="asst-m bot ${m.kind || ""}">${m.kind === "act" ? `<span class="asst-ok">${ICON.ok}</span>` : ""}<span>${esc(R.pidText(m.text))}</span></div>${m.chips ? chipsHTML(m.chips) : ""}`).join("")
       + (busy ? `<div class="asst-m bot wait"><i></i><i></i><i></i></div>` : "")
       : chipsHTML(EXAMPLES);
     el.querySelectorAll("[data-ex]").forEach((b) => (b.onclick = () => ask(b.dataset.ex)));

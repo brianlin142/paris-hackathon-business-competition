@@ -144,13 +144,40 @@
 
   // ---------- markdown + citations ----------
   const CITE_RE = /\[((?:(?:N|P|G|J)\d{1,3}[a-z0-9]*)(?:\s*[,，、]\s*(?:(?:N|P|G|J)\d{1,3}[a-z0-9]*))*)\]/g;
+  // 商品編號 P### 是網站內部的代號，使用者看不懂：畫面上一律換成商品名稱（2026-12-15 使用者要求）。
+  // 引用標記（[P540]、(P540)、（P540、P663））是 AI 的出處，查證要用，所以只在顯示時換。
+  const PID_RE = /\[([^\]\n]*)\]|[（(]\s*(P\d{3,4}(?:\s*[,，、]\s*P\d{3,4})*)\s*[)）]|\bP\d{3,4}\b/g;
+  const pidList = (s) => String(s || "").split(/\s*[,，、]\s*/).map((x) => x.trim());
+  R.pidName = (id) => { const p = /^P\d{3,4}$/.test(id) && R.prod(id); return p ? R.pname(p) : ""; };
+  // 一段一段（句號、分號、換行）處理：句子裡的 P### 換成商品名稱；出處標記的商品，名稱這句已經寫了就拿掉，
+  // 沒寫的交給 keep(ids)（純文字寫成「（名稱）」，R.md 留成 [P…] 變成可點的出處）。不認得的編號照舊。
+  const pidCore = (text, keep) => String(text || "").split(/(?<=[。；;！？!?\n])/).map((seg) => {
+    const marks = [];
+    let s = seg.replace(PID_RE, (m, br, pa) => {
+      const ids = br != null ? pidList(br) : pa != null ? pidList(pa) : null;
+      if (!ids) return R.pidName(m) || m;
+      if (!ids.every(R.pidName)) return m;
+      marks.push(ids); return `\u0000${marks.length - 1}\u0000`;
+    });
+    const seen = new Set();
+    s = s.replace(/\s*\u0000(\d+)\u0000/g, (m, k) => {
+      const left = marks[+k].filter((id) => { const n = R.pidName(id); return !s.includes(n) && !seen.has(n); });
+      left.forEach((id) => seen.add(R.pidName(id)));
+      return left.length ? keep(left) : "";
+    });
+    return s;
+  }).join("");
+  /** 純文字（小助手對話框、商品開發 AI 助手、查證訊息、複製、匯出）用 */
+  R.pidText = (text) => pidCore(text, (ids) => `（${ids.map(R.pidName).join("、")}）`);
   R.citeHTML = (id) => {
-    let label = id;
     const n = R.news(id), p = R.prod(id), g = R.reg(id), j = R.idea(id);
+    const label = p ? R.pname(p) : id;
     const title = n ? n.t : p ? `${R.coName(p.co)} ${p.name}` : g ? g.t : j ? j.t : "";
     return `<button class="cite" data-cite="${esc(id)}" title="${esc(title)}">${esc(label)}</button>`;
   };
   const inline = (s) => {
+    // 先把商品編號整理好：句子裡的 P540 → 商品名稱；出處 (P540)、[P540] 這句沒寫到名稱的才留成可點的出處
+    s = pidCore(s, (ids) => `[${ids.join(",")}]`);
     s = esc(s);
     s = s.replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/`([^`]+)`/g, "<code>$1</code>");
     s = s.replace(CITE_RE, (m, ids) => ids.split(/\s*[,，、]\s*/).map(R.citeHTML).join(""));

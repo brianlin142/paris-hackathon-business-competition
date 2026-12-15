@@ -43,15 +43,16 @@
     return grp.length ? `<div class="pa-rules">${grp.map(([l, list]) => `<div class="pa-rg"><b>${t(l)}（${list.length}）</b>${list.map((x) => `<div class="pa-rule"><span class="pa-ref">${esc(x.id)}</span><span>${esc(t(x.message))}${info(x.article, x.verified === false && t("條文還沒跟原文核對，先當提醒"), (x.need || []).length && t("缺：{x}", { x: x.need.map((q) => t(q)).join("、") }))}${x.url ? ` <a href="${esc(x.url)}" target="_blank" rel="noopener noreferrer">${t("條文")}</a>` : ""}</span></div>`).join("")}</div>`).join("")}</div>` : "";
   }
   // ---------- 畫面 ----------
-  const refs = (s) => esc(s).replace(/\[([A-Z]{1,2}-?[A-Za-z0-9_]+)\]/g, '<span class="pa-ref">$1</span>');
+  // 商品編號 P### 換成商品名稱（R.pidText）；其他出處（D0、V1、R26）照舊標出來
+  const refs = (s) => esc(R.pidText(s)).replace(/\[([A-Z]{1,2}-?[A-Za-z0-9_]+)\]/g, '<span class="pa-ref">$1</span>');
   function cardHTML(m, i) {
     const c = m.card, p = c.proposal, old = c.done || c.stale || stale(p), sel = c.sel || (c.sel = new Set(p.items.map((x) => x.key)));
     const rows = p.items.map((x) => { const a = x.alone || {}, r10 = a.riy10_pct, news = (a.rules_new || []).map((r) => r.id);
-      return `<label class="pa-it"><input type="checkbox" data-pick="${i}|${esc(x.key)}" ${sel.has(x.key) ? "checked" : ""} ${old ? "disabled" : ""}><span class="pa-it-b"><b>${esc(t(x.label))}</b><span class="pa-chg"><s data-i18n-skip>${esc(x.from_display || t("空白"))}</s>→<em data-i18n-skip>${esc(x.to_display)}</em>${info(x.reason, x.source && x.source !== "user" ? t("出處：{x}", { x: x.source }) : "", r10 ? t("只改這一項：每年費用率 {a} → {b}", { a: pctTxt(r10.from), b: pctTxt(r10.to) }) : "", news.length ? t("新觸發的規則：{x}", { x: news.join("、") }) : "", x.high_cost ? t("後期改動成本高") : "")}</span></span></label>`; }).join("");
+      return `<label class="pa-it"><input type="checkbox" data-pick="${i}|${esc(x.key)}" ${sel.has(x.key) ? "checked" : ""} ${old ? "disabled" : ""}><span class="pa-it-b"><b>${esc(t(x.label))}</b><span class="pa-chg"><s data-i18n-skip>${esc(x.from_display || t("空白"))}</s>→<em data-i18n-skip>${esc(x.to_display)}</em>${info(R.pidText(x.reason), x.source && x.source !== "user" ? t("出處：{x}", { x: R.pidName(x.source) || x.source }) : "", r10 ? t("只改這一項：每年費用率 {a} → {b}", { a: pctTxt(r10.from), b: pctTxt(r10.to) }) : "", news.length ? t("新觸發的規則：{x}", { x: news.join("、") }) : "", x.high_cost ? t("後期改動成本高") : "")}</span></span></label>`; }).join("");
     const all = p.combined && p.combined.riy_pct && p.combined.riy_pct[10], look = (p.links || []).map((l) => l.look.join("、")).filter(Boolean);
     const foot = c.done === "accepted" ? `<div class="pa-done">${t("已套用（{n}）", { n: sel.size })}</div>` : c.done === "rejected" ? `<div class="pa-done">${t("已放棄")}</div>` : old ? `<div class="pa-done">${t("草稿已變更，請重算")}</div>`
       : `<div class="pa-act"><button class="btn primary" type="button" data-ok="${i}" ${sel.size ? "" : "disabled"}>${t("確認修改（{n}）", { n: sel.size })}</button><button class="btn" type="button" data-no="${i}">${t("全部放棄")}</button></div>`;
-    return `<div class="pa-card ${old ? "old" : ""}"><div class="pa-card-h"><b>${p.from_version ? t("套用版本 {id}", { id: p.id }) : t("修改提議")}</b>${all ? `<span class="pa-riy">${t("每年費用率 {a} → {b}", { a: pctTxt(all.from), b: pctTxt(all.to) })}</span>` : ""}${info((p.warnings || []).concat(look.length ? [t("要一起看：{x}", { x: look.join("；") })] : []))}</div>${rows}${foot}</div>`;
+    return `<div class="pa-card ${old ? "old" : ""}"><div class="pa-card-h"><b>${p.from_version ? t("套用版本 {id}", { id: p.id }) : t("修改提議")}</b>${all ? `<span class="pa-riy">${t("每年費用率 {a} → {b}", { a: pctTxt(all.from), b: pctTxt(all.to) })}</span>` : ""}${info((p.warnings || []).map(R.pidText).concat(look.length ? [t("要一起看：{x}", { x: look.join("；") })] : []))}</div>${rows}${foot}</div>`;
   }
   function versionsHTML(m, i) {
     const b = m.final.versions_base || {}, base10 = b.riy_pct && b.riy_pct[10];
@@ -64,9 +65,9 @@
     if (m.card) return cardHTML(m, i);
     if (!m.final) return `<div class="pa-ai pa-wait">${m.error ? `<span class="pa-err">${esc(t(ERR[m.error] || "AI 助手暫時無法回應"))}</span>` : `<span class="pa-dots" aria-hidden="true"></span>${esc(t(m.steps.length ? STEP[m.steps[m.steps.length - 1]] || "整理說明" : "已收到"))}<button class="btn pa-stop" type="button" data-stop>${t("取消")}</button>`}</div>`;
     const r = m.final.result || {}, flagged = (m.verify && m.verify.flagged) || [];
-    const ask = r.mode === "ask" && r.ask ? `<div class="pa-ask"><p data-i18n-skip>${esc(r.ask.question)}</p>${(r.ask.options || []).map((o, j) => `<button class="btn" type="button" data-opt="${i}|${j}" data-i18n-skip>${esc(o)}</button>`).join("")}</div>` : "";
-    const quotes = (r.quotes || []).map((q) => `<blockquote class="pa-q"><span class="pa-ref">${esc(q.ref)}${q.page ? " p." + q.page : ""}</span><span data-i18n-skip>${esc(q.text)}</span></blockquote>`).join("");
-    return `<div class="pa-ai"><p data-i18n-skip>${refs(r.reply || "")}${info(m.scope, flagged.length ? [t("程式查證有疑問：")].concat(flagged.map((f) => f.problem)) : [])}</p>${ask}${quotes}${(m.final.versions || []).length ? versionsHTML(m, i) : ""}${r.mode === "refuse" || /\[R\d+\]/.test(r.reply || "") ? rulesHTML(m.rules) : ""}</div>`;
+    const ask = r.mode === "ask" && r.ask ? `<div class="pa-ask"><p data-i18n-skip>${esc(R.pidText(r.ask.question))}</p>${(r.ask.options || []).map((o, j) => `<button class="btn" type="button" data-opt="${i}|${j}" data-i18n-skip>${esc(R.pidText(o))}</button>`).join("")}</div>` : "";
+    const quotes = (r.quotes || []).map((q) => `<blockquote class="pa-q"><span class="pa-ref">${esc(R.pidName(q.ref) || q.ref)}${q.page ? " p." + q.page : ""}</span><span data-i18n-skip>${esc(q.text)}</span></blockquote>`).join("");
+    return `<div class="pa-ai"><p data-i18n-skip>${refs(r.reply || "")}${info(m.scope, flagged.length ? [t("程式查證有疑問：")].concat(flagged.map((f) => R.pidText(f.problem))) : [])}</p>${ask}${quotes}${(m.final.versions || []).length ? versionsHTML(m, i) : ""}${r.mode === "refuse" || /\[R\d+\]/.test(r.reply || "") ? rulesHTML(m.rules) : ""}</div>`;
   }
   function draw() {
     const s = A.side; if (!s || !s.isConnected) return;
@@ -89,7 +90,7 @@
     q("[data-ok]", (b) => (b.onclick = () => { const m = A.msgs[+b.dataset.ok]; accept(m.card, [...m.card.sel]); draw(); }));
     q("[data-no]", (b) => (b.onclick = () => { reject(A.msgs[+b.dataset.no].card); draw(); }));
     q("[data-use]", (b) => (b.onclick = () => { const [i, j] = b.dataset.use.split("|").map(Number), m = A.msgs[i], v = m.final.versions[j]; A.msgs.push({ who: "ai", card: { proposal: fromVersion(v, (m.final.versions_base || {}).draft_hash) } }); draw(); }));
-    q("[data-opt]", (b) => (b.onclick = () => { const [i, j] = b.dataset.opt.split("|").map(Number), m = A.msgs[i], r = m.final.result; send(`${m.request}（${r.ask.question} ${r.ask.options[j]}）`, r.ask.options[j]); }));
+    q("[data-opt]", (b) => (b.onclick = () => { const [i, j] = b.dataset.opt.split("|").map(Number), m = A.msgs[i], r = m.final.result; send(`${m.request}（${r.ask.question} ${r.ask.options[j]}）`, R.pidText(r.ask.options[j])); }));
     const f = s.querySelector(".pa-in"); if (f) { const ta = f.querySelector("textarea"); f.onsubmit = (e) => { e.preventDefault(); const x = ta.value.trim(); if (x && !A.busy) { ta.value = ""; send(x); } }; ta.onkeydown = (e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); f.requestSubmit(); } }; }
   }
   /** 送一句話給 agent；shown 是畫面上顯示的（追問選項只顯示選的那一個） */

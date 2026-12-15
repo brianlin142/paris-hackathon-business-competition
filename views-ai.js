@@ -101,7 +101,7 @@
     if (!d) return "";
     if (out === "compare" && d.table) {
       const ps = d.products || [];
-      return `<div class="tw" style="margin:8px 0"><table class="t"><thead><tr><th>${T("欄位")}</th>${ps.map((p) => `<th>${R.citeHTML(p.id)}<div class="small">${esc(p.name)}</div></th>`).join("")}</tr></thead><tbody>${d.table.map((row) => `<tr${row.differs ? ' class="diff"' : ""}><td>${esc(T(FIELD_LABEL[row.field] || row.field))}</td>${ps.map((p) => { const txt = cmpCell(row, p); return `<td>${txt == null ? `<span class="muted">${T("資料缺")}</span>` : esc(txt)}</td>`; }).join("")}</tr>`).join("")}</tbody></table></div><p class="note">${T("比較表由程式從商品資料產生，標底色的是不同的欄位。")}</p>`;
+      return `<div class="tw" style="margin:8px 0"><table class="t"><thead><tr><th>${T("欄位")}</th>${ps.map((p) => `<th>${R.prod(p.id) ? R.citeHTML(p.id) : esc(p.name)}</th>`).join("")}</tr></thead><tbody>${d.table.map((row) => `<tr${row.differs ? ' class="diff"' : ""}><td>${esc(T(FIELD_LABEL[row.field] || row.field))}</td>${ps.map((p) => { const txt = cmpCell(row, p); return `<td>${txt == null ? `<span class="muted">${T("資料缺")}</span>` : esc(txt)}</td>`; }).join("")}</tr>`).join("")}</tbody></table></div><p class="note">${T("比較表由程式從商品資料產生，標底色的是不同的欄位。")}</p>`;
     }
     if (out === "reg_impact" && d.cardif) {
       const byLine = Object.entries(d.cardif.by_line || {}).map(([l, n]) => `${T(LINE_NAME[l] || l)} ${n}`).join("、");
@@ -111,17 +111,19 @@
     }
     return "";
   };
+  // 匯出的格子也不放商品編號（R.pidText）
+  const unP = (sheets) => sheets && sheets.map((sh) => ({ ...sh, rows: sh.rows.map((row) => row.map((c) => (typeof c === "string" ? R.pidText(c) : c))) }));
   const exportRows = (out, r, d) => {
     if (out === "brief") return [{ name: T("市場快報"), rows: [[T("段落"), T("內容")], ...(r.sections || []).flatMap((sec) => (sec.items || []).map((x) => [sec.title, x])), [], [T("建議行動"), T("負責部門")], ...(r.actions || []).map((a) => [a.action, a.owner])] }];
-    if (out === "compare" && d && d.table) return [{ name: T("比較表"), rows: [[T("欄位"), ...d.products.map((p) => `${p.id} ${p.name}`)], ...d.table.map((row) => [T(FIELD_LABEL[row.field] || row.field), ...d.products.map((p) => (row.values[p.id] == null ? "" : row.values[p.id]))])] }];
-    if (out === "reg_impact" && d && d.cardif) return [{ name: T("受影響商品"), rows: [[T("商品編號"), T("商品名稱"), T("險種")], ...(d.cardif.sample || []).map((p) => [p.id, p.name, T(LINE_NAME[p.line] || p.line)])] }];
+    if (out === "compare" && d && d.table) return [{ name: T("比較表"), rows: [[T("欄位"), ...d.products.map((p) => p.name)], ...d.table.map((row) => [T(FIELD_LABEL[row.field] || row.field), ...d.products.map((p) => (row.values[p.id] == null ? "" : row.values[p.id]))])] }];
+    if (out === "reg_impact" && d && d.cardif) return [{ name: T("受影響商品"), rows: [[T("商品名稱"), T("險種")], ...(d.cardif.sample || []).map((p) => [p.name, T(LINE_NAME[p.line] || p.line)])] }];
     return null;
   };
   const TOOL_LABEL = { find_products: "查商品", get_product: "看商品規格", compare_products: "比較商品", get_rates: "查宣告利率", get_market_series: "查市場數據",
     list_regs: "查法規", list_news: "查新聞與情報", kb_search: "搜尋知識庫", kb_get: "讀知識庫原文", search_docs: "搜尋條款與說明書", read_doc: "讀條款與說明書原文", use_skill: "載入做法（skill）" };
   const AGENT_ERR = { unauthorized: "團隊密碼錯誤或已變更。", no_key: "伺服器沒有設定 AI 金鑰。", bad_request: "問題太長或格式有誤。", bad_skill: "沒有這個 skill。", rate_limited: "AI 請求太頻繁或已達免費額度上限，請稍後再試。", no_credit: "AI 供應商的額度用完了。" };
   let agentInfo = null;
-  const argsShort = (a) => Object.entries(a || {}).map(([k, x]) => `${k}=${Array.isArray(x) ? x.join(",") : x}`).join("　").slice(0, 80);
+  const argsShort = (a) => R.pidText(Object.entries(a || {}).map(([k, x]) => `${k}=${Array.isArray(x) ? x.join("、") : x}`).join("　")).slice(0, 80);
   // 答案：查證不過的句子標黃；[N…][P…][G…] 由 R.md 變成可點的編號；[M-…] 到市場數據；[K…] 開原文
   const mdAgent = (answer, flagged, refInfo) => {
     let src = String(answer || "");
@@ -137,19 +139,19 @@
     const steps = a.steps || [], fin = a.final, vf = a.verify;
     const skill = (fin && fin.skill) || a.skill;
     const stepsHTML = steps.length || a.running ? `<details class="ag-steps"${a.running ? " open" : ""}><summary>${skill ? T("做法：{s}", { s: T(SKILL_LABEL[skill] || skill) }) + "・" : ""}${T("查了 {n} 步", { n: steps.length })}</summary>
-      <ol>${steps.map((st) => `<li${st.error ? ' class="err"' : ""}><b>${esc(T(TOOL_LABEL[st.tool] || st.tool))}</b> <span class="mono small muted">${esc(argsShort(st.args))}</span> → ${esc(st.error ? st.error : st.summary)} <span class="small muted">${(st.ms / 1000).toFixed(1)}s</span></li>`).join("")}</ol></details>` : "";
+      <ol>${steps.map((st) => `<li${st.error ? ' class="err"' : ""}><b>${esc(T(TOOL_LABEL[st.tool] || st.tool))}</b> <span class="mono small muted">${esc(argsShort(st.args))}</span> → ${esc(R.pidText(st.error ? st.error : st.summary))} <span class="small muted">${(st.ms / 1000).toFixed(1)}s</span></li>`).join("")}</ol></details>` : "";
     if (a.running) return `<div class="ai-out">${stepsHTML}<span class="thinking">${esc(steps.length ? T("Agent 查資料中…（已查 {n} 步）", { n: steps.length }) : T("Agent 正在判斷要查什麼…"))}</span></div>`;
     const res = (fin && fin.result) || {};
     const fq = (res.followups || []).slice(0, 3);
     const verifyHTML = vf ? (vf.ok
       ? `<div class="ag-verify ok">${esc(T("查證：數字 {a}／{b}、出處 {c}／{d} 都對得上這次查到的資料。", { a: vf.numbers_ok, b: vf.numbers, c: vf.refs_ok, d: vf.refs }))}</div>`
-      : `<div class="ag-verify warn"><b>${esc(T("查證：{n} 句沒通過（答案裡標黃）", { n: vf.flagged.length }))}</b>・${esc(T("數字 {a}／{b}、出處 {c}／{d}", { a: vf.numbers_ok, b: vf.numbers, c: vf.refs_ok, d: vf.refs }))}<ul>${vf.flagged.map((x) => `<li>${esc(x.sentence.slice(0, 80))}<br><span class="small">${esc(x.problems.join("；"))}</span></li>`).join("")}</ul></div>`) : "";
+      : `<div class="ag-verify warn"><b>${esc(T("查證：{n} 句沒通過（答案裡標黃）", { n: vf.flagged.length }))}</b>・${esc(T("數字 {a}／{b}、出處 {c}／{d}", { a: vf.numbers_ok, b: vf.numbers, c: vf.refs_ok, d: vf.refs }))}<ul>${vf.flagged.map((x) => `<li>${esc(R.pidText(x.sentence).slice(0, 80))}<br><span class="small">${esc(R.pidText(x.problems.join("；")))}</span></li>`).join("")}</ul></div>`) : "";
     const out = (fin && fin.output) || "research";
     return `<div class="ai-out">${stepsHTML}${dataHTML(out, fin && fin.data)}<div class="md">${mdAgent(fin ? outputMD(out, res) : a.text, vf && vf.flagged, fin && fin.ref_info)}</div>
       ${res.incomplete ? `<p class="note">⚠ ${esc(T("沒有做完：{r}", { r: res.incomplete }))}</p>` : ""}${verifyHTML}
       ${fin ? `<p class="note">${esc([T("Agent 模式"), skill && T(SKILL_LABEL[skill] || skill), fin.provider && `${fin.provider} · ${fin.model}`, T("工具 {n} 次", { n: fin.tool_calls }), `${Math.round(fin.ms / 1000)} ${T("秒")}`].filter(Boolean).join("・"))}</p>` : ""}
       <div class="row" style="margin-top:8px">${fin && exportRows(out, res, fin.data) ? `<button class="btn sm" data-agx="${i}">${T("匯出 Excel")}</button>` : ""}<button class="btn sm ghost" data-copy="${i}">${T("複製")}</button></div>
-      ${fq.length ? `<div class="row" style="margin-top:8px"><span class="small muted">${T("追問：")}</span>${fq.map((q) => `<button class="chip btnlike" data-fq="${esc(q)}">${esc(q)}</button>`).join("")}</div>` : ""}</div>`;
+      ${fq.length ? `<div class="row" style="margin-top:8px"><span class="small muted">${T("追問：")}</span>${fq.map((q) => R.pidText(q)).map((q) => `<button class="chip btnlike" data-fq="${esc(q)}">${esc(q)}</button>`).join("")}</div>` : ""}</div>`;
   };
   R.askAssistant = (q) => { R.pendingQ = q; R.go("assistant"); };
   R.ROUTES.assistant = (v) => {
@@ -175,16 +177,16 @@
       const { body, fq } = splitFollow(t.content);
       return `<div class="msg a"><div class="ai-out"><div class="md">${R.md(body)}</div>${t.meta ? R.aiMeta(t.meta) : ""}
         <div class="row" style="margin-top:8px">${/\|\s*-{2,}/.test(body) ? `<button class="btn sm" data-tbl="${i}">${T("匯出 Excel")}</button>` : ""}<button class="btn sm ghost" data-copy="${i}">${T("複製")}</button></div>
-        ${fq.length ? `<div class="row" style="margin-top:8px"><span class="small muted">${T("追問：")}</span>${fq.map((q) => `<button class="chip btnlike" data-fq="${esc(q)}">${esc(q)}</button>`).join("")}</div>` : ""}</div></div>`;
+        ${fq.length ? `<div class="row" style="margin-top:8px"><span class="small muted">${T("追問：")}</span>${fq.map((q) => R.pidText(q)).map((q) => `<button class="chip btnlike" data-fq="${esc(q)}">${esc(q)}</button>`).join("")}</div>` : ""}</div></div>`;
     };
     const renderChat = () => {
       box.innerHTML = chat.turns.length ? chat.turns.map(msgHTML).join("") : `<div class="empty">${T("從右邊的建議問題開始，或直接輸入問題。")}<br>${esc(T("示範問題：「{q}」", { q: SUGG[0] }))}</div>`;
       R.$$("[data-fq]", box).forEach((b) => (b.onclick = () => ask(b.dataset.fq)));
-      R.$$("[data-copy]", box).forEach((b) => (b.onclick = () => { const t = chat.turns[+b.dataset.copy]; R.copy(t.agent ? t.content : splitFollow(t.content).body); }));
-      R.$$("[data-agx]", box).forEach((b) => (b.onclick = () => { const t = chat.turns[+b.dataset.agx], fin = t.agent.final; const sheets = exportRows(fin.output, fin.result, fin.data); if (sheets) { R.audit("Agent 結果匯出 Excel", fin.output); R.exportXLSX(`${T(SKILL_LABEL[fin.output] || fin.output)}.xlsx`, sheets); } }));
+      R.$$("[data-copy]", box).forEach((b) => (b.onclick = () => { const t = chat.turns[+b.dataset.copy]; R.copy(R.pidText(t.agent ? t.content : splitFollow(t.content).body)); }));
+      R.$$("[data-agx]", box).forEach((b) => (b.onclick = () => { const t = chat.turns[+b.dataset.agx], fin = t.agent.final; const sheets = unP(exportRows(fin.output, fin.result, fin.data)); if (sheets) { R.audit("Agent 結果匯出 Excel", fin.output); R.exportXLSX(`${T(SKILL_LABEL[fin.output] || fin.output)}.xlsx`, sheets); } }));
       R.$$("[data-tbl]", box).forEach((b) => (b.onclick = () => {
         const body = splitFollow(chat.turns[+b.dataset.tbl].content).body; const lines = body.split("\n").filter((l) => /^\s*\|/.test(l) && !/^\s*\|?\s*:?-{2,}/.test(l));
-        const rows = lines.map((l) => l.trim().replace(/^\||\|$/g, "").split("|").map((c) => c.trim().replace(/\*\*/g, "")));
+        const rows = lines.map((l) => l.trim().replace(/^\||\|$/g, "").split("|").map((c) => R.pidText(c.trim().replace(/\*\*/g, ""))));
         const q = chat.turns[+b.dataset.tbl - 1]; R.audit("AI 回答匯出比較表", ""); R.exportXLSX(`${String(q ? q.content : "AI 回答表格").slice(0, 20)}.xlsx`, [{ name: "比較表", rows }]);
       }));
     };

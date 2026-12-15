@@ -788,7 +788,7 @@ window.I18N_EN = {
   "已追蹤{name}": "Following {name}",
   "筆數": "Count",
   // AI 可信度
-  "摘要、比較、問答都以 [N500]、[P400] 這類編號標註出處，點擊即可看到原文或商品規格。": "Summaries, comparisons and answers cite sources with IDs like [N500] and [P400]; click one to see the original or the product spec.",
+  "摘要、比較、問答都標註出處（新聞、法規、商品名稱），點擊即可看到原文或商品規格。": "Summaries, comparisons and answers cite their sources (news, regulations, product names); click one to see the original or the product spec.",
   "目前未連上 AI 伺服器，AI 功能使用預先產生的示範回覆。點右上角的 AI 狀態輸入團隊密碼後，即可即時產生。": "Not connected to the AI server, so AI features use pre-generated demo replies. Click the AI status at top right and enter the team password to generate live.",
   "AI 功能透過團隊伺服器即時產生，費用計入團隊的 API 帳戶。": "AI features are generated live on the team server and billed to the team's API account.",
   "所有商品、情報、法規、宣告利率與市場數據都是公開的真實資料，由 insurance-intel 爬蟲每天自動更新（{t}），附來源連結": "All products, intel, regulations, declared rates and market data are real public data, updated daily by the insurance-intel crawler ({t}), with source links",

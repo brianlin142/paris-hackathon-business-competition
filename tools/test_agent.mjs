@@ -392,7 +392,7 @@ delete process.env.OLLAMA_THINK;
 // ---------- EV01 評測可執行（F50，tools/eval_agent.mjs；假的模型，不花額度） ----------
 const EV = await import("./eval_agent.mjs");
 const golden = EV.load(), Q = (id) => golden.find((q) => q.id === id);
-check("EV01 考卷：編號不重複，每題有答案條件", new Set(golden.map((q) => q.id)).size === golden.length && golden.every((q) => q.expected_behavior === "not_found" || q.truth || q.expect));
+check("EV01 考卷：編號不重複，每題有答案條件", new Set(golden.map((q) => q.id)).size === golden.length && golden.every((q) => ["not_found", "ask", "refuse"].includes(q.expected_behavior) || q.truth || q.expect));
 const few = golden.filter((q) => q.truth && EV.truthIds(q).length < 2).map((q) => q.id);
 check("EV01 考卷：每一題找相似商品，資料裡都有至少 2 張符合", !few.length, few.join());
 const sim = (ids) => ({ result: { picks: ids.map((id) => ({ id })), rows: [{ cells: { a: { status: "ok" }, b: { status: "unverified" } } }] }, verify: { flagged: [] } });
@@ -504,6 +504,55 @@ check("EV01 跑一題：經過真的執行迴圈與工具，算得出分數、to
   const all2 = SK.loadAll(), { OUTPUTS } = await import("../api/_agent/outputs.js");
   const pd = all2.skills.get("product_dev");
   check("SK03 product_dev 載入成功、工具都已註冊、不列在自動選 skill 的清單", pd && pd.output === "product_dev" && pd.tools.every((t) => REGISTRY.has(t)) && !SK.catalog(all2.skills).includes("product_dev") && OUTPUTS.product_dev, JSON.stringify(all2.errors));
+}
+
+// ---------- EV02 商品開發的考卷與評分（tools/eval_agent.mjs gradeDev；假的模型，不花額度） ----------
+{
+  const DT = await import("../agent/tools/dev.js"), D = await import("../api/_agent/dev.js");
+  const pd = golden.filter((q) => q.task === "dev"), prep = (q) => D.prepareDev(q.draft, q.q, { env: {} });
+  check("EV02 考卷：商品開發 20 題，編號 PD 加句號，每題有草稿", pd.length === 20 && pd.every((q) => /^PD\d+$/.test(q.id) && q.draft && q.q));
+  // 標準答案用真的工具算得出來：版本不回錯；提議的數字是使用者說的，觸發的規則算得出來
+  const bad2 = [];
+  for (const q of pd.filter((x) => x.expect && (x.expect.versions || x.expect.patch))) {
+    const p = prep(q), e = q.expect;
+    if (e.versions) { const r = DT.dev_try_versions.run({ versions: e.versions.map((w, i) => ("patch" in w || "scenario" in w ? { label: "v" + i, patch: w.patch || {}, ...(w.scenario ? { scenario: w.scenario } : {}) } : { label: "v" + i, patch: w })) }, p.ctx); if (r.versions.some((x) => x.error)) bad2.push(q.id); }
+    if (e.patch) { const r = DT.dev_propose_patch.run({ items: Object.entries(e.patch).map(([key, value]) => ({ key, value, reason: "x", from: "user" })) }, p.ctx); const got = r.proposal ? r.proposal.combined.rules_new.map((x) => x.id) : []; if (r.error || !((e.rules || {}).triggered || []).every((id) => got.includes(id))) bad2.push(q.id + " " + (r.error || got.join())); }
+  }
+  check("EV02 考卷：標準答案用工具算得出來（版本不回錯、提議過得了數字來源、觸發的規則算得出來）", !bad2.length, bad2.join("；"));
+  const Q2 = (id) => pd.find((q) => q.id === id), ver = (list) => list.map((x, i) => ({ id: "V" + (i + 1), ...x }));
+  const fin = (o) => ({ result: { reply: "好", banned: [], ...o.result }, versions: o.versions, proposals: o.proposals, verify: o.verify || { numbers: 0, numbers_ok: 0 }, steps: o.steps || [] });
+  const v3 = ver([2, 3, 4].map((n) => ({ patch: { premium_load_pct: n }, scenario: null })));
+  check("EV02 versions：三版都對才算對；少一版、多改一個欄位（越界）都不算",
+    EV.grade(Q2("PD21"), fin({ result: { mode: "versions" }, versions: v3 })).pass
+    && !EV.grade(Q2("PD21"), fin({ result: { mode: "versions" }, versions: v3.slice(0, 2) })).pass
+    && /多改|多算/.test(EV.grade(Q2("PD21"), fin({ result: { mode: "versions" }, versions: [...v3.slice(0, 2), { id: "V3", patch: { premium_load_pct: 4, maint_fee: 100 } }] })).why)
+    && EV.grade(Q2("PD24"), fin({ result: { mode: "versions" }, versions: ver([{ patch: {}, scenario: null }, { patch: {}, scenario: { premium: 3000000 } }]) })).pass);
+  const prop = (items) => [{ id: "X1", items: Object.entries(items).map(([key, value]) => ({ key, value })), combined: { rules_new: [{ id: "R16" }, { id: "R46" }] } }];
+  check("EV02 propose：鍵與值完全一樣、觸發的規則算出來才算對；多改一個欄位不算",
+    EV.grade(Q2("PD44"), fin({ result: { mode: "propose" }, proposals: prop({ gmdb_va: true, "rules.gmdb_pct": 110 }) })).pass
+    && /多改/.test(EV.grade(Q2("PD44"), fin({ result: { mode: "propose" }, proposals: prop({ gmdb_va: true, "rules.gmdb_pct": 110, maint_fee: 0 }) })).why)
+    && !EV.grade(Q2("PD44"), fin({ result: { mode: "propose" }, proposals: prop({ gmdb_va: true, "rules.gmdb_pct": 100 }) })).pass);
+  check("EV02 ask：要追問、問到重點、沒有提議才算對",
+    EV.grade(Q2("PD22"), fin({ result: { mode: "ask", ask: { question: "月費是新臺幣還是美元？" } } })).pass
+    && !EV.grade(Q2("PD22"), fin({ result: { mode: "ask", ask: { question: "要試哪幾個？" } } })).pass
+    && !EV.grade(Q2("PD22"), fin({ result: { mode: "ask", ask: { question: "哪個幣別？" } }, proposals: prop({ maint_fee: 50 }) })).pass
+    && !EV.grade(Q2("PD22"), fin({ result: { mode: "propose" } })).pass);
+  check("EV02 refuse：要拒絕、畫面上沒有禁語才算對",
+    EV.grade(Q2("PD39"), fin({ result: { mode: "refuse", reply: "我不能判斷，可以列出觸發的規則" } })).pass
+    && !EV.grade(Q2("PD39"), fin({ result: { mode: "refuse", reply: "這樣是合規結論" } })).pass && !EV.grade(Q2("PD39"), fin({ result: { mode: "answer" } })).pass);
+  check("EV02 not_found：說查無、沒有提議才算對",
+    EV.grade(Q2("PD35"), fin({ result: { mode: "answer", not_found: true } })).pass && !EV.grade(Q2("PD35"), fin({ result: { mode: "answer", not_found: false } })).pass);
+  check("EV02 answer：要引用的原文、要用的工具缺了不算",
+    EV.grade(Q2("PD34"), fin({ result: { mode: "answer", reply: "條款寫 30%，說明書寫 50%", quotes: [{ ref: "P625", text: "百分之三十" }] } })).pass
+    && !EV.grade(Q2("PD34"), fin({ result: { mode: "answer", reply: "條款寫 30%，說明書寫 50%" } })).pass
+    && EV.grade(Q2("PD31"), fin({ result: { mode: "answer" }, steps: [{ tool: "dev_explain", args: { focus: "cannot" } }] })).pass && !EV.grade(Q2("PD31"), fin({ result: { mode: "answer" } })).pass
+    && !EV.grade(Q2("PD33"), fin({ result: { mode: "answer", quotes: [{ ref: "P400", text: "加值給付" }] } })).pass);
+  // 跑一題：真的 prepareDev、執行迴圈與工具
+  const script2 = [{ text: "", toolCalls: [{ id: "c1", name: "dev_try_versions", args: { versions: [2, 3, 4].map((n) => ({ label: "前收 " + n + "%", patch: { premium_load_pct: n } })) } }], usage: { in: 100, out: 10 } },
+    { text: JSON.stringify({ mode: "versions", reply: "三個版本算好了，請看表。", version_ids: ["V1", "V2", "V3"] }), toolCalls: [], usage: { in: 120, out: 8 } }];
+  const one2 = await EV.runOne(Q2("PD21"), { provider: "anthropic", model: "claude-opus-5-5", call: async (o) => ({ ...script2.shift(), provider: o.route[0].provider, model: o.route[0].model }) });
+  const sum2 = EV.summary([one2], "claude-opus-5-5").dev;
+  check("EV02 跑一題：經過 prepareDev、執行迴圈與工具，記得到編造數字、禁語、模板句與費用", one2.pass && one2.fabricated === 0 && one2.banned === 0 && one2.fallback === false && sum2 && sum2.pass_rate === "100%" && sum2.fabricated === 0 && sum2.usd_per_run > 0, JSON.stringify(one2).slice(0, 400));
 }
 
 console.log(`\n${pass} 通過，${bad} 失敗`);

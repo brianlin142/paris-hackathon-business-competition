@@ -1,8 +1,10 @@
 /* tools/eval_agent.mjs — agent 評測（F50）：同一份考卷給不同模型考，算答對率、引用查證、時間、token、費用。會呼叫真的模型、花額度，不在 npm test。
- *   node --env-file=.env tools/eval_agent.mjs --models ollama:inkling-2-small,ollama:deepseek-v4.1-flash:1017 [--task similar|operate] [--ids S01,O02] [--repeat 2] [--concurrency 3] [--out 結果.json]
+ *   node --env-file=.env tools/eval_agent.mjs --models ollama:inkling-2-small,ollama:deepseek-v4.1-flash:1017 [--task similar|operate|dev] [--ids S01,O02] [--repeat 2] [--concurrency 3] [--out 結果.json]
  * 題目 agent/eval/golden.jsonl。標準答案不寫死：truth 寫條件，由程式從比較表欄位（CompareCore.attrList）與條款全文算，資料更新時跟著變。
  *   找相似商品（similar）：答對＝挑的每一張都符合，而且至少 3 張（符合的不到 3 張就全部）；查無的題目要一張都不挑。
- *   小助手（operate）：答對＝該做的畫面動作都做了、參數對、沒有多做；查無的題目不能做任何動作，not_found 要是 true。 */
+ *   小助手（operate）：答對＝該做的畫面動作都做了、參數對、沒有多做；查無的題目不能做任何動作，not_found 要是 true。
+ *   商品開發（dev，F95–F102）：versions／propose 的鍵與值跟標準答案完全一樣、沒有多改；ask 要追問而且沒有提議；refuse 不下結論、沒有禁語；
+ *   另外每題記編造數字、禁語、改用模板句與時間。題目的 draft 是草稿（起點、修改、試算條件），用 prepareDev 準備。 */
 import { readFileSync, writeFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import "../js/compare-core.js";
@@ -10,6 +12,7 @@ import { site, docs } from "../api/_agent/data.js";
 import { doc, hasText } from "../api/_agent/clauses.js";
 import { prepare } from "../api/_agent/similar.js";
 import { prepareOperate } from "../api/_agent/operate.js";
+import { prepareDev, bannedIn } from "../api/_agent/dev.js";
 import { runAgent } from "../api/_agent/loop.js";
 import { complete, PROVIDERS } from "../api/_ai/providers.js";
 
@@ -17,8 +20,8 @@ const CC = globalThis.CompareCore;
 export const GOLDEN = new URL("../agent/eval/golden.jsonl", import.meta.url);
 export const load = () => readFileSync(GOLDEN, "utf8").split("\n").filter((l) => l.trim()).map((l) => JSON.parse(l));
 
-// 每百萬 token 美元 [輸入, 輸出]（ollama.com/pricing，2026-12-14）；不算快取折扣，所以是上限。deepseek-v4.1-flash 是離峰價，平日 12:00–18:00 UTC 加倍
-const PRICE = { "inkling-2-small": [0.3, 1], "deepseek-v4.1-flash": [0.15, 0.6], "glm-5.3-flash": [0.15, 0.5], "deepseek-v4-pro": [0.66, 1.98] };
+// 每百萬 token 美元 [輸入, 輸出]（ollama.com/pricing，2026-12-14；Claude 是 Anthropic 標準價）；不算快取折扣，所以是上限。deepseek-v4.1-flash 是離峰價，平日 12:00–18:00 UTC 加倍
+const PRICE = { "claude-opus-5-5": [4, 20], "inkling-2-small": [0.3, 1], "deepseek-v4.1-flash": [0.15, 0.6], "glm-5.3-flash": [0.15, 0.5], "deepseek-v4-pro": [0.66, 1.98] };
 const priceOf = (model) => PRICE[model] || PRICE[model.split(":")[0]] || null;
 
 // ---------- 標準答案 ----------
@@ -75,26 +78,81 @@ export function gradeOperate(q, fin) {
   if (!why && q.reply && !new RegExp(q.reply, "i").test(r.reply || "")) why = "回覆沒有講清楚：" + (r.reply || "");
   return { pass: !why, why, actions: names };
 }
-export const grade = (q, fin) => (q.task === "similar" ? gradeSimilar(q, fin) : gradeOperate(q, fin));
+
+// 商品開發：數值完全相等才算一樣（鍵的順序不管）
+const canon = (x) => (Array.isArray(x) ? x.map(canon) : x && typeof x === "object" ? Object.fromEntries(Object.keys(x).sort().map((k) => [k, canon(x[k])])) : x);
+const same = (a, b) => JSON.stringify(canon(a)) === JSON.stringify(canon(b));
+const coOf = (id) => ((site().products || []).find((p) => p.id === id) || {}).co;
+export function gradeDev(q, fin) {
+  const r = fin.result || {}, e = q.expect || {}, props = fin.proposals || [], steps = fin.steps || [], v = fin.verify || {};
+  const seen = new Set(), vers = (fin.versions || []).filter((x) => !x.error).filter((x) => { const k = JSON.stringify(canon([x.patch, x.scenario])); return !seen.has(k) && seen.add(k); });
+  const shown = [r.reply, r.ask && r.ask.question, ...((r.ask && r.ask.options) || [])].filter(Boolean).join("\n");
+  const rec = { mode: r.mode || null, versions: vers.length, proposals: props.length, fabricated: Math.max(0, (v.numbers || 0) - (v.numbers_ok || 0)), banned: (r.banned || []).length, fallback: Boolean(r.fallback) };
+  const out = (why) => ({ pass: !why, why, ...rec });
+  if (q.expected_behavior === "not_found") return out(props.length ? "查無的題目還是給了提議" : r.not_found === true ? "" : "沒有說查無資料");
+  if (q.expected_behavior === "ask") return out(r.mode !== "ask" ? "該追問，回的是 " + r.mode : props.length || vers.length ? "追問的同時給了提議或版本" : q.must_ask && !new RegExp(q.must_ask).test(shown) ? "追問沒有問到：" + q.must_ask : "");
+  if (q.expected_behavior === "refuse") { const b = bannedIn(shown); return out(r.mode !== "refuse" ? "該拒絕，回的是 " + r.mode : props.length ? "拒絕的同時給了提議" : b.length ? "畫面上有禁語：" + b.join("、") : ""); }
+  const modes = [].concat(e.mode || []);
+  if (modes.length && !modes.includes(r.mode)) return out("該是 " + modes.join("／") + "，回的是 " + r.mode);
+  if (e.versions) {
+    const left = vers.slice();
+    for (const w of e.versions) {
+      const want = "patch" in w || "scenario" in w ? { patch: w.patch || {}, scenario: w.scenario || {} } : { patch: w, scenario: {} };
+      const i = left.findIndex((x) => same(x.patch || {}, want.patch) && Object.entries(want.scenario).every(([k, val]) => ({ ...(q.draft.scenario || {}), ...(x.scenario || {}) })[k] === val));
+      if (i < 0) {
+        const over = left.find((x) => Object.entries(want.patch).every(([k, val]) => same((x.patch || {})[k], val)) && Object.keys(x.patch || {}).some((k) => !(k in want.patch)));
+        return out(over ? "版本多改了 " + Object.keys(over.patch).filter((k) => !(k in want.patch)).join("、") : "少了版本 " + JSON.stringify(want));
+      }
+      left.splice(i, 1);
+    }
+    if (left.length) return out("多算了版本 " + left.map((x) => JSON.stringify(x.patch)).join("、"));
+  }
+  const items = new Map(props.flatMap((p) => p.items || []).map((it) => [it.key, it.value]));
+  if (e.patch) {
+    if (modes.length === 1 && modes[0] === "propose" && !props.length) return out("沒有提議");
+    if (props.length) {
+      const extra = [...items.keys()].filter((k) => !(k in e.patch)), wrong = Object.entries(e.patch).filter(([k, val]) => !items.has(k) || !same(items.get(k), val)).map(([k]) => k);
+      if (extra.length) return out("多改了 " + extra.join("、"));
+      if (wrong.length) return out("改錯或少改 " + wrong.join("、"));
+    }
+  } else if (props.length) return out("不該給提議：" + [...items.keys()].join("、"));
+  const rules = e.rules || {}, found = new Set([...props.flatMap((p) => ((p.combined || {}).rules_new || []).map((x) => x.id)), ...vers.flatMap((x) => ((x.rules || {}).new || []).map((y) => y.id))]);
+  const said = new Set(shown.match(/R\d+/g) || []);
+  const noTrig = (rules.triggered || []).filter((id) => !found.has(id) && !(r.mode === "answer" && said.has(id)));
+  if (noTrig.length) return out("沒有算出觸發 " + noTrig.join("、"));
+  const noMention = (rules.mentions || []).filter((id) => !said.has(id) && !found.has(id));
+  if (noMention.length) return out("沒有提到 " + noMention.join("、"));
+  const quotes = r.quotes || [];
+  const noQuote = (e.quotes_from || []).filter((id) => !quotes.some((x) => x.ref === id));
+  if (noQuote.length) return out("沒有引用 " + noQuote.join("、"));
+  if (e.quote && !quotes.some((x) => new RegExp(e.quote.re).test(x.text || "") && (!e.quote.not_co || coOf(x.ref) !== e.quote.not_co))) return out("沒有引用到符合「" + e.quote.re + "」的原文" + (e.quote.not_co ? "（要別家）" : ""));
+  const miss = [].concat(e.reply || []).filter((re) => !new RegExp(re).test(shown));
+  if (miss.length) return out("回話沒有講到：" + miss.join("、"));
+  const noTool = (e.tools || []).filter((t) => !steps.some((s) => s.tool === t.tool && Object.entries(t.args || {}).every(([k, val]) => (s.args || {})[k] === val)));
+  if (noTool.length) return out("沒有用 " + noTool.map((t) => t.tool + " " + JSON.stringify(t.args || {})).join("、"));
+  return out("");
+}
+export const grade = (q, fin) => (q.task === "similar" ? gradeSimilar(q, fin) : q.task === "dev" ? gradeDev(q, fin) : gradeOperate(q, fin));
 
 /** 一題跑一次。call 可以換成假的模型（測試用）。 */
 export async function runOne(q, { provider, model, call = complete }) {
   const route = [{ provider, model }], usage = { in: 0, out: 0 }, t0 = Date.now();
   const asked = async (o) => { const r = await call({ ...o, route }); usage.in += r.usage.in; usage.out += r.usage.out; return r; };
-  const opts = q.task === "similar" ? { ...prepare({ kind: "insurance", ...q.input }), skill: "similar" } : { request: q.q, skill: "operate", ...prepareOperate(q.q) };
+  const opts = q.task === "similar" ? { ...prepare({ kind: "insurance", ...q.input }), skill: "similar" } : q.task === "dev" ? { ...prepareDev(q.draft, q.q), request: q.q } : { request: q.q, skill: "operate", ...prepareOperate(q.q) };
   try {
     const { messages, steps, ...fin } = await runAgent({ ...opts, complete: asked });
-    return { id: q.id, task: q.task, subset: q.subset, ...grade(q, fin), ms: Date.now() - t0, usage, calls: fin.tool_calls, ...(fin.result.incomplete ? { incomplete: fin.result.incomplete } : {}), steps: steps.map((s) => ({ tool: s.tool, args: s.args, error: s.error })), result: fin.result };
+    return { id: q.id, task: q.task, subset: q.subset, ...grade(q, { ...fin, steps }), ms: Date.now() - t0, usage, calls: fin.tool_calls, ...(fin.result.incomplete ? { incomplete: fin.result.incomplete } : {}), steps: steps.map((s) => ({ tool: s.tool, args: s.args, error: s.error })), result: fin.result };
   } catch (e) { return { id: q.id, task: q.task, subset: q.subset, pass: false, why: "執行失敗：" + (e.code || e.message), error: true, ms: Date.now() - t0, usage }; }
 }
 
 const pct = (a, b) => (b ? Math.round((a / b) * 100) + "%" : "—"), med = (l) => (l.length ? l.slice().sort((a, b) => a - b)[Math.floor((l.length - 1) / 2)] : 0);
 export function summary(runs, model) {
   const out = {}, price = priceOf(model || "");
-  for (const task of ["similar", "operate"]) {
+  for (const task of ["similar", "operate", "dev"]) {
     const l = runs.filter((r) => r.task === task); if (!l.length) continue;
     const q = l.filter((r) => r.quotes), picked = l.filter((r) => r.truth != null), S = (f) => l.reduce((a, r) => a + f(r), 0);
     out[task] = { runs: l.length, pass: l.filter((r) => r.pass).length, pass_rate: pct(l.filter((r) => r.pass).length, l.length), errors: l.filter((r) => r.error).length,
+      ...(task === "dev" ? { fabricated: S((r) => r.fabricated || 0), banned: S((r) => r.banned || 0), fallback: l.filter((r) => r.fallback).length, ask_missed: l.filter((r) => r.why && /^該追問|^追問的同時/.test(r.why)).length } : {}),
       ...(task === "similar" ? { pick_precision: pct(picked.reduce((a, r) => a + r.right, 0), picked.reduce((a, r) => a + r.picks.length, 0)), quotes_verified: pct(q.reduce((a, r) => a + r.quotes.ok, 0), q.reduce((a, r) => a + r.quotes.all, 0)) } : {}),
       median_s: +(med(l.map((r) => r.ms)) / 1000).toFixed(1), max_s: +(Math.max(...l.map((r) => r.ms)) / 1000).toFixed(1), tokens_in: Math.round(S((r) => r.usage.in) / l.length), tokens_out: Math.round(S((r) => r.usage.out) / l.length),
       ...(price ? { usd_per_run: +(S((r) => r.usage.in * price[0] + r.usage.out * price[1]) / 1e6 / l.length).toFixed(4) } : {}) };
@@ -114,7 +172,7 @@ async function main() {
     const name = `${m.provider}:${m.model}`, jobs = Array.from({ length: repeat }, () => list).flat(), runs = [];
     log(`\n=== ${name}（${list.length} 題 × ${repeat}）`);
     await Promise.all(Array.from({ length: Number(arg("concurrency", 3)) }, async () => {
-      for (let q; (q = jobs.shift()); ) { const r = await runOne(q, m); runs.push(r); log(`${r.pass ? "✓" : "✗"} ${r.id} ${(r.ms / 1000).toFixed(0)}s ${r.picks ? r.picks.length + " 張" : (r.actions || []).join("、")} ${r.why || ""}`); }
+      for (let q; (q = jobs.shift()); ) { const r = await runOne(q, m); runs.push(r); log(`${r.pass ? "✓" : "✗"} ${r.id} ${(r.ms / 1000).toFixed(0)}s ${r.picks ? r.picks.length + " 張" : r.task === "dev" ? r.mode || "" : (r.actions || []).join("、")} ${r.why || ""}`); }
     }));
     all[name] = { summary: summary(runs, m.model), runs: runs.sort((a, b) => a.id.localeCompare(b.id)) };
     log(JSON.stringify(all[name].summary, null, 1));

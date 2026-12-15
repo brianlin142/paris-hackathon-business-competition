@@ -4,7 +4,7 @@
  *         舊連結的 rule=、cat= 不再使用，會被忽略）
  *   欄頭商品名稱：滑鼠移上去（或鍵盤聚焦）出現「開啟條款原文」「尋找相似商品」（F72，js/workbench.js）
  *   列照險種動態出現（F76，js/compare-core.js）：共通層＋專屬層，混險種時是共通層＋資金效率與風險；有 subs 的列可以展開（逐年、說明書範例的情境與年度）
- *   分頁：保險商品（比較表）、投資標的（模擬資料，SHOW_FUNDS 關掉，F76）、商品開發（js/position.js 的規格定位，R.positionView）
+ *   頁名「規格定位」（使用者 2026-12-15）；分頁：競品比較（比較表）、投資標的（模擬資料，SHOW_FUNDS 關掉，F76）、商品開發（js/position.js 的規格定位，R.positionView）
  *   法巴欄固定在欄位名稱右邊；點格子開側邊面板（來源、頁碼、計算公式、原文）；字體四段與投影；匯出先勾欄位，再選 Excel／PDF（A3 橫式列印）（F92）；Excel 先預覽再下載（R.previewXLSX）
  *   介面不放說明文字（使用者 2026-12-11）：來源、取位、公式都在點了才開的面板與匯出檔裡。
  * 小助手（js/assistant.js）經 R.compareCtl 操作這一頁。 */
@@ -113,10 +113,10 @@
   }
 
   // ================= 畫面骨架 =================
-  const TABS = [["ins", "保險商品"], ["funds", "投資標的"], ["dev", "商品開發"]].filter(([k]) => k !== "funds" || SHOW_FUNDS);
+  const TABS = [["ins", "競品比較"], ["funds", "投資標的"], ["dev", "商品開發"]].filter(([k]) => k !== "funds" || SHOW_FUNDS);
   function draw(v) {
     v.classList.add("view-cx");
-    v.innerHTML = `<div class="ph cx-ph"><h1>${t("比較表")}</h1>
+    v.innerHTML = `<div class="ph cx-ph"><h1>${t("規格定位")}</h1>
         <div class="seg seg-lg cx-tabs" role="tablist">${TABS.map(([k, l]) => `<button type="button" role="tab" data-tab="${k}" aria-selected="${st.tab === k}" aria-pressed="${st.tab === k}">${t(l)}</button>`).join("")}</div></div>
       <section class="cx-panel" id="cxPanel"></section>
       <div id="cxOut"></div>`;

@@ -1179,7 +1179,7 @@ window.I18N_EN = {
 
 // ---------- 比較表（F58–F65，js/compare.js、js/compare-core.js）與小助手（F66，js/assistant.js） ----------
 Object.assign(window.I18N_EN, {
-  "比較表": "Compare", "保險商品": "Insurance", "投資標的": "Investments", "商品開發": "Product design",
+  "比較表": "Compare", "規格定位": "Spec positioning", "保險商品": "Insurance", "投資標的": "Investments", "商品開發": "Product design",
   "不限": "Any", "躉繳": "Single premium", "彈性繳": "Flexible", "分期繳": "Regular premium", "上架銀行": "Banks",
   "瀏覽器儲存空間不足": "Browser storage is full",
   "只看差異": "Differences only", "只顯示差異": "Differences only", "字體大小": "Text size", "小": "Small", "大": "Large", "投影": "Present", "結束投影": "Exit presentation",

@@ -35,13 +35,20 @@
   const need = (o) => Object.entries(o).filter(([, v]) => v == null).map(([k]) => k);
   const ask = (x, ...keys) => keys.filter((k) => x.r[k] == null).map((k) => INPUTS[k]);
   const twd = (o) => (o ? o.TWD ?? o["*"] : null);
+  /** 這張草稿這次保費的保費費用率（%）：分級的取這筆保費的那一級；條款寫「無」是 0；沒有資料回 null */
+  function loadPct(x) {
+    const l = x.fees.load, c = x.draft.cells.front_load_max; if (!l) return root.PositionCore.known(c) && c.state === "none" ? 0 : null;
+    const t = l.tiers[x.sc.currency] || l.tiers["*"] || Object.values(l.tiers)[0]; return t ? root.PositionCore.tierAt(t, x.sc.premium || 0) : null;
+  }
 
   const RULES = [
     { id: "R1", article: "投資型人壽保險死亡給付對保單帳戶價值之最低比率規範第四點", applies_to: LIFE, url: RATIO, source_level: "摘", verified: false, version_date: "2026-10-08",
-      message: "死亡給付除以（保單帳戶價值＋本次預定投資保費）低於該年齡的最低比率。", when: (x) => !x.r.wm_only,
-      test: (x) => {
-        const s = x.sc, types = s.death_type ? [s.death_type] : x.v("db_types"), lack = need({ 到達年齡: s.age, 保額: s.sum_insured, 身故給付型態: types, "帳戶價值＋本次保費": s.account_value == null && s.premium == null ? null : 1 }); if (lack.length) return lack;
-        const av = (s.account_value || 0) + (s.premium || 0), got = types.map((t) => deathBenefit(t, s.sum_insured, av)).filter((d) => d != null); if (!got.length || !av) return ["甲型或乙型的身故給付"];
+      message: "死亡給付除以（保單帳戶價值＋本次預定投資保費）低於該年齡的最低比率。預定投資保費是扣掉保費費用後的金額；到達年齡未滿 15 歲不套比率表。", when: (x) => !x.r.wm_only,
+      test: (x) => {   // 2026-12-15 改（README 變更第 8 節）：分母用扣掉保費費用的投資保費；未滿 15 歲甲型看「保額扣帳戶價值」、乙型看「保額」
+        const s = x.sc, types = s.death_type ? [s.death_type] : x.v("db_types"), load = loadPct(x), lack = need({ 到達年齡: s.age, 保額: s.sum_insured, 身故給付型態: types, "帳戶價值＋本次保費": s.account_value == null && s.premium == null ? null : 1, 保費費用率: s.premium ? load : 0 }); if (lack.length) return lack;
+        const av = (s.account_value || 0) + (s.premium || 0) * (1 - load / 100);
+        if (s.age < 15) { const prot = types.map((t) => (t === "甲型" ? Math.max(0, s.sum_insured - av) : t === "乙型" ? s.sum_insured : null)).filter((d) => d != null); if (!prot.length) return ["甲型或乙型的身故給付"]; x.detail = { under15: true, protection: Math.min(...prot) }; return false; }
+        const got = types.map((t) => deathBenefit(t, s.sum_insured, av)).filter((d) => d != null); if (!got.length || !av) return ["甲型或乙型的身故給付"];
         const low = Math.min(...got) / av * 100, min = minRatio(s.age); x.detail = { ratio: +low.toFixed(2), min }; return low < min;
       } },
     { id: "R2", article: "最低比率規範第四點但書", applies_to: LIFE, url: FILE("0000426050"), source_level: "摘", verified: false, version_date: "2026-10-08", message: "只賣給財富管理客戶時，不檢查最低比率。要確認公司已核准辦理財富管理業務。", test: (x) => !!x.r.wm_only },

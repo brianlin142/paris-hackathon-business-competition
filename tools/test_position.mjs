@@ -135,8 +135,16 @@ T("T20 權重擾動 200 次，前 5 名要穩", () => {
 });
 
 // ---------- 法規 ----------
-const rule = (d, sc, id) => PR.check(d, sc, {}).results.find((r) => r.id === id), vul = P.applyPatch(P.blankDraft("VUL"), { db_types: ["甲型"] }), ratioSc = { age: 35, account_value: 500000, premium: 500000, sum_insured: 1500000 };
+const rule = (d, sc, id) => PR.check(d, sc, {}).results.find((r) => r.id === id), vul = P.applyPatch(P.blankDraft("VUL"), { db_types: ["甲型"], premium_load_pct: 0 }), ratioSc = { age: 35, account_value: 500000, premium: 500000, sum_insured: 1500000 };
 T("T21 最低比率：35 歲甲型 150% < 160% 觸發", () => { const r = rule(vul, ratioSc, "R1"); assert.equal(r.result, "triggered"); assert.deepEqual(r.detail, { ratio: 150, min: 160 }); assert.equal(rule(vul, { ...ratioSc, sum_insured: 1600000 }, "R1").result, "not_triggered"); assert.equal(rule(vul, { ...ratioSc, age: 41 }, "R1").result, "not_triggered"); });
+T("T39 R1：分母是扣掉保費費用的投資保費；沒有保費費用率先問；未滿 15 歲不套比率表", () => {
+  const d5 = P.applyPatch(vul, { premium_load_pct: 5 }), r = rule(d5, ratioSc, "R1");   // 帳戶 50 萬＋保費 50 萬×95% = 97.5 萬；甲型給付 150 萬 → 153.85%
+  assert.equal(r.result, "triggered"); assert.deepEqual(r.detail, { ratio: 153.85, min: 160 });
+  const noLoad = P.applyPatch(P.blankDraft("VUL"), { db_types: ["甲型"] }); assert.deepEqual(rule(noLoad, ratioSc, "R1").need, ["保費費用率"]);
+  const tiers = P.applyPatch(vul, { premium_load_tiers: { "*": [[0, 5], [1000000, 2]] } }); assert.equal(rule(tiers, { ...ratioSc, premium: 1000000 }, "R1").detail.ratio, +(1500000 / 1480000 * 100).toFixed(2), "分級：100 萬那一級 2%");
+  const kid = rule(vul, { ...ratioSc, age: 10 }, "R1"); assert.equal(kid.result, "not_triggered"); assert.deepEqual(kid.detail, { under15: true, protection: 500000 });
+  const kidB = rule(P.applyPatch(vul, { db_types: ["乙型"] }), { ...ratioSc, age: 10 }, "R1"); assert.equal(kidB.detail.protection, 1500000);
+});
 T("T22 只賣財管客戶：不檢查最低比率，改提醒", () => { const d = P.applyPatch(vul, { rules: { wm_only: true } }); assert.equal(rule(d, ratioSc, "R1"), undefined); assert.equal(rule(d, ratioSc, "R2").result, "triggered"); });
 T("空白草稿：沒填幣別時照保費的幣別算，只說缺哪些費用；填好就算得出來", () => {
   for (const currency of ["TWD", "USD"]) {

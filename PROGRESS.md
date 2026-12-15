@@ -15,6 +15,10 @@
 
 ## 紀錄（新的在上）
 
+### 2026-12-15 修正部署失敗：vercel.json 的 includeFiles 又超過 256 字
+- `e6949ff` 在 `api/agent.js` 的 `includeFiles` 加了規格定位的檔案，變成 305 字，從那個 commit 起 Vercel 部署都失敗，正式網站停在 `07d3fec`。`tools/test_rag.mjs` RG06 有擋，但那次 commit 沒跑到。
+- 改成 `data/position*.json`、`data/prospectus/*.json`（多帶 3 份小 JSON，共約 0.3 MB），縮到 224 字。
+
 ### 2026-12-15 `#compare` 的頁名改成「規格定位」，「保險商品」分頁改成「競品比較」
 - 使用者要求。只改畫面上的頁名與分頁名（英文：Spec positioning、Compare）；網址、程式裡的分頁代碼 `ins`、匯出檔的「比較表」工作表、小助手的回話都不變。
 

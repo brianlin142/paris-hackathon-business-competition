@@ -6,7 +6,7 @@
     },
     "api/agent.js": {
       "maxDuration": 300,
-      "includeFiles": "{real-data.js,agent/**,js/decimal-rules.js,js/compare-core.js,js/data-fixes.js,js/position-*.js,data/positioning-fees.json,data/position-rule-texts.json,data/compare-fields.json,data/clauses/*.json,data/clauses/text.json.br,data/prospectus/prospectus.json,data/prospectus/insinfo-links.json,data/rag/*.br}"
+      "includeFiles": "{real-data.js,agent/**,js/decimal-rules.js,js/compare-core.js,js/data-fixes.js,js/position-*.js,data/position*.json,data/compare-fields.json,data/clauses/*.json,data/clauses/text.json.br,data/prospectus/*.json,data/rag/*.br}"
     },
     "api/rag.js": {
       "maxDuration": 30,

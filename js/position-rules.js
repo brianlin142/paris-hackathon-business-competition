@@ -1,4 +1,4 @@
-/* js/position-rules.js — 規格定位的法規檢核（F90）。規則是研究報告「規格定位後端重做研究」Q4 規則表的 52 條，編號 R1–R52 跟表上的列號一樣；怎麼判斷見 docs/changes/spec-規格定位後端重做.md 第 8 節。RULES 是程式能判斷的，REMINDERS 是只能提醒人去看的。
+/* js/position-rules.js — 規格定位的法規檢核（F90）。規則是研究報告「規格定位後端重做研究」Q4 規則表的 52 條，編號 R1–R52 跟表上的列號一樣（2026-12-15 加 R54，見商品開發 AI agent 研究報告 Q9；R53 留給 F106）；怎麼判斷見 docs/changes/spec-規格定位後端重做.md 第 8 節。RULES 是程式能判斷的，REMINDERS 是只能提醒人去看的。
  * 只回答「觸發／未觸發／缺資料」＋條號＋連結，不下「合不合法」的結論。verified:false（條文還沒人工核對）的規則一律當提醒（mode:"remind"）。
  *
  *   check(草稿, scenario, { own: 法巴的系列 }) → { results:[{ id, article, result, mode, message, need 缺的資料名稱, ask 可以填的鍵（INPUTS 或 scenario 的 age、sum_insured）, url … }], reminders:[…] }
@@ -14,13 +14,15 @@
   const INPUTS = {
     wm_only: "只賣給財富管理客戶", ratio_checked_on_payment: "繳費時檢查最低比率", loan_notice2_pct: "第二次借款通知門檻（%）", valuation_days: "解約、提領的評價日（營業日）", surrender_pay_days: "解約金幾日內給付", cooling_off_days: "撤銷期（日）", distribution_pay_days: "收益分配幾日內給付",
     guarantee_types: "保證給付的種類（GMDB 等）", gmdb_pct: "最低身故保證占已繳保費（%）", gmdb_reduces: "提領、借款時保證依比例降低", gmdb_fee_by_sex_age: "保證費率分性別與年齡", gmdb_fee_age_band: "保證費率的年齡級距（歲）", gmdb_warning: "保證的警語寫了「並非保本」",
-    immediate_invest: "有立即投資選擇", has_managed_account: "有類全委帳戶", payout_cash_only: "撥回只給現金", payout_floor_pct: "停止撥回的淨值門檻（成立日的 %）", payout_disclosure: "有寫撥回不固定、可能來自本金", managed_fee_from_allocation: "類全委管理費從實際配置日起收", managed_high_yield_pct: "類全委非投資等級債上限（%）", managed_high_yield_em_pct: "類全委非投資等級債加新興市場債上限（%）",
+    immediate_invest: "有立即投資選擇", has_managed_account: "有類全委帳戶", payout_cash_only: "撥回只給現金", payout_floor_pct: "停止撥回的淨值門檻（成立日的 %）", payout_disclosure: "有寫撥回不固定、可能來自本金", managed_fee_from_allocation: "類全委管理費從實際配置日起收", managed_high_yield_pct: "類全委非投資等級債上限（%）", managed_high_yield_em_pct: "類全委非投資等級債加新興市場債上限（%）", managed_hy60_fund_pct: "類全委投資非投資等級債占六成以上的基金（金額占比 %）", links_hy_em_funds: "連結非投資等級債或新興市場債基金",
     target_premium_cap: "有訂目標保費上限", target_load_by_year: "目標保費各年費用率（%）", excess_load_pct: "超額保費費用率（%）", has_coi_table: "條款有保險成本表", parking_fee: "停泊帳戶另外收費", bonus_source: "加值給付的費用來源", db_at_least_sum: "身故給付不低於保險金額", no_lapse_guarantee: "有不停效保證", rider_fee: "附約另外收附加費用",
     illustration_rates: "說明書的報酬率情境（%）", fee_table_complete: "五類費用都有列表", fee_increase_notice_months: "費用調高前幾個月通知", twd_fx_exchange: "收付有台外幣互換", twd_payment_any: "外幣保單有任何款項用新臺幣收付", va_twd_annuity_exception: "累積期滿轉即期年金、以新臺幣給付", invests_tlac: "可以投資 TLAC 債券", approval_method: "送審方式（核准／備查）",
   };
   /** 上面不是「是／否」的那幾個怎麼填：number 數字、list 用頓號分開的數字、text 文字，陣列是選項 [顯示, 值] */
-  const INPUT_TYPES = { ...Object.fromEntries(["loan_notice2_pct", "valuation_days", "surrender_pay_days", "cooling_off_days", "distribution_pay_days", "gmdb_pct", "gmdb_fee_age_band", "payout_floor_pct", "managed_high_yield_pct", "managed_high_yield_em_pct", "excess_load_pct", "fee_increase_notice_months"].map((k) => [k, "number"])),
+  const INPUT_TYPES = { ...Object.fromEntries(["loan_notice2_pct", "valuation_days", "surrender_pay_days", "cooling_off_days", "distribution_pay_days", "gmdb_pct", "gmdb_fee_age_band", "payout_floor_pct", "managed_high_yield_pct", "managed_high_yield_em_pct", "managed_hy60_fund_pct", "excess_load_pct", "fee_increase_notice_months"].map((k) => [k, "number"])),
     target_load_by_year: "list", illustration_rates: "list", bonus_source: "text", approval_method: [["核准", "核准"], ["備查", "備查"]], guarantee_types: [["沒有保證", []], ["只有最低身故保證", ["GMDB"]], ["還有其他保證", ["GMDB", "其他"]]] };
+  /** 停用的鍵：舊草稿還讀得到，規則與畫面不再問（2026-12-15，R45 改看 managed_hy60_fund_pct） */
+  const DEPRECATED = ["managed_high_yield_pct", "managed_high_yield_em_pct"];
   const SCENARIO = { 到達年齡: "age", 保額: "sum_insured" }, KEY_OF = Object.fromEntries(Object.entries(INPUTS).map(([k, v]) => [v, k]));
   /** 死亡給付最低比率（%）：到達年齡 → 比率 */
   const minRatio = (age) => [[30, 190], [40, 160], [50, 140], [60, 120], [70, 110], [90, 102]].find(([to]) => age <= to)?.[1] ?? 100;
@@ -97,7 +99,8 @@
     { id: "R39", article: "投資型保險資訊揭露應遵循事項第九點（一）6", applies_to: ALL, url: DISCLOSE, source_level: "摘", verified: false, message: "有保證給付，但警語沒寫「並非保本」。", when: (x) => x.guarantee === true, test: (x) => (x.r.gmdb_warning == null ? ask(x, "gmdb_warning") : !x.r.gmdb_warning) },
     { id: "R43", article: "保險業辦理外匯業務管理辦法第十三條", applies_to: ALL, url: MOJ("G0450013"), source_level: "摘", verified: false, message: "外幣保單用新臺幣收付（外幣年金轉新臺幣即期年金除外）。", when: (x) => x.foreign !== false, test: (x) => (x.foreign == null ? ["計價幣別"] : x.r.va_twd_annuity_exception === true ? false : x.r.twd_payment_any ?? ask(x, "twd_payment_any")) },   // 2026-12-15 改：不再跟 R40 共用 twd_fx_exchange
     { id: "R44", article: "投資型保險專設帳簿保管機構及投資標的應注意事項第七點第五款", applies_to: ALL, url: BOOKS, source_level: "會", verified: false, message: "可以投資 TLAC 債券。", test: (x) => x.r.invests_tlac ?? ask(x, "invests_tlac") },
-    { id: "R45", article: "投資型保險專設帳簿保管機構及投資標的應注意事項第八之二點第一款", applies_to: ALL, url: BOOKS, source_level: "會", verified: false, message: "類全委帳戶的非投資等級債超過 10%，或加上新興市場債超過 20%。", when: (x) => x.r.has_managed_account !== false, test: (x) => (x.r.managed_high_yield_pct > 10 || x.r.managed_high_yield_em_pct > 20 ? true : ask(x, "has_managed_account", "managed_high_yield_pct", "managed_high_yield_em_pct")) },
+    { id: "R45", article: "投資型保險專設帳簿保管機構及投資標的應注意事項第八之二點第一款", applies_to: ALL, url: BOOKS, source_level: "會", verified: false, message: "類全委帳戶投資非投資等級債占六成以上的基金，金額占比超過 10%。", when: (x) => x.r.has_managed_account !== false, test: (x) => (x.r.managed_hy60_fund_pct > 10 ? true : ask(x, "has_managed_account", "managed_hy60_fund_pct")) },   // 2026-12-15 改：看基金的金額占比；門檻 10% 沿用舊訊息，條文要人工核對
+    { id: "R54", article: "投資型保險專設帳簿保管機構及投資標的應注意事項第八之二點", applies_to: ALL, url: BOOKS, source_level: "會", verified: false, message: "沒有類全委帳戶，卻連結非投資等級債或新興市場債基金。", when: (x) => x.r.has_managed_account === false, test: (x) => x.r.links_hy_em_funds ?? ask(x, "links_hy_em_funds") },
   ];
   RULES.sort((a, b) => a.id.slice(1) - b.id.slice(1));
   // 查不到法定數值上限、或屬於投資標的層的，只提醒人去看，不判斷
@@ -133,5 +136,5 @@
     }
     return { results, reminders: REMINDERS.filter((r) => r.applies_to.includes(draft.product_type) && (!r.when || r.when(context(draft, sc)))).map((r) => ({ id: r.id, article: r.article || null, message: r.message, source_level: r.source_level || null, url: r.url || null, version_date: r.version_date || null })) };
   }
-  root.PositionRules = { RULES, REMINDERS, INPUTS, INPUT_TYPES, check, minRatio, deathBenefit };
+  root.PositionRules = { RULES, REMINDERS, INPUTS, INPUT_TYPES, DEPRECATED, check, minRatio, deathBenefit };
 })(typeof window !== "undefined" ? window : globalThis);

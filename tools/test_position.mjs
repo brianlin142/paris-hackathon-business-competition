@@ -163,6 +163,13 @@ T("T42 R43 看「有任何款項用新臺幣收付」，累積期滿轉新臺幣
   assert.equal(r43({ twd_payment_any: true, va_twd_annuity_exception: true }).result, "not_triggered"); assert.equal(r43({ twd_fx_exchange: true }).result, "no_data", "台外幣互換只給 R40");
   assert.equal(rule(P.applyPatch(usd, { rules: { twd_fx_exchange: true } }), {}, "R40").result, "triggered");
 });
+T("T43 R45 看非投資等級債基金的金額占比，舊的兩個鍵停用；R54 沒有類全委卻連結這兩類基金", () => {
+  const d = P.blankDraft("VUL"), at = (rules, id) => rule(P.applyPatch(d, { rules }), {}, id);
+  assert.equal(at({ has_managed_account: true, managed_hy60_fund_pct: 12 }, "R45").result, "triggered"); assert.equal(at({ has_managed_account: true, managed_hy60_fund_pct: 8 }, "R45").result, "not_triggered");
+  const old = at({ has_managed_account: true, managed_high_yield_pct: 30 }, "R45"); assert.equal(old.result, "no_data", "舊鍵不再判斷"); assert.ok(old.need.every((n) => !PR.DEPRECATED.map((k) => PR.INPUTS[k]).includes(n)), "畫面不再問舊鍵");
+  assert.equal(at({ has_managed_account: false }, "R45"), undefined); assert.equal(at({ has_managed_account: false, links_hy_em_funds: true }, "R54").result, "triggered");
+  assert.equal(at({ has_managed_account: false }, "R54").result, "no_data"); assert.equal(at({ has_managed_account: true, links_hy_em_funds: true }, "R54"), undefined);
+});
 T("T22 只賣財管客戶：不檢查最低比率，改提醒", () => { const d = P.applyPatch(vul, { rules: { wm_only: true } }); assert.equal(rule(d, ratioSc, "R1"), undefined); assert.equal(rule(d, ratioSc, "R2").result, "triggered"); });
 T("空白草稿：沒填幣別時照保費的幣別算，只說缺哪些費用；填好就算得出來", () => {
   for (const currency of ["TWD", "USD"]) {
@@ -172,13 +179,13 @@ T("空白草稿：沒填幣別時照保費的幣別算，只說缺哪些費用�
 });
 T("T23 規則不下結論", () => { for (const type of ["VA", "VUL", "VL"]) assert.ok(!/符合|合規|違法|違規/.test(JSON.stringify(PR.check(P.blankDraft(type), SC, {})))); assert.ok(!/符合|合規|違法|違規/.test(JSON.stringify(PR.RULES))); });
 T("T24 條文沒核對的只當提醒", () => { for (const r of PR.check(vul, ratioSc, {}).results) assert.equal(r.mode, r.verified ? "auto" : "remind"); assert.equal(rule(vul, ratioSc, "R1").mode, "remind"); });
-T("研究報告的 52 條都在，每條只出現一次，都有條號和連結", () => { const all = [...PR.RULES, ...PR.REMINDERS].filter((x) => /^R\d/.test(x.id)); assert.deepEqual(all.map((x) => +x.id.slice(1)).sort((a, b) => a - b), Array.from({ length: 52 }, (_, i) => i + 1)); for (const x of all) assert.ok(x.article && /^https:/.test(x.url), x.id); });
+T("研究報告的 52 條都在（加上 2026-12-15 的 R54），每條只出現一次，都有條號和連結", () => { const all = [...PR.RULES, ...PR.REMINDERS].filter((x) => /^R\d/.test(x.id)); assert.deepEqual(all.map((x) => +x.id.slice(1)).sort((a, b) => a - b), Array.from({ length: 52 }, (_, i) => i + 1).concat([54])); for (const x of all) assert.ok(x.article && /^https:/.test(x.url), x.id); });
 T("目標保費各年費用率剛好在上限不觸發，超過一點就觸發", () => { const at = (l) => rule(P.applyPatch(vul, { rules: { target_load_by_year: l } }), {}, "R22").result; assert.equal(at([60, 35, 25, 15, 15]), "not_triggered"); assert.equal(at([61, 35, 24, 15, 15]), "triggered"); assert.equal(at([60, 35, 25, 15, 16]), "triggered"); assert.equal(at([40, 30, 20, 10]), "triggered"); });
 T("新增的規則：填了就判斷，沒填說缺什麼", () => {
   const va = P.blankDraft("VA"), hit = (d, id) => rule(d, {}, id).result, put = (d, rules) => P.applyPatch(d, { rules });
   for (const [d, id, bad, good] of [[va, "R7", { valuation_days: 6 }, { valuation_days: 5, surrender_pay_days: 30 }], [va, "R13", { cooling_off_days: 7 }, { cooling_off_days: 10 }], [va, "R14", { distribution_pay_days: 16 }, { distribution_pay_days: 15 }], [vul, "R4", { ratio_checked_on_payment: false }, { ratio_checked_on_payment: true }], [vul, "R24", { has_coi_table: false }, { has_coi_table: true }],
     [va, "R25", { parking_fee: true }, { parking_fee: false, managed_fee_from_allocation: true }], [vul, "R27", { db_at_least_sum: false }, { db_at_least_sum: true }], [vul, "R28", { no_lapse_guarantee: true }, { no_lapse_guarantee: false }], [va, "R32", { rider_fee: true }, { rider_fee: false }], [va, "R37", { fee_increase_notice_months: 2 }, { fee_table_complete: true, fee_increase_notice_months: 3 }],
-    [va, "R38", { payout_disclosure: false }, { has_managed_account: true, payout_disclosure: true }], [va, "R44", { invests_tlac: true }, { invests_tlac: false }], [va, "R45", { managed_high_yield_pct: 11 }, { has_managed_account: true, managed_high_yield_pct: 10, managed_high_yield_em_pct: 20 }]]) { assert.equal(hit(put(d, bad), id), "triggered", id); assert.equal(hit(put(d, good), id), "not_triggered", id); if (id !== "R27") assert.equal(hit(d, id), "no_data", id); }
+    [va, "R38", { payout_disclosure: false }, { has_managed_account: true, payout_disclosure: true }], [va, "R44", { invests_tlac: true }, { invests_tlac: false }], [va, "R45", { managed_hy60_fund_pct: 11 }, { has_managed_account: true, managed_hy60_fund_pct: 10 }]]) { assert.equal(hit(put(d, bad), id), "triggered", id); assert.equal(hit(put(d, good), id), "not_triggered", id); if (id !== "R27") assert.equal(hit(d, id), "no_data", id); }
   const g = P.applyPatch(va, { gmdb_va: "已繳保費 100%", annuity_default_age: 71, rules: { gmdb_warning: false } }); for (const id of ["R9", "R29", "R39", "R46"]) assert.equal(hit(g, id), "triggered", id); assert.throws(() => put(va, { typo: 1 }), (e) => e.code === "bad_patch");
 });
 T("缺資料的規則說缺什麼，不當成未觸發", () => { const r = rule(vul, {}, "R1"); assert.equal(r.result, "no_data"); assert.ok(r.need.length); });

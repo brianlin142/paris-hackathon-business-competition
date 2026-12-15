@@ -102,7 +102,7 @@ const J = (rel, d = {}) => { try { return JSON.parse(readFileSync(resolve(ROOT, 
 const walk = (rel) => (existsSync(resolve(ROOT, rel)) ? readdirSync(resolve(ROOT, rel), { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? (e.name === "slim" ? [] : walk(rel + "/" + e.name)) : [rel + "/" + e.name])) : []).sort();
 /** → [{ type:"clause"|"prospectus"|"filing", ids:[商品編號], title, file, pages?（Word 檔已抽好的文字） }]；每一個 PDF 都在裡面。 */
 export async function listDocs() {
-  const gone = new Set((site().retired || []).map((r) => r.id));   // 已下架移出的商品（F109）：檔案還在本機，但不進檢索
+  const gone = new Set([...(site().retired || []), ...(site().dropped || [])].map((r) => r.id));   // 已下架（F109）與不收錄（F114）移出的商品：檔案還在本機，但不進檢索
   const byFile = new Map(), add = (file, type, id, title) => { if (gone.has(id)) return; const d = byFile.get(file) || { type, ids: [], title, file }; if (id && !d.ids.includes(id)) d.ids.push(id); byFile.set(file, d); };
   for (const f of walk("data/clauses/pdf").filter((x) => x.endsWith(".pdf"))) add(f, "clause", f.match(/(P\d+)\.pdf$/)[1], "保單條款");
   for (const [id, f] of Object.entries(J("data/clauses/insinfo.json"))) if (id !== "_meta" && existsSync(resolve(ROOT, f))) add(f, "clause", id, "保單條款");

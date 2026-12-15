@@ -272,6 +272,25 @@
     { name: "豐收雙享終身保險(定期給付型)", bank: "永豐銀行", list: "sinopac" },
     { name: "臻威豐美元分紅終身壽險", bank: "永豐銀行", list: "sinopac" },
   ];
+  // 不收錄（F114，使用者 2026-12-15：只留查得到、能完整建表的）：沒有條款，或扣掉結構列後缺格超過兩成、又沒有公開來源補得到 → 移出商品清單、改放 data.dropped（編號不再使用）
+  const DROP_DATE = "2026-12-15";
+  const TW = "台灣人壽官網沒有這張的商品頁（2026-12-14 查），拿不到保險商品說明書；條款沒寫的格子超過兩成，沒有其他公開來源";
+  // 缺格比例 = 條款未載明的格子 ÷ 這張險種的列數，不算上架銀行、帳戶規則、宣告利率、年金給付頻率與投資標的區塊（大多數商品都缺，不是這張的問題）
+  const DROP = {
+    P583: "條款 PDF 查不到（公開資訊觀測站與富邦人壽官網都沒有），比較表建不起來",
+    P404: "法巴官網的說明書擋自動下載（HTTP 403），條款沒寫的格子 7/29（投保年齡、保費門檻、保單帳戶價值等），沒有其他公開來源",
+    P497: "法巴官網投資型商品專區已經沒有這張，拿不到說明書；條款沒寫的格子 6/29（投保年齡、保費門檻、保單帳戶價值等），沒有其他公開來源",
+    P643: TW + "：缺 11/29 格",
+    P644: TW + "：缺 6/29 格",
+    P645: TW + "：缺 11/29 格",
+    P649: TW + "：缺 8/29 格",
+    P651: TW + "：缺 8/29 格",
+    P667: TW + "：缺 8/29 格",
+    P668: TW + "：缺 6/29 格",
+    P669: TW + "：缺 7/28 格",
+    P671: TW + "：缺 7/29 格",
+    P789: TW + "：缺 6/29 格",
+  };
   // 其中一家銀行下架、別家還在：上架銀行拿掉那一家
   const BANK_OFF = [
     { name: "美富紅運外幣分紅終身壽險", bank: "永豐銀行", list: "sinopac" },
@@ -324,7 +343,7 @@
       cons: ["銀行上架清單只有商品名稱與險種，費用、保費門檻、投保年齡請看條款"], conf: {}, reviewed: true, real: true, auto: false, shelf: true, src: null, versions: [], missing: [], added: listed(list) };
   }
   function lineup(data, done) {
-    const ps = data.products, ids = new Set(ps.map((p) => p.id)), names = new Set(ps.map((p) => p.name));
+    const ps = data.products, seen = ps.concat(data.retired || [], data.dropped || []), ids = new Set(seen.map((p) => p.id)), names = new Set(seen.map((p) => p.name));   // 移出過的不再加回來
     for (const r of INV.map(invRecord).concat(SHELF_NEW.map(shelfRecord))) {
       if (ids.has(r.id) || names.has(r.name)) continue;
       ps.push(r); ids.add(r.id); names.add(r.name); done.push({ id: r.id, field: "added", was: null, now: r.name });
@@ -335,6 +354,13 @@
       const [p] = ps.splice(i, 1);
       p.status = "已下架"; p.retired = Object.assign({ date: SEEN, why: `${o.bank}的上架清單已經沒有這張，它也只在${o.bank}上架` }, listed(o.list));
       (data.retired = data.retired || []).push(p); done.push({ id: p.id, field: "retired", was: "銷售中", now: "已下架" });
+    }
+    for (const [id, why] of Object.entries(DROP)) {
+      const i = ps.findIndex((p) => p.id === id);
+      if (i < 0) continue;
+      const [p] = ps.splice(i, 1), was = p.status;
+      p.status = "不收錄"; p.dropped = { date: DROP_DATE, why };
+      (data.dropped = data.dropped || []).push(p); done.push({ id, field: "dropped", was, now: "不收錄" });
     }
     for (const o of BANK_OFF) {
       const p = ps.find((x) => x.name === o.name);

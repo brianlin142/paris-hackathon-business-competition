@@ -3,7 +3,7 @@
 原生 JS 單頁網站＋8 支 Vercel Function（AI 代理、AI agent、帳號、團隊共享、檔案、知識庫、PDF 轉送、條款檢索），資料來自另一個 repo 的爬蟲匯出的靜態檔 `real-data.js`。
 
 - 最後更新：2026-12-15
-- 對應 commit：`74463b1`（上市日改用首次核准日（F117））之後的「商品資料庫點欄名排序（F118）」這個 commit；再之後的「規格定位規則 R53：第 1 年扣完費用後的可投資金額（F106）」與「規格定位應修規則 R7、R13、R26、R30、R35、R38、R39」、「規格定位小修規則 R2、R4、R9、R12、R15、R21、R24」
+- 對應 commit：`74463b1`（上市日改用首次核准日（F117））之後的「商品資料庫點欄名排序（F118）」這個 commit；再之後的「規格定位規則 R53：第 1 年扣完費用後的可投資金額（F106）」與「規格定位應修規則 R7、R13、R26、R30、R35、R38、R39」、「規格定位小修規則 R2、R4、R9、R12、R15、R21、R24」；再之後的「只留能完整建表的商品：不收錄 13 張、新商品資料補齊、擋伺服器的 PDF 放進網站（F114）」
 - 更新規則見文末。產品規格看 [README.md](README.md)，進度看 [PROGRESS.md](PROGRESS.md)。
 - 目標：只讀 README、PROGRESS、ARCHITECTURE 就能知道程式的最新狀況。
 
@@ -35,7 +35,7 @@
 | 團隊共享 API | Vercel Function，版本號增量同步 | `api/sync.js` | 聊天、任務、成員、圖表、上傳檔案、留言的跨電腦同步與可見範圍 |
 | 資料庫存取 | Upstash Redis REST（沒設定時可用記憶體 `ACCT_MEMORY=1`） | `api/_acct/store.js` | GET／SET／HASH／INCR 的薄包裝 |
 | 檔案 API | Vercel Function | `api/files.js` | 檔案上傳權杖（10MB 上限）、刪「檔案」頁上傳、記憶體模式的上傳與下載 |
-| PDF 轉送（F69） | Vercel Function | `api/pdf.js` | 比較表在網站裡開條款／說明書 PDF（pdf.js 不能跨網域讀）；只送 `clauses.json`、`prospectus.json` 記的檔；`data/pdf-hosted.json` 有記的從 Vercel Blob 讀（F74：台灣人壽、富邦；F78：壓小的大份說明書 211 份）；分段抓（F78），大檔不受 Vercel 回應上限 |
+| PDF 轉送（F69） | Vercel Function | `api/pdf.js` | 比較表在網站裡開條款／說明書 PDF（pdf.js 不能跨網域讀）；只送 `clauses.json`、`prospectus.json` 記的檔；`data/pdf-hosted.json` 有記的從 Vercel Blob 讀（F74：台灣人壽、富邦；F78：壓小的大份說明書 211 份）；檔案空間還沒有的，比較表直接讀網站裡的 `data/site-pdf/`（F114，`data/site-pdf.json`）；分段抓（F78），大檔不受 Vercel 回應上限 |
 | 條款檢索（F81–F84） | Node.js，沒有外部服務；BM25＋保險用語對照＋重新排序 | `api/_rag/`、`api/rag.js`、`agent/tools/docs.js`；資料由 `tools/build_rag.mjs` 產生 | 從全部條款、說明書、觀測站文件找出跟問題最相關的段落（商品、頁碼、章節） |
 | 檔案儲存 | Vercel Blob（`@vercel/blob` 2.9.0；`access: public`）；沒設定時可用記憶體 `ACCT_MEMORY=1` | `api/_files/blob.js`、`js/files.js` | 聊天附件與「檔案」頁上傳的檔案本體 |
 | 網站伺服器（F52） | Node.js `http`；路由在 `server/app.js`（唯一的清單） | `dev-server.js`（`npm run dev`）、`server/start.js`（`npm start`，伺服器版） | 提供靜態檔、照 `vercel.json` 的路由轉給 `api/*.js`、`/healthz`；開發模式沒有金鑰時把 AI 轉給正式站；伺服器版信任 tailscale serve 的代理標頭 |

@@ -78,6 +78,8 @@
 | `data/compare-quotes.json` | 上面每個值的原文段落與螢光筆位置（F76、F80） | 格式見 `data.md` 3.11；只有網頁（`js/api.js` `compareQuotes`）讀，優先於 `data/clauses/quotes.json` |
 | `data/clauses/text.json.br` | 條款全文（F72；`tools/clause_text.mjs` 產生） | 格式見 `data.md` 3.10；只有 agent（`api/_agent/clauses.js`）讀 |
 | `data/pdf-hosted.json` | 放在網站檔案空間的保險公司 PDF `{"商品編號\|clause或prospectus": 網址}`（F74） | `tools/host_pdfs.mjs` 寫；`api/pdf.js` 讀 |
+| `data/site-pdf.json` | 擋伺服器、檔案空間還沒有的 PDF，放在網站裡直接讀（F114）`{"商品編號\|clause或prospectus": 路徑}` | 人工放；格式見 `data.md`；只有 `js/compare.js` 讀 |
+| `data/site-pdf/` | 上面那 13 份 PDF（`{商品編號}-{clause或prospectus}.pdf`，[整批]） | 跟保險公司官網原檔一樣 |
 | `data/rag/` | 條款檢索的資料（`tools/build_rag.mjs` 產生，F81） | 格式見 `data.md` 3.12；只有 `api/_rag/search.js` 讀 |
 | `data/rag/docs.json.br` | 文件清單、商品對照、章節標題 | |
 | `data/rag/text.br` | 每一段的文字 | |
@@ -114,6 +116,7 @@
 | `docs/研究需求-商品開發接AI-agent.md` | 交給研究 agent 的問題清單（Q1–Q11），研究結果在 `docs/changes/研究報告_20261215_商品開發AI-agent.md` | 2026-12-14 |
 | `docs/plan-規格定位後端重做.md` | 規格定位後端重做的計畫、限制、跟規格不同的地方（F90） | |
 | `docs/plan-商品上下架.md` | 商品上下架（F109）的計畫：對照的上架清單與來源、新收錄與移出的商品 | 2026-12-15 |
+| `docs/plan-資料完整度.md` | 只留能完整建表的商品（F114）的計畫：缺格比例的算法、查證與補的資料、不收錄 13 張的原因 | 2026-12-15 |
 | `docs/plan-投資標的比較.md` | 投資標的比較（F110–F113）的計畫：步驟、抽取方法、資料格式、工程預設、測試 | 2026-12-15 |
 | `docs/plan-商品說明書資料庫.md` | 商品說明書資料庫的計畫：存放結構、`prospectus.db` 資料表、去哪裡找、抓取規則 | 2026-12-11；從 main 2 複製過來 |
 | `docs/功能建議_20261206.md` | Chris 提的三個功能建議：快捷鍵叫出的 agent 小對話框、比較表依業師 Andy 的細節調整、小數位數取法不同的痛點 | 2026-12-06；還不是 README 變更文件，未整合、未實作 |

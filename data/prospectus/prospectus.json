@@ -78,16 +78,6 @@
   "status": "ok",
   "url": "https://life.cardif.com.tw/documents/418719/461863/Vie_SPM_UL0092.pdf"
  },
- "P404": {
-  "file": null,
-  "filing": null,
-  "issue": null,
-  "note": "HTTP 403：https://life.cardif.com.tw/documents/418719/461863/Vie_SPM_XVN002.pdf",
-  "pageOf": {},
-  "pages": null,
-  "status": "not_found",
-  "url": null
- },
  "P405": {
   "file": "data/prospectus/pdf/cardif/Vie_SPM_XA0093.pdf",
   "filing": "巴黎壽字第1150001652號",
@@ -1963,16 +1953,6 @@
   "status": "ok",
   "url": "https://life.cardif.com.tw/documents/418719/461863/Vie_SPM_UL0040.pdf"
  },
- "P497": {
-  "file": null,
-  "filing": null,
-  "issue": null,
-  "note": "投資型商品專區沒有列這個商品（可能已停賣或改版），依條款代碼推得的固定路徑也抓不到",
-  "pageOf": {},
-  "pages": null,
-  "status": "not_found",
-  "url": null
- },
  "P498": {
   "file": "data/prospectus/pdf/cardif/Vie_SPM_XA0075.pdf",
   "filing": "巴黎(110)壽字第12007號",
@@ -3727,27 +3707,6 @@
   "status": "ok",
   "url": "https://www.fubon.com/life/api/v1/files/13310/open/%E5%AF%8C%E9%82%A6%E4%BA%BA%E5%A3%BD%E5%AF%8C%E5%88%A9%E4%BA%BA%E7%94%9F%E8%AE%8A%E9%A1%8D%E5%B9%B4%E9%87%91%E4%BF%9D%E9%9A%AA(V1).pdf"
  },
- "P583": {
-  "file": "data/prospectus/pdf/fubon/富邦人壽年年吉祥變額萬能壽險.pdf",
-  "filing": "富壽商精字第1120001721號",
-  "issue": null,
-  "pageOf": {
-   "back_fee": 6,
-   "coverage": 6,
-   "currency": 6,
-   "death_type": 6,
-   "declared_rate": 27,
-   "distribution": 10,
-   "front_fee": 5,
-   "surrender_free_from": 8,
-   "surrender_schedule": 8,
-   "surrender_years": 8,
-   "withdrawal": 4
-  },
-  "pages": 186,
-  "status": "ok",
-  "url": "https://www.fubon.com/life/api/v1/files/13683/open/%E5%AF%8C%E9%82%A6%E4%BA%BA%E5%A3%BD%E5%B9%B4%E5%B9%B4%E5%90%89%E7%A5%A5%E8%AE%8A%E9%A1%8D%E8%90%AC%E8%83%BD%E5%A3%BD%E9%9A%AA.pdf"
- },
  "P584": {
   "file": "data/prospectus/pdf/fubon/富邦人壽真吉利變額年金保險.pdf",
   "filing": "富壽商精字第1120001946號",
@@ -4967,36 +4926,6 @@
   "status": "not_found",
   "url": null
  },
- "P643": {
-  "file": null,
-  "filing": null,
-  "issue": null,
-  "note": "官網沒有這張的商品頁（2026-12-14 查：已下架，轉到 Not Found），說明書連結拿不到",
-  "pageOf": {},
-  "pages": null,
-  "status": "not_found",
-  "url": null
- },
- "P644": {
-  "file": null,
-  "filing": null,
-  "issue": null,
-  "note": "官網沒有這張的商品頁（2026-12-14 查：已下架，轉到 Not Found），說明書連結拿不到",
-  "pageOf": {},
-  "pages": null,
-  "status": "not_found",
-  "url": null
- },
- "P645": {
-  "file": null,
-  "filing": null,
-  "issue": null,
-  "note": "官網沒有這張的商品頁（2026-12-14 查：已下架，轉到 Not Found），說明書連結拿不到",
-  "pageOf": {},
-  "pages": null,
-  "status": "not_found",
-  "url": null
- },
  "P646": {
   "file": null,
   "filing": null,
@@ -5027,27 +4956,7 @@
   "status": "not_found",
   "url": null
  },
- "P649": {
-  "file": null,
-  "filing": null,
-  "issue": null,
-  "note": "官網沒有這張的商品頁（2026-12-14 查：已下架，轉到 Not Found），說明書連結拿不到",
-  "pageOf": {},
-  "pages": null,
-  "status": "not_found",
-  "url": null
- },
  "P650": {
-  "file": null,
-  "filing": null,
-  "issue": null,
-  "note": "官網沒有這張的商品頁（2026-12-14 查：已下架，轉到 Not Found），說明書連結拿不到",
-  "pageOf": {},
-  "pages": null,
-  "status": "not_found",
-  "url": null
- },
- "P651": {
   "file": null,
   "filing": null,
   "issue": null,
@@ -5358,47 +5267,7 @@
   "status": "ok",
   "url": "https://www.taiwanlife.com/portal-api/File/25529"
  },
- "P667": {
-  "file": null,
-  "filing": null,
-  "issue": null,
-  "note": "官網沒有這張的商品頁（2026-12-14 查：已下架，轉到 Not Found），說明書連結拿不到",
-  "pageOf": {},
-  "pages": null,
-  "status": "not_found",
-  "url": null
- },
- "P668": {
-  "file": null,
-  "filing": null,
-  "issue": null,
-  "note": "官網沒有這張的商品頁（2026-12-14 查：已下架，轉到 Not Found），說明書連結拿不到",
-  "pageOf": {},
-  "pages": null,
-  "status": "not_found",
-  "url": null
- },
- "P669": {
-  "file": null,
-  "filing": null,
-  "issue": null,
-  "note": "官網沒有這張的商品頁（2026-12-14 查：已下架，轉到 Not Found），說明書連結拿不到",
-  "pageOf": {},
-  "pages": null,
-  "status": "not_found",
-  "url": null
- },
  "P670": {
-  "file": null,
-  "filing": null,
-  "issue": null,
-  "note": "官網沒有這張的商品頁（2026-12-14 查：已下架，轉到 Not Found），說明書連結拿不到",
-  "pageOf": {},
-  "pages": null,
-  "status": "not_found",
-  "url": null
- },
- "P671": {
   "file": null,
   "filing": null,
   "issue": null,
@@ -6725,16 +6594,6 @@
   "url": "https://www.fubon.com/life/cms/publish/407/20261211/template/20261211_418b9c91e7db45e6a9c786be6360fcd1.pdf"
  },
  "P788": {
-  "file": null,
-  "filing": null,
-  "issue": null,
-  "note": "官網沒有這張的商品頁（2026-12-14 查：已下架，轉到 Not Found），說明書連結拿不到",
-  "pageOf": {},
-  "pages": null,
-  "status": "not_found",
-  "url": null
- },
- "P789": {
   "file": null,
   "filing": null,
   "issue": null,

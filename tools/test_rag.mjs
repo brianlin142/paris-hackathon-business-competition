@@ -32,7 +32,8 @@ const top = (q, o) => S.search(q, o).results[0] || {};
 check("RG03 P400 解約費用率：附表那一段、第 6 頁、有 7.5%", (() => { const r = top("各保單年度的解約費用率", { ids: ["P400"] }); return r.page === 6 && /附表一/.test(r.section) && /7\.5%/.test(r.text); })());
 check("RG03 口語、簡體也找得到部分提領", [top("可以提前拿錢嗎"), top("可以提前拿钱吗")].every((r) => /部分提領/.test(r.section)));
 check("RG03 句子裡寫商品名稱就只找那張；外幣、年金、壽險分得開", S.parse("國泰月月滿溢外幣變額年金保險 解約").ids.join() === "P552" && S.parse("P400 跟 P528 比較").ids.join() === "P400,P528");
-const all = goldSet(), gold = all.filter((_, i) => i % 6 === 0), ev = evaluate(gold, (c) => S.search(c.qs[0], { k: 5, ids: [c.id] }).results.map((r) => r.section + "\n" + r.text));
+const fnv = (s) => { let x = 2166136261; for (const ch of s) { x ^= ch.codePointAt(0); x = Math.imul(x, 16777619) >>> 0; } return x; };   // 用商品＋欄位抽 1/6：商品增減時其他題不會換（F114）
+const all = goldSet(), gold = all.filter((c) => fnv(c.id + "|" + c.f) % 6 === 0), ev = evaluate(gold, (c) => S.search(c.qs[0], { k: 5, ids: [c.id] }).results.map((r) => r.section + "\n" + r.text));
 check(`RG03 ${gold.length} 題標準答案：前 5 段 ≥ 88%、前 1 段 ≥ 55%（node tools/rag_eval.mjs 看全部）`, ev.r5 >= 0.88 && ev.r1 >= 0.55, `${ev.r5} ${ev.r1}`);
 check("RG03 一次檢索中位數 < 30 毫秒", ev.p50 < 30, ev.p50);
 

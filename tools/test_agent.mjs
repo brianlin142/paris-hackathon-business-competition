@@ -380,16 +380,16 @@ delete process.env.OLLAMA_THINK;
   {   // 「今年同業新出的外幣變額年金」：上市年月篩選；幣別、細類寫在外面、細類只寫開頭也收（2026-12-15 DeepSeek 實測會這樣寫）
     const { list_candidates } = await import("../agent/tools/clauses.js"), { find_products } = await import("../agent/tools/data.js");
     const r = list_candidates.run({ launched_from: "2026", sub: "變額年金", cur: "外幣", not_companies: ["cardif"] }), f = find_products.run({ line: "inv", launched_from: "2026-09", limit: 30 });
-    check("小助手：今年新出的外幣變額年金（同業）＝P540、P663、P574、P789，清單帶上市年月", r.products.map((p) => p.id).sort().join() === "P540,P574,P663,P789" && r.products.every((p) => p.launch >= "2026"), JSON.stringify(r).slice(0, 300));
+    check("小助手：今年新出的外幣變額年金（同業）＝P540、P663、P574（P789 不收錄，F114），清單帶上市年月", r.products.map((p) => p.id).sort().join() === "P540,P574,P663" && r.products.every((p) => p.launch >= "2026"), JSON.stringify(r).slice(0, 300));
     check("小助手：find_products 也能用上市年月篩、回 launch", f.total > 0 && f.products.every((p) => p.launch >= "2026-09"));
   }
   {   // 問某段時間新出的：程式擋沒用上市年月篩過的商品，點名的自家商品可以直接放；「去年」有終點（2026-12-15）
     const { list_candidates } = await import("../agent/tools/clauses.js"), { LAUNCH_WORDS } = await import("../api/_agent/operate.js");
     const q = "今年同業新出的外幣變額年金有哪幾張？跟我們的豐祿人生比比看，費用差在哪。", pre = prepareOperate(q), s3 = [
       { name: "similar_products", args: { base: "P485", companies: ["cathay", "taiwanlife"] } }, { name: "ui_action", args: { action: "open_compare", ids: ["P485", "P538", "P540"] } },
-      { name: "list_candidates", args: { launched_from: "2026", sub: "變額年金", cur: "外幣", not_companies: ["cardif"] } }, { name: "ui_action", args: { action: "open_compare", ids: ["P485", "P540", "P574", "P663", "P789"] } }];
+      { name: "list_candidates", args: { launched_from: "2026", sub: "變額年金", cur: "外幣", not_companies: ["cardif"] } }, { name: "ui_action", args: { action: "open_compare", ids: ["P485", "P540", "P574", "P663"] } }];
     const got = await runAgent({ request: q, skill: "operate", ...pre, complete: async () => { const c = s3.shift(); return { text: c ? "" : '{"reply":"好","not_found":false}', toolCalls: c ? [{ id: "z" + s3.length, ...c }] : [], usage: { in: 1, out: 1 }, provider: "fake", model: "m" }; } });
-    check("小助手：問今年新出的，沒用上市年月篩過的（P538 是 2025 年）開不了；篩過的加上點名的豐祿人生 P485 可以開", pre.ctx.launch && pre.ctx.launch.named.has("P485") && /P538/.test(got.steps[1].error || "") && /上市時間/.test(got.steps[1].error || "") && got.actions.length === 1 && got.actions[0].ids.join() === "P485,P540,P574,P663,P789", JSON.stringify(got.steps.map((x) => x.error || "ok")));
+    check("小助手：問今年新出的，沒用上市年月篩過的（P538 是 2025 年）開不了；篩過的加上點名的豐祿人生 P485 可以開", pre.ctx.launch && pre.ctx.launch.named.has("P485") && /P538/.test(got.steps[1].error || "") && /上市時間/.test(got.steps[1].error || "") && got.actions.length === 1 && got.actions[0].ids.join() === "P485,P540,P574,P663", JSON.stringify(got.steps.map((x) => x.error || "ok")));
     const y = list_candidates.run({ launched_from: "2025", launched_to: "2025", sub: "變額年金", cur: "外幣", companies: ["cathay"] });
     check("小助手：去年新出的（launched_from、launched_to 都寫 2025）只有 2025 年上市的", y.total > 0 && y.products.every((p) => p.launch >= "2025" && p.launch < "2026") && y.products.some((p) => p.id === "P538"), JSON.stringify(y.products.map((p) => p.id + p.launch)));
     check("小助手：問上市時間的句子才擋，「今年的宣告利率」「國泰的投資型拉出來比」不擋", ["去年國泰新推出的美元利變有哪些", "最近半年上市的投資型", "2025 年核准的變額年金"].every((x) => LAUNCH_WORDS.test(x)) && !LAUNCH_WORDS.test("今年國泰美元利變的宣告利率") && !prepareOperate("把國泰的投資型拉出來比").ctx);

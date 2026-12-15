@@ -691,7 +691,9 @@ def write_first_approved(products):
 
 
 # 觀測站的條款附件抓不到（網站說檔案不存在）、但銀行網站放了同一份現行條款的：核對過名稱與備查文號，PDF 已放在 data/clauses/insinfo/
-BANK_CLAUSE = {"P769": "https://www.esunbank.com/zh-tw/-/media/ESUNBANK/Files/insurance/product/life/global/SHENLIYINGDUOFU/2___.pdf"}
+BANK_CLAUSE = {"P769": "https://www.esunbank.com/zh-tw/-/media/ESUNBANK/Files/insurance/product/life/global/SHENLIYINGDUOFU/2___.pdf",
+               # F109：115-11-16 才備查，觀測站還沒有附件；永豐銀行上架頁的「商品條款」，名稱與台壽字第1152320185號對過
+               "P797": "https://bank.sinopac.com/upload/sinopac/spbtBookMark/1a239b3ca4900000ace0.pdf"}
 
 
 def publish_clauses(db, products):

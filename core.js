@@ -144,40 +144,49 @@
 
   // ---------- markdown + citations ----------
   const CITE_RE = /\[((?:(?:N|P|G|J)\d{1,3}[a-z0-9]*)(?:\s*[,，、]\s*(?:(?:N|P|G|J)\d{1,3}[a-z0-9]*))*)\]/g;
-  // 商品編號 P### 是網站內部的代號，使用者看不懂：畫面上一律換成商品名稱（2026-12-15 使用者要求）。
-  // 引用標記（[P540]、(P540)、（P540、P663））是 AI 的出處，查證要用，所以只在顯示時換。
-  const PID_RE = /\[([^\]\n]*)\]|[（(]\s*(P\d{3,4}(?:\s*[,，、]\s*P\d{3,4})*)\s*[)）]|\bP\d{3,4}\b/g;
-  const pidList = (s) => String(s || "").split(/\s*[,，、]\s*/).map((x) => x.trim());
-  R.pidName = (id) => { const p = /^P\d{3,4}$/.test(id) && R.prod(id); return p ? R.pname(p) : ""; };
-  // 一段一段（句號、分號、換行）處理：句子裡的 P### 換成商品名稱；出處標記的商品，名稱這句已經寫了就拿掉，
+  // 編號（商品 P…、新聞 N…、法規 G…、點子 J…）是網站內部的代號，使用者看不懂：畫面上一律換成名稱或標題
+  // （2026-12-15 使用者要求：商品 F116，新聞與法規 F119）。引用標記（[P540]、(N500)、（P540、G100））是 AI 的出處，查證要用，所以只在顯示時換。
+  const RID = "[NPGJ]\\d{1,4}[a-z0-9]*";
+  const REF_RE = new RegExp(`\\[([^\\]\\n]*)\\]|[（(]\\s*(${RID}(?:\\s*[,，、]\\s*${RID})*)\\s*[)）]|\\b${RID}\\b`, "g");
+  const refList = (s) => String(s || "").split(/\s*[,，、]\s*/).map((x) => x.trim());
+  const cut = (s, n = 18) => (s.length > n ? s.slice(0, n) + "…" : s);
+  /** 編號的全名：商品名稱、新聞標題、法規標題；不認得回 "" */
+  R.refTitle = (id) => { const x = String(id || ""); if (!new RegExp(`^${RID}$`).test(x)) return ""; const p = x[0] === "P" && R.prod(x), o = !p && (x[0] === "N" ? R.news(x) : x[0] === "G" ? R.reg(x) : x[0] === "J" ? R.idea(x) : null); return p ? R.pname(p) : o ? o.t || "" : ""; };
+  /** 畫面上顯示的名字：商品名稱照全名，新聞、法規標題太長就截短 */
+  R.refName = (id) => { const t = R.refTitle(id); return t && id[0] !== "P" ? cut(t) : t; };
+  R.pidName = R.refName;   // F116 的舊名字
+  // 一段一段（句號、分號、換行）處理：句子裡的編號換成名稱（新聞、法規加「」）；出處標記的，名稱這句已經寫了就拿掉，
   // 沒寫的交給 keep(ids)（純文字寫成「（名稱）」，R.md 留成 [P…] 變成可點的出處）。不認得的編號照舊。
-  const pidCore = (text, keep) => String(text || "").split(/(?<=[。；;！？!?\n])/).map((seg) => {
+  const inProse = (id) => (id[0] === "P" ? R.refName(id) : `「${R.refName(id)}」`);
+  const refCore = (text, keep) => String(text || "").split(/(?<=[。；;！？!?\n])/).map((seg) => {
     const marks = [];
-    let s = seg.replace(PID_RE, (m, br, pa) => {
-      const ids = br != null ? pidList(br) : pa != null ? pidList(pa) : null;
-      if (!ids) return R.pidName(m) || m;
-      if (!ids.every(R.pidName)) return m;
+    let s = seg.replace(REF_RE, (m, br, pa) => {
+      const ids = br != null ? refList(br) : pa != null ? refList(pa) : null;
+      if (!ids) return R.refName(m) ? inProse(m) : m;
+      if (!ids.every(R.refName)) return m;
       marks.push(ids); return `\u0000${marks.length - 1}\u0000`;
     });
     const seen = new Set();
     s = s.replace(/\s*\u0000(\d+)\u0000/g, (m, k) => {
-      const left = marks[+k].filter((id) => { const n = R.pidName(id); return !s.includes(n) && !seen.has(n); });
-      left.forEach((id) => seen.add(R.pidName(id)));
+      const left = marks[+k].filter((id) => { const n = R.refName(id), f = R.refTitle(id); return !s.includes(n) && !s.includes(f) && !seen.has(n); });
+      left.forEach((id) => seen.add(R.refName(id)));
       return left.length ? keep(left) : "";
     });
     return s;
   }).join("");
   /** 純文字（小助手對話框、商品開發 AI 助手、查證訊息、複製、匯出）用 */
-  R.pidText = (text) => pidCore(text, (ids) => `（${ids.map(R.pidName).join("、")}）`);
+  R.refText = (text) => refCore(text, (ids) => `（${ids.map(R.refName).join("、")}）`)
+    .replace(/\s*\[M-rates\]/g, `（${T("宣告利率")}）`).replace(/\s*\[M-[A-Za-z0-9_]+\]/g, `（${T("市場數據")}）`).replace(/\s*\[K\d+\]/g, `（${T("知識庫原文")}）`);
+  R.pidText = R.refText;   // F116 的舊名字
   R.citeHTML = (id) => {
     const n = R.news(id), p = R.prod(id), g = R.reg(id), j = R.idea(id);
-    const label = p ? R.pname(p) : id;
+    const label = R.refName(id) || id;
     const title = n ? n.t : p ? `${R.coName(p.co)} ${p.name}` : g ? g.t : j ? j.t : "";
     return `<button class="cite" data-cite="${esc(id)}" title="${esc(title)}">${esc(label)}</button>`;
   };
   const inline = (s) => {
-    // 先把商品編號整理好：句子裡的 P540 → 商品名稱；出處 (P540)、[P540] 這句沒寫到名稱的才留成可點的出處
-    s = pidCore(s, (ids) => `[${ids.join(",")}]`);
+    // 先把編號整理好：句子裡的 P540、N500 → 名稱、標題；出處 (P540)、[N500] 這句沒寫到名稱的才留成可點的出處
+    s = refCore(s, (ids) => `[${ids.join(",")}]`);
     s = esc(s);
     s = s.replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/`([^`]+)`/g, "<code>$1</code>");
     s = s.replace(CITE_RE, (m, ids) => ids.split(/\s*[,，、]\s*/).map(R.citeHTML).join(""));

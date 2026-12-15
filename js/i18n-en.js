@@ -35,6 +35,7 @@ window.I18N_EN = {
   "利率與投資標的": "Rates & funds",
   "市場": "Market",
   "市場數據": "Market data",
+  "知識庫原文": "Knowledge base source",
   "競爭公司": "Competitors",
   "AI 工具": "AI tools",
   "AI 研究助理": "AI research assistant",

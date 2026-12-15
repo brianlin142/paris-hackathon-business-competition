@@ -170,6 +170,12 @@ T("T43 R45 看非投資等級債基金的金額占比，舊的兩個鍵停用；
   assert.equal(at({ has_managed_account: false }, "R45"), undefined); assert.equal(at({ has_managed_account: false, links_hy_em_funds: true }, "R54").result, "triggered");
   assert.equal(at({ has_managed_account: false }, "R54").result, "no_data"); assert.equal(at({ has_managed_account: true, links_hy_em_funds: true }, "R54"), undefined);
 });
+T("T44 R47「第一張外幣保單」看本公司全部人身保險商品，不只投資型", () => {
+  const usd = P.applyPatch(P.blankDraft("VA"), { currencies: ["USD"] }), r47 = (own_all, approval) => PR.check(P.applyPatch(usd, approval ? { rules: { approval_method: approval } } : {}), {}, { own: [], own_all }).results.find((r) => r.id === "R47");
+  assert.equal(r47([{ line: "par", currencies: ["TWD"] }]).result, "triggered", "只有台幣商品：第一張外幣要核准"); assert.equal(r47([{ line: "par", currencies: ["TWD"] }], "核准").result, "not_triggered");
+  assert.equal(r47([{ line: "par", currencies: ["USD"] }]).result, "not_triggered", "分紅保單已經有美元：不是第一張"); assert.ok(r47([]).message.includes("第二點第（四）目"));
+  assert.ok(M.own_all.length > 0 && M.own_all.some((p) => p.line !== "inv"), "市場帶本公司各險種的商品");
+});
 T("T22 只賣財管客戶：不檢查最低比率，改提醒", () => { const d = P.applyPatch(vul, { rules: { wm_only: true } }); assert.equal(rule(d, ratioSc, "R1"), undefined); assert.equal(rule(d, ratioSc, "R2").result, "triggered"); });
 T("空白草稿：沒填幣別時照保費的幣別算，只說缺哪些費用；填好就算得出來", () => {
   for (const currency of ["TWD", "USD"]) {

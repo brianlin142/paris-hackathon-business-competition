@@ -208,7 +208,8 @@
     const inv = (o.products || []).filter((p) => p.line === "inv"); for (const p of inv) if (HOLDS[p.name]) ctx.holds[p.id] = HOLDS[p.name];
     const records = inv.map((p) => Object.assign(toRecord(p, ctx), { discontinued: p.status === "停售" })), { list, dropped } = buildSeries(records, ctx);
     return { records, series: list, byId: new Map(records.map((r) => [r.id, r])), excluded: dropped, unknown_status: list.filter((s) => s.status === "S3").map((s) => ({ series_id: s.series_id, name: s.name, latest_approval_date: s.latest_approval_date })),
-      merge_candidates: mergeCandidates(list), companies: uniq(list.map((s) => s.company)), unlisted: uniq(ctx.shelf.flatMap((b) => b.items || []).filter((i) => /變額/.test(i.product) && !list.some((s) => s.company === i.co)).map((i) => i.insurer || i.co)), as_of: meta.today || null, fx: o.fx || null };
+      merge_candidates: mergeCandidates(list), companies: uniq(list.map((s) => s.company)), unlisted: uniq(ctx.shelf.flatMap((b) => b.items || []).filter((i) => /變額/.test(i.product) && !list.some((s) => s.company === i.co)).map((i) => i.insurer || i.co)), as_of: meta.today || null, fx: o.fx || null,
+      own_all: (o.products || []).filter((p) => p.co === SELF).map((p) => ({ id: p.id, line: p.line, currencies: String(p.cur || "").split(/[／/,、\s]+/).filter(Boolean) })) };   // 本公司全部人身保險商品（各險種），R47「第一張外幣保單」用
   }
 
   // ---------- 費用試算 ----------
@@ -419,7 +420,7 @@
     return {
       product_type: draft.product_type, type_name: TYPES[draft.product_type], base_id: draft.base_id, as_of: market.as_of, main_scope: "peers",
       market: { all: units.length, peers: peers.length, companies: uniq(units.map((u) => u.s.company)), records: sum(units.map((u) => u.s.record_ids.length)), status: countBy(units, (u) => u.s.status), coverage_note: `已收錄 ${market.companies.length} 家公司`, not_collected: market.unlisted, cost_computable: { all: units.filter((u) => u.cost.computable).length, peers: peers.filter((u) => u.cost.computable).length } },
-      cost: me.cost, side: sideOf(me), fields, not_compared: NOT_COMPARED, similar, rules: RULES() ? RULES().check(draft, sc, { own: market.series.filter((s) => s.is_own) }) : null,
+      cost: me.cost, side: sideOf(me), fields, not_compared: NOT_COMPARED, similar, rules: RULES() ? RULES().check(draft, sc, { own: market.series.filter((s) => s.is_own), own_all: market.own_all }) : null,
     };
   }
   /** 改一個規格看影響：改前、改後各算一次，只留有變的 */

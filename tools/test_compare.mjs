@@ -344,6 +344,17 @@ else {
     check("CP14 agent 的 similar_products 也能找相似的投資標的（跟網頁同一份）", JSON.stringify(ag.ids) === JSON.stringify(fa.ids), JSON.stringify(ag)); }
 }
 
+// ---------- CP11 小助手匯出照「只要比較利率」挑欄位（exportKeys） ----------
+{
+  const EK = globalThis.AssistantExportKeys, gs = (ids) => CC.build(X.products, ids, { meta: X.meta }).groups.filter((g) => g.id !== "ai");
+  const usd = gs(["P761", "P762", "P764", "P765"]), inv = gs(["P400", "P528"]), keysOf = (g, label) => g.find((x) => x.label === label).rows.map((r) => r.key).join();
+  const q1 = "客戶擔心宣告利率以後一直往下調，想找條款寫明宣告利率有保底、不會低於某個利率的，只要新光人壽的就好 給我匯出excel 比較表 只要比較利率就好";
+  check("CP11 「只要比較利率就好」→ 利變壽險只匯出「利率」那一組；「只要新光人壽的」不算欄位", (EK(q1, usd) || []).join() === keysOf(usd, "利率"), JSON.stringify(EK(q1, usd)));
+  check("CP11 「只要比較客戶結果就好」→ 利變壽險是「結果」那一組、投資型是「客戶結果」", (EK("給我匯出excel 比較表 只要比較客戶結果就好", usd) || []).join() === keysOf(usd, "結果") && (EK("匯出 Excel，只要客戶結果", inv) || []).join() === keysOf(inv, "客戶結果"));
+  check("CP11 欄位名稱也認得：「只看解約費用跟保單借款」；agent 給的 fields 也收", (EK("存成 Excel，只要解約費用跟保單借款", inv) || []).join() === "surrender_schedule,loan_ratio" && (EK("匯出 Excel，只要費用", inv) || []).join() === keysOf(inv, "費用") && (EK("匯出", usd, ["宣告利率"]) || []).join() === "declared_rate", JSON.stringify([EK("存成 Excel，只要解約費用跟保單借款", inv), EK("匯出", usd, ["宣告利率"])]));
+  check("CP11 沒說只要哪些（「存成 Excel」「只看差異」、匯出前面挑商品的「只要身故保本的」）→ 全部欄位", EK("這張表存成 Excel 給我", usd) === null && EK("只看差異，再匯出 PDF", inv) === null && EK("只要身故保本的拉出來比，再存成 Excel", inv) === null && (EK("只匯出解約費用", inv) || []).join() === "surrender_schedule");
+}
+
 // ---------- CP17 相似商品工作台（F72）：勾屬性、agent 讀條款、程式查證 ----------
 {
   const docs = { clauses: CL }, A = (id) => CC.attrList(X.products, { base: id, docs }), ids = (o) => CC.sameAs(X.products, { docs, ...o }), by = new Map(X.products.map((p) => [p.id, p]));

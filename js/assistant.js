@@ -3,6 +3,7 @@
  *                     問資料庫沒有的事）→ 回傳意圖物件；解析不了回 null。純函式，tools/test_compare.mjs CP11 測。
  *   complex(text, names)：一句話有兩個以上的動作、有挑選條件（不收費用的、成數最高的）、點名特定商品 → 規則只會做對一部分，改交給 agent。
  *   解析不了或 complex 才問 agent（skill operate，api/agent.js）：final.actions 由 run() 照做，final.result.reply 顯示在對話框。
+ *   exportKeys(text, groups, extra)：「只要比較利率就好」「只要客戶結果」→ 對到比較表的分組或欄位，匯出只放這些（預覽直接看到）；純函式，CP11 測。
  *   動作只改網址參數與設定，不改資料（R14）。Esc 關閉，畫面停在它打開的頁。
  *   瀏覽器：靠 window.R、window.API、window.CompareCore、R.compareCtl（js/compare.js）；Node 測試只用 parse()。 */
 (function (root) {
@@ -101,7 +102,30 @@
     return ids;
   }
 
+  // ================= 匯出哪些欄位 =================
+  // 「只要比較利率就好」「只要客戶結果」：對到比較表的分組名稱（整組）或欄位名稱 → 只匯出那些；對不到的（「只要新光人壽的」）不算。
+  const ONLY = /只(?:要|想|需要)?(?:看|比較?|放|留|匯出|列|印)?(.{1,16}?)(?=就好|就行|就可以|即可|欄位?|部分|$|[，,。！!？?；;\s])/g;
+  const TRIM = /^(的|這|那)+|(的|這幾?[欄項列個]|那幾?[欄項列個]|欄位?|部分)+$/g;
+  /** text：使用者的話；groups：[{ label, rows:[{ key, label }] }]（比較表的分組，不含 AI 讀條款）；extra：agent 給的 fields。回傳欄位 key 陣列，沒有指定回 null。 */
+  function exportKeys(text, groups, extra = []) {
+    // 只看說「匯出」那裡開始的話：前面的「只要身故保本的」「只要新光人壽的」是挑商品的條件，不是欄位
+    const s = String(text || ""), at = s.search(/匯出|下載|輸出|存成|列印|印出|印成|export/i), terms = [];
+    if (at >= 0) for (const m of s.slice(Math.max(0, at - 4)).matchAll(ONLY)) terms.push(...m[1].split(/跟|和|與|及|、|還有|以及/));
+    terms.push(...(extra || []));
+    // 依序：名稱完全一樣（「費用」是整組）→ 跳到某一列的說法（ROW_WORDS：「解約費用」是解約那一列）→ 名稱包含這個詞 → 這個詞包含名稱（「客戶結果」對到利變壽險的「結果」）
+    const keys = new Set(), rows = groups.flatMap((y) => y.rows), by = (f) => (w) => [...groups.filter((y) => f(w, y.label)).flatMap((y) => y.rows), ...rows.filter((r) => f(w, r.label))];
+    const TIERS = [by((w, l) => w === l), (w) => { const k = ROW_WORDS.find(([key, re]) => re.test(w) && rows.some((r) => r.key === key)); return k ? rows.filter((r) => r.key === k[0]) : []; },
+      by((w, l) => l.includes(w)), by((w, l) => l.length >= 2 && w.includes(l))];
+    for (const x of terms) {
+      const w = String(x || "").replace(TRIM, "").trim();
+      if (w.length < 2) continue;
+      for (const f of TIERS) { const hit = f(w); if (hit.length) { hit.forEach((r) => keys.add(r.key)); break; } }
+    }
+    return keys.size ? [...keys] : null;
+  }
+
   root.AssistantParse = parse;
+  root.AssistantExportKeys = exportKeys;
   root.AssistantComplex = complex;
   root.AssistantPick = pick;
   const R = root.R, doc = root.document;
@@ -247,12 +271,12 @@
     log.push({ who: "me", text: q }); draw();
     const it = parse(q, { onCompare: onCompare() });
     try {
-      if (it && !(it.type !== "not_found" && complex(q, (await catalog()).products.map((p) => p.name)))) await run(it);
+      if (it && !(it.type !== "not_found" && complex(q, (await catalog()).products.map((p) => p.name)))) await run(it, q);
       else await askAgent(q, it);
     } catch (e) { say(t("這一步沒做成，請再說一次"), "err"); }
   }
 
-  async function run(it) {
+  async function run(it, q) {
     const C = CC();
     if (it.type === "not_found") return say(t("資料庫沒有這項資料"), "none");
     if (it.type === "font") { R.setFontSize(it.value); return say(t("字體已調成{n}", { n: t({ s: "小", m: "中", l: "大" }[it.value]) }), "act"); }
@@ -269,7 +293,7 @@
     }
     if (it.type === "diff") { ctl().onlyDiff(it.on); return say(t(it.on ? "已切到只看差異" : "已顯示全部欄位"), "act"); }
     if (it.type === "projection") { if (it.on) close(); ctl().projection(it.on); if (!it.on) say(t("已結束投影"), "act"); return; }
-    if (it.type === "export") { await ctl().exportAs(it.format); return say(t(it.format === "pdf" ? "已開啟列印（PDF）" : "已開啟 Excel 預覽"), "act"); }
+    if (it.type === "export") return say(await doExport(it.format, q), "act");
     if (it.type === "focus") { const label = ctl().focus(it.key); return label ? say(t("已跳到「{n}」", { n: t(label) }), "act") : say(t("這張表沒有這個欄位"), "none"); }
     if (it.type === "workbench") { close(); R.openWorkbench({ kind: st.tab === "funds" ? "funds" : "insurance", base: st.ids[0], text: it.text }); return say(t("已打開相似商品工作台"), "act"); }
     if (it.type === "remove") {
@@ -299,6 +323,14 @@
       if (!(await doThen(() => ctl().add(add)))) return FAIL();
       return say(t("已加入 {n} 張商品：{c}", { n: add.length, c: coLabel(names(add, list)) }), "act");
     }
+  }
+
+  // 匯出：句子裡說了只要哪些欄位，就只匯出那些（預覽直接看到）。回傳要顯示的一句話
+  async function doExport(format, q, fields) {
+    const T = ctl().table(), keys = T ? exportKeys(q, T.groups.filter((g) => g.id !== "ai"), fields) : null;
+    await ctl().exportAs(format, keys || undefined);
+    const pdf = format === "pdf";
+    return keys ? t(pdf ? "已開啟列印（PDF，{n} 個欄位）" : "已開啟 Excel 預覽（{n} 個欄位）", { n: keys.length }) : t(pdf ? "已開啟列印（PDF）" : "已開啟 Excel 預覽");
   }
 
   /** 打開了幾張、哪幾家，一律由程式數（AI 會數錯）；指定的公司沒有這類商品：照實說，不默默略過。 */
@@ -335,15 +367,18 @@
     if (ac.signal.aborted) { draw(); return; }   // 關掉對話框或換了一題：不做任何動作
     if (!fin && simple && simple.type === "open") { say(t("AI 沒有回應，先只照公司與險種挑，其他條件沒有套用"), "none"); return run(simple); }
     if (!fin) { log.push({ who: "bot", text: t("這句我還不會，可以這樣說："), kind: "none", chips: EXAMPLES.slice(0, 4) }); return draw(); }
-    for (const a of fin.actions || []) { if (ac.signal.aborted) return; try { await apply(a); } catch (e) { /* 一個動作失敗不影響其他 */ } }
-    const res = fin.result || {};
-    const line = [res.not_found ? t("資料庫沒有這項資料") : res.reply || t("好了"), res.not_found ? "none" : (fin.actions || []).length ? "act" : ""];
-    const shown = !res.not_found && (fin.actions || []).filter((a) => a.action === "open_compare").pop();
-    if (shown && R.compareCtl.state().on) opened([...openedLines(shown.ids || [], (await catalog()).products, CC().findCompanies(q)), ...((fin.actions || []).some((a) => a.action === "only_diff" && (a.value === true || a.value === "on")) ? [[t("已切到只看差異"), "act"]] : [])]);
-    else say(...line);
+    const res = fin.result || {}, acts = (fin.actions || []).slice();
+    // 說了要匯出、AI 卻漏了匯出這一步：程式補上（放最後，表開好才匯出）
+    if (!res.not_found && simple && simple.type === "export" && !acts.some((a) => a.action === "export")) acts.push({ action: "export", format: simple.format });
+    let exp = null;
+    for (const a of acts) { if (ac.signal.aborted) return; try { const r = await apply(a, q); if (a.action === "export") exp = r; } catch (e) { /* 一個動作失敗不影響其他 */ } }
+    const line = [res.not_found ? t("資料庫沒有這項資料") : res.reply || t("好了"), res.not_found ? "none" : acts.length ? "act" : ""];
+    const shown = !res.not_found && acts.filter((a) => a.action === "open_compare").pop();
+    if (shown && R.compareCtl.state().on) opened([...openedLines(shown.ids || [], (await catalog()).products, CC().findCompanies(q)), ...(acts.some((a) => a.action === "only_diff" && (a.value === true || a.value === "on")) ? [[t("已切到只看差異"), "act"]] : []), ...(exp ? [[exp, "act"]] : [])]);
+    else { if (!(exp && acts.length === 1)) say(...line); if (exp && !res.not_found) say(exp, "act"); }
   }
 
-  async function apply(a) {
+  async function apply(a, q) {
     const c = ctl();
     const on = a.value === true || a.value === "on";
     switch (a.action) {
@@ -359,7 +394,7 @@
       case "only_diff": await toCompare(); return c.onlyDiff(on);
       case "font": return a.value === "xl" ? (await toCompare(), close(), c.projection(true)) : R.setFontSize(a.value);
       case "projection": await toCompare(); if (on) close(); return c.projection(on);
-      case "export": await toCompare(); return c.exportAs(a.format || "xlsx");
+      case "export": await toCompare(); return doExport(a.format || "xlsx", q, a.fields);
       case "go": return R.go(a.page);
     }
   }

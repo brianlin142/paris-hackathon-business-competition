@@ -869,7 +869,7 @@
     onlyDiff: (on) => { if (R.current() === "compare") setDiff(on); else { st.diff = !!on; } },
     setRoundingMode: (m) => setRoundingMode(m),
     projection: (on) => (on ? enterProjection() : exitProjection()),
-    exportAs: (fmt) => exportAs(fmt),
+    exportAs: (fmt, keys) => exportAs(fmt, keys),   // keys：小助手照「只要比較利率」挑的欄位
     table: () => st.table,
     focus: (key) => focusRow(key),
     ready: () => (isReady() ? Promise.resolve(true) : waitDraw()),

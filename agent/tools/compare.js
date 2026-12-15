@@ -58,7 +58,7 @@ const ACTIONS = {
   only_diff: "只看有差異的欄位（value on／off）",
   font: "字體大小（value：s 小、m 中、l 大、xl 投影）",
   projection: "投影模式（value on／off）",
-  export: "匯出（format：xlsx 或 pdf）",
+  export: "匯出（format：xlsx 或 pdf；fields：使用者說只要某些欄位或分組時，照他的說法寫，例如 [\"利率\"]、[\"客戶結果\"]，程式對到比較表的欄位）",
   go: "換頁（page：home、intel、regs、market、products、companies、assistant、chartlab、library、collab）",
 };
 const PAGES = ["home", "intel", "regs", "market", "products", "companies", "assistant", "chartlab", "library", "collab", "watch", "account"];
@@ -67,12 +67,12 @@ export const ui_action = {
   description: "操作網站畫面（不改資料）。action：" + Object.entries(ACTIONS).map(([k, v]) => `${k}＝${v}`).join("；") + "。每個動作呼叫一次；結果會顯示給使用者看。",
   schema: { type: "object", additionalProperties: false, required: ["action"], properties: {
     action: { type: "string", enum: Object.keys(ACTIONS) }, ids: { type: "array", maxItems: CC.MAX, items: { type: "string" } }, company: { type: "string" },
-    value: { type: "string", enum: ["on", "off", "s", "m", "l", "xl"] }, format: { type: "string", enum: ["xlsx", "pdf"] }, page: { type: "string", enum: PAGES } } },
+    value: { type: "string", enum: ["on", "off", "s", "m", "l", "xl"] }, format: { type: "string", enum: ["xlsx", "pdf"] }, fields: { type: "array", maxItems: 12, items: { type: "string", maxLength: 20 } }, page: { type: "string", enum: PAGES } } },
   run(a, ctx) {
     const ids = a.ids || [], bad = ids.filter((id) => !exists(id));
     if (bad.length) return { error: "找不到商品 " + bad.join("、"), refs: [] };
     const out = ctx && ctx.filter && ["open_compare", "add_products"].includes(a.action) ? ids.filter((id) => !ctx.filter.ok.has(id)) : [];
-    if (out.length) return { error: `${out.join("、")} 不在篩過的商品裡：使用者有挑選條件，先用 list_candidates 的 where 把條件篩出來（例如保本＝min_guar 有、不收解約費用＝surrender 不收），再開符合的那幾張`, refs: [] };
+    if (out.length) return { error: `${out.join("、")} 不在篩過的商品裡：使用者有挑選條件，先用 list_candidates 的 where 把條件篩出來（例如保本＝min_guar 有、不收解約費用＝surrender 不收）；欄位裡沒有的條件（例如宣告利率有保底）用 search_clauses 搜條款，再開符合的那幾張`, refs: [] };
     const need = (cond, msg) => (cond ? null : { error: msg, refs: [] });
     const chk = {
       open_compare: () => need(ids.length >= CC.MIN && ids.length <= CC.MAX, `open_compare 要 ${CC.MIN}–${CC.MAX} 張`),

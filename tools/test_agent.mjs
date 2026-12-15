@@ -377,6 +377,15 @@ delete process.env.OLLAMA_THINK;
   const g = await runAgent({ request: ask, skill: "operate", ...prepareOperate(ask), complete: async () => { const c = seq.shift(); return { text: c ? "" : '{"reply":"好","not_found":false}', toolCalls: c ? [{ id: "x" + seq.length, ...c }] : [], usage: { in: 1, out: 1 }, provider: "fake", model: "m" }; } });
   check("小助手：有挑選條件時，沒篩過的商品開不了比較表，篩過的才行", /不在篩過的商品裡/.test(g.steps[0].error || "") && g.actions.length === 1 && g.actions[0].ids.join() === "P409,P538", JSON.stringify(g.actions));
   check("小助手：沒有挑選條件時照舊不擋", Object.keys(prepareOperate("把我們的美元利變跟國泰、富邦同類的拉出來比")).length === 0);
+  {   // 條件寫在條款裡（宣告利率保底）：search_clauses 搜過的也算篩過；公司寫名稱也收（2026-12-15 正式網站只開了 2 張，還混進沒寫保底的 P763）
+    const s0 = { name: "search_clauses", args: { terms: ["宣告利率", "不得低於|不低於"], match: "all", companies: ["新光人壽"] } };
+    const q = "客戶擔心宣告利率以後一直往下調，想找條款寫明宣告利率有保底、不會低於某個利率的，只要新光人壽的就好 給我匯出excel 比較表 只要比較利率就好", s2 = [
+      s0, { name: "ui_action", args: { action: "open_compare", ids: ["P761", "P762", "P764", "P765"] } }, { name: "ui_action", args: { action: "export", format: "xlsx", fields: ["利率"] } }];
+    const ctx = prepareOperate(q), got = await runAgent({ request: q, skill: "operate", ...ctx, complete: async () => { const c = s2.shift(); return { text: c ? "" : '{"reply":"好","not_found":false}', toolCalls: c ? [{ id: "y" + s2.length, ...c }] : [], usage: { in: 1, out: 1 }, provider: "fake", model: "m" }; } });
+    const { search_clauses } = await import("../agent/tools/clauses.js"), sc = search_clauses.run(s0.args, {}), same = (sc.passages || []).find((x) => (x.products["新光人壽"] || []).length === 4);
+    check("小助手：宣告利率保底搜條款 → 新光 P761、P762、P764、P765 同一段寫「不得低於本契約之預定利率」，P763 不在那一段", same && same.products["新光人壽"].join() === "P761,P762,P764,P765" && /不得低於本契約之預定利率/.test(same.text), JSON.stringify(sc).slice(0, 300));
+    check("小助手：搜過條款的商品可以開比較表；匯出帶 fields", got.actions.length === 2 && got.actions[0].ids.length === 4 && got.actions[1].fields.join() === "利率" && ["P761", "P762", "P763", "P764", "P765"].every((id) => ctx.ctx.filter.ok.has(id)), JSON.stringify(got.actions));
+  }
   check("其他 skill 的順序不變（Gemini 先）", (await first({ skill: "research" }))[0] === "gemini");
 }
 

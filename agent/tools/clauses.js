@@ -1,6 +1,7 @@
 /* agent/tools/clauses.js — 相似商品工作台的工具（F72，全部唯讀）：list_candidates、search_clauses、read_clause。
  * list_candidates 可以用比較表的欄位篩（where，api/_agent/fields.js），比大小、有沒有的需求一次就篩完，不用讀條款。
  * search_clauses 把一字不差的段落合併（各家條款大量重複：查「保單借款」255 張其實只有 62 種寫法，7.6 萬字 → 約 1 萬字）。
+ * 小助手（skill operate）也用 list_candidates、search_clauses：ctx.filter 記下篩過、搜過的商品，開比較表只能開這些。
  * 執行迴圈把這次的範圍放在 ctx（api/_agent/similar.js）：{ kind, base, scope:[編號] }；使用者勾的條件已經先篩過，工具不會跑出範圍。沒有 ctx 時範圍是全部商品。
  * maxChars：這個工具的結果交給模型的上限（條款段落比一般結果長）。 */
 import "../../js/compare-core.js";
@@ -13,6 +14,8 @@ const ids = (ctx) => (ctx && ctx.scope) || site().products.map((p) => p.id);
 const label = (p) => ({ id: p.id, company: CC.coName(p.co), name: p.short || p.name });
 const LINE = Object.entries(CC.LINES).flat();   // 模型有時給代碼、有時給中文名稱，都收
 const COS = { type: "array", maxItems: 20, items: { type: "string" } };
+// 公司：代碼或名稱都收（模型常寫「新光人壽」）
+const coIds = (list) => list && list.flatMap((c) => (CC.COMPANIES[c] ? [c] : CC.findCompanies(String(c)).length ? CC.findCompanies(String(c)) : [c]));
 const byCompany = (list) => { const o = {}; for (const p of list) (o[CC.coName(p.co)] = o[CC.coName(p.co)] || []).push(p.id); return o; };
 const pool = (ctx) => { const m = new Map(site().products.map((p) => [p.id, p])); return ids(ctx).map((id) => m.get(id)).filter(Boolean); };
 const known = (ctx, id) => site().products.some((p) => p.id === id) && (!ctx || !ctx.scope || ctx.scope.includes(id) || ctx.base === id);
@@ -28,7 +31,7 @@ export const list_candidates = {
       return { total: fs.length, note: "投資標的是模擬資料", products: fs.map((f) => ({ ...f, type: CC.FUND_TYPES[f.type] })), refs: fs.map((f) => f.id) };
     }
     const all = pool(ctx).filter((p) => (!query || p.name.includes(query)) && (!line || p.line === line || CC.LINES[p.line] === line)), byId = new Map(all.map((p) => [p.id, p]));
-    let r; try { r = select(all.map((p) => p.id), { where, companies, not_companies }); } catch (e) { return { error: e.message, refs: [] }; }
+    let r; try { r = select(all.map((p) => p.id), { where, companies: coIds(companies), not_companies: coIds(not_companies) }); } catch (e) { return { error: e.message, refs: [] }; }
     const keys = [...new Set([...where.map((w) => w.field), ...fields.filter((f) => FIELDS.has(f)).slice(0, 8)])], rows = []; let n = 0, hit = r.ids.map((id) => byId.get(id));
     if (offset === 0) { const turn = new Map(), k = new Map(hit.map((p) => { const i = turn.get(p.co) || 0; turn.set(p.co, i + 1); return [p.id, i]; })); hit = hit.map((p, i) => [k.get(p.id), i, p]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map((x) => x[2]); }   // 各公司輪流排，截斷時每家都看得到
     for (const p of hit.slice(offset, offset + limit)) { const v = valuesOf(p.id), x = { ...label(p), ...Object.fromEntries(keys.filter((y) => v[y] != null).map((y) => [FIELDS.get(y), v[y]])) }; n += JSON.stringify(x).length + 1; if (n > 7000) break; rows.push(x); }
@@ -45,6 +48,7 @@ export const search_clauses = {
   schema: { type: "object", additionalProperties: false, required: ["terms"], properties: { terms: { type: "array", minItems: 1, maxItems: 8, items: { type: "string", minLength: 2, maxLength: 200 } }, match: { type: "string", enum: ["any", "all"] },
     ids: { type: "array", maxItems: 40, items: { type: "string" } }, companies: COS, per: { type: "integer", minimum: 1, maximum: 10 }, chars: { type: "integer", minimum: 60, maximum: 600 }, offset: { type: "integer", minimum: 0 } } },
   run({ terms, match = "any", ids: only, companies, per = 1, chars = 140, offset = 0 }, ctx) {
+    companies = coIds(companies);
     if (ctx && ctx.kind === "funds") return { error: "投資標的沒有條款，用 list_candidates", refs: [] };
     const bad = (only || []).filter((id) => !known(ctx, id));
     if (bad.length) return { error: "不在候選範圍：" + bad.join("、"), refs: [] };
@@ -58,6 +62,7 @@ export const search_clauses = {
     // 依字數裝滿就停（不切斷 JSON）；用 offset 看後面的
     const rows = [], all = [...groups.values()], refs = new Set(); let n = 0;
     for (const g of all.slice(offset)) { const row = { products: byCompany(g.list), ...(g.x.article ? { article: g.x.article } : {}), text: g.x.text }; n += JSON.stringify(row).length + 1; if (n > 10500) break; rows.push(row); g.list.forEach((p) => refs.add(p.id)); }
+    if (ctx && ctx.filter) refs.forEach((id) => ctx.filter.ok.add(id));   // 小助手：條件寫在條款裡（宣告利率保底…），搜過的也算篩過（api/_agent/operate.js）
     return { total: hit, without: withText.length - hit, no_clause: list.length - withText.length, passages: rows, ...(offset + rows.length < all.length ? { next_offset: offset + rows.length, left: all.length - offset - rows.length } : {}), refs: [...refs] };
   },
 };

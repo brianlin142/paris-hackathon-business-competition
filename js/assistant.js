@@ -172,7 +172,7 @@
         <header class="asst-h"><span class="asst-ic">${ICON.spark}</span><b>${t("小助手")}</b><button type="button" class="asst-x" id="asstX" aria-label="${t("關閉")}">${ICON.x}</button></header>
         <div class="asst-log" id="asstLog" aria-live="polite"></div>
         <form class="asst-f" id="asstF" autocomplete="off">
-          <input id="asstIn" type="text" placeholder="${t("想比什麼？")}" aria-label="${t("指令")}">
+          <input id="asstIn" type="text" placeholder="${t("AI 可能會出錯，請查核重要資訊。")}" aria-label="${t("指令")}">
           ${Speech ? `<button type="button" class="asst-mic" id="asstMic" aria-label="${t("用講的")}" aria-pressed="false">${ICON.mic}</button>` : ""}
           <button type="submit" class="asst-go" aria-label="${t("送出")}">${ICON.send}</button>
         </form>

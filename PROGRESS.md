@@ -15,6 +15,9 @@
 
 ## 紀錄（新的在上）
 
+### 2026-12-15 小助手輸入框的提示字改成「AI 可能會出錯，請查核重要資訊。」（F66）
+- 使用者要求。`js/assistant.js` 輸入框的 placeholder 從「想比什麼？」改成「AI 可能會出錯，請查核重要資訊。」；英文「AI can make mistakes. Please check important information.」。舊的「想比什麼？」字典條目留著。功能不變。
+
 ### 2026-12-15 新聞、法規的編號也換成標題（F119）
 - 使用者要求（接 F116）：新聞、法規的編號也換成標題。
 - `core.js`：F116 的處理擴大成全部編號（P、N、G、J）：`R.refTitle`（全名）、`R.refName`（顯示用，新聞、法規標題截到 18 字）、`R.refText`（純文字）；`R.pidName`、`R.pidText` 留著當舊名字。出處按鈕 `R.citeHTML` 顯示標題，滑過看全名。法規編號有一位數的（G1），也認得。

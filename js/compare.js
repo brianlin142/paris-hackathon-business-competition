@@ -337,7 +337,7 @@
     const cell = (r, p) => {
       const c = r.cells[p.id], k = c.source.kind;
       if (c.link === "funds") return `<td class="cx-c ${cls(p)} cx-lk" data-fx="${esc(p.id)}" tabindex="0"><span class="cx-fl">${esc(t(c.display))}</span></td>`;   // 開這張保單的標的比較（F112）
-      return `<td class="cx-c ${cls(p)} ${r.unit ? "num" : ""} k-${k}${dd(c)}" data-cell="${esc(r.key)}|${esc(p.id)}" tabindex="0"${dinfo(c)}>${text(c)}${c.tag && !c.missing ? `<span class="cx-tag cx-sc">${esc(c.tag)}</span>` : ""}${c.missing || c.na || rk[r.key] ? "" : fmtTag(k)}${c.draft === "same" ? `<span class="cx-tag cx-sc cx-keep">${t("沿用原版")}</span>` : ""}${c.missing && c.note ? window.UI.info(t(c.note)) : ""}</td>`;
+      return `<td class="cx-c ${cls(p)} ${r.unit ? "num" : ""} k-${k}${dd(c)}" data-cell="${esc(r.key)}|${esc(p.id)}" tabindex="0"${dinfo(c)}>${text(c)}${c.tag && !c.missing ? `<span class="cx-tag cx-sc">${esc(c.tag)}</span>` : ""}${c.missing || c.na || rk[r.key] ? "" : fmtTag(k)}${c.missing && c.note ? window.UI.info(t(c.note)) : ""}</td>`;
     };
     // 草案改過的格子：深一階黃＋粗體，滑過看原版 → 草案（F127）
     const dd = (c) => (c.draft === "changed" || c.draft === "blank" ? " dd" : "");

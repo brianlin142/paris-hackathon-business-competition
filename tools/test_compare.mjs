@@ -1136,7 +1136,7 @@ else {
   check("CP42 匯出 Excel：草案欄名加「（草案）」，改過的格子深黃、其他淺黃", !!head && fills.includes("FDEFB2") && fills.includes("FFFBEA") && !CC.exportSheets(t2)[0].rows.flat().some((y) => y && typeof y === "object" && y.fill), JSON.stringify(head));
   const cjs = readFileSync(resolve(ROOT, "js/compare.js"), "utf8"), html = readFileSync(resolve(ROOT, "index.html"), "utf8"), core = readFileSync(resolve(ROOT, "core.js"), "utf8");
   check("CP43 畫面：草案欄淺黃（--cx-draft-bg）、改過的深黃粗體（--cx-draft-diff-bg）、滑過看原版 → 草案；欄頭「在規格定位開啟」；「加入」選單有「我的草案」一區；js/position-drafts.js 在 position-core.js 之後載入",
-    /--cx-draft-bg: #fffbea; --cx-draft-diff-bg: #fdefb2;/.test(html) && /\.cx-t td\.draft\.dd \{ background: var\(--cx-draft-diff-bg\); font-weight: 700; \}/.test(html) && /t\("在規格定位開啟"\)/.test(cjs) && /t\("我的草案"\)/.test(cjs) && /t\("沿用原版"\)/.test(cjs)
+    /--cx-draft-bg: #fffbea; --cx-draft-diff-bg: #fdefb2;/.test(html) && /\.cx-t td\.draft\.dd \{ background: var\(--cx-draft-diff-bg\); font-weight: 700; \}/.test(html) && /t\("在規格定位開啟"\)/.test(cjs) && /t\("我的草案"\)/.test(cjs) && !/cx-keep/.test(cjs)
     && /API\.compareDraftTable\(/.test(cjs) && html.indexOf("js/position-drafts.js") > html.indexOf("js/position-core.js") && /o\.fill\) x\.fill = fill\(o\.fill\)/.test(core));
 }
 

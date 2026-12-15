@@ -3,6 +3,8 @@
  *                     問資料庫沒有的事）→ 回傳意圖物件；解析不了回 null。純函式，tools/test_compare.mjs CP11 測。
  *   complex(text, names)：一句話有兩個以上的動作、有挑選條件（不收費用的、成數最高的）、問上市時間或有哪幾張（今年新出的）、點名特定商品 → 規則只會做對一部分，改交給 agent。
  *   解析不了或 complex 才問 agent（skill operate，api/agent.js）：final.actions 由 run() 照做，final.result.reply 顯示在對話框。
+ *   useRules(text, it, names)：先讀完整句再分工——整句就是一個簡單指令才由規則做；問問題、一句話有兩段以上的要求、規則只做得對一部分的，交給 agent。純函式，CP11 測。
+ *   pageNow(ask)：帶給 agent 的畫面（分頁、表上的商品、表格最下面「條款未載明（n）」收起來的欄位 none、商品開發草稿的起點）。
  *   isQuestion(text)：問問題（解釋、是什麼、多少、哪張、為什麼、差在哪）→ 交給 agent 回答，順便帶上眼前這張表（page：分頁與表上的商品），回答留在對話框；
  *                     在商品開發分頁、側欄開著時改問側欄（skill product_dev）。純函式，CP11 測。
  *   exportKeys(text, groups, extra)：「只要比較利率就好」「只要客戶結果」→ 對到比較表的分組或欄位，匯出只放這些（預覽直接看到）；純函式，CP11 測。
@@ -51,7 +53,8 @@
     // 6. 找相似（F72）：打開工作台；說了條件就帶進去。點名公司又不是「找…」的（加入國泰的相似商品、跟國泰相似的拉出來比）走下面的加入、開表
     if (/相似|類似/.test(s) && (/^(幫我)?(尋)?找/.test(s) || !C.findCompanies(s).length)) return { type: "workbench", text: /^(幫我)?(找|尋找|開|打開)?(一下)?(跟|和)?(這張|這個|它)?(的)?(相似|類似)的?(商品|標的)?(工作台)?[。！!]?$/.test(s) ? "" : s };
     // 7. 投資標的
-    if (/投資標的|基金|ETF|代操|貨幣帳戶/i.test(s) && !/連結|利率/.test(s)) return { type: "funds" };
+    // 只有「看／比較／打開投資標的」這種指令才算；「最底下投資標的出現條款未載明是什麼意思」是在問別的（2026-12-15 正式網站誤判）
+    if (/投資標的|基金|ETF|代操|貨幣帳戶/i.test(s) && !/連結|利率/.test(s) && (s.length <= 10 || /(看|比較?|打開|開啟|列出|叫出|切到|換到)[^，,。]{0,4}(投資標的|標的|基金|ETF)/i.test(s))) return { type: "funds" };
     const companies = C.findCompanies(s);                          // 開比較表用：「我們」＝法巴
     const named = C.findCompanies(s.replace(SELF_WORDS, ""));      // 加入、移除用：只算真的點名的公司
     const row = ROW_WORDS.find(([, re]) => re.test(s));
@@ -85,6 +88,16 @@
   const UI_ONLY = /匯出|下載|輸出|存成|列印|印出|投影|字體|放大|縮小|只看差異|打開|開啟|切到|換到/;
   /** 這句是在問問題（要答案）；「可以幫我匯出嗎」「能不能放大字」是指令，不算。純函式，CP11 測 */
   const isQuestion = (text) => { const s = String(text || "").trim(); return QUESTION.test(s) && !(UI_ONLY.test(s) && !/解釋|是什麼|什麼是|意思|為什麼|多少|哪/.test(s)); };
+  /** 先讀完整句，再決定誰做（2026-12-15：「最底下『投資標的』出現『條款未載明（4）』是什麼意思？」被規則抓到「投資標的」就回了操作說明，沒問 AI）。
+   *  規則只做「整句就是一個簡單指令」的：問問題、一句話有兩段以上的要求、規則只會做對一部分（complex）→ 交給 AI。
+   *  回傳 true＝規則做；names：商品名稱清單。純函式，CP11 測 */
+  function useRules(text, it, names = []) {
+    if (!it) return false;
+    if (it.type === "not_found") return true;                 // 同業銷量、客戶名單：直接說沒有
+    if (isQuestion(text)) return false;
+    if (String(text).split(/[，,。；;！!？?\n]/).filter((x) => x.replace(/^(好|嗯|那|然後|再|麻煩|請|幫我)+/, "").trim().length >= 2).length >= 2) return false;   // 「…，再…」：不只一件事
+    return !complex(text, names);
+  }
   /** 開比較表的句子，規則只看公司、險種、幣別；還有別的要求時回 true。names：商品名稱清單（認點名的商品用）。 */
   function complex(text, names = []) {
     const s = String(text || ""), C = CC(), what = C.findCompanies(s).length || C.findLine(s);
@@ -148,6 +161,7 @@
   root.AssistantComplex = complex;
   root.AssistantPick = pick;
   root.AssistantIsQuestion = isQuestion;
+  root.AssistantUseRules = useRules;
   const R = root.R, doc = root.document;
   if (!R || !doc) return;   // Node 測試只要 parse()
 
@@ -294,10 +308,10 @@
     if (PA && PA.active() && R.current() === "compare" && ctl() && ctl().state().tab === "dev" && (PA.wants(q) || qa || !it)) { close(); PA.ask(q); return; }
     log.push({ who: "me", text: q }); draw();
     try {
-      // 問問題（「解約費用是多少」「國泰的投資型有什麼特色」）：規則只會跳到那一列或開表，答案要問 agent；先跳到那一列，邊等邊看
-      if (qa && it && (it.type === "focus" || it.type === "open")) { if (it.type === "focus" && onCompare()) ctl().focus(it.key); await askAgent(q, onCompare() ? null : it.type === "open" ? it : null); }   // 表上問問題、AI 沒回應：不要自己換一張表
-      else if (it && !(it.type !== "not_found" && complex(q, (await catalog()).products.map((p) => p.name)))) await run(it, q);
-      else await askAgent(q, it);
+      if (useRules(q, it, (await catalog()).products.map((p) => p.name))) return await run(it, q);
+      // 問問題（「解約費用是多少」）：規則只會跳到那一列，答案要問 AI；先跳到那一列，邊等邊看
+      if (qa && it && it.type === "focus" && onCompare()) ctl().focus(it.key);
+      await askAgent(q, qa ? (onCompare() || !it || it.type !== "open" ? null : it) : it);   // 問問題、AI 沒回應：不照字面做（表上問問題不要自己換一張表）
     } catch (e) { say(t("這一步沒做成，請再說一次"), "err"); }
   }
 
@@ -392,6 +406,7 @@
     if (busy === ac) busy = null;
     if (ac.signal.aborted) { draw(); return; }   // 關掉對話框或換了一題：不做任何動作
     if (!fin && simple && simple.type === "open") { say(t("AI 沒有回應，先只照公司與險種挑，其他條件沒有套用"), "none"); return run(simple); }
+    if (!fin && simple && simple.type !== "not_found") { say(t("AI 沒有回應，先照字面做了一部分"), "none"); return run(simple, q); }
     if (!fin) { log.push({ who: "bot", text: t("這句我還不會，可以這樣說："), kind: "none", chips: EXAMPLES.slice(0, 4) }); return draw(); }
     // 使用者沒說要匯出，AI 卻匯出了（「費用差在哪」被當成匯出費用，2026-12-15 實測）：不做
     const res = fin.result || {}, acts = (fin.actions || []).filter((a) => a.action !== "export" || EXPORT_WORDS.test(q));
@@ -414,7 +429,10 @@
     if (R.current() !== "compare" || !ctl()) return null;
     const st = ctl().state();
     if (st.tab === "dev") { const d = R.positionState ? R.positionState() || {} : {}; return { tab: "dev", ids: [], base: d.base_id || undefined, ask }; }
-    return st.blank || !(st.ids || []).length ? null : { tab: st.tab, ids: st.ids.slice(0, 10), ask };
+    if (st.blank || !(st.ids || []).length) return null;
+    // 表格最下面收起來的「條款未載明（n）」是哪幾個欄位（跟 js/compare.js 的 noValue 同一個判斷）：使用者會問「那是什麼意思」
+    const T = ctl().table && ctl().table(), none = T ? T.groups.flatMap((g) => g.rows.filter((r) => Object.values(r.cells || {}).every((c) => c.missing || c.na))).map((r) => String(r.label)) : [];
+    return Object.assign({ tab: st.tab, ids: st.ids.slice(0, 10), ask }, none.length ? { none: none.slice(0, 40) } : {});
   }
 
   async function apply(a, q) {

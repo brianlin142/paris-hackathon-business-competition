@@ -400,6 +400,8 @@ delete process.env.OLLAMA_THINK;
     const got = await runAgent({ request: "解釋年化金年齡", skill: "operate", ...pre, complete: async (o) => { seen = o.messages[1].content; return { text: '{"reply":"年金化年齡是最晚開始領年金的年齡：豐祿人生 50–80 歲 [P485]","not_found":false}', toolCalls: [], usage: { in: 1, out: 1 }, provider: "fake", model: "m" }; } });
     check("小助手：問問題時帶上表上的商品（不認得的編號丟掉），先算好比較表（含年金化年齡那一列）", cleanPage(page).ids.join() === "P485,P540,P663" && /豐祿人生/.test(seen) && /（畫面）/.test(seen) && /年金化年齡/.test(seen) && got.steps[0].tool === "compare_table" && !(got.actions || []).length && got.result.not_found === false, seen.slice(0, 200));
     const dev = prepareOperate("什麼是保單維護費", { tab: "dev", base: "P402", ask: true }), cmd = prepareOperate("只看差異", { tab: "ins", ids: ["P485", "P540"], ask: false });
+    const nn = prepareOperate("最底下『投資標的』出現『條款未載明（4）』是什麼意思？", { tab: "ins", ids: ["P485", "P540"], none: ["帳戶類型限制", "上架銀行", 3, "x".repeat(60)], ask: true });
+    check("小助手：表格最下面收起來的「條款未載明（n）」是哪幾個欄位，寫進畫面說明（不認得的丟掉）", /條款未載明（2）/.test(nn.request) && /帳戶類型限制、上架銀行/.test(nn.request) && /不屬於上面任何一組/.test(nn.request), nn.request.slice(-200));
     check("小助手：商品開發分頁只說草稿起點、不先算比較表；不是問問題（ask false）不先算；沒有畫面照舊", /商品開發/.test(dev.request) && !dev.prefetch && /（畫面）/.test(cmd.request) && !cmd.prefetch && !prepareOperate("只看差異", null).request && !prepareOperate("x", { ids: "P485" }).request);
   }
   {   // 分析題「費用比我們低的那幾張是怎麼做到的？是真的便宜，還是錢從別的地方收回來？」：標準化費用試算拆項，問費用時先算好（2026-12-15）

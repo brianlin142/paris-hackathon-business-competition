@@ -371,6 +371,14 @@ else {
   check("CP11 問問題的句子交給 agent 回答（不只跳到那一列）；指令（匯出、放大、只看差異）照舊", asks.every(Q) && !cmds.some(Q), JSON.stringify({ miss: asks.filter((x) => !Q(x)), extra: cmds.filter(Q) }));
 }
 
+// ---------- CP11 小助手：先讀完整句再分工（2026-12-15「最底下『投資標的』出現『條款未載明（4）』是什麼意思？」被規則當成打開投資標的） ----------
+{
+  const U = (s) => globalThis.AssistantUseRules(s, globalThis.AssistantParse(s, { onCompare: true }), []);
+  const ai = ["最底下『投資標的』出現『條款未載明（4）』是什麼意思？", "最底下投資標的出現條款未載明4是什麼意思", "只看差異，再匯出 PDF", "等一下要投影給主管看，幫我切成投影的樣子", "解約費用是多少", "這句規則聽不懂的話"];
+  const rules = ["看投資標的", "投資標的", "只看解約費用", "這張表存成 Excel 給我", "放大字", "好，放大字", "帶我去看最近的法規", "把凱基的拿掉", "國泰去年美元利變賣了多少張？", "把我們的台幣投資型跟國泰、凱基的拉出來比"];
+  check("CP11 問問題、一句有兩段要求的交給 AI；整句就是一個簡單指令的規則直接做", ai.every((s) => !U(s)) && rules.every(U), JSON.stringify({ ai: ai.filter(U), rules: rules.filter((s) => !U(s)) }));
+}
+
 // ---------- CP17 相似商品工作台（F72）：勾屬性、agent 讀條款、程式查證 ----------
 {
   const docs = { clauses: CL }, A = (id) => CC.attrList(X.products, { base: id, docs }), ids = (o) => CC.sameAs(X.products, { docs, ...o }), by = new Map(X.products.map((p) => [p.id, p]));

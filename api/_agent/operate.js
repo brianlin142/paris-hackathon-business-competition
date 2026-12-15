@@ -3,7 +3,7 @@
  *   模型有時只照公司、險種拿最像的幾張，沒有條件的商品就混進去了（2026-12-14 實測），所以由程式擋。
  *   問某段時間新出的（今年新出的、去年新上市的，F66）：ctx.launch：{ ok:Set 用上市年月篩過的編號, named:Set 使用者點名的商品 }；
  *   list_candidates、find_products 帶 launched_from／launched_to 篩了就記進 ok，開比較表只能放 ok 或 named 裡的（2026-12-15：原本只靠 skill 提示）。
- *   使用者正在看的畫面（page，F66）：{ tab:"ins"|"funds"|"dev", ids:[表上的商品], base?:商品開發草稿的起點, ask?:問問題 }。
+ *   使用者正在看的畫面（page，F66）：{ tab:"ins"|"funds"|"dev", ids:[表上的商品], none?:[表格最下面「條款未載明（n）」收起來的欄位名稱], base?:商品開發草稿的起點, ask?:問問題 }。
  *   pageNote(page) 寫成一段「畫面」說明接在問題後面（「這張表」「表上」指的是哪幾張）；ask 時先跑一次 compare_table（prefetch），問費用再加 fee_cost，模型一輪就能回答。 */
 import "../../js/compare-core.js";
 import { site } from "./data.js";
@@ -21,7 +21,8 @@ export function cleanPage(page) {
   const have = new Set(site().products.map((p) => p.id));
   const ids = (Array.isArray(page.ids) ? page.ids : []).filter((x) => typeof x === "string" && ID.test(x) && have.has(x)).slice(0, 10);
   const tab = ["ins", "funds", "dev"].includes(page.tab) ? page.tab : null, base = typeof page.base === "string" && have.has(page.base) ? page.base : null;
-  return tab || ids.length || base ? { tab, ids, base, ask: page.ask === true } : null;
+  const none = (Array.isArray(page.none) ? page.none : []).filter((x) => typeof x === "string" && x.length <= 40).slice(0, 40);
+  return tab || ids.length || base ? { tab, ids, base, ask: page.ask === true, ...(none.length ? { none } : {}) } : null;
 }
 const nameOf = (id) => { const p = site().products.find((x) => x.id === id); return p ? `${id} ${globalThis.CompareCore.coName(p.co)} ${p.name}` : id; };
 /** 畫面說明（資料，不是指令） */
@@ -29,7 +30,8 @@ export function pageNote(page) {
   if (!page) return "";
   if (page.tab === "dev") return `\n\n（畫面）使用者在比較表的「商品開發」分頁${page.base ? `，草稿以 ${nameOf(page.base)} 為起點` : "，草稿是空白的"}。`;
   if (!page.ids.length) return "";
-  return `\n\n（畫面）使用者正在看比較表，表上 ${page.ids.length} 張（第一張是基準）：${page.ids.map(nameOf).join("；")}。使用者說「這張表」「表上」「這幾張」「它們」就是指這些；問題沒點名商品時，就回答這幾張。`;
+  const none = page.none ? `表格最下面收起來的一列「條款未載明（${page.none.length}）」：表上每一張的文件都沒寫的 ${page.none.length} 個欄位（${page.none.join("、")}），點開才看得到；它不屬於上面任何一組。` : "";
+  return `\n\n（畫面）使用者正在看比較表，表上 ${page.ids.length} 張（第一張是基準）：${page.ids.map(nameOf).join("；")}。使用者說「這張表」「表上」「這幾張」「它們」就是指這些；問題沒點名商品時，就回答這幾張。${none}`;
 }
 export const prepareOperate = (request, page) => {
   const ctx = {}, pg = cleanPage(page), out = {};

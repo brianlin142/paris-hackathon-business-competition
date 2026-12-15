@@ -17,6 +17,7 @@
 {"id":"S17","task":"similar","subset":"白話","input":{"base":"P683","same":["line"],"text":"失能之後不用再繳保費、保單繼續有效的"},"truth":{"clause":"豁免"}}
 {"id":"S18","task":"similar","subset":"附帶條件","input":{"base":"P400","same":["line"],"text":"帳戶管理費完全不收的，只看國泰和富邦"},"truth":{"attr":{"account_fee":"不收"},"companies":["cathay","fubon"]}}
 {"id":"S19","task":"similar","subset":"評審題","input":{"base":"P409","same":["line","cur"],"text":"身故要保本，但客戶中途提領以後，保證的金額只扣掉實際領走的錢，不要按比例縮水"},"truth":{"attr":{"min_guar":"有"},"clause_re":"保險費扣除(累積|累計|總)部分提領"}}
+{"id":"S20","task":"similar","subset":"題庫外","input":{"base":"P429","same":["line"],"text":"客戶一次拿一大筆錢進來，但怕買在高點，想先放在穩健的標的，再每個月自動分批轉進股票型。不要自家商品"},"truth":{"not_companies":["cardif"],"clause_re":"自母標的轉換至(其指定之?)?子標的"}}
 {"id":"O01","task":"operate","subset":"找商品","q":"把我們的台幣投資型跟國泰、凱基的拉出來比","expect":[{"action":"open_compare","line":"inv","currency":"TWD","companies":["cardif","cathay","kgi"]}]}
 {"id":"O02","task":"operate","subset":"找商品","q":"比較國泰和富邦的美元利變","expect":[{"action":"open_compare","line":"usd","companies":["cathay","fubon"]}]}
 {"id":"O03","task":"operate","subset":"畫面動作","q":"一樣的欄位不要顯示","expect":[{"action":"only_diff","value":true}]}

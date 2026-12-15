@@ -17,6 +17,14 @@ const LIST_MAX = 40, NEAREST = 12;   // 候選不多就全部列出來；多的�
 // 「不要國泰」拿去檢索會變成只找國泰，先拿掉；「不要按比例縮水」是需求本身，留著
 const withoutCompanies = (s) => s.replace(/(?:不要|不含|不看|排除|扣掉|除了)[^，。,；;、]*/g, (m) => (CC.findCompanies(m).length || /自家|本公司|我們/.test(m) ? " " : m));
 const bad = (m) => Object.assign(new Error(m), { code: "bad_request" });
+const EXCLUDE = /(?:不要|不含|不看|排除|扣掉|除了)[^，。,；;、]*/g;
+/** 需求裡排除的公司（「不要自家商品」→ 法巴）與只看的公司；有沒有漏的檢查不會補這些公司的商品。 */
+export function companyLimits(need) {
+  const s = String(need || ""), not = new Set();
+  for (const m of s.match(EXCLUDE) || []) { for (const c of CC.findCompanies(m)) not.add(c); if (/自家|本公司|我們/.test(m)) not.add("cardif"); }
+  const only = /只(?:看|要|找|比)/.test(s) ? CC.findCompanies(s.replace(EXCLUDE, " ")) : [];
+  return { not, only: new Set(only) };
+}
 
 export function prepare(input) {
   const { kind = "insurance", base, same = [], text, lang } = input || {};
@@ -44,7 +52,7 @@ export function prepare(input) {
   const scope = r.ids;
   const q = withoutCompanies(need).trim().slice(0, 200);
   const prefetch = kind === "funds" || q.length < 2 || !available() ? [] : [{ tool: "search_docs", args: { queries: [q], k: 5 } }, ...(hasText(base) ? [{ tool: "search_docs", args: { queries: [q], ids: [base], k: 2 } }] : [])];
-  return { request, ctx: { kind, base, scope }, budget: BUDGET_SIMILAR, backup: true, prefetch, prefetchNote: "只是先找好的幾段，不是全部符合的商品", finish: (res, evidence) => finish(res, { kind, base, scope, need: q, evidence: request + "\n" + (evidence || "") }) };
+  return { request, ctx: { kind, base, scope }, budget: BUDGET_SIMILAR, backup: true, prefetch, prefetchNote: "只是先找好的幾段，不是全部符合的商品", finish: (res, evidence) => finish(res, { kind, base, scope, need: q, ask: need, evidence: request + "\n" + (evidence || "") }) };
 }
 
 // ---------- 數字查證：國字與阿拉伯數字視為一樣（百分之五＝5%、第三年＝第 3 年） ----------
@@ -82,9 +90,36 @@ const look = (q, k) => search(q, { ids: [id], doc: "clause", k, chars: 320 }).re
   } catch (e) { console.error("[rag]", e.message); }
   return [...out.values()].map((h) => `[${h.ids.join("、")}] ${h.section || ""}\n${h.text}`).join("\n\n");
 }
+// ---------- 有沒有漏：同樣的寫法 ----------
+export const MAX_PICKS = 9;
+const SEG = /[,，、;；:：。()（）「」『』【】\[\]0-9０-９〇零一二三四五六七八九十百第條項款之]+/;   // 條號、項款常不一樣（第十五條第一項第一款），切掉再比
+const segsOf = (quote) => squash(quote).split(SEG).filter((x) => x.length >= 6);
+/** 這張條款有沒有同一段話：切成片段，八成以上的字找得到就算。回傳 { at（sq 位置）} 或 null */
+function sameWording(id, segs) {
+  const d = doc(id); if (!d) return null;
+  let have = 0, all = 0, at = -1, best = 0;
+  for (const g of segs) { all += g.length; const i = d.sq.indexOf(g); if (i >= 0) { have += g.length; if (g.length > best) { best = g.length; at = i; } } }   // 原文從最長的那一片取
+  return all >= 16 && have / all >= 0.8 ? { at } : null;
+}
+/** 挑到的商品引用的原文，範圍裡還有哪些商品也這樣寫、卻沒列出來。太常見的句子（超過 9 張）不算特徵，不查。 */
+export function missedFor(picks, { scope, base, ask, skip = [] }) {
+  const lim = companyLimits(ask), seen = new Set([base, ...picks.map((x) => x.id), ...skip]), co = new Map(site().products.map((p) => [p.id, p.co]));
+  const pool = scope.filter((id) => !seen.has(id) && hasText(id) && !lim.not.has(co.get(id)) && (!lim.only.size || lim.only.has(co.get(id))));
+  const out = new Map();
+  for (const p of picks) {
+    const segs = p.quote ? segsOf(p.quote) : []; if (!segs.length) continue;
+    const hit = []; for (const id of pool) { const m = sameWording(id, segs); if (m) hit.push({ id, at: m.at }); if (hit.length > MAX_PICKS) break; }
+    if (hit.length > MAX_PICKS) continue;
+    for (const h of hit) if (!out.has(h.id)) out.set(h.id, { id: h.id, like: p.id, at: h.at });
+  }
+  const list = [...out.values()];
+  return picks.length + list.length <= MAX_PICKS ? list : [];   // 符合的超過 9 張，本來就只挑一部分
+}
+const passageAt = (id, at, chars = 320) => { const d = doc(id); const a = d.map[Math.max(0, at - 70)], b = d.map[Math.min(d.sq.length - 1, at + chars)]; return d.raw.slice(a, b + 1).replace(/\s+/g, " ").trim(); };
+
 const NONE = /^(無|沒有|未提及|未載明|條款未載明|條款沒寫|none|no|n\/a|not (stated|mentioned|specified))[。.]?$/i;
 const NOT_MATCH = /(不|未)(完全)?符合.{0,4}(需求|條件|要求)|[跟與和](使用者的?)?需求.{0,8}(不同|不符|相反)/;   // AI 自己都說不符合，還是放進來湊數
-export function finish(res, { kind, base, scope, evidence, need }) {
+export function finish(res, { kind, base, scope, evidence, need, ask }) {
   const arr = (x) => (Array.isArray(x) ? x.filter((y) => y && typeof y === "object") : []);
   if (!res || !Array.isArray(res.picks)) return { result: { understood: "", not_found: true, failed: true, picks: [], rows: [] }, check: { ok: false, flagged: [{ problem: "模型沒有照格式回答" }] } };   // 重寫一次還是不對
   const inScope = new Set(scope), seen = new Set(), flagged = [], dropped = [];
@@ -94,7 +129,7 @@ export function finish(res, { kind, base, scope, evidence, need }) {
     try { const r = select(scope, c0); rule = { ok: new Set(r.ids), unknown: new Set(r.unknown), text: r.text }; } catch (e) { flagged.push({ problem: "criteria 寫錯：" + e.message }); }
   }
   const picks = [];
-  for (const x of arr(res.picks).slice(0, 9)) {
+  for (const x of arr(res.picks).slice(0, MAX_PICKS)) {
     if (!inScope.has(x.id) || seen.has(x.id)) { if (!seen.has(x.id) && x.id !== base) flagged.push({ id: x.id, problem: "不在候選範圍" }); continue; }
     seen.add(x.id);
     const q = kind === "funds" ? null : x.quote && findQuote(x.id, x.quote);
@@ -129,5 +164,9 @@ export function finish(res, { kind, base, scope, evidence, need }) {
     }
     if (Object.values(cells).some((c) => c.status === "ok" || c.status === "see")) rows.push({ label: String(r.label || "").trim().slice(0, 20), cells });
   }
-  return { result: { understood: String(res.understood || ""), not_found: !picks.length, picks, rows, ...(res.incomplete ? { incomplete: res.incomplete } : {}) }, check: { ok: !flagged.length, flagged, ...(dropped.length ? { dropped } : {}) }, ...(redo.length ? { hints: () => hintsFor(redo, need) } : {}) };
+  const missed = kind === "funds" ? [] : missedFor(picks, { scope, base, ask: ask || need, skip: dropped });
+  for (const m of missed) flagged.push({ id: m.id, problem: `條款跟 ${m.like} 引用的那段幾乎一樣，卻沒有列出：符合需求就加進 picks（quote 從下面原文抄，rows 也補這一張），不符合就不用加`, missed: true });
+  const extra = () => missed.map((m) => `[${m.id}]（寫法同 ${m.like}）\n${passageAt(m.id, m.at)}`).join("\n\n");
+  const hints = redo.length || missed.length ? { hints: () => [redo.length ? hintsFor(redo, need) : "", extra()].filter(Boolean).join("\n\n") } : {};
+  return { result: { understood: String(res.understood || ""), not_found: !picks.length, picks, rows, ...(res.incomplete ? { incomplete: res.incomplete } : {}) }, check: { ok: !flagged.length, flagged, ...(dropped.length ? { dropped } : {}), ...(missed.length ? { missed: missed.map((m) => m.id) } : {}) }, ...hints };
 }

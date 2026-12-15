@@ -431,6 +431,21 @@ else {
     const r9 = p9.finish({ understood: "x", picks: [{ id: "P529", reason: "提領多少扣多少" }, { id: "P538", reason: "按比例減，與需求不同" }], rows: [{ label: "提領後保額", terms: ["保險金扣除額"], cells: [{ id: "P409", value: null }, { id: "P529", value: "扣總提領", quote: "總繳保險費扣除總部分提領金額後之餘額" }] }] }, "");
     check("CP17 條款有寫「提領」時，不會說「條款未載明」，並找得到該抄的那一段", r9.result.rows[0].cells.P409.status === "unverified" && /應按\s*下列比例減少/.test(r9.hints().replace(/\n/g, "")));
     check("CP17 AI 自己都說與需求不同的商品不放進來", r9.result.picks.map((p) => p.id).join() === "P529" && r9.check.dropped.join() === "P538");
+    const A = "總繳保險費扣除總部分提領金額後之餘額。", B = "本契約累積所繳保險費扣除累積部分提領保單帳戶價值後,再扣除保單帳戶價值之餘額。", C = "累積所繳保險費扣除累積部分提領金額後之餘額。";
+    const miss = (l) => p9.finish({ understood: "x", picks: l.map(([id, quote]) => ({ id, reason: "r", quote })), rows: [] }, "").check.missed || [];
+    check("CP17 有沒有漏：符合的超過 9 張時本來就只挑一部分，不提醒", !miss([["P541", A], ["P529", A], ["P532", A], ["P596", C], ["P600", C], ["P608", C], ["P673", B]]).length);
+    check("CP17 有沒有漏：寫法一樣、合起來不超過 9 張的才提醒", miss([["P541", A], ["P596", C]]).sort().join() === "P600,P608");
+  }
+  {   // 2026-12-15 題庫外試題：分批進場，凱基 4 張寫法一樣，AI 只列 2 張
+    const t1 = "客戶一次拿一大筆錢進來，但怕買在高點，想先放在穩健的標的，再每個月自動分批轉進股票型。不要自家商品", p1 = sim.prepare({ base: "P429", same: ["line"], text: t1 });
+    const q616 = "自動轉換機制:係依第十七條第一項第一款及第十八條約定,於每一保單週月日按要保人指定之自動轉換金額,自母標的轉換至其指定子標的之轉換機制。";
+    const r1 = p1.finish({ understood: "x", picks: [{ id: "P616", reason: "每月自動轉換", quote: q616 }, { id: "P633", reason: "每月自動轉換", quote: "自動轉換機制不收取投資標的轉換費用。" }], rows: [] }, "");
+    check("CP17 有沒有漏：條號不同、其他一字不差的也算同樣寫法，交給模型補並附原文", (r1.check.missed || []).sort().join() === "P623,P624" && r1.check.flagged.every((f) => f.missed) && /\[P623\][\s\S]*自母標的轉換至其指定子標的/.test(r1.hints()), JSON.stringify(r1.check));
+    check("CP17 有沒有漏：「不要自家商品」時不會補法巴的", sim.companyLimits(t1).not.has("cardif") && !sim.missedFor([{ id: "P427", quote: "自動分期投資機制:係指要保人與本公司約定,於每保單週月日自靜態標的轉換至動態標的之投資標的轉換機制。" }], { scope: p1.ctx.scope, base: "P429", ask: t1 }).length
+      && sim.missedFor([{ id: "P427", quote: "自動分期投資機制:係指要保人與本公司約定,於每保單週月日自靜態標的轉換至動態標的之投資標的轉換機制。" }], { scope: p1.ctx.scope, base: "P429", ask: "每個月自動分批轉進股票型" }).length >= 2);
+    let n = 0; const fixed = { understood: "x", picks: ["P616", "P623", "P624", "P633"].map((id) => ({ id, reason: "每月自動轉換", quote: id === "P633" ? "自動轉換機制不收取投資標的轉換費用。" : "於每一保單週月日按要保人指定之自動轉換金額" })), rows: [] };
+    const o1 = await runAgent({ ...p1, prefetch: [], skill: "similar", complete: async (o) => ({ text: JSON.stringify(n++ ? fixed : { ...fixed, picks: [fixed.picks[0], fixed.picks[3]] }), toolCalls: [], usage: { in: 1, out: 1 }, provider: "t", model: "t" }) });
+    check("CP17 有沒有漏：模型補上後用補過的答案", n === 2 && o1.result.picks.length === 4 && o1.verify.ok, JSON.stringify(o1.verify));
   }
   {   // 並排的格子沒過：程式把那張商品的原文找出來附給模型，只送短的內容
     const row = (quote) => ({ ...good, rows: [{ label: "保證身故給付", terms: ["保證最低|保證身故"], cells: [{ id: "P555", value: "保費的 80%", quote }] }] });

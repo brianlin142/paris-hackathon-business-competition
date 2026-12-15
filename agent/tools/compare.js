@@ -71,6 +71,8 @@ export const ui_action = {
     if (bad.length) return { error: "找不到商品 " + bad.join("、"), refs: [] };
     const out = ctx && ctx.filter && ["open_compare", "add_products"].includes(a.action) ? ids.filter((id) => !ctx.filter.ok.has(id)) : [];
     if (out.length) return { error: `${out.join("、")} 不在篩過的商品裡：使用者有挑選條件，先用 list_candidates 的 where 把條件篩出來（例如保本＝min_guar 有、不收解約費用＝surrender 不收）；欄位裡沒有的條件（例如宣告利率有保底）用 search_clauses 搜條款，再開符合的那幾張`, refs: [] };
+    const late = ctx && ctx.launch && ["open_compare", "add_products"].includes(a.action) ? ids.filter((id) => !ctx.launch.ok.has(id) && !ctx.launch.named.has(id)) : [];
+    if (late.length) return { error: `${late.join("、")} 不在依上市時間篩過的商品裡：使用者問的是某段時間新出的，先用 list_candidates（或 find_products）帶 launched_from／launched_to 篩出來，再開符合的；使用者點名的商品可以直接放`, refs: [] };
     const need = (cond, msg) => (cond ? null : { error: msg, refs: [] });
     const chk = {
       open_compare: () => need(ids.length >= CC.MIN && ids.length <= CC.MAX, `open_compare 要 ${CC.MIN}–${CC.MAX} 張`),

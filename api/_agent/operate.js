@@ -1,5 +1,20 @@
 /* api/_agent/operate.js — 小助手（F67）給 agent 的準備：句子裡有挑選條件（保本、不收費用、成數最高…）時，開比較表的商品一定要先用比較表欄位篩過。
  *   prepareOperate(request) → runAgent 的參數 { ctx }。ctx.filter：{ ok:Set 篩過的編號, desc }；list_candidates 篩了就記進去，ui_action 的 open_compare、add_products 檢查。
- *   模型有時只照公司、險種拿最像的幾張，沒有條件的商品就混進去了（2026-12-14 實測），所以由程式擋。 */
+ *   模型有時只照公司、險種拿最像的幾張，沒有條件的商品就混進去了（2026-12-14 實測），所以由程式擋。
+ *   問某段時間新出的（今年新出的、去年新上市的，F66）：ctx.launch：{ ok:Set 用上市年月篩過的編號, named:Set 使用者點名的商品 }；
+ *   list_candidates、find_products 帶 launched_from／launched_to 篩了就記進 ok，開比較表只能放 ok 或 named 裡的（2026-12-15：原本只靠 skill 提示）。 */
 import "../../js/compare-core.js";
-export const prepareOperate = (request) => (globalThis.CompareCore.hasCondition(request) ? { ctx: { filter: { ok: new Set() } } } : {});
+import { site } from "./data.js";
+
+/** 問的是某段時間新出的商品（不是「今年的宣告利率」這種） */
+export const LAUNCH_WORDS = /(今年|去年|前年|明年|上半年|下半年|\d{4}\s*年|最近|近期|這\s*\d*\s*個?月).{0,10}(新出|上市|推出|核准|新商品|新的)|新出的|新上市|新推出|剛推出/;
+// 商品名稱的專名（同 js/assistant.js 的 coreOf）：「法商法國巴黎人壽豐祿人生外幣變額年金保險(乙型)」→「豐祿人生」
+const coreOf = (n) => String(n || "").replace(/^(法商)?.{2,6}人壽/, "").replace(/^(外幣計價|新臺幣計價|美元|外幣)+/, "").split(/外幣|美元|澳幣|新臺幣|台幣|變額|萬能|利率變動|分紅|不分紅|年金|終身|壽險|保險|定期|[(（－–-]/)[0];
+/** 句子裡點名的商品編號 */
+export const namedIn = (request) => new Set(site().products.filter((p) => { const c = coreOf(p.name); return c.length >= 3 && String(request || "").includes(c); }).map((p) => p.id));
+export const prepareOperate = (request) => {
+  const ctx = {};
+  if (globalThis.CompareCore.hasCondition(request)) ctx.filter = { ok: new Set() };
+  if (LAUNCH_WORDS.test(String(request || ""))) ctx.launch = { ok: new Set(), named: namedIn(request) };
+  return Object.keys(ctx).length ? { ctx } : {};
+};

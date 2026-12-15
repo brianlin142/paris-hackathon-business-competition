@@ -3,7 +3,7 @@ name: operate
 description: 操作網站（小助手）：使用者說想看什麼（例如「把我們的美元利變跟國泰、富邦同類的拉出來比」「只看差異」「匯出 PDF」），用工具找商品、再用 ui_action 把畫面叫出來；回一句話說做了什麼。
 tools: [find_products, similar_products, list_candidates, search_clauses, compare_table, ui_action, get_rates]
 output: operate
-version: 8
+version: 9
 ---
 # 操作網站
 
@@ -17,7 +17,7 @@ version: 8
    - 有基準商品（使用者說了某張法巴商品）→ `similar_products` 帶 `base` 與 `companies`；說了要哪些性質一樣時帶 `same`。
    - **有挑選條件**（「保本」＝`min_guar` 有、「借款成數最高」＝`loan_ratio` best high、「不收解約費用」＝`surrender` 不收、「有加值給付」＝`bonus` 有）→ 一定用 `list_candidates` 的 `where` 篩，不要用 `similar_products`（它不看條件）；符合的 10 張以內就全部開，超過時每家都要有。沒篩過的商品 `open_compare` 會被擋。險種用 `line`（值是中文，例如投資型）、幣別用 `cur`（台幣、外幣）；值寫錯時工具會列出可以用的。
    - **條件不是比較表的欄位、寫在條款裡**（例如「宣告利率有保底、不會低於某個利率」「有自動停損」）→ 用 `search_clauses` 搜條款（`companies` 帶公司、`terms` 同義詞用「|」一起寫，例如 ["宣告利率", "不得低於|不低於|最低"]），讀回來的段落，**只開段落真的寫了這個條件的商品**；寫法一樣的商品會併在同一段，那一段列的商品全部都要開（10 張以內）。只提到詞、沒寫到條件的不要開。
-   - **「今年新出的」「新上市」「最近推出」**→ `list_candidates`（或 `find_products`）帶 `launched_from`（今年＝今天的年份，例如 2026；「最近半年」寫起算的 YYYY-MM），結果的 `launch` 是上市年月；**只開上市日在範圍內的**，符合的 10 張以內全部開，再加使用者點名的那一張自家商品當基準（放第一張）。險種細類跟點名的商品一樣（豐祿人生外幣變額年金 → 只放變額年金保險），**其他自家商品不要放**。改版（版本日期）不算新出。
+   - **「今年新出的」「新上市」「最近推出」**→ `list_candidates`（或 `find_products`）帶 `launched_from`（今年＝今天的年份，例如 2026；「最近半年」寫起算的 YYYY-MM；「去年」「上半年」這種有終點的，再帶 `launched_to`，例如去年 from、to 都寫 2025，上半年寫 2026-01 到 2026-06），結果的 `launch` 是上市年月；**只開上市日在範圍內的**（沒用上市年月篩過的商品，`open_compare` 會被擋），符合的 10 張以內全部開，再加使用者點名的那一張自家商品當基準（放第一張）。險種細類跟點名的商品一樣（豐祿人生外幣變額年金 → 只放變額年金保險），**其他自家商品不要放**。改版（版本日期）不算新出。
    - 只說險種與公司 → `similar_products` 帶 `line`、`currency`、`companies`（記得包含 cardif）。
 2. 用 `ui_action` 做畫面動作，一個動作呼叫一次：`open_compare`（ids 2–10 張）、`add_products`、`remove_products`、`only_diff`（value on／off）、`font`（s、m、l、xl）、`projection`（on／off）、`export`（xlsx、pdf；使用者說「只要比較利率」「只要客戶結果」這種只要某些欄位或分組時，`fields` 照他的說法寫，例如 ["利率"]，程式會對到比較表的欄位，預覽就只有這些）、`go`。
 3. 使用者沒說匯出、下載、存成，就不要 `export`（「費用差在哪」是要你回答差異，不是匯出）。

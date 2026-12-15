@@ -1,7 +1,7 @@
 /* agent/tools/compare.js — 比較表與操作網站的工具（F67，全部唯讀）。
  *   compare_table：呼叫共用核心 js/compare-core.js（F58），跟網頁、匯出同一份數字；2–10 張。
  *   similar_products：依要跟基準相同的屬性（F72，CompareCore.sameAs）或險種、幣別、公司找商品。
- *   投資標的 16 檔都是模擬資料（F76）：kind=funds 的程式留著，但不寫進工具說明與 schema，模型不會用到。
+ *   投資標的 16 檔模擬資料停用（F113）：kind=funds、T01–T16 一律回錯，不會出現在回答裡。真實標的在保險商品表的「投資標的」組（F111）。
  *   ui_action：操作網站的動作（開比較表、加入／移除、只看差異、字體、投影、匯出、換頁）。只回傳動作描述（ui_action 欄位），
  *              執行迴圈收進 final.actions，由前端照做；只改網址參數與設定，不改資料（R14），所以算唯讀。 */
 import "../../js/decimal-rules.js";
@@ -10,7 +10,8 @@ import { site, docs } from "../../api/_agent/data.js";
 
 const CC = globalThis.CompareCore;
 const products = () => site().products;
-const exists = (id) => products().some((p) => p.id === id) || CC.FUNDS.some((f) => f.id === id);
+const exists = (id) => products().some((p) => p.id === id);
+const NO_MOCK = { error: "投資標的的模擬資料已停用（F113）", refs: [] };
 const SAME = CC.ATTR_KEYS.map((a) => `${a.key} ${a.label}`).join("、");   // 可以要求相同的屬性，跟工作台同一份（F72）
 const err = (e) => ({ error: e.message || String(e), refs: [] });
 
@@ -21,7 +22,8 @@ export const compare_table = {
     ids: { type: "array", minItems: 2, maxItems: CC.MAX, items: { type: "string" } }, rounding_mode: { type: "string", enum: ["company", "unified"] } } },
   run({ ids, kind = "insurance", rounding_mode }) {
     try {
-      const t = kind === "funds" ? CC.buildFunds(ids, { roundingMode: rounding_mode }) : CC.build(products(), ids, { meta: site().meta, docs: docs(), roundingMode: rounding_mode });
+      if (kind === "funds") return NO_MOCK;
+      const t = CC.build(products(), ids, { meta: site().meta, docs: docs(), roundingMode: rounding_mode });
       return { table: CC.compact(t), refs: t.products.map((p) => p.id) };
     } catch (e) { return err(e); }
   },
@@ -35,11 +37,7 @@ export const similar_products = {
     companies: { type: "array", items: { type: "string" } }, limit: { type: "integer", minimum: 2, maximum: CC.MAX } } },
   run({ base, same, line, currency, companies, limit = 8, kind }) {
     try {
-      if (kind === "funds" || /^T\d+$/.test(base || "")) {
-        const r = CC.sameAs(null, { kind: "funds", base, same: same || ["asset", "risk"] }), ids = [r.base_id].concat(r.ids).slice(0, limit);
-        const rows = ids.map((id) => CC.FUNDS.find((f) => f.id === id)).map((f) => ({ id: f.id, name: f.name, type: CC.FUND_TYPES[f.type], asset: f.asset, risk: f.risk, currency: f.cur }));
-        return { criteria: r.text, base_id: r.base_id, total: r.total, ids, funds: rows, refs: ids.slice() };
-      }
+      if (kind === "funds" || /^T\d+$/.test(base || "")) return NO_MOCK;
       let r;
       if (base && same) {
         const x = CC.sameAs(products(), { base, same, docs: docs() }), co = new Map(products().map((p) => [p.id, p.co]));

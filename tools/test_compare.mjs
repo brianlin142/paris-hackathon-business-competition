@@ -340,8 +340,8 @@ else {
   const fa = CC.similarFunds({ base: "T06" }), F = new Map(CC.FUNDS.map((f) => [f.id, f]));
   check("CP14 投資標的：同資產類別＋同風險等級，基準排第一", fa.ids[0] === "T06" && fa.ids.length >= 2 && fa.ids.every((id) => F.get(id).asset === "股票" && F.get(id).risk === 4) && fa.rule.text === "同資產類別、同風險等級", JSON.stringify(fa));
   check("CP14 投資標的：沒給基準、基準不存在時回清楚的錯誤", throws(() => CC.similarFunds({})).code === "bad_request" && throws(() => CC.similarFunds({ base: "T99" })).code === "not_found");
-  if (tools.REGISTRY) { const ag = tools.REGISTRY.get("similar_products").run({ base: "T06" });
-    check("CP14 agent 的 similar_products 也能找相似的投資標的（跟網頁同一份）", JSON.stringify(ag.ids) === JSON.stringify(fa.ids), JSON.stringify(ag)); }
+  if (tools.REGISTRY) { const ag = tools.REGISTRY.get("similar_products").run({ base: "T06" }), at = tools.REGISTRY.get("compare_table").run({ ids: ["T01", "T06"], kind: "funds" });
+    check("CP14 agent 的 similar_products、compare_table 不再回模擬標的（F113 停用）", ag.error && !ag.ids && at.error && !at.table, JSON.stringify(ag)); }
 }
 
 // ---------- CP11 小助手匯出照「只要比較利率」挑欄位（exportKeys） ----------
@@ -958,6 +958,39 @@ else {
   check("CP33 上架清單：兆豐 108、永豐 19（4 列下架、4 列新上架），張數與各公司數重算", sb.b_mega.count === 108 && live(sb.b_mega).length === 108 && sb.b_sinopac.count === 19 && sb.b_sinopac.items.filter((i) => i.removed === "2026-12-14").length === 4 && X.meta.counts.shelf === 246 && Object.values(sb.b_sinopac.by_company).reduce((a, b) => a + b, 0) === 19);
   const Y = JSON.parse(JSON.stringify(RAW)); globalThis.DATA_FIXES.apply(Y); const again = globalThis.DATA_FIXES.apply(Y);
   check("CP33 重複套用不會重複加、重複移出", again.length === 0 && Y.products.length === 397 && Y.retired.length === 2 && Y.shelf.banks.find((b) => b.id === "b_mega").items.length === 108);
+}
+
+// ---------- CP34 投資標的比較（F110–F113：data/fund-links.json、比較表的「投資標的」組、標的視窗、停用模擬標的） ----------
+{
+  const FL = JSON.parse(readFileSync(resolve(ROOT, "data/fund-links.json"), "utf8")), pids = Object.keys(FL).filter((k) => !k.startsWith("_")), pool = FL._funds;
+  const docs = { prospectus: JSON.parse(readFileSync(resolve(ROOT, "data/prospectus/prospectus.json"), "utf8")), fields: JSON.parse(readFileSync(resolve(ROOT, "data/compare-fields.json"), "utf8")), funds: FL };
+  const mock = new Set(CC.FUNDS.filter((f) => f.type !== "money").map((f) => f.name)), refs = pids.flatMap((id) => FL[id].funds);
+  check("CP34 fund-links 格式：每檔有名稱、類型、說明書頁碼；沒有模擬標的的名稱", pids.length >= 4 && refs.every(([k, page]) => pool[k] && pool[k].name && CC.FUND_KINDS.includes(pool[k].type) && page >= 1) && !Object.keys(pool).some((k) => /^T\d+$/.test(k)) && !Object.values(pool).some((f) => mock.has(f.name)), pids.length);   // 貨幣帳戶不比名稱：「美元貨幣帳戶」是法巴說明書真的名稱
+  check("CP34 fund-links：法巴 demo 那張（P400）與同類（P402、P411、P436）都在，同一張保單裡沒有重複", ["P400", "P402", "P411", "P436"].every((id) => FL[id]) && pids.every((id) => new Set(FL[id].funds.map((r) => r[0])).size === FL[id].funds.length));
+  const other = X.products.find((p) => p.line === "inv" && p.co !== "cardif" && !FL[p.id]), t = CC.build(X.products, ["P400", "P411", other.id], { meta: X.meta, docs });
+  const g = t.groups.find((x) => x.id === "funds"), cell = (k, id) => row(t, k).cells[id];
+  check("CP34 投資標的組：id 不改、名稱「投資標的」、跟其他組分開（section）、在最後一組", g && g.label === "投資標的" && g.section && t.groups[t.groups.length - 1] === g && g.rows.map((r) => r.key).join() === "fund_n_fund,fund_n_etf,fund_n_managed,fund_n_money,payout,declared_rate,fund_rebate,funds", g && g.rows.map((r) => r.key).join());
+  const counts = (id) => CC.policyFunds(X.products, id, { docs }).counts;
+  check("CP34 檔數一致：表上的檔數＝視窗清單裡那一類的檔數", ["P400", "P411"].every((id) => ["fund", "etf", "managed"].every((k) => (counts(id)[k] ? cell("fund_n_" + k, id).value === counts(id)[k] && cell("fund_n_" + k, id).display === `${counts(id)[k].toLocaleString("en-US")} ${k === "managed" ? "個" : "檔"}` : cell("fund_n_" + k, id).display === "無"))) && cell("fund_n_fund", "P411").display === "451 檔" && cell("fund_n_managed", "P400").display === "9 個");
+  check("CP34 全委帳戶展開看帳戶名稱與代操投信；貨幣帳戶寫幣別", cell("fund_n_managed", "P400").detail.length === 9 && cell("fund_n_managed", "P400").detail.every(([n, m]) => /投資帳戶/.test(n) && /投信|投顧/.test(m)) && /^USD、/.test(cell("fund_n_money", "P400").display));
+  check("CP34 沒資料不給連結：「標的比較」寫「條款未載明」，沒有連結；有資料的連到視窗", cell("funds", other.id).missing && cell("funds", other.id).display === CC.MISSING_TEXT && !cell("funds", other.id).link && cell("funds", "P400").link === "funds" && throws(() => CC.policyFunds(X.products, other.id, { docs })).code === "not_found");
+  check("CP34 通路報酬照抄說明書、每家一行，點了開說明書那一頁", cell("fund_rebate", "P400").display === "通路服務費分成 不多於 1.0%" && cell("fund_rebate", "P400").detail.length === FL.P400.rebates.length && cell("fund_rebate", "P400").source.doc === "prospectus" && cell("fund_rebate", "P400").source.page === 5 && cell("fund_rebate", "P400").source.jump);
+  const rb = (rebates) => row(CC.build(X.products, ["P400", "P411"], { meta: X.meta, docs: Object.assign({}, docs, { funds: Object.assign({}, FL, { P400: Object.assign({}, FL.P400, { rebates }) }) }) }), "fund_rebate").cells.P400.display;
+  check("CP34 通路報酬：多家不一樣時寫最小到最大，不換算成單一數字", rb([{ inst: "甲投信", share: "不多於 0.5%", page: 5 }, { inst: "乙投信", share: "不多於 1.0%", page: 5 }]) === "通路服務費分成 不多於 0.5%–1.0%" && rb([{ inst: "甲投信", share: "無", page: 5 }, { inst: "乙投信", share: "1%", page: 5 }]) === "通路服務費分成 0%–1%");
+  const t2 = CC.build(X.products, ["P400", "P402"], { meta: X.meta, docs }), keys2 = t2.groups.flatMap((x) => x.rows.map((r) => r.key));
+  check("CP34 檔數列大家都「無」就不出現（P400、P402 都沒有共同基金、ETF）", !keys2.includes("fund_n_fund") && !keys2.includes("fund_n_etf") && keys2.includes("fund_n_managed"));
+  const allKeys = [t, t2, CC.build(X.products, ["P528", "P400"], { meta: X.meta, docs })].flatMap((x) => x.groups.flatMap((y) => y.rows.map((r) => r.key)));
+  check("CP34 停利不在保險商品表", !allKeys.some((k) => /stop/.test(k)));
+  const L = CC.policyFunds(X.products, "P400", { docs }), mine = new Set(FL.P400.funds.map((r) => r[0])), notMine = FL.P411.funds.map((r) => r[0]).find((k) => !mine.has(k));
+  check("CP34 視窗只列這張保單的標的；別張的標的、超過 10 檔沒挑都回錯", L.total === 17 && L.funds.every((f) => mine.has(f.id)) && throws(() => CC.buildPolicyFunds(X.products, "P400", [L.funds[0].id, notMine], { docs })).code === "not_found" && throws(() => CC.buildPolicyFunds(X.products, "P400", null, { docs })).code === "bad_request" && throws(() => CC.buildPolicyFunds(X.products, "P400", L.funds.slice(0, 11).map((f) => f.id), { docs })).code === "bad_request");
+  const managed = L.funds.filter((f) => f.type === "managed").map((f) => f.id), ft = CC.buildPolicyFunds(X.products, "P400", managed, { docs }), fr = (k) => ft.products.map((p) => row(ft, k).cells[p.id]);
+  check("CP34 視窗：全委帳戶 9 個一張表；每一格的來源是說明書那一頁，可以跳 PDF", ft.kind === "funds" && ft.products.length === 9 && ft.groups.every((x) => x.rows.every((r) => ft.products.every((p) => r.cells[p.id].na || (r.cells[p.id].source.doc === "prospectus" && r.cells[p.id].source.page >= 1 && r.cells[p.id].source.jump)))) && ft.policy.id === "P400");
+  const a = ft.products.findIndex((p) => /風險管理策略.*月撥現/.test(p.name));
+  check("CP34 視窗：P400 風險管理策略帳戶（月撥現）照抄說明書", a >= 0 && fr("risk")[a].display === "RR3" && fr("fee_acct")[a].display === "1.70%" && fr("fee_trust")[a].display === "不多於0.7%" && fr("ret_y1")[a].value === 13.12 && fr("payout_rate")[a].display === "每單位 0.0583 美元" && fr("payout_freq")[a].display === "月" && fr("rebate")[a].display === "通路服務費分成不多於 1.0%" && fr("risk")[a].source.page === 10, a >= 0 && JSON.stringify(fr("payout_rate")[a].display));
+  check("CP34 null 顯示「條款未載明」：停利機制沒寫的每一格", fr("stop_profit").every((c) => c.missing && c.display === CC.MISSING_TEXT));
+  check("CP34 視窗：只有 ETF 才有的列，挑的都不是 ETF 時不出現", !ft.groups.flatMap((x) => x.rows).some((r) => ["fee_buy", "fee_redeem"].includes(r.key)) && CC.buildPolicyFunds(X.products, "P400", [managed[0]], { docs }).products.length === 1);
+  const cjs = readFileSync(resolve(ROOT, "js/compare.js"), "utf8"), api = readFileSync(resolve(ROOT, "js/api.js"), "utf8");
+  check("CP34 不放模擬：SHOW_FUNDS 是 false，tab=funds 的舊網址回到保險商品表，挑商品清單沒有模擬標的", /const SHOW_FUNDS = false;/.test(cjs) && /q\("tab"\) !== "funds" \|\| SHOW_FUNDS\) \? q\("tab"\) : "ins"/.test(cjs) && /funds: \[\],/.test(api) && !/C\.FUNDS/.test(api));
 }
 
 console.log(`\n${pass} 通過，${bad} 失敗`);

@@ -28,7 +28,8 @@ export function companyLimits(need) {
 
 export function prepare(input) {
   const { kind = "insurance", base, same = [], text, lang } = input || {};
-  if (!["insurance", "funds"].includes(kind)) throw bad("kind 要是 insurance 或 funds");
+  if (kind === "funds") throw bad("投資標的的模擬資料已停用（F113）");
+  if (kind !== "insurance") throw bad("kind 要是 insurance");
   if (typeof base !== "string" || !Array.isArray(same) || !same.every((x) => typeof x === "string")) throw bad("要給 base 與 same");
   const need = typeof text === "string" ? text.trim() : "";
   if (!need || need.length > MAX_TEXT) throw bad(`需求要 1–${MAX_TEXT} 字`);

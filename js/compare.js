@@ -4,7 +4,8 @@
  *         舊連結的 rule=、cat= 不再使用，會被忽略）
  *   欄頭商品名稱：滑鼠移上去（或鍵盤聚焦）出現「開啟條款原文」「尋找相似商品」（F72，js/workbench.js）
  *   列照險種動態出現（F76，js/compare-core.js）：共通層＋專屬層，混險種時是共通層＋資金效率與風險；有 subs 的列可以展開（逐年、說明書範例的情境與年度）
- *   頁名「規格定位」（使用者 2026-12-15）；分頁：競品比較（比較表）、投資標的（模擬資料，SHOW_FUNDS 關掉，F76）、商品開發（js/position.js 的規格定位，R.positionView）
+ *   頁名「規格定位」（使用者 2026-12-15）；分頁：競品比較（比較表）、投資標的（模擬資料，停用 F113：SHOW_FUNDS 關掉，tab=funds 回到比較表）、商品開發（js/position.js 的規格定位，R.positionView）
+ *   投資型比較表最下面的「投資標的」組（F111），「比較這張的標的 →」開標的比較視窗（F112，openFunds，#cxFx）
  *   法巴欄固定在欄位名稱右邊；點格子開側邊面板（來源、頁碼、計算公式、原文）；字體四段與投影；匯出先勾欄位，再選 Excel／PDF（A3 橫式列印）（F92）；Excel 先預覽再下載（R.previewXLSX）
  *   介面不放說明文字（使用者 2026-12-11）：來源、取位、公式都在點了才開的面板與匯出檔裡。
  * 小助手（js/assistant.js）經 R.compareCtl 操作這一頁。 */
@@ -12,7 +13,7 @@
   const R = window.R, API = window.API, esc = R.esc;
   const t = (s, vars) => window.I18N.t(s, vars);
   const CC = window.CompareCore, DR = window.DecimalRules;
-  const SHOW_FUNDS = false;   // 投資標的 16 檔都是模擬資料，比較表不放模擬數據（F76）：分頁與小助手入口先藏起來，有真實標的資料再打開
+  const SHOW_FUNDS = false;   // 投資標的 16 檔都是模擬資料，比較表不放模擬數據（F76）；分頁停用（F113）：真實標的改在比較表的「投資標的」組與視窗（F111、F112），不再打開
   const curLang = () => (window.I18N && window.I18N.lang === "en" ? "en" : "zh");
   const FS_KEY = "radar-font-v1", ROUND_KEY = "radar-compare-rounding-v1";
   const FS = ["s", "m", "l", "xl"], FS_NAME = { s: "小", m: "中", l: "大", xl: "投影" };
@@ -314,6 +315,7 @@
     const text = (c) => (c.missing || c.na ? `<span class="cx-miss">${esc(t(c.display))}</span>` : val(c.display));
     const cell = (r, p) => {
       const c = r.cells[p.id], k = c.source.kind;
+      if (c.link === "funds") return `<td class="cx-c ${cls(p)} cx-lk" data-fx="${esc(p.id)}" tabindex="0"><span class="cx-fl">${esc(t(c.display))}</span></td>`;   // 開這張保單的標的比較（F112）
       return `<td class="cx-c ${cls(p)} ${r.unit ? "num" : ""} k-${k}" data-cell="${esc(r.key)}|${esc(p.id)}" tabindex="0">${text(c)}${c.tag && !c.missing ? `<span class="cx-tag cx-sc">${esc(c.tag)}</span>` : ""}${c.missing || c.na || rk[r.key] ? "" : fmtTag(k)}</td>`;
     };
     const subRows = (r) => r.subs.map((x) => `<tr class="cx-yr"><th scope="row" class="cx-rh"><span>${x.scenario ? `<b class="cx-scn tnum">${esc(x.scenario)}</b>` : ""}${t("第 {n} 年", { n: x.year })}</span></th>${ps.map((p) => {
@@ -330,7 +332,7 @@
     for (const g of T.groups) {
       const rows = g.rows.filter((r) => (st.print || !st.diff || r.differs) && !(noValue(r) && none.push(r)));
       if (!rows.length) continue;
-      body += `<tr class="cx-g"><th colspan="${ps.length + 1}" scope="rowgroup"><span>${esc(t(g.label))}</span></th></tr>`;
+      body += `<tr class="cx-g ${g.section ? "cx-sec" : ""}"><th colspan="${ps.length + 1}" scope="rowgroup"><span>${esc(t(g.label))}</span></th></tr>`;
       body += rows.map(rowHTML).join("");
     }
     const noneOpen = !!(st.print || st.open[NONE]);
@@ -349,6 +351,10 @@
     wrap.querySelectorAll("[data-open]").forEach((b) => (b.onclick = () => toggleRows(v, b)));
     wrap.querySelectorAll("[data-cell]").forEach((td) => {
       const open = () => { const [key, pid, ...sub] = td.dataset.cell.split("|"); openCell(key, pid, sub.length ? sub.join("|") : null); };
+      td.onclick = open; td.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); open(); } };
+    });
+    wrap.querySelectorAll("[data-fx]").forEach((td) => {
+      const open = () => openFunds(td.dataset.fx, td);
       td.onclick = open; td.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); open(); } };
     });
     drawPrintBits();
@@ -452,13 +458,14 @@
   let openSeq = 0, quotesP = null;
   const srcLink = (label) => `<button type="button" class="linklike cx-src-a">${t(label)}</button>`;
   const quotes = () => (quotesP = quotesP || API.compareQuotes().then((r) => r.data, () => { quotesP = null; return {}; }));   // 整份只讀一次；讀失敗下次再試
-  async function openCell(key, pid, subId) {
-    const T = st.table, row = T.groups.flatMap((g) => g.rows).find((r) => r.key === key), p = T.products.find((x) => x.id === pid);
+  // T：哪一張表（省略＝頁面上的比較表；標的視窗傳自己的表）；doc：開 PDF 用的商品編號與名稱（標的的說明書是保單的）
+  async function openCell(key, pid, subId, T = st.table, doc = null) {
+    const row = T.groups.flatMap((g) => g.rows).find((r) => r.key === key), p = T.products.find((x) => x.id === pid);
     if (!row || !p) return;
     const sub = subId == null ? null : (row.subs || []).find((x) => x.id === subId), c = sub ? CC.subCell(row.cells[pid], sub) : row.cells[pid];
     let s = c.source; const k = s.kind, seq = (openSeq += 1), has = !c.missing && !c.na, lang = curLang();
     // 沒有自帶段落的條款欄位（解約、後收費用以外）讀原文段落資料（F71）；段落在條款還是說明書、第幾頁，以它為準
-    if (st.tab === "ins" && k === "clause" && has && !s.excerpt) {
+    if (!doc && st.tab === "ins" && k === "clause" && has && !s.excerpt) {
       const all = await quotes(), q = all[pid] && all[pid][key] && Object.assign({ doc: "clause" }, all[pid][key]), u = q && p.docs && (q.doc === "cost" || q.doc === "registry" ? s.url : p.docs[q.doc] || (q.doc === "clause" && p.docs.registry));
       if (seq !== openSeq) return;   // 等資料時又點了別格：只開最後點的
       if (u && q.doc === "registry") s = Object.assign({}, s, q);   // 網址已經指到觀測站那一個分頁、那幾個字
@@ -507,8 +514,8 @@
     const docName = s.doc === "prospectus" ? "說明書" : s.doc === "cost" ? "保險商品成本分析" : "條款";
     // 側邊面板不放「打開 PDF」按鈕，也不印原文段落（使用者 2026-12-12 要求）：有原文的只放一個連結，點了在網站裡的檢視器開到那一頁，用螢光筆畫出那個數字或關鍵詞（F69、F80）
     // 只印在觀測站網頁上的值（doc "registry"）沒有 PDF 可以開：另開觀測站那一個分頁，停在那一列並標亮（F89）
-    const reg = s.doc === "registry", none = (reg && !s.url) || (c.basis === "absent_in_full_clause" && !s.hl), link = s.web && s.url ? srcLink(/DM$/.test(s.label) ? "打開商品 DM" : "打開官網頁面") : s.excerpt && !none ? srcLink(reg ? "觀測站原文" : s.doc === "prospectus" ? "說明書原文" : s.doc === "cost" ? "成本分析原文" : "條款原文") : "";
-    const pdfArgs = { pid, doc: s.doc || "clause", page: s.page, url: s.url, name: `${t(docName)}｜${p.name}` };
+    const reg = s.doc === "registry", none = (reg && !s.url) || (c.basis === "absent_in_full_clause" && !s.hl), link = s.web && s.url ? srcLink(/DM$/.test(s.label) ? "打開商品 DM" : "打開官網頁面") : (s.excerpt || (s.jump && s.page)) && !none ? srcLink(reg ? "觀測站原文" : s.doc === "prospectus" ? "說明書原文" : s.doc === "cost" ? "成本分析原文" : "條款原文") : "";
+    const pdfArgs = { pid: doc ? doc.pid : pid, doc: s.doc || "clause", page: s.page, url: s.url, name: `${t(docName)}｜${doc ? doc.name : p.name}` };
     R.openSheet({ title, cls: "cx-sheet", body: `
       <div class="cx-big ${String(c.display).length > 14 ? "long" : ""} ${k === "mock" || k === "assumption" ? "k-soft" : ""}">${has ? `<span data-i18n-skip>${esc(tv(c.display))}</span>${c.tag ? `<span class="cx-tag cx-sc">${esc(c.tag)}</span>` : ""}` : `<span class="cx-miss">${esc(t(c.display))}</span>`}${fmtTag(k)}</div>
       <dl class="cx-dl">${dl.map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join("")}</dl>
@@ -516,10 +523,120 @@
       mount: (el) => {
         const box = el.querySelector("#cxSrc");
         if (link && (reg || s.web)) { box.firstElementChild.onclick = () => window.open(s.url, "_blank", "noopener"); return; }   // 要 noopener：瀏覽器才會捲到網址指定的字
-        if (link) loadPdf(pid, pdfArgs.doc, s.url).then((d) => d.getPage(Math.min(s.page || 1, d.numPages))).catch(() => {});   // 面板一開就先讀，點連結時多半已經好了（F78）
+        if (link) loadPdf(pdfArgs.pid, pdfArgs.doc, s.url).then((d) => d.getPage(Math.min(s.page || 1, d.numPages))).catch(() => {});   // 面板一開就先讀，點連結時多半已經好了（F78）
         if (link) box.firstElementChild.onclick = () => openPdf(Object.assign({}, pdfArgs, { hl: (sub && s.sub && s.sub[sub.id]) || s.hl, find: k === "ai" ? s.excerpt : null, want: k === "ai" && has ? c.display : "" }));
-        else if (!none) kbLink(box, p, row);   // 「未提供」是全文都沒有：沒有哪一句可以給
+        else if (!none && !doc) kbLink(box, p, row);   // 「未提供」是全文都沒有：沒有哪一句可以給
       } });
+  }
+
+  // ================= 一張保單的標的比較（F112） =================
+  // 自己一層（#cxFx），在頁面之上、側邊面板與 PDF 之下：點格子看來源、開說明書都疊在視窗上面，關掉後回到視窗。
+  // ≤ 10 檔直接比；更多的先勾 2–10 檔（CC.FUND_MAX，工程預設）。視窗裡不放說明文字。
+  const FX_TYPES = ["all"].concat(CC.FUND_KINDS), FX_NAME = Object.assign({ all: "全部" }, CC.FUND_KIND_NAME);
+  let fx = null;
+  const fxEl = () => document.getElementById("cxFx") || document.body.appendChild(Object.assign(document.createElement("div"), { id: "cxFx" }));
+  const busy = (id) => { const x = document.getElementById(id); return !!(x && x.innerHTML); };
+  function closeFunds() {
+    if (!fx) return;
+    const back = fx.back; fx = null; fxEl().innerHTML = "";
+    window.scrollTo(window.scrollX, back.y);
+    if (back.el && back.el.isConnected) back.el.focus({ preventScroll: true });
+  }
+  // Esc：上面還有側邊面板或 PDF 時先關那個（js/core.js），沒有了才關視窗
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && fx && !busy("layer") && !busy("layer2")) { e.stopPropagation(); closeFunds(); } }, true);
+  window.addEventListener("hashchange", () => { if (fx) { fx.back.y = window.scrollY; closeFunds(); } });   // 換頁（小助手、上一頁）時一起關
+
+  async function openFunds(pid, from) {
+    const p = st.table && st.table.products.find((x) => x.id === pid); if (!p) return;
+    fx = { pid, name: p.name, back: { y: window.scrollY, el: from || document.activeElement }, list: null, type: "all", picked: [], chosen: null, q: "", diff: false, none: false, table: null, seq: 0 };
+    const title = `${esc(t(p.company_name))}｜<span data-i18n-skip>${esc(p.name)}</span>　${t("連結投資標的比較")}`;
+    fxEl().innerHTML = `<div class="scrim" data-fx-close></div><section class="modal cx-fx" role="dialog" aria-modal="true" aria-label="${esc(`${t(p.company_name)}｜${p.name} ${t("連結投資標的比較")}`)}">
+      <div class="sheet-h"><h2>${title}</h2><button class="btn icon-btn ghost" type="button" data-fx-close aria-label="${t("關閉")}">✕</button></div>
+      <div class="cx-bar cx-fx-bar"><div class="seg cx-fs cx-fx-ty" role="group" aria-label="${t("類型")}"></div>
+        <div class="cx-bar-r"><button class="btn" type="button" id="cxFxAdd" hidden>${ICON.plus}${t("加入")}</button>
+          <label class="switch cx-sw"><input type="checkbox" id="cxFxDiff"><span class="switch-ui"></span>${t("只顯示差異")}</label>
+          <div class="seg cx-fs" role="group" aria-label="${t("字體大小")}">${FS.slice(0, 3).map((k) => `<button type="button" data-fs-set="${k}" aria-pressed="${R.fontSize() === k}">${t(FS_NAME[k])}</button>`).join("")}</div></div></div>
+      <div class="cx-fx-b" id="cxFxB">${window.UI.loadingHTML()}</div></section>`;
+    const el = fxEl();
+    el.querySelectorAll("[data-fx-close]").forEach((b) => (b.onclick = closeFunds));
+    el.querySelectorAll("[data-fs-set]").forEach((b) => (b.onclick = () => R.setFontSize(b.dataset.fsSet)));
+    el.querySelector("#cxFxDiff").onchange = (e) => { fx.diff = e.target.checked; fxDraw(); };
+    el.querySelector("#cxFxAdd").onclick = () => { fx.picked = fx.chosen.slice(); fx.chosen = null; fx.table = null; fxDraw(); };
+    el.querySelector(".sheet-h [data-fx-close]").focus();
+    try { fx.list = (await API.policyFunds(pid)).data; }
+    catch (e) { if (fx && fx.pid === pid) el.querySelector("#cxFxB").innerHTML = window.UI.errorHTML(e); return; }
+    if (!fx || fx.pid !== pid) return;
+    if (fx.list.total <= CC.FUND_MAX) fx.chosen = fx.list.funds.map((f) => f.id);
+    fxDraw();
+  }
+  const fxOf = (id) => fx.list.funds.find((f) => f.id === id);
+  const fxPool = () => (fx.chosen ? fx.chosen.map(fxOf) : fx.list.funds);
+  // 類型：數字是目前這一批（比較中的或整張保單）裡有幾檔；沒有的不能按
+  function fxTypes() {
+    const pool = fxPool(), n = (k) => (k === "all" ? pool.length : pool.filter((f) => f.type === k).length);
+    if (fx.type !== "all" && !n(fx.type)) fx.type = "all";
+    const box = fxEl().querySelector(".cx-fx-ty");
+    box.innerHTML = FX_TYPES.map((k) => `<button type="button" data-fx-ty="${k}" aria-pressed="${fx.type === k}" ${n(k) ? "" : "disabled"}>${t(FX_NAME[k])}${curLang() === "en" ? ` (${n(k)})` : `（${n(k)}）`}</button>`).join("");
+    box.querySelectorAll("[data-fx-ty]").forEach((b) => (b.onclick = () => { fx.type = b.dataset.fxTy; fx.table = null; fxDraw(); }));
+  }
+  function fxDraw() {
+    if (!fx || !fx.list) return;
+    fxTypes();
+    const el = fxEl();
+    el.querySelector("#cxFxAdd").hidden = !(fx.chosen && fx.list.total > CC.FUND_MAX);
+    el.querySelector("#cxFxDiff").closest("label").hidden = !fx.chosen;
+    return fx.chosen ? fxTable() : fxPick();
+  }
+  // 超過 10 檔：可以搜尋、依類型篩選的清單，勾 2–10 檔後按「比較」
+  function fxPick() {
+    const B = fxEl().querySelector("#cxFxB");
+    B.innerHTML = `<div class="cx-fx-s"><input type="search" placeholder="${t("搜尋標的名稱或管理機構")}" aria-label="${t("搜尋")}" value="${esc(fx.q)}"></div>
+      <div class="cx-fx-l" role="group" aria-label="${t("投資標的")}"></div>
+      <div class="cx-exp-ft"><button class="btn primary lg" type="button" id="cxFxGo"></button></div>`;
+    const list = B.querySelector(".cx-fx-l"), go = B.querySelector("#cxFxGo"), inp = B.querySelector("input");
+    const sync = () => {
+      const n = fx.picked.length, full = n >= CC.FUND_MAX;
+      go.textContent = t("比較（{n}）", { n }); go.disabled = n < CC.MIN;
+      list.querySelectorAll("input").forEach((x) => (x.disabled = full && !x.checked));
+    };
+    const paint = () => {
+      const q = fx.q.trim().toLowerCase(), hit = fx.list.funds.filter((f) => (fx.type === "all" || f.type === fx.type) && (!q || `${f.name} ${f.manager || ""}`.toLowerCase().includes(q)));
+      list.innerHTML = hit.length ? hit.map((f) => `<label><input type="checkbox" value="${esc(f.id)}" ${fx.picked.includes(f.id) ? "checked" : ""}><span class="cx-fx-n" data-i18n-skip>${esc(f.name)}</span>
+        <span class="cx-fx-m">${esc(t(f.type_name))}${f.cur ? `・${esc(f.cur)}` : ""}${f.risk != null ? `・RR${f.risk}` : ""}</span></label>`).join("") : `<div class="empty">${t("沒有符合的標的")}</div>`;
+      list.querySelectorAll("input").forEach((x) => (x.onchange = () => { fx.picked = x.checked ? fx.picked.concat(x.value) : fx.picked.filter((id) => id !== x.value); sync(); }));
+      sync();
+    };
+    inp.oninput = () => { fx.q = inp.value; paint(); };
+    go.onclick = () => { fx.chosen = fx.picked.slice(); fx.type = "all"; fxDraw(); };
+    paint();
+  }
+  async function fxTable() {
+    const B = fxEl().querySelector("#cxFxB"), ids = fx.chosen.filter((id) => fx.type === "all" || fxOf(id).type === fx.type), seq = (fx.seq += 1);
+    if (!fx.table || fx.table._ids !== ids.join()) {
+      B.innerHTML = window.UI.loadingHTML();
+      try { fx.table = Object.assign((await API.fundsTable(ids, { policy: fx.pid, roundingMode: st.roundingMode })).data, { _ids: ids.join() }); }
+      catch (e) { if (fx && seq === fx.seq) B.innerHTML = window.UI.errorHTML(e); return; }
+      if (!fx || seq !== fx.seq) return;
+    }
+    const T = fx.table, ps = T.products, text = (c) => (c.missing || c.na ? `<span class="cx-miss">${esc(t(c.display))}</span>` : val(c.display));
+    const rowHTML = (r) => `<tr class="cx-r ${r.differs ? "diff" : ""}"><th scope="row" class="cx-rh"><span>${esc(t(r.label))}</span></th>${ps.map((p) => {
+      const c = r.cells[p.id]; return `<td class="cx-c ${r.unit ? "num" : ""} k-${c.source.kind}" data-fxc="${esc(r.key)}|${esc(p.id)}" tabindex="0">${text(c)}</td>`; }).join("")}</tr>`;
+    const none = []; let body = "";
+    for (const g of T.groups) {
+      const rows = g.rows.filter((r) => (!fx.diff || r.differs) && !(noValue(r) && none.push(r)));
+      if (rows.length) body += `<tr class="cx-g"><th colspan="${ps.length + 1}" scope="rowgroup"><span>${esc(t(g.label))}</span></th></tr>${rows.map(rowHTML).join("")}`;
+    }
+    if (none.length) body += `<tr class="cx-g cx-none"><th colspan="${ps.length + 1}" scope="rowgroup"><span><button type="button" class="cx-x" id="cxFxNone" aria-expanded="${fx.none}">${ICON.caret}${t("條款未載明（{n}）", { n: none.length })}</button></span></th></tr>${fx.none ? none.map(rowHTML).join("") : ""}`;
+    if (!body) body = `<tr><td colspan="${ps.length + 1}"><div class="empty">${t("這幾檔的欄位都一樣")}</div></td></tr>`;
+    const head = `<tr><th class="cx-corner" scope="col"></th>${ps.map((p) => `<th scope="col" class="cx-h"><span class="cx-co">${esc(t(p.company_name))}</span><span class="cx-name" data-i18n-skip>${esc(p.name)}</span></th>`).join("")}</tr>`;
+    const old = B.querySelector(".cx"), keep = old && { top: old.scrollTop, left: old.scrollLeft };
+    B.innerHTML = `<div class="cx" style="--n:${ps.length};--lab:${labelEm(T)}"><table class="cx-t ${ps.length >= 9 ? "dense" : ""}"><thead>${head}</thead><tbody>${body}</tbody></table></div>`;
+    if (keep) { const box = B.querySelector(".cx"); box.scrollTop = keep.top; box.scrollLeft = keep.left; }
+    const nb = B.querySelector("#cxFxNone"); if (nb) nb.onclick = () => { fx.none = !fx.none; fxTable(); };
+    B.querySelectorAll("[data-fxc]").forEach((td) => {
+      const open = () => { const [key, id] = td.dataset.fxc.split("|"); openCell(key, id, null, T, { pid: fx.pid, name: fx.name }); };
+      td.onclick = open; td.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); open(); } };
+    });
   }
 
   // ================= 網站裡的 PDF 檢視器（F69、F78） =================
@@ -543,10 +660,14 @@
     if (map.size > max) { const [k0, p0] = map.entries().next().value; map.delete(k0); if (drop) p0.then(drop, () => {}); }
     return p;
   }
+  // 保險公司擋伺服器、檔案空間也還沒有的，網站裡放一份（F114，data/site-pdf.json）：直接讀，不經 /api/pdf
+  let sitePdfP = null;
+  const sitePdf = () => (sitePdfP = sitePdfP || fetch("data/site-pdf.json").then((r) => (r.ok ? r.json() : {})).catch(() => ({})));
   const pdfHead = (pid, doc, priority) => keep(pdfHeads, `${pid}|${doc}`, 12, () => pdfPart(pid, doc, 0, 0, priority).catch((e) => { if (e.code === "blocked") pdfBlocked.add(`${pid}|${doc}`); throw e; }));
   /** 商品文件 → pdf.js 的文件物件；同一份只開一次（換格子再開不用重讀）。 */
   const loadPdf = (pid, doc, url) => keep(pdfDocs, `${pid}|${doc}`, 4, async () => {
-    if (/^data\/clauses\/insinfo\//.test(url || "")) { await R.loadScript(R.LIB.pdf); const lib = window.pdfjsLib; lib.GlobalWorkerOptions.workerSrc = R.LIB.pdfw; return lib.getDocument({ url: url.replace(/#.*$/, "") }).promise; }   // 觀測站條款就在網站裡（F77）：直接讀，不經 /api/pdf
+    const local = /^data\/clauses\/insinfo\//.test(url || "") ? url.replace(/#.*$/, "") : (await sitePdf())[`${pid}|${doc}`];   // 觀測站條款（F77）與 data/site-pdf/（F114）就在網站裡
+    if (local) { await R.loadScript(R.LIB.pdf); const lib = window.pdfjsLib; lib.GlobalWorkerOptions.workerSrc = R.LIB.pdfw; return lib.getDocument({ url: local }).promise; }
     const [head] = await Promise.all([pdfHead(pid, doc), R.loadScript(R.LIB.pdf)]);
     const lib = window.pdfjsLib; lib.GlobalWorkerOptions.workerSrc = R.LIB.pdfw;
     if (head.size <= PDF_HEAD) return lib.getDocument({ data: head.buf.slice() }).promise;   // slice：pdf.js 會把資料整塊移走

@@ -447,7 +447,8 @@
   const compareFields = () => (fieldsP = fieldsP || getJSON("data/compare-fields.json"));
   // productCodes() → { 商品編號: [商品代碼, …] }：搜尋用（F86），沒有代碼的商品不列
   async function mockProductCodes() { const f = (await compareFields()) || {}, C = core(); return ok(Object.fromEntries(realProducts().map((p) => [p.id, C.productCodes(p, f[p.id])]).filter((x) => x[1].length))); }
-  const compareDocs = () => (docsP = docsP || Promise.all([getJSON("data/clauses/clauses.json"), getJSON("data/prospectus/prospectus.json"), compareFields(), getJSON("data/prospectus/insinfo-links.json"), getJSON("data/clauses/insinfo.json")]).then(([clauses, prospectus, fields, registry, registryPdf]) => ({ clauses, prospectus, fields, registry, registryPdf })));
+  // fund-links.json（F110）：每張投資型保單可以連結的標的（說明書照抄）
+  const compareDocs = () => (docsP = docsP || Promise.all([getJSON("data/clauses/clauses.json"), getJSON("data/prospectus/prospectus.json"), compareFields(), getJSON("data/prospectus/insinfo-links.json"), getJSON("data/clauses/insinfo.json"), getJSON("data/fund-links.json")]).then(([clauses, prospectus, fields, registry, registryPdf, funds]) => ({ clauses, prospectus, fields, registry, registryPdf, funds })));
   // compareQuotes() → { 商品編號: { 欄位 key: { doc?, page, excerpt, hl } } }：其他條款欄位的原文段落（F71）。檔案比較大，跟比較表分開讀
   // compare-quotes.json（F76，跟 compare-fields.json 同一次產生）優先；沒有的欄位用 quotes.json，舊 key 對到新 key
   const QUOTE_KEY = { pay: "pay_term", distribution: "payout" };
@@ -476,7 +477,14 @@
   async function mockPositionImpact(draft, patch, scenario) { const m = await posMarket(); return ok(wrapCore(() => { const after = pos().applyPatch(draft, patch); return Object.assign(pos().impact(m, draft, after, scenario), { after_draft: after }); })); }
   // extra：工作台的 agent 讀條款得到的欄位（F72），放在第一組
   async function mockCompareTable(ids = [], o = {}) { const docs = await compareDocs(); return ok(wrapCore(() => core().withExtra(core().build(realProducts(), ids, { meta: (window.REAL_DATA || {}).meta, rule: o.rule, base: o.base, docs, roundingMode: o.roundingMode }), o.extra))); }
-  function mockFundsTable(ids = [], o = {}) { return ok(wrapCore(() => core().buildFunds(ids, { base: o.base, rule: o.rule, roundingMode: o.roundingMode }))); }
+  // fundsTable(ids, { policy, base, roundingMode }) → 一張保單的標的比較表（F112）：只回這張保單的標的；ids 省略＝全部（≤ 10 檔時）。
+  // 不帶 policy 的舊用法（模擬標的 T01–T16）停用（F113）
+  async function mockFundsTable(ids, o = {}) {
+    if (!o.policy) throw { code: "bad_request", message: "要帶保單編號（policy）" };
+    const docs = await compareDocs(); return ok(wrapCore(() => core().buildPolicyFunds(realProducts(), o.policy, ids && ids.length ? ids : null, { docs, base: o.base, roundingMode: o.roundingMode })));
+  }
+  // policyFunds(pid) → 這張保單的標的清單（視窗的勾選清單）：{ policy_id, total, counts, funds:[{ id, name, type, type_name, cur, risk, manager }] }
+  async function mockPolicyFunds(pid) { const docs = await compareDocs(); return ok(wrapCore(() => core().policyFunds(realProducts(), pid, { docs }))); }
   // similarProducts({ base, rule, limit, companies, kind }) → { rule, base_id, ids, total }；kind "funds" 找相似的投資標的（base 必填）
   function mockSimilarProducts(o = {}) { return ok(wrapCore(() => (o.kind === "funds" ? core().similarFunds(o) : core().similar(realProducts(), o)))); }
   // similarAttrs({ kind, base }) → 工作台可以勾的屬性 [{ key, label, value, available }]（F72）
@@ -485,12 +493,13 @@
   async function mockSimilarSame(o = {}) { const docs = await compareDocs(); return ok(wrapCore(() => core().sameAs(realProducts(), Object.assign({}, o, { docs })))); }
   // compareExport(table, { title, exported_at, only: [欄位 key]（不給就是全部，F92） }) → R.exportXLSX 用的 sheets（原始數值、逐年、來源、說明）
   function mockCompareExport(table, o = {}) { return ok(wrapCore(() => core().exportSheets(table, Object.assign({ site: new URL(".", location.href).href }, o)))); }
-  // compareCatalog() → 比較表挑商品用的清單：{ products:[{id,name,company,company_name,line,line_name,cur,sub,src,is_self}], funds:[…] }
+  // compareCatalog() → 比較表挑商品用的清單：{ products:[{id,name,company,company_name,line,line_name,cur,sub,src,is_self}], funds:[] }
+  // funds 原本是模擬標的 T01–T16，停用（F113）：一律空陣列（鍵留著，舊程式不會壞）
   function mockCompareCatalog() {
     const C = core();
     return ok({
       products: realProducts().map((p) => ({ id: p.id, name: p.short && p.auto ? p.short : p.name, company: p.co, company_name: C.coName(p.co), line: p.line, line_name: C.LINES[p.line] || p.line, cur: p.cur, sub: p.sub, src: p.src || null, is_self: p.co === "cardif" })),
-      funds: C.FUNDS.map((f) => ({ id: f.id, name: f.name, type: f.type, type_name: C.FUND_TYPES[f.type], cur: f.cur, risk: f.risk })),
+      funds: [],
     });
   }
 
@@ -515,6 +524,7 @@
     positionImpact: route("positionImpact", mockPositionImpact, null),
     compareQuotes: route("compareQuotes", mockCompareQuotes, null),
     fundsTable: route("fundsTable", mockFundsTable, null),
+    policyFunds: route("policyFunds", mockPolicyFunds, null),
     similarProducts: route("similarProducts", mockSimilarProducts, null),
     similarAttrs: route("similarAttrs", mockSimilarAttrs, null),
     similarSame: route("similarSame", mockSimilarSame, null),

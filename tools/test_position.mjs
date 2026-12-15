@@ -152,6 +152,11 @@ T("T40 R16、R17：變額萬能、變額壽險有保證時也檢查；沒有保�
     const t = P.applyPatch(none, { rules: { guarantee_types: ["GMDB"], gmdb_fee_age_band: 10 } }); assert.equal(rule(t, {}, "R17").result, "triggered");
   }
 });
+T("T41 R22：年數只算費率大於 0 的年；尾端補 0 不影響", () => {
+  const r22 = (l) => rule(P.applyPatch(P.blankDraft("VUL"), { rules: { target_load_by_year: l } }), {}, "R22").result;
+  assert.equal(r22([60, 30, 30, 15, 15]), "not_triggered"); assert.equal(r22([60, 30, 30, 15, 15, 0, 0, 0]), "not_triggered"); assert.equal(r22([60, 90]), "triggered"); assert.equal(r22([60, 90, 0, 0, 0, 0]), "triggered");
+  assert.equal(r22([70, 30, 20, 15, 15]), "triggered", "70 > 平均 30 的 2 倍"); assert.equal(r22([40, 40, 30, 30, 20, 0]), "triggered", "合計 160 超過 150");
+});
 T("T22 只賣財管客戶：不檢查最低比率，改提醒", () => { const d = P.applyPatch(vul, { rules: { wm_only: true } }); assert.equal(rule(d, ratioSc, "R1"), undefined); assert.equal(rule(d, ratioSc, "R2").result, "triggered"); });
 T("空白草稿：沒填幣別時照保費的幣別算，只說缺哪些費用；填好就算得出來", () => {
   for (const currency of ["TWD", "USD"]) {

@@ -5,7 +5,7 @@
  *   欄頭商品名稱：滑鼠移上去（或鍵盤聚焦）出現「開啟條款原文」「尋找相似商品」（F72，js/workbench.js）
  *   列照險種動態出現（F76，js/compare-core.js）：共通層＋專屬層，混險種時是共通層＋資金效率與風險；有 subs 的列可以展開（逐年、說明書範例的情境與年度）
  *   分頁：保險商品（比較表）、投資標的（模擬資料，SHOW_FUNDS 關掉，F76）、商品開發（js/position.js 的規格定位，R.positionView）
- *   法巴欄固定在欄位名稱右邊；點格子開側邊面板（來源、頁碼、計算公式、原文）；字體四段與投影；匯出先勾欄位，再選 Excel／PDF（A3 橫式列印）（F92）
+ *   法巴欄固定在欄位名稱右邊；點格子開側邊面板（來源、頁碼、計算公式、原文）；字體四段與投影；匯出先勾欄位，再選 Excel／PDF（A3 橫式列印）（F92）；Excel 先預覽再下載（R.previewXLSX）
  *   介面不放說明文字（使用者 2026-12-11）：來源、取位、公式都在點了才開的面板與匯出檔裡。
  * 小助手（js/assistant.js）經 R.compareCtl 操作這一頁。 */
 (function () {
@@ -766,7 +766,7 @@
     if (fmt === "pdf") return printPDF(keys);
     const title = T.kind === "funds" ? t("投資標的比較") : t("保險商品比較");
     const sheets = (await API.compareExport(T, { title, exported_at: stamp(), only: keys, lang: curLang(), t, tv })).data;
-    R.exportXLSX(`${title}_${(T.as_of || "").slice(0, 10)}.xlsx`, sheets);
+    R.previewXLSX(`${title}_${(T.as_of || "").slice(0, 10)}.xlsx`, sheets);   // 先預覽，按「下載 Excel」才存檔（跟 PDF 的列印預覽一樣）
   }
   // 先勾要匯出的欄位，再選 Excel 或 PDF（F92）。分組跟畫面一樣，每張都沒有值的放最後；一開始勾的是畫面上看得到的欄位（只顯示差異時就是有差異的）。
   // 「AI 讀條款」那一組不列，所以也不會匯出。同一張表再打開時記得上次勾的（st.expOff，只在這一頁）

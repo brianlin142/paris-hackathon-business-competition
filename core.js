@@ -489,6 +489,36 @@ ${[...groups].map(([k, v]) => k + "\n" + v.join("\n")).join("\n")}${rest.length 
       return R.saveFile(filename, new Blob([buf], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }), csv);
     } catch (e) { return R.saveFile(filename.replace(/\.xlsx$/, ".csv"), "﻿" + csv, csv); }
   };
+  /** 先預覽再下載（使用者 2026-12-15：跟 PDF 一樣先看得到）：每張工作表一個分頁，照匯出檔的標題列、表頭、分組橫幅與合併儲存格畫成表格；按「下載 Excel」才產生檔案。 */
+  R.previewXLSX = (filename, sheets) => {
+    const list = (sheets || []).filter((s) => s && (s.rows || []).length); if (!list.length) return R.exportXLSX(filename, sheets);
+    const table = (s) => {
+      const kinds = s.kinds || [], cols = s.cols || [], skip = new Set(), span = new Map();
+      for (const [r1, c1, r2, c2] of s.merges || []) { span.set(`${r1},${c1}`, [r2 - r1 + 1, c2 - c1 + 1]); for (let i = r1; i <= r2; i++) for (let j = c1; j <= c2; j++) if (i !== r1 || j !== c1) skip.add(`${i},${j}`); }
+      const width = s.rows.reduce((a, r) => Math.max(a, r.length), 0);
+      const colg = `<colgroup>${Array.from({ length: width }, (_, j) => `<col style="width:${Math.round((cols[j] || 14) * 7.5)}px">`).join("")}</colgroup>`;
+      const body = s.rows.map((r, i) => `<tr class="xp-${kinds[i] || "cell"}">${r.map((c, j) => {
+        if (skip.has(`${i},${j}`)) return "";
+        const o = cellO(c), sp = span.get(`${i},${j}`), v = o.v == null ? "" : String(o.v);
+        const txt = o.link ? `<a href="${esc(o.link)}" target="_blank" rel="noopener noreferrer">${esc(v || o.link)}</a>` : esc(v);
+        return `<td${sp ? ` rowspan="${sp[0]}" colspan="${sp[1]}"` : ""}${o.muted ? ' class="xp-mute"' : ""}>${txt}</td>`;
+      }).join("")}</tr>`).join("");
+      return `<table class="xp-t">${colg}<tbody>${body}</tbody></table>`;
+    };
+    R.openSheet({ title: `${T("預覽")}｜${esc(filename)}`, modal: true, cls: "cx-exp xp", body: `
+      ${list.length > 1 ? `<div class="xp-tabs"><div class="seg seg-lg" role="tablist">${list.map((s, i) => `<button type="button" role="tab" data-xp="${i}" aria-selected="${!i}" aria-pressed="${!i}">${esc(s.name)}</button>`).join("")}</div></div>` : ""}
+      <div class="xp-box" tabindex="0">${table(list[0])}</div>
+      <div class="cx-exp-ft"><button class="btn lg" type="button" data-close>${T("取消")}</button><button class="btn lg primary" type="button" data-xp-dl>${T("下載 Excel")}</button></div>`,
+      mount: (el) => {
+        const box = el.querySelector(".xp-box");
+        el.querySelectorAll("[data-xp]").forEach((b) => (b.onclick = () => {
+          el.querySelectorAll("[data-xp]").forEach((x) => { const on = x === b; x.setAttribute("aria-selected", on); x.setAttribute("aria-pressed", on); });
+          box.innerHTML = table(list[+b.dataset.xp]); box.scrollTop = box.scrollLeft = 0;
+        }));
+        el.querySelector("[data-close]").onclick = R.closeLayer;
+        el.querySelector("[data-xp-dl]").onclick = async (e) => { e.currentTarget.disabled = true; await R.exportXLSX(filename, sheets); R.closeLayer(); };
+      } });
+  };
   R.exportPPTX = async (filename, deck) => {
     // deck: {title, sub, slides:[{title, bullets:[], table:[[...]], note}]}
     const text = `${deck.title}\n${deck.sub || ""}\n\n` + deck.slides.map((s, i) => `--- ${i + 1}. ${s.title}\n` + (s.bullets || []).map((b) => `• ${b}`).join("\n") + (s.table ? "\n" + s.table.map((r) => r.join(" | ")).join("\n") : "")).join("\n\n");

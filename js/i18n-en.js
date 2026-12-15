@@ -1209,7 +1209,7 @@ Object.assign(window.I18N_EN, {
   "小助手": "Assistant", "想比什麼？": "What should we compare?", "指令": "Command", "用講的": "Speak", "送出": "Send", "關閉": "Close",
   "麥克風沒有權限": "Microphone access was denied", "這個瀏覽器不能用語音": "Voice input isn't available in this browser", "這一步沒做成，請再說一次": "That didn't work. Please try again.", "資料庫沒有這項資料": "That isn't in the database",
   "字體已調成{n}": "Text size set to {n}", "已打開「{n}」": "Opened {n}", "已打開投資標的比較": "Opened the investment comparison", "已結束投影": "Presentation ended",
-  "已切到只看差異": "Showing differences only", "已顯示全部欄位": "Showing all fields", "已開啟列印（PDF）": "Print dialog opened (PDF)", "已匯出 Excel": "Exported to Excel",
+  "已切到只看差異": "Showing differences only", "已顯示全部欄位": "Showing all fields", "已開啟列印（PDF）": "Print dialog opened (PDF)", "已匯出 Excel": "Exported to Excel", "已開啟 Excel 預覽": "Excel preview opened", "預覽": "Preview",
   "已跳到「{n}」": "Jumped to {n}", "這張表沒有這個欄位": "This table doesn't have that field",
   "表上沒有這家公司的商品": "No products from that company on the table", "至少要留 2 張": "Keep at least 2 products", "已移除 {n} 張商品": "Removed {n} products",
   "找不到這家公司的同類商品": "No similar products from that company", "已經 10 張了，先移除幾張再加": "Already 10 products. Remove some first.",

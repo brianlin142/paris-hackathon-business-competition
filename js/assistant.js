@@ -269,7 +269,7 @@
     }
     if (it.type === "diff") { ctl().onlyDiff(it.on); return say(t(it.on ? "已切到只看差異" : "已顯示全部欄位"), "act"); }
     if (it.type === "projection") { if (it.on) close(); ctl().projection(it.on); if (!it.on) say(t("已結束投影"), "act"); return; }
-    if (it.type === "export") { await ctl().exportAs(it.format); return say(t(it.format === "pdf" ? "已開啟列印（PDF）" : "已匯出 Excel"), "act"); }
+    if (it.type === "export") { await ctl().exportAs(it.format); return say(t(it.format === "pdf" ? "已開啟列印（PDF）" : "已開啟 Excel 預覽"), "act"); }
     if (it.type === "focus") { const label = ctl().focus(it.key); return label ? say(t("已跳到「{n}」", { n: t(label) }), "act") : say(t("這張表沒有這個欄位"), "none"); }
     if (it.type === "workbench") { close(); R.openWorkbench({ kind: st.tab === "funds" ? "funds" : "insurance", base: st.ids[0], text: it.text }); return say(t("已打開相似商品工作台"), "act"); }
     if (it.type === "remove") {

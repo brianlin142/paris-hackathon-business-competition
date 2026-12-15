@@ -15,6 +15,10 @@
 
 ## 紀錄（新的在上）
 
+### 2026-12-15 commit 前的測試清單補上 `test_rag`、`test_decimal_rules`
+- `e6949ff` 讓 `vercel.json` 的 `includeFiles` 超過 256 字，`tools/test_rag.mjs` RG06 有擋，但 CLAUDE.md 規則 6 的清單沒有它，所以沒跑到。清單改成跟 `package.json` 的 `test` 一樣。
+- 整合時的判斷：`docs/architecture/files-root.md` 寫 `package.json`「沒有 `test` 指令」，程式其實有，以程式為準改掉。
+
 ### 2026-12-15 商品開發 AI 助手：解釋、規則清單與必修規則（F100、F101，P1-6）
 - 側欄：回話是拒絕或引用了規則時，下面列出觸發與缺資料的規則（條號、訊息、條文連結；沒核對過的在圓框 i 寫「條文還沒跟原文核對，先當提醒」）。skill 寫明 `dev_explain` 四種用法（version 2）。
 - 必修規則，每條一個 commit，`verified` 一律維持 false：R1（分母用扣掉保費費用的投資保費、未滿 15 歲不套比率表）、R16／R17（變額萬能、變額壽險有保證時也檢查）、R22（年數只算費率大於 0 的年）、R43（新 INPUTS `twd_payment_any`、`va_twd_annuity_exception`）、R45（新 INPUTS `managed_hy60_fund_pct`，舊兩鍵停用）與新規則 R54、R47（看本公司全部人身保險商品）。

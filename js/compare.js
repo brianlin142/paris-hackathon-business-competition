@@ -118,8 +118,7 @@
     v.classList.add("view-cx");
     v.innerHTML = `<div class="ph cx-ph"><h1>${t("規格定位")}</h1>
         <div class="seg seg-lg cx-tabs" role="tablist">${TABS.map(([k, l]) => `<button type="button" role="tab" data-tab="${k}" aria-selected="${st.tab === k}" aria-pressed="${st.tab === k}">${t(l)}</button>`).join("")}</div></div>
-      <section class="cx-panel" id="cxPanel"></section>
-      <div id="cxOut"></div>`;
+      <section class="cx-panel" id="cxPanel"></section>`;
     v.querySelectorAll("[data-tab]").forEach((b) => (b.onclick = () => {
       const tab = b.dataset.tab; if (tab === st.tab) return;
       if (tab === "funds") go({ tab, ids: [] });
@@ -135,7 +134,6 @@
           <div class="seg cx-fs" role="group" aria-label="${t("字體大小")}">${FS.slice(0, 3).map((k) => `<button type="button" data-fs-set="${k}" aria-pressed="${R.fontSize() === k}">${t(FS_NAME[k])}</button>`).join("")}</div>
           <button class="btn" type="button" id="cxProj">${ICON.proj}${t("投影")}</button>
           <button class="btn" type="button" id="cxExp" aria-haspopup="dialog">${ICON.down}${t("匯出")}</button>
-          ${st.tab === "ins" ? `<button class="btn" type="button" id="cxAI">${t("AI 分析")}</button>` : ""}
           <button class="btn icon-btn ghost" type="button" id="cxInfo" aria-label="${t("取位與來源")}" title="${t("取位與來源")}">${ICON.info}</button>
         </div></div>
       <div class="cx-wrap" id="cxWrap">${window.UI.loadingHTML()}</div>`;
@@ -183,7 +181,6 @@
     v.querySelector("#cxProj").onclick = () => enterProjection();
     v.querySelector("#cxExp").onclick = () => openExport();
     v.querySelector("#cxInfo").onclick = () => openInfo();
-    const ai = v.querySelector("#cxAI"); if (ai) ai.onclick = () => runAI(v, ai);
   }
 
   // ---------- 挑商品：已選的 chip（可移除）＋加入（搜尋） ----------
@@ -834,23 +831,6 @@
     window.addEventListener("afterprint", done);
     R.audit("匯出檔案", "比較表 PDF");
     setTimeout(() => { window.print(); setTimeout(done, 1000); }, 50);
-  }
-
-  // ================= AI 分析（數字由程式產生，AI 只寫結論） =================
-  async function runAI(v, btn) {
-    const T = st.table; if (!T) return;
-    const out = v.querySelector("#cxOut");
-    btn.disabled = true;
-    out.innerHTML = `<section class="card cx-ai"><span class="thinking">${t("AI 分析中…")}</span></section>`;
-    const rows = T.groups.flatMap((g) => g.rows.map((r) => `${r.label}：` + T.products.map((p) => { const c = r.cells[p.id]; return `[${p.id}] ${c.display}${c.source.kind === "mock" || c.source.kind === "assumption" ? `（${c.source.kind_label}）` : ""}`; }).join("｜")));
-    const prompt = `${R.SYS}\n\n下面是程式產生的比較表（${T.products.length} 張同類商品；標「模擬」「假設」的不是真實資料，不能當事實引用）。請寫給法巴商品開發團隊看（Markdown，300 字內）：\n## 一句話結論\n## 法巴的優勢與劣勢\n## 建議（3 點，具體到欄位）\n每個事實後附商品編號，例如 [${T.products[0].id}]。不要自己算或改數字，條款未載明的不要推測。\n\n商品：\n${T.products.map((p) => `[${p.id}] ${p.company_name}｜${p.full_name}${p.is_self ? "（法巴）" : ""}`).join("\n")}\n\n比較表：\n${rows.join("\n")}`;
-    try {
-      const res = await R.AI.run({ feature: "D2 比較分析", prompt, cache: false,
-        demo: t("示範模式：目前沒有連上 AI。登入團隊密碼後，這裡會產生 AI 比較分析。"),
-        onText: ({ text }) => (out.innerHTML = `<section class="card cx-ai"><div class="md">${R.md(text)}</div></section>`) });
-      out.innerHTML = `<section class="card cx-ai"><div class="md">${R.md(res.text)}</div>${R.aiMeta(res)}</section>`;
-    } catch (e) { out.innerHTML = `<div class="callout crit">${esc(e.message || String(e))}</div>`; }
-    btn.disabled = false;
   }
 
   // ================= 商品開發分頁：規格定位（js/position.js，F90） =================

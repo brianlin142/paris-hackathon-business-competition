@@ -1414,7 +1414,6 @@ html[data-fs="l"] .cx { --cx-fs: 16px; }
 .tip:has(.tip-r) { max-width: min(480px, calc(100vw - 24px)); }
 .tip-r { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.2fr) 4em; gap: 12px; }
 .tip-r span:last-child { text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; }
-.cx-ai .md { font-size: 15px; }
 
 /* 相似商品工作台（F72，js/workbench.js） */
 .modal.wb { width: min(1120px, calc(100% - 48px)); height: min(760px, calc(100% - 48px)); border-radius: 16px; overflow: hidden; }
@@ -1472,7 +1471,7 @@ html[data-fs="l"] .cx { --cx-fs: 16px; }
 }
 
 /* 投影模式（F63）：只留比較表 */
-html.projecting .mainbar, html.projecting .cx-ph, html.projecting .cx-pick, html.projecting .cx-bar, html.projecting #cxOut, html.projecting .site-foot, html.projecting .tour, html.projecting .asst-fab { display: none !important; }
+html.projecting .mainbar, html.projecting .cx-ph, html.projecting .cx-pick, html.projecting .cx-bar, html.projecting .site-foot, html.projecting .tour, html.projecting .asst-fab { display: none !important; }
 /* 四邊留白；底下多留一點放「結束投影」，不蓋住表格 */
 html.projecting { --pj-x: clamp(16px, 3.2vw, 64px); --pj-t: clamp(16px, 4.4vh, 56px); --pj-b: 84px; }
 html.projecting .view { padding: var(--pj-t) var(--pj-x) var(--pj-b); max-width: none; zoom: 1 !important; }

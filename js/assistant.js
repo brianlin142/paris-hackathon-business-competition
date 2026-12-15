@@ -217,6 +217,20 @@
     box.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.stopPropagation(); close(); } });
     draw();
   }
+  // 切換中英文：對話框是登入後一直留著的（不在 #view 裡，頁面重畫不會重畫它），所以自己把標題、提示字、按鈕名稱、範例換成新的語言
+  function relabel() {
+    if (!box) return;
+    const name = t("小助手"), fab = doc.getElementById("asstFab");
+    fab.setAttribute("aria-label", name + "（⌘K）"); fab.title = name + "（⌘K）";
+    box.setAttribute("aria-label", name); box.querySelector(".asst-h b").textContent = name;
+    doc.getElementById("asstX").setAttribute("aria-label", t("關閉"));
+    const inp = doc.getElementById("asstIn"); inp.placeholder = t("AI 可能會出錯，請查核重要資訊。"); inp.setAttribute("aria-label", t("指令"));
+    const mic = doc.getElementById("asstMic"); if (mic) mic.setAttribute("aria-label", t("用講的"));
+    box.querySelector(".asst-go").setAttribute("aria-label", t("送出"));
+    setSize(big);
+    draw();
+  }
+  root.addEventListener("langchange", relabel);
 
   function draw() {
     const el = doc.getElementById("asstLog"); if (!el) return;

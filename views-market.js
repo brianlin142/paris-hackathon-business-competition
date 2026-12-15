@@ -40,7 +40,7 @@
       rd ? T("{m} 美元利變宣告利率中位數 {v}%（{n} 張）。", { m: D.RATES_REAL.latest, v: fmtMetric(rd.med, "declared_rate", { company: c.id, unit: "" }), n: rd.n }) : "",
       c.k7191 ? T("{p} 保費收入變動率 {g}%（第 {r}／{n} 名）。", { p: c.k7191.period, g: fmtSignedMetric(c.k7191.growth, "kpi_rate", { company: c.id, unit: "" }), r: c.k7191.rank, n: c.k7191.n }) : ""].filter(Boolean).join(window.I18N.lang === "en" ? " " : "");
   };
-  const srcLink = (name, url) => `${esc(name)}${url ? ` <a href="${esc(url)}" target="_blank" rel="noopener noreferrer">↗</a>` : ""}`;
+  const srcLink = (name, url) => `${esc(window.I18N.d(name))}${url ? ` <a href="${esc(url)}" target="_blank" rel="noopener noreferrer">↗</a>` : ""}`;
   const upd = (s) => (s && s.fetched_at ? s.fetched_at.slice(0, 10) : "—");
   const yi = (v) => R.fmt(v, 0); // 億元
   const sgn = (v, d = 1) => `${v > 0 ? "+" : ""}${R.fmt(v, d)}`;
@@ -104,8 +104,8 @@
     if (X) {
       const mo = +X.latest.slice(5);
       const medMin = Math.min(...X.dist.map((d) => d.med)), medMax = Math.max(...X.dist.map((d) => d.med));
-      out.push({ id: "rates", title: "美元利變宣告利率", big: fmtMetric(X.market.med, "declared_rate", { mode: "unified" }), sub: `${mo} 月市場中位數（${X.market.n} 張）；各公司中位數 ${fmtMetric(medMin, "declared_rate", { mode: "unified", unit: "" })}–${fmtMetric(medMax, "declared_rate", { mode: "unified" })}`, chartTitle: `${mo} 月宣告利率（各公司中位數）與趨勢`,
-        note: R.rateSummary ? R.rateSummary() : "", src: `${X.companies.map((c) => esc(c.name)).join("、")}官網公告（看各公司的分布，趨勢線只用 7 個月都有公告的商品）`, upd: X.latest,
+      out.push({ id: "rates", title: "美元利變宣告利率", big: fmtMetric(X.market.med, "declared_rate", { mode: "unified" }), sub: `${mo} 月市場中位數（${X.market.n} 張）；各公司中位數 ${fmtMetric(medMin, "declared_rate", { mode: "unified", unit: "" })}–${fmtMetric(medMax, "declared_rate", { mode: "unified" })}`, chartTitle: T("{m} 月宣告利率（各公司中位數）與趨勢", { m: mo, ym: X.latest }),
+        note: R.rateSummary ? R.rateSummary() : "", src: esc(T("{c}官網公告（看各公司的分布，趨勢線只用 7 個月都有公告的商品）", { c: X.companies.map((c) => window.I18N.d(c.name)).join(SEP()) })), upd: X.latest,
         draw: (el) => {
           el.innerHTML = `<div id="rateD"></div><h2 class="sec-h sec-h2">${T("各公司中位數趨勢")}</h2><div id="rateC"></div>`;
           R.barsRef(el.querySelector("#rateD"), X.dist.slice().sort((a, b) => b.med - a.med).map((d) => ({ label: R.coName(d.co), value: d.med })), { fmt: (x) => fmtMetric(x, "declared_rate", { mode: "unified" }), min: 0, ref: X.market.med, refLabel: T("市場中位數 {v}%", { v: fmtMetric(X.market.med, "declared_rate", { mode: "unified", unit: "" }) }) });
@@ -120,8 +120,8 @@
     const me0 = mech.find((m) => m.self);
     if (me0) {
       const freeTop = mech.slice().sort((a, b) => b.free / b.n - a.free / a.n)[0], pc = (n, d) => `<td class="num">${pctOf(n, d)}%</td>`;
-      out.push({ id: "mech", title: "投資型條款機制", big: `${pctOf(me0.free, me0.n)}% 免前置費用`, sub: `法巴 ${me0.n} 張投資型商品中 ${me0.free} 張免收；各公司提解、停利、加值給付比例`, chartTitle: "投資型商品條款機制（各公司）",
-        note: T("法巴 {n} 張投資型商品中 {f} 張條款載明免收前置費用（{fp}%），{d} 張有提解／撥回機制；免收前置費用比例最高的是{top}（{tp}%）。", { n: me0.n, f: me0.free, fp: pctOf(me0.free, me0.n), d: me0.dist, top: R.coName(freeTop.co), tp: pctOf(freeTop.free, freeTop.n) }), src: "各公司官網投資型商品條款", upd: R.REAL.meta.snapshot_at.slice(0, 10),
+      out.push({ id: "mech", title: "投資型條款機制", big: T("{p}% 免前置費用", { p: pctOf(me0.free, me0.n) }), sub: `法巴 ${me0.n} 張投資型商品中 ${me0.free} 張免收；各公司提解、停利、加值給付比例`, chartTitle: "投資型商品條款機制（各公司）",
+        note: T("法巴 {n} 張投資型商品中 {f} 張條款載明免收前置費用（{fp}%），{d} 張有提解／撥回機制；免收前置費用比例最高的是{top}（{tp}%）。", { n: me0.n, f: me0.free, fp: pctOf(me0.free, me0.n), d: me0.dist, top: R.coName(freeTop.co), tp: pctOf(freeTop.free, freeTop.n) }), src: esc(T("各公司官網投資型商品條款")), upd: R.REAL.meta.snapshot_at.slice(0, 10),
         draw: (el) => {
           el.innerHTML = `<div class="tw tw-plain"><table class="t t-lg mech-t"><thead><tr><th>${T("公司")}</th><th class="num">${T("商品數")}</th><th class="num">${T("免收前置費用")}</th><th class="num">${T("提解／撥回")}</th><th class="num">${T("停利機制")}</th><th class="num">${T("加值給付")}</th><th class="num">${T("前置費用中位數")}</th><th class="num">${T("解約費用上限中位數")}</th></tr></thead><tbody>${mech.map((m) => `<tr class="click ${m.self ? "self" : ""}" data-mco="${m.co}"><td>${esc(R.coName(m.co))}</td><td class="num">${R.count(m.n, "product")}</td>${pc(m.free, m.n)}${pc(m.dist, m.n)}${pc(m.stop, m.n)}${pc(m.bonus, m.n)}<td class="num">${fmtMetric(m.front, "front_fee", { mode: "unified" })}</td><td class="num">${fmtMetric(m.surr, "surrender_rate", { mode: "unified" })}</td></tr>`).join("")}</tbody></table></div>`;
           el.querySelectorAll("[data-mco]").forEach((tr) => (tr.onclick = () => { R.productFilter({ company: tr.dataset.mco, line: "investment" }); R.go("products"); })); // 點公司：到商品資料庫看該公司的投資型商品
@@ -243,6 +243,8 @@
     const end = list.map((s) => s.monthly[s.monthly.length - 1][0]).sort()[0];
     return [...new Set(list.flatMap((s) => s.monthly.map((x) => x[0])))].filter((m) => m <= end).sort();
   };
+  // 圖例的地名：「台灣」在字典裡是公司（台灣人壽），這裡指國家，英文要寫 Taiwan
+  const place = (s) => (window.I18N.lang === "en" && s === "台灣" ? "Taiwan" : T(s));
   const COLORS = ["var(--s1)", "var(--s2)", "var(--s3)", "var(--s4)", "var(--s5)", "var(--s7)"];
   function moreMacro(mc) {
     const S = mc.series, out = [];
@@ -250,7 +252,7 @@
     const one = (id, group, sid, title, dec, unit = "") => {
       const s = S[sid]; if (!s) return;
       const f = (v) => `${fmtN(v, dec)}${unit}`;
-      out.push({ id, group, title, big: f(s.latest[1]), chartTitle: `${T(s.name)}（${T("月底")}）`,
+      out.push({ id, group, title, big: f(s.latest[1]), chartTitle: T("{n}（月底）", { n: T(s.name) }),
         note: T("{n} {v}（{d}），一個月前 {a}，一年前 {b}。", { n: T(s.name), v: f(s.latest[1]), d: s.latest[0], a: s.m1 ? f(s.m1[1]) : "—", b: s.y1 ? f(s.y1[1]) : "—" }), ...SHORT_SRC(s),
         months: s.monthly.map((x) => x[0]),
         draw: zoomLine((ms) => ({ labels: ms.map(ymFull), series: [{ name: T(s.name), values: valsAt(s.monthly, ms), color: "var(--s1)", strong: true }], yFmt: (x) => fmtN(x, dec), area: true, aria: s.name })),
@@ -260,17 +262,17 @@
     const many = (id, group, title, list, chartTitle, { dec = 2, sign = true } = {}) => {
       const ss = list.map(([sid, short]) => S[sid] && { s: S[sid], short }).filter(Boolean); if (!ss.length) return;
       const months = monthsAll(ss.map((x) => x.s)), f = (v) => pct(v, dec, sign);
-      out.push({ id, group, title, big: `${T(ss[0].short)} ${f(ss[0].s.latest[1])}`, chartTitle,
+      out.push({ id, group, title, big: `${place(ss[0].short)} ${f(ss[0].s.latest[1])}`, chartTitle,
         note: ss.map((x) => T("{n} {v}（{d}）", { n: T(x.s.name), v: f(x.s.latest[1]), d: x.s.latest[0].slice(0, 7) })).join(SEP()) + (window.I18N.lang === "en" ? "." : "。"),
         src: [...new Map(ss.map((x) => [x.s.source, srcLink(x.s.source, x.s.page)])).values()].join(SEP()),   upd: ss.map((x) => x.s.latest[0]).sort().pop(),   // src：同一個來源只列一次
-        months, draw: zoomLine((ms) => ({ labels: ms.map(ymFull), series: ss.map((x, i) => ({ name: T(x.s.name), short: T(x.short), values: valsAt(x.s.monthly, ms), color: COLORS[i], strong: i === 0 })), unit: "%", yFmt: (x) => x.toFixed(dec), aria: title })),
+        months, draw: zoomLine((ms) => ({ labels: ms.map(ymFull), series: ss.map((x, i) => ({ name: T(x.s.name), short: place(x.short), values: valsAt(x.s.monthly, ms), color: COLORS[i], strong: i === 0 })), unit: "%", yFmt: (x) => x.toFixed(dec), aria: title })),
         sheets: () => [{ name: title.slice(0, 28), rows: [[T("月份"), ...ss.map((x) => `${x.s.name}%`)], ...months.map((m) => [m, ...ss.map((x) => valsAt(x.s.monthly, [m])[0] ?? "")])] }] });
     };
     // 公債殖利率
     const cv = mc.curve;
     if (cv) {
       const P = cv.points, y10 = P.find((p) => p.y === 10), y2 = P.find((p) => p.y === 2), lab = P.map((p) => T("{y} 年", { y: p.y }));
-      out.push({ id: "curve", group: "yields", title: "美國公債殖利率曲線", big: `10 ${T("年")} ${y10.now.toFixed(2)}%`, chartTitle: T("美國公債殖利率曲線（1–30 年，{d}）", { d: cv.date }),
+      out.push({ id: "curve", group: "yields", title: "美國公債殖利率曲線", big: T("10 年 {v}%", { v: y10.now.toFixed(2) }), chartTitle: T("美國公債殖利率曲線（1–30 年，{d}）", { d: cv.date }),
         note: T("1 年 {a}%、10 年 {b}%、30 年 {c}%；10 年減 2 年利差 {s} 個百分點（一年前 {p}）。", { a: P[0].now.toFixed(2), b: y10.now.toFixed(2), c: P[P.length - 1].now.toFixed(2), s: (y10.now - y2.now).toFixed(2), p: (y10.y1 - y2.y1).toFixed(2) }),
         src: srcLink(S.ust10.source, "https://fred.stlouisfed.org/series/DGS10"), upd: cv.date,
         draw: (el) => R.lineChart(el, { labels: lab, series: [{ name: T("現在"), values: P.map((p) => p.now), color: "var(--s1)", strong: true }, { name: T("一個月前"), values: P.map((p) => p.m1), color: "var(--s3)", dash: true }, { name: T("一年前"), values: P.map((p) => p.y1), color: "var(--s2)" }], unit: "%", yFmt: (x) => x.toFixed(2), width: 1000, height: 380, big: true, aria: "殖利率曲線" }),

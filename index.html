@@ -1508,7 +1508,7 @@ body:has(#cxFx:not(:empty)) { overflow: hidden; }
 }
 
 /* 投影模式（F63）：只留比較表 */
-html.projecting .mainbar, html.projecting .cx-ph, html.projecting .cx-pick, html.projecting .cx-bar, html.projecting .site-foot, html.projecting .tour, html.projecting .asst-fab { display: none !important; }
+html.projecting .mainbar, html.projecting .cx-ph, html.projecting .cx-pick, html.projecting .cx-bar, html.projecting .site-foot, html.projecting .tour { display: none !important; }
 /* 四邊留白；底下多留一點放「結束投影」，不蓋住表格 */
 html.projecting { --pj-x: clamp(16px, 3.2vw, 64px); --pj-t: clamp(16px, 4.4vh, 56px); --pj-b: 84px; }
 html.projecting .view { padding: var(--pj-t) var(--pj-x) var(--pj-b); max-width: none; zoom: 1 !important; }
@@ -1518,7 +1518,10 @@ html.projecting .cx { --rmax: 400px; --cw: 300px; --cx-fs: 30px; max-height: cal
 html.projecting .cx-t :is(th, td) { padding-left: 24px; padding-right: 24px; }
 html.projecting .cx-t .cx-yr th { padding-left: 56px; }
 html.projecting .cx-g th span { left: 24px; }
-html.projecting .cx-proj-x { right: var(--pj-x); bottom: 20px; }
+html.projecting .cx-proj-x { right: calc(var(--pj-x) + 64px); bottom: 23px; }
+/* 投影時也能叫出小助手（使用者 2026-12-15）：按鈕在「結束投影」右邊；對話框打開時蓋在「結束投影」上面 */
+html.projecting .asst-fab, html.projecting .asst { right: var(--pj-x); bottom: 20px; }
+html.projecting .asst { z-index: 71; }
 html.projecting .cx-t.dense { --cw: 260px; }
 html.projecting .cx-tag { font-size: 18px; }
 .cx-proj-x { position: fixed; right: 24px; bottom: 24px; z-index: 70; display: inline-flex; align-items: center; gap: 8px; font-size: 16px; padding: 11px 18px; border-radius: 999px; background: var(--surface); border: 1px solid var(--line-strong); box-shadow: 0 8px 24px rgba(0,0,0,.28); }
@@ -1601,7 +1604,7 @@ html.projecting .cx-tag { font-size: 18px; }
 .asst-mic:hover { border-color: var(--accent); color: var(--accent); }
 .asst-mic.on { background: color-mix(in srgb, var(--crit-ink) 16%, var(--surface)); border-color: var(--crit-ink); color: var(--crit-ink); animation: asstPulse 1.4s infinite; }
 @keyframes asstPulse { 0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--crit-ink) 35%, transparent); } 50% { box-shadow: 0 0 0 6px transparent; } }
-html.projecting .asst, html.print-cx .asst, html.print-cx .asst-fab { display: none !important; }
+html.print-cx .asst, html.print-cx .asst-fab { display: none !important; }
 @media print { .asst, .asst-fab { display: none !important; } }
 @media (max-width: 560px) { .asst { right: 16px; bottom: 16px; } .asst-fab { right: 16px; bottom: 16px; } }
 </style>

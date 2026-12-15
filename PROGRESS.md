@@ -15,6 +15,11 @@
 
 ## 紀錄（新的在上）
 
+### 2026-12-15 投影時也能開小助手（F63、F66）
+- 使用者要求：投影的時候小助手也要能開。原本 `html.projecting` 把 `.asst-fab`、`.asst` 都藏起來。
+- `index.html`：投影時不再藏小助手；按鈕放在「結束投影」右邊（「結束投影」往左移），對話框打開時蓋在「結束投影」上面（z-index 71）。對話框開著時 Esc 只關對話框（`js/assistant.js` 原本就 stopPropagation），再按一次才結束投影。
+- 驗證：無頭瀏覽器投影中點按鈕、⌘K 都打得開；說「只看差異」照做且仍在投影；兩個按鈕不重疊。
+
 ### 2026-12-15 成本分析的 Word 檔轉成 PDF：P688、P707、P792、P794–P796（F114）
 - 使用者同意後用 Homebrew 裝 LibreOffice，6 份「保險商品成本分析」Word 檔轉成 PDF，放進 `data/clauses/insinfo/{編號}-cost.pdf`；比值、回本年度、第 1 年損耗改成指到 PDF、可以標亮，`tools/test_compare.mjs` CP28 的 `WORD_COST` 清空。
 - 順便更正：P792 的繳費年期原本是「躉繳／20 年」，其實只有躉繳（DM 第 5 頁、條款第 1 頁）。`tools/fields_trad.mjs` `costTables()` 把成本分析表頭「保單年度 1 2 3 4 5 10 15 20 男性」的 20 當成年期；改掉後全部 105 份成本分析只有 P792 的年期變了。

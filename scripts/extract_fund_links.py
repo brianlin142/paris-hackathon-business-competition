@@ -16,15 +16,16 @@
 用法：python3 scripts/extract_fund_links.py [--only P400,P436] [--co cardif] [--check]
   --check：只印抽到的數量，不寫檔。
 """
-import argparse, hashlib, html, json, re, sqlite3, subprocess, sys
+import argparse, hashlib, html, importlib, json, re, sqlite3, subprocess, sys
 from collections import Counter, defaultdict
 from datetime import date
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 DB = ROOT / "data/prospectus/prospectus.db"
 OUT = ROOT / "data/fund-links.json"
-COMPANIES = ["cardif"]          # 第一階段只有法巴（README 第 8 節待決定 3）
+COMPANIES = ["cardif", "cathay", "fubon", "kgi", "taiwanlife"]   # 有說明書的五家；法巴的版面在這個檔，其他家各一個 scripts/fund_links_<公司>.py
 
 CUR = "美元|新臺幣|新台幣|歐元|澳幣|南非幣|人民幣|日圓|日幣|英鎊|加幣|紐幣|港幣|瑞士法郎|新加坡幣"
 CUR_RE = re.compile(rf"^(?:{CUR})$")
@@ -170,12 +171,13 @@ def parse_table(ws, labels, top, bottom, page):
     anchors = [(g[0][0], sum(w[1] for w in g) / len(g), g[-1][2], g[-1][3], join(g).replace(" ", "")) for g in groups if CUR_RE.match(join(g).replace(" ", ""))]
     # 牆：比 100pt 寬、而且從幣別欄左邊開始的字（表格下面的說明文字、下一張表），列不跨過去
     walls = sorted(w[1] for w in ws if w[2] - w[0] > 120 and w[0] < lo)
-    rows = []
+    rows, first_y0 = [], None
     for i, a in enumerate(anchors):
         # 第一列、最後一列沒有鄰居：用跟鄰居一樣的半高，最多 28pt（續頁頂端常有上一頁那一列折過來的字）
         y0 = (anchors[i - 1][1] + a[1]) / 2 if i else a[1] - min((anchors[1][1] - a[1]) / 2 if len(anchors) > 1 else 28, 28)
         y1 = (a[1] + anchors[i + 1][1]) / 2 if i + 1 < len(anchors) else a[1] + min((a[1] - anchors[i - 1][1]) / 2 if i else 28, 28)
         y0, y1 = max(y0, top, *[y + 1 for y in walls if y < a[1] - 2]), min(y1, bottom, *[y - 1 for y in walls if y > a[1] + 2])
+        if first_y0 is None: first_y0 = y0
         cells = defaultdict(list)
         for w in ws:
             if not (y0 <= w[1] < y1): continue
@@ -194,7 +196,20 @@ def parse_table(ws, labels, top, bottom, page):
         l = r.pop("_cells").get("name", [])
         r["name"] = join([w for w in l if x0 is None or w[0] < x0])
         if x0 is not None and any(w[0] >= x0 for w in l): r["name_note"] = join([w for w in l if w[0] >= x0])
+    # 續頁頂端、第一列上面的字：上一頁最後一列折過來的（名稱「…發展基」＋「金…」、地區「全球(投」＋「資海外)」）。呼叫的人決定要不要接
+    if rows and first_y0 is not None:
+        top_wall = max([y + 1 for y in walls if y < first_y0] + [top])
+        cw = defaultdict(list)
+        for w in ws:
+            if top_wall <= w[1] < first_y0 and w[2] - w[0] <= 100:
+                k = keys[sum(1 for b in bounds if (w[0] + w[2]) / 2 >= b)]
+                if k == "name" and x0 is not None and w[0] >= x0: continue
+                cw[k].append(w)
+        rows[0]["_carry"] = {k: join(l) for k, l in cw.items() if k in CARRY and join(l)}
     return rows
+
+
+CARRY = ("name", "region", "kind", "manager", "fee_mgmt", "fee_custody", "fee_trust", "fee_acct", "fee_buy", "fee_redeem")
 
 
 def acct_key(name):
@@ -223,7 +238,7 @@ def date_in(ws):
         d = asof("日期截至" + "".join(v[4] for v in right))
         if d: return d
     return None
-NOTE_RE = re.compile(r"\s*[(（][^()（）]*(?:配息|本金|撥回|投資等級|高風險|收益平準金)[^()（）]*[)）]\s*")
+NOTE_RE = re.compile(r"\s*[(（][^()（）]*(?:配息來源|本金|撥回|投資等級|高風險|收益平準金)[^()（）]*[)）]\s*")   # 「(月配息)」是級別名稱，不是說明
 def fund_name(s, code):
     """名稱：拿掉括號說明（配息來源可能為本金…）；代號折進名稱的（投資帳DMA124戶）拿出來"""
     s = (clean(s) or "").replace("＊", "").replace("*", "")
@@ -266,10 +281,10 @@ def parse_doc(pdf, first, last, db_pages):
             if d: sec_asof = d
             hdr = sorted([w for w in part if re.search(r"幣別$", w[4]) and w[2] - w[0] < 60], key=lambda w: w[1])
             spans = []
-            if tmpl and (not hdr or hdr[0][1] - y0 > 40): spans.append((tmpl["labels"], y0, hdr[0][1] - 34 if hdr else y1))
+            if tmpl and (not hdr or hdr[0][1] - y0 > 40): spans.append((tmpl["labels"], y0, hdr[0][1] - 34 if hdr else y1, j == 0))
             for k, h in enumerate(hdr):
                 labels, hb = header_of(part, h[1])
-                spans.append((labels, hb + 1, (hdr[k + 1][1] - 34) if k + 1 < len(hdr) else y1))
+                spans.append((labels, hb + 1, (hdr[k + 1][1] - 34) if k + 1 < len(hdr) else y1, False))
             events = []   # 依 y 排：介紹的小標、介紹表的列、RR 字（投資帳戶的風險等級在它的介紹表下面那張表，對到上一張介紹表的代號）
             if sec == "managed":
                 for y, t in lines_of(part):
@@ -277,12 +292,18 @@ def parse_doc(pdf, first, last, db_pages):
                     closed = re.search(r"本標的於.*?不提供新契約連結", t.replace(" ", ""))
                     if m: events.append((y, "head", (m.group(1), closed.group(0) if closed else None, [])))
                     elif "NAV" in t and re.search(r"每單位資產提減\(撥回\)(?:金額|年率)", t): events.append((y, "tier", re.sub(r"\s+", "", t)))
-            for labels, top, bottom in spans:
+            for labels, top, bottom, cont in spans:
                 keys = {k for k, _ in labels}
                 if "cur" not in keys or "name" not in keys: continue
                 tmpl = {"labels": labels}
                 kind = "intro" if "code" in keys else sec
                 for r in parse_table(part, labels, top, bottom, pg):
+                    carry = r.pop("_carry", None)
+                    if cont and carry and kind != "intro" and funds and funds[-1]["page"] == pg - 1 and funds[-1]["_type"] == sec:
+                        prev = funds[-1]   # 續頁（沒有表頭）頂端：接到上一頁最後一列
+                        for k, v in carry.items():
+                            o = prev.get(k) or ""
+                            prev[k] = o + (" " if o and re.match(r"[A-Za-z0-9&(]", v) and re.match(r"[A-Za-z0-9.,)%]", o[-1]) else "") + v
                     if not r.get("name"): continue
                     r["_as_of"] = sec_asof
                     if kind == "intro":
@@ -321,7 +342,24 @@ def parse_doc(pdf, first, last, db_pages):
             r["page"], r["page_fees"] = (m or x)["page"], x["page"]
             out.append(r)
     payout = payout_rules(db_pages)
-    return [f for f in (to_fund(r, risk_of, payout) for r in out) if f["name"]]
+    fs = [f for f in (to_fund(r, risk_of, payout) for r in out) if f["name"]]
+    fix_regions(fs)
+    return fs
+
+
+SUFFIX = "(投資海外)"
+def fix_regions(fs):
+    """投資區域：旁邊的說明小欄（配息來源可能為本金…）擠進來的、或「(投資海外)」折行沒接到的，用同一份說明書乾淨的區域修；修不了的不填（不猜）"""
+    ok = {f["region"] for f in fs if f["region"] and not re.search(r"本金|配息|撥回|投資等級", f["region"]) and f["region"].count("(") == f["region"].count(")")}
+    for f in fs:
+        r = f["region"]
+        if not r or r in ok: continue
+        if re.search(r"本金|配息|撥回|投資等級", r):
+            hit = sorted((x for x in ok if x in r), key=len)
+            f["region"] = hit[-1] if hit else None
+        else:
+            cut = next((i for i in range(1, len(SUFFIX)) if r.endswith(SUFFIX[:i])), None)   # 「全球(投」：只補「(投資海外)」這幾個字
+            if cut and r[:-cut] + SUFFIX in ok: f["region"] = r[:-cut] + SUFFIX
 
 
 def payout_rules(db_pages):
@@ -396,7 +434,8 @@ BRAND = {"中信": ["中國信託", "中信"], "富盛": ["高盛", "富盛"], "
 
 
 def rebate_for(f, table):
-    hay = f"{f['name']} {f.get('manager') or ''}"
+    if f["type"] == "money": return None   # 貨幣帳戶是保險公司自己的帳戶，沒有通路報酬
+    hay = re.sub(r"法商法國巴黎人壽保險股份有限公司台灣分公司|法國巴黎人壽", "", f"{f['name']} {f.get('manager') or ''}")   # 保險公司自己的名字不算投資機構（不然「法巴」會對到每個投資帳戶）
     hits = []
     for r in table:
         short = re.sub(r"(證券投資信託股份有限公司|證券投資顧問股份有限公司|資產管理股份有限公司|投信|投顧)$", "", r["inst"])
@@ -426,7 +465,14 @@ def main():
         if sha not in cache:
             db_pages = dict(con.execute("select page, text from pages where sha256 = ?", (sha,)).fetchall())
             first = min([p for p, t in db_pages.items() if "投資標的揭露" in t and "【" in t] or [0])
-            if not first or not path or not (ROOT / path).exists():
+            if co != "cardif":   # 其他家的版面各自一個模組：parse(pdf, db_pages, npages) → {funds, rebates}
+                try:
+                    mod = importlib.import_module(f"fund_links_{co}")
+                    data = mod.parse(ROOT / path, db_pages, npages) if path and (ROOT / path).exists() else None
+                    cache[sha] = (data, None if data and data["funds"] else "本機沒有 PDF" if not data else "表格抽不到")
+                except subprocess.CalledProcessError:
+                    cache[sha] = (None, "pdftotext 失敗")
+            elif not first or not path or not (ROOT / path).exists():
                 cache[sha] = (None, "沒有【投資標的揭露】" if not first else "本機沒有 PDF")
             else:
                 try:

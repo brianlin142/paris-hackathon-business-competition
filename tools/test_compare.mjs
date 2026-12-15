@@ -1029,5 +1029,32 @@ else {
   check("CP34 不放模擬：SHOW_FUNDS 是 false，tab=funds 的舊網址回到保險商品表，挑商品清單沒有模擬標的", /const SHOW_FUNDS = false;/.test(cjs) && /q\("tab"\) !== "funds" \|\| SHOW_FUNDS\) \? q\("tab"\) : "ins"/.test(cjs) && /funds: \[\],/.test(api) && !/C\.FUNDS/.test(api));
 }
 
+// ---------- CP37 投資標的補齊（F120：貨幣帳戶的列、跨頁的列接起來、投資標的區塊可以收合） ----------
+{
+  const FL = JSON.parse(readFileSync(resolve(ROOT, "data/fund-links.json"), "utf8")), pool = FL._funds;
+  const docs = { prospectus: JSON.parse(readFileSync(resolve(ROOT, "data/prospectus/prospectus.json"), "utf8")), fields: JSON.parse(readFileSync(resolve(ROOT, "data/compare-fields.json"), "utf8")), funds: FL };
+  const L = CC.policyFunds(X.products, "P485", { docs }), money = L.funds.filter((f) => f.type === "money").map((f) => f.id);
+  const mt = CC.buildPolicyFunds(X.products, "P485", money.slice(0, 3), { docs }), keys = mt.groups.flatMap((g) => g.rows.map((r) => r.key)), mc = (k) => mt.products.map((p) => mt.groups.flatMap((g) => g.rows).find((r) => r.key === k).cells[p.id]);
+  check("CP37 只比貨幣帳戶：只有說明書印的列（類型、幣別、管理機構、投資內容），沒有整排「條款未載明」", keys.join() === "type,currency,manager,content" && mc("content").every((c) => /計息利率計息/.test(c.display) && !c.missing) && mc("currency").map((c) => c.display).join() === "USD,EUR,GBP", keys.join());
+  const mix = CC.buildPolicyFunds(X.products, "P485", [money[0], L.funds.find((f) => f.type === "managed").id], { docs }), mr = (k) => mix.groups.flatMap((g) => g.rows).find((r) => r.key === k);
+  check("CP37 貨幣帳戶跟全委帳戶一起比：貨幣帳戶的風險、費用、報酬、通路報酬寫「不適用」，全委帳戶照常", ["risk", "fee_mgmt", "ret_y1", "rebate"].every((k) => mr(k).cells[mix.products[0].id].na) && mr("risk").cells[mix.products[1].id].display === "RR3" && mr("content").cells[mix.products[1].id].na);
+  const all = Object.values(pool);
+  check("CP37 抽取：投資區域沒有混進說明小欄（配息來源、撥回機制）；貨幣帳戶沒有通路報酬", !all.some((f) => /本金|撥回|配息/.test(f.region || "")) && all.filter((f) => f.type === "money").every((f) => !f.rebate_text));
+  const p417 = FL.P417.funds.map((r) => pool[r[0]]), sus = p417.find((f) => /^安聯全球永續發展基金/.test(f.name));
+  check("CP37 抽取：一列跨兩頁的接起來（P417 安聯全球永續發展基金：名稱、區域、管理機構完整）；級別名稱「(月配息)」保留", sus && /\(月配息\)-美元$/.test(sus.name) && sus.region === "全球(投資海外)" && sus.manager === "Allianz Global Investors GmbH", sus && JSON.stringify([sus.name, sus.region, sus.manager]));
+  const managed = Object.keys(FL).filter((k) => /^P/.test(k)).flatMap((k) => FL[k].funds.map((r) => pool[r[0]])).filter((f) => f.type === "managed" && /委託(.+?)運用操作/.test(f.name));
+  check("CP37 抽取：全委帳戶的通路報酬對到代操的投信（不是保險公司自己的名字）", managed.length && managed.filter((f) => f.rebate_text).length / managed.length > 0.8);
+  const inv = X.products.filter((p) => p.line === "inv"), has = (co) => inv.filter((p) => p.co === co && FL[p.id]).length;
+  check("CP37 五家都有標的資料：有說明書的投資型幾乎都抽到（法巴 125、國泰 48、富邦 20、凱基 38、台灣人壽 19 張以上）", has("cathay") >= 48 && has("fubon") >= 20 && has("kgi") >= 38 && has("taiwanlife") >= 19 && has("cardif") >= 125, ["cardif", "cathay", "fubon", "kgi", "taiwanlife"].map(has).join());
+  const one = (pid, re) => FL[pid].funds.map((r) => pool[r[0]]).find((f) => re.test(f.name)) || {};
+  const s1 = one("P781", /^摩根多重收益基金$/), s2 = one("P580", /好順利.*N1/), s3 = one("P596", /^摩根太平洋證券基金$/), s4 = one("P652", /^PIMCO 全球投資級別債券基金-E 級類別/);
+  check("CP37 其他公司照抄說明書（國泰 P781、富邦 P580、凱基 P596、台灣人壽 P652 各一檔）",
+    s1.type === "fund" && s1.risk === 3 && s1.ret.y1 === 12.62 && s1.fees.mgmt === "1.25%" && s2.type === "managed" && s2.fees.trust === "不多於0.5%" && s2.ret.y1 === 8.5 && s2.payout.has
+    && s3.risk === 5 && s3.ret.y3 === 67.49 && s4.ret.y1 === 5.81 && s4.fees.mgmt === "單一行政管理費1.39%", JSON.stringify([s1.ret, s2.fees, s3.ret, s4.fees]));
+  check("CP37 國泰的貨幣市場型基金算共同基金（有費用、績效），不是保險公司的貨幣帳戶", inv.filter((p) => p.co === "cathay" && FL[p.id]).every((p) => FL[p.id].funds.every((r) => pool[r[0]].type !== "money")) && Object.values(pool).some((f) => f.type === "fund" && /貨幣市場/.test(f.kind || "")));
+  const cjs = readFileSync(resolve(ROOT, "js/compare.js"), "utf8");
+  check("CP37 投資標的區塊可以收合：組名是展開按鈕，預設收起來，列印時全部展開；小助手跳到這區的列會先展開", /const SEC = \(g\) => "_sec:" \+ g\.id/.test(cjs) && /const open = !!\(st\.print \|\| st\.open\[SEC\(g\)\]\)/.test(cjs) && /data-open="\$\{SEC\(g\)\}" aria-expanded/.test(cjs) && /g && g\.section && SEC\(g\)/.test(cjs));
+}
+
 console.log(`\n${pass} 通過，${bad} 失敗`);
 process.exit(bad ? 1 : 0);

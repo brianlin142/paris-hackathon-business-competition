@@ -547,6 +547,8 @@
   // ---------- 一張保單的標的互比（F112，真實資料）：同一套比較表；每格的來源是說明書那一頁 ----------
   const FUND_MAX = MAX;   // 一次最多比幾檔（工程預設，跟保險商品表一樣，README 第 8 節待決定）
   const onlyType = (...types) => (f) => !types.includes(f.type);   // 只有這幾類有的列：其他類「不適用」
+  // 貨幣帳戶是保險公司的計息帳戶：說明書多半只印幣別、投資內容、公司；沒印的欄寫「不適用」，不是「條款未載明」（使用者 2026-12-15）。有印的（富邦的經理費）照常顯示
+  const moneyNA = (get) => (f) => f.type === "money" && blank(get(f));
   const pctVal = (s) => (s === "無" ? 0 : /^\d+(?:\.\d+)?%$/.test(String(s)) ? parseFloat(s) : s);   // 照抄的「1.70%」「無」可以比高低；「不多於0.7%」不比
   const fee = (k) => (f, c) => { const v = f.fees && f.fees[k]; return blank(v) ? missingCell(null, c.fees) : Object.assign(textCell(v, c.fees), { value: pctVal(v) }); };
   const ret = (k) => (f, c) => numCell(f.ret && f.ret[k], "fund_rate", c, "%", c.base);
@@ -561,28 +563,29 @@
   const FUND_GROUPS_REAL = [
     { id: "basic", label: "基本資料", rows: [
       { key: "type", label: "類型", cell: (f, c) => Object.assign(textCell(FUND_KIND_NAME[f.type], c.base), f.note ? { detail: [["連結說明", f.note]] } : {}) },   // 「本標的於…不提供新契約連結」放在面板，不多一列
-      { key: "region", label: "投資區域", cell: (f, c) => textCell(f.region, c.base) },
+      { key: "region", label: "投資區域", na: moneyNA((f) => f.region), cell: (f, c) => textCell(f.region, c.base) },
       { key: "currency", label: "計價幣別", cell: (f, c) => textCell(f.cur, c.base) },
       { key: "manager", label: "管理機構", cell: (f, c) => textCell(f.manager, c.base) },
-      { key: "risk", label: "風險等級", better: "low", cell: (f, c) => (f.risk == null ? missingCell(null, c.base) : Object.assign(textCell("RR" + f.risk, c.base), { value: f.risk })) },
+      { key: "content", label: "投資內容", na: onlyType("money"), cell: (f, c) => textCell(f.content, c.base) },
+      { key: "risk", label: "風險等級", better: "low", na: moneyNA((f) => f.risk), cell: (f, c) => (f.risk == null ? missingCell(null, c.base) : Object.assign(textCell("RR" + f.risk, c.base), { value: f.risk })) },
     ] },
     { id: "cost", label: "費用", rows: [
-      { key: "fee_mgmt", label: "經理費", unit: "%", better: "low", cell: fee("mgmt") },
+      { key: "fee_mgmt", label: "經理費", unit: "%", better: "low", na: moneyNA((f) => f.fees && f.fees.mgmt), cell: fee("mgmt") },
       { key: "fee_trust", label: "委託報酬", unit: "%", better: "low", na: onlyType("managed"), cell: fee("trust") },
       { key: "fee_acct", label: "帳戶管理費", unit: "%", better: "low", na: onlyType("managed"), cell: fee("acct") },
-      { key: "fee_custody", label: "保管費", unit: "%", better: "low", cell: fee("custody") },
+      { key: "fee_custody", label: "保管費", unit: "%", better: "low", na: moneyNA((f) => f.fees && f.fees.custody), cell: fee("custody") },
       { key: "fee_buy", label: "申購費", unit: "%", better: "low", na: onlyType("etf"), cell: fee("buy") },
       { key: "fee_redeem", label: "贖回費", unit: "%", better: "low", na: onlyType("etf"), cell: fee("redeem") },
-      { key: "fee_total", label: "總費用率", unit: "%", better: "low", cell: fee("total") },
+      { key: "fee_total", label: "總費用率", unit: "%", better: "low", na: moneyNA((f) => f.fees && f.fees.total), cell: fee("total") },
     ] },
-    { id: "rebate", label: "退佣", rows: [{ key: "rebate", label: "通路報酬", cell: (f, c) => textCell(f.rebate_text, c.base) }] },
+    { id: "rebate", label: "退佣", rows: [{ key: "rebate", label: "通路報酬", na: moneyNA((f) => f.rebate_text), cell: (f, c) => textCell(f.rebate_text, c.base) }] },
     { id: "perf", label: "績效", rows: [
-      { key: "ret_y1", label: "近 1 年報酬", unit: "%", better: "high", cell: ret("y1") },
-      { key: "ret_y3", label: "近 3 年報酬", unit: "%", better: "high", cell: ret("y3") },
-      { key: "ret_sd", label: "年化標準差", unit: "%", cell: ret("sd") },
+      { key: "ret_y1", label: "近 1 年報酬", unit: "%", better: "high", na: moneyNA((f) => f.ret && f.ret.y1), cell: ret("y1") },
+      { key: "ret_y3", label: "近 3 年報酬", unit: "%", better: "high", na: moneyNA((f) => f.ret && f.ret.y3), cell: ret("y3") },
+      { key: "ret_sd", label: "年化標準差", unit: "%", na: moneyNA((f) => f.ret && f.ret.sd), cell: ret("sd") },
     ] },
     { id: "mech", label: "機制", rows: [
-      { key: "stop_profit", label: "停利機制", cell: (f, c) => textCell(f.stop_profit, c.base) },
+      { key: "stop_profit", label: "停利機制", na: moneyNA((f) => f.stop_profit), cell: (f, c) => textCell(f.stop_profit, c.base) },
       { key: "payout_rate", label: "撥回率", na: onlyType("managed"), cell: payoutCell },
       { key: "payout_freq", label: "撥回頻率", na: onlyType("managed"), cell: (f, c) => (pay(f).has === false ? textCell("無", c.base) : textCell(pay(f).freq, c.base)) },
     ] },

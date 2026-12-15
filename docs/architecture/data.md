@@ -273,7 +273,7 @@ CSV（全部有 `is_mock` bool 欄）：
 
 ### 3.15 投資標的 `data/fund-links.json`（進 git；F110）
 
-`python3 scripts/extract_fund_links.py` 產生（讀本機 `prospectus.db` 與說明書 PDF，兩者都不進 git）。不手改；說明書改版或腳本改了要重跑。第一階段只有法巴（125 張；P480 的表格抽不到，不在檔案裡）。
+`python3 scripts/extract_fund_links.py` 產生（讀本機 `prospectus.db` 與說明書 PDF，兩者都不進 git）。不手改；說明書改版或腳本改了要重跑。有說明書的五家：法巴 125 張（P480 的表格抽不到，不在檔案裡）、國泰 55、富邦 24、凱基 39、台灣人壽 19（F120）；6,222 檔不同的標的。
 
 ```
 { "_meta": { built_at, from, companies },
@@ -282,8 +282,8 @@ CSV（全部有 `is_mock` bool 欄）：
       ret: { y1, y2, y3, sd }, stop_profit: null, payout: { has, rate_text, tiers, freq }｜null, rebate_text, note, as_of, index?, exchange?, content? } } }
 ```
 
-- 同一檔標的常出現在幾十張保單（同一份批註條款），每檔只存一次（`_funds`，鍵＝"F"＋內容的 sha1 前 10 碼）；保單裡只放鍵與那張說明書的頁碼。全部攤開是 18 MB，這樣 3.4 MB。
-- 值都照抄說明書：費用是原文字串（「1.70%」「不多於0.7%」「無」），報酬與標準差是數字（法巴印的是累積報酬）；沒印的是 null，畫面顯示「條款未載明」。`stop_profit` 法巴的說明書都沒寫，全部 null。
+- 同一檔標的常出現在幾十張保單（同一份批註條款），每檔只存一次（`_funds`，鍵＝"F"＋內容的 sha1 前 10 碼）；保單裡只放鍵與那張說明書的頁碼。全部攤開會超過 25 MB，這樣 5.2 MB（gzip 0.76 MB）。
+- 值都照抄說明書：費用是原文字串（「1.70%」「不多於0.7%」「無」），報酬與標準差是數字（五家印的都是累積報酬）；沒印的是 null，畫面顯示「條款未載明」（貨幣帳戶沒印的寫「不適用」）。`stop_profit` 五家的說明書都沒寫，全部 null。`content`：貨幣帳戶的投資內容；`note`：國泰的停泊標的、台灣人壽 112-06-30 前才能選的帳戶等說明。
 - `rebates` 是「通路報酬揭露」那一頁的每一家投資機構（照抄）；`rebate_text` 是標的名稱或管理機構只對到一家時，那一家的通路服務費分成，對不到或對到好幾家就是 null。
 - `payout`（全委帳戶）：`has` 是介紹表的「撥回 有／無」，`tiers` 是每一級的原文（最後一級最高），`freq` 是「月」「雙週」等。
 - 讀的程式：`js/compare-core.js` `fundLinks()`（網頁經 `js/api.js`、agent 經 `api/_agent/data.js`）。

@@ -278,6 +278,7 @@
   }
 
   const NONE = "_none", noValue = (r) => Object.values(r.cells).every((c) => c.missing || c.na);
+  const SEC = (g) => "_sec:" + g.id;   // 自成一區的組（投資標的，F111）：預設收起來，點組名展開（使用者 2026-12-15）
   // 欄位名稱欄的寬度（單位 em，字級放大也適用）：最長的名稱＋留白，最少 12em。用全部的列算，切「只顯示差異」或展開時欄寬不會跳
   function labelEm(T) {
     const g = document.createElement("canvas").getContext("2d");
@@ -332,7 +333,13 @@
     for (const g of T.groups) {
       const rows = g.rows.filter((r) => (st.print || !st.diff || r.differs) && !(noValue(r) && none.push(r)));
       if (!rows.length) continue;
-      body += `<tr class="cx-g ${g.section ? "cx-sec" : ""}"><th colspan="${ps.length + 1}" scope="rowgroup"><span>${esc(t(g.label))}</span></th></tr>`;
+      if (g.section) {
+        const open = !!(st.print || st.open[SEC(g)]);
+        body += `<tr class="cx-g cx-sec"><th colspan="${ps.length + 1}" scope="rowgroup"><span><button type="button" class="cx-x" data-open="${SEC(g)}" aria-expanded="${open}">${ICON.caret}${esc(t(g.label))}</button></span></th></tr>`;
+        if (open) body += rows.map(rowHTML).join("");
+        continue;
+      }
+      body += `<tr class="cx-g"><th colspan="${ps.length + 1}" scope="rowgroup"><span>${esc(t(g.label))}</span></th></tr>`;
       body += rows.map(rowHTML).join("");
     }
     const noneOpen = !!(st.print || st.open[NONE]);
@@ -369,7 +376,7 @@
   /** 按鈕那一列展開出來的列，和它們後面的列。 */
   function foldRows(btn) {
     const tr = btn.closest("tr"), after = []; for (let n = tr.nextElementSibling; n; n = n.nextElementSibling) after.push(n);
-    const end = btn.dataset.open === NONE ? -1 : after.findIndex((n) => !n.classList.contains("cx-yr")), cut = end < 0 ? after.length : end;
+    const key = btn.dataset.open, end = key === NONE ? -1 : key.startsWith("_sec:") ? after.findIndex((n) => n.classList.contains("cx-g")) : after.findIndex((n) => !n.classList.contains("cx-yr")), cut = end < 0 ? after.length : end;
     return { tr, kids: after.slice(0, cut), rest: after.slice(cut) };
   }
   /** 表格捲到 top、頁面再捲 winBy；使用者自己捲動就不再跟他搶。done 一定會叫到（除非被 stopMotion 停掉）。 */
@@ -436,7 +443,8 @@
     const T = st.table; if (!T) return null;
     const row = T.groups.flatMap((g) => g.rows).find((r) => r.key === key); if (!row) return null;
     if (st.diff && !row.differs) setDiff(false);
-    const shut = [row.subs && key, noValue(row) && NONE].filter((k) => k && !st.open[k]);   // 逐年的列、收在最下面的列：先展開
+    const g = T.groups.find((x) => x.rows.includes(row));
+    const shut = [row.subs && key, noValue(row) ? NONE : g && g.section && SEC(g)].filter((k) => k && !st.open[k]);   // 逐年的列、收在最下面的列、收起來的區：先展開
     if (shut.length) { shut.forEach((k) => (st.open[k] = true)); drawTable(document.getElementById("view")); }
     const box = document.getElementById("cxTable"), tr = box && box.querySelector(`[data-open="${key}"], [data-cell^="${key}|"]`);
     const r = tr && tr.closest("tr"); if (!r) return null;

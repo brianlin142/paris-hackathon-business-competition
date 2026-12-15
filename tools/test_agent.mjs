@@ -404,11 +404,11 @@ delete process.env.OLLAMA_THINK;
   }
   {   // 分析題「費用比我們低的那幾張是怎麼做到的？是真的便宜，還是錢從別的地方收回來？」：標準化費用試算拆項，問費用時先算好（2026-12-15）
     const { fee_cost } = await import("../agent/tools/compare.js"), r = fee_cost.run({ ids: ["P485", "P540", "P663", "P574", "P761"] }), by = Object.fromEntries(r.products.map((x) => [x.id, x]));
-    check("小助手：fee_cost 算每年被費用吃掉幾 %、拆出哪一項在收；費用表不全的回缺哪項，非投資型回錯", by.P485.riy_pct["10"] === 0 && Object.keys(by.P485.parts).join() === "解約費用" && Object.keys(by.P540.parts).join() === "帳戶管理費,解約費用" && by.P663.riy_pct["1"] > by.P540.riy_pct["1"] && by.P574.missing.includes("帳戶管理費") && /投資型/.test(by.P761.error) && r.refs.join() === "P485,P540,P663,P574" && /類全委/.test(r.not_included), JSON.stringify(r).slice(0, 300));
+    check("小助手：fee_cost 算持有 N 年平均每年被費用吃掉幾 %、拆出哪一項在收、程式跟法巴基準比好便宜貴（DeepSeek 自己比會比錯）；費用表不全的回缺哪項，非投資型回錯", by.P485.cost_per_year_pct["持有10年"] === 0 && by.P485.name === "豐祿人生(乙型)" && Object.keys(by.P485.parts).join() === "解約費用" && Object.keys(by.P540.parts).join() === "帳戶管理費,解約費用" && by.P663.cost_per_year_pct["持有1年"] > by.P540.cost_per_year_pct["持有1年"] && r.base === "P485" && r.cheaper_than_base.join() === "P540" && by.P540.vs_base === "持有 3、5 年比豐祿人生(乙型)便宜；持有 1、10 年比豐祿人生(乙型)貴" && /持有 1、3、5、10 年.*貴/.test(by.P663.vs_base) && by.P574.missing.includes("帳戶管理費") && /投資型/.test(by.P761.error) && r.refs.join() === "P485,P540,P663,P574" && /類全委/.test(r.not_included), JSON.stringify(r).slice(0, 300));
     const q = "費用比我們低的那幾張，它們是怎麼做到的？是真的便宜，還是錢從別的地方收回來？", pre = prepareOperate(q, { tab: "ins", ids: ["P485", "P540", "P663", "P574"], ask: true });
     let seen = "";
     const got = await runAgent({ request: q, skill: "operate", ...pre, complete: async (o) => { seen = o.messages[1].content; return { text: '{"reply":"表上沒有一張比豐祿人生便宜 [P485]","not_found":false}', toolCalls: [], usage: { in: 1, out: 1 }, provider: "fake", model: "m" }; } });
-    check("小助手：問費用的分析題，先把比較表和標準化費用試算都算好給模型", got.steps.map((x) => x.tool).join() === "compare_table,fee_cost" && /riy_pct/.test(seen) && !prepareOperate("解釋年金化年齡", { tab: "ins", ids: ["P485", "P540"], ask: true }).prefetch.some((x) => x.tool === "fee_cost"));
+    check("小助手：問費用的分析題，先把比較表和標準化費用試算都算好給模型", got.steps.map((x) => x.tool).join() === "compare_table,fee_cost" && /cost_per_year_pct/.test(seen) && /cheaper_than_base/.test(seen) && !prepareOperate("解釋年金化年齡", { tab: "ins", ids: ["P485", "P540"], ask: true }).prefetch.some((x) => x.tool === "fee_cost"));
   }
   {   // 條件寫在條款裡（宣告利率保底）：search_clauses 搜過的也算篩過；公司寫名稱也收（2026-12-15 正式網站只開了 2 張，還混進沒寫保底的 P763）
     const s0 = { name: "search_clauses", args: { terms: ["宣告利率", "不得低於|不低於"], match: "all", companies: ["新光人壽"] } };

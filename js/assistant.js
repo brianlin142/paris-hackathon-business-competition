@@ -135,9 +135,10 @@
     return keys.size ? [...keys] : null;
   }
 
+  const REFS = /\s*\[(?:P\d+|[A-Z]{1,2}-?[A-Za-z0-9_-]+)\]/g;   // 出處編號 [P485]、[M-rates]：使用者看不懂，拿掉
   /** AI 的回覆扣掉「已打開比較表…」那一句（張數由程式數）與 [P…] 編號，剩下的是在回答問題（「費用差在哪」）；沒有就回 ""。純函式，CP11 測 */
   function answerOf(reply) {
-    const s = String(reply || "").replace(/\s*\[P\d+\]/g, "").replace(/^已(打)?開(啟)?比較表[^。；;]*[。；;]?/, "").trim();
+    const s = String(reply || "").replace(REFS, "").replace(/^已(打)?開(啟)?比較表[^。；;]*[。；;]?/, "").trim();
     return s.length >= 8 ? s : "";
   }
 
@@ -398,7 +399,7 @@
     if (!res.not_found && simple && simple.type === "export" && !acts.some((a) => a.action === "export")) acts.push({ action: "export", format: simple.format });
     let exp = null;
     for (const a of acts) { if (ac.signal.aborted) return; try { const r = await apply(a, q); if (a.action === "export") exp = r; } catch (e) { /* 一個動作失敗不影響其他 */ } }
-    const line = [res.not_found ? t("資料庫沒有這項資料") : String(res.reply || "").replace(/\s*\[P\d+\]/g, "").trim() || t("好了"), res.not_found ? "none" : acts.length ? "act" : ""];
+    const line = [res.not_found ? t("資料庫沒有這項資料") : String(res.reply || "").replace(REFS, "").trim() || t("好了"), res.not_found ? "none" : acts.length ? "act" : ""];
     const shown = !res.not_found && acts.filter((a) => a.action === "open_compare").pop();
     const said = res.not_found ? "" : answerOf(res.reply);
     if (shown && R.compareCtl.state().on) {

@@ -217,6 +217,7 @@ T("網頁的 API 跟核心算出同一份數字；草稿轉成 JSON 再傳回來
   T("畫面：相似商品預設不顯示，打開才有", () => { assert.ok(!first.includes("data-cell=")); assert.ok(!first.includes('id="ptCmp"')); assert.ok(withSim.includes("data-cell=")); assert.ok(withSim.includes('id="ptCmp"')); });
   T("畫面：市場位置從草稿看出去，高於幾個就寫高於幾個", () => { const x = plainText(firstLoad); for (const [k, v] of [["高於", pos.below], ["相同", pos.equal], ["低於", pos.above]]) assert.equal(x.includes(`${k} ${v}`), v > 0, `${k} ${v}：${x}`); });
   T("畫面：沒填的格子是空的，不寫字；缺費用時可以點去填", () => { assert.ok(!plainText(cleared).includes("沒填")); assert.ok(/尚缺 \d 欄/.test(cleared) && !/不能直接填/.test(cleared)); assert.ok(!plainText(cleared).includes("undefined")); });
+  T("畫面：系列太少只寫範圍時，寫明是哪一種險的市場全距", () => { const xs = [first, cleared].flatMap((h) => [...h.matchAll(/data-mk="[^"]*"[^>]*>(.*?)<\/td>/g)].map((m) => m[1])).filter((h) => !h.includes("pt-seg") && (/\d\S*\s?–\s?\S*\d/.test(plainText(h)) || h.includes("市場全距"))); assert.ok(xs.length, "沒有只寫範圍的格子"); for (const h of xs) assert.match(plainText(h), /^ ?變額(年金|萬能|壽險)險類市場全距：[^–]+( – [^–]+)?$/, plainText(h)); });
   const go = box.querySelector("[data-go]"); go.onclick(); const at = box.focused; T("畫面：按「尚缺 n 欄」跳到缺的那一格", () => assert.ok(["premium_load_pct", "tier|0", "maint_fee", "acct|0", "surr|0"].includes(at), String(at)));
 }
 

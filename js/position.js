@@ -43,7 +43,8 @@
     if (f.kind === "category") { const same = f.draft ? s.counts[f.draft] || 0 : 0; return f.draft ? seg([["eq", same, t("相同 {n}", { n: same })], ["", s.n_known - same, t("不同 {n}", { n: s.n_known - same })]]) : esc(top(Object.entries(s.counts).map(([k, n]) => [t(f.names[k]), n]))); }
     if (f.kind === "set") return `<span data-i18n-skip>${esc(top(Object.entries(s.items).map(([k, n]) => [t(k), n])))}</span>`;
     if (s.position) return seg([["lo", s.position.below, t("高於 {n}", { n: s.position.below })], ["eq", s.position.equal, t("相同 {n}", { n: s.position.equal })], ["", s.position.above, t("低於 {n}", { n: s.position.above })]]);
-    const v = s.values ? s.values.map((x) => x.value) : [s.min, s.max], a = Math.min(...v), b = Math.max(...v); return `<span data-i18n-skip>${esc(a === b ? money(f, a) : `${money(f, a)}–${money(f, b)}`)}</span>`;
+    const v = s.values ? s.values.map((x) => x.value) : [s.min, s.max], a = Math.min(...v), b = Math.max(...v);   // 系列太少不排位置，只寫最低到最高
+    return `<span data-i18n-skip>${esc(t("{t}險類市場全距：{r}", { t: t((TYPES.find(([k]) => k === S.type) || [, ""])[1]), r: a === b ? money(f, a) : `${money(f, a)} – ${money(f, b)}` }))}</span>`;
   }
   const top = (l) => l.sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k, n]) => `${k} ${n}`).join("・");
   const CO = (id) => { const x = cat.find((p) => p.company === id); return x ? x.company_name : id; };

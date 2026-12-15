@@ -1384,7 +1384,7 @@ window.I18N_CELLS = [
 
 // ---------- 規格定位（F90，js/position.js、js/position-core.js、js/position-rules.js） ----------
 Object.assign(window.I18N_EN, {
-  "變額年金": "Variable annuity", "變額萬能": "Variable universal life", "變額壽險": "Variable life", "躉繳保費": "Single premium", "放進比較表（{n}）": "Open in comparison ({n})", "看影響": "See impact", "影響": "Impact",
+  "變額年金": "Variable annuity", "變額萬能": "Variable universal life", "變額壽險": "Variable life", "{t}險類市場全距：{r}": "{t} market range: {r}", "躉繳保費": "Single premium", "放進比較表（{n}）": "Open in comparison ({n})", "看影響": "See impact", "影響": "Impact",
   "市場位置": "Market position", "相似 {n}%": "{n}% similar", "設為草稿": "Set as draft", "沒填": "Not set", "有": "Yes", "是": "Yes", "否": "No", "其他": "Other", "費用率": "Charge rate", "匯率": "Exchange rate",
   "安聯人壽": "Allianz Life", "南山人壽": "Nan Shan Life", "富邦人壽": "Fubon Life", "凱基人壽": "KGI Life", "國泰人壽": "Cathay Life", "台灣人壽": "Taiwan Life", "法巴人壽": "BNP Paribas Cardif",
   "{n} 個競品系列，不含法巴。同一個系列的外幣版、台幣版與甲乙型算一個。": "{n} competitor series, excluding BNP Paribas Cardif. Currency versions and types A/B of one series count once.",

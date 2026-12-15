@@ -1094,5 +1094,29 @@ else {
   check("CP39 大視窗的樣式：寬 760、高度貼齊畫面；窄螢幕佔滿；英文介面有按鈕名稱", /\.asst\.big \{ width: min\(760px/.test(html) && /\.asst\.big \{ width: calc\(100vw - 32px\)/.test(html) && /"放大視窗": "Larger window", "縮小視窗": "Smaller window"/.test(en));
 }
 
+// ---------- CP40 螢光筆：一句話畫整句、表格只畫數字（F123：js/pen.js 的 spread）；費用「無」只畫一處 ----------
+{
+  await import("../js/pen.js");
+  const PEN = globalThis.PEN, { findMarks, pickText } = await import("./marks.mjs");
+  // 一個字 10 寬、一行 12 高；line(文字, x, y) → pdf.js 那樣的一段字
+  const line = (s, x, y) => ({ s, x0: x, y0: y, x1: x + [...s].length * 10, y1: y + 12 });
+  const W = 1000, H = 1000, box = (s, k, n, x, y) => [(x + k * 10) / W, y / H, (x + (k + n) * 10) / W, (y + 12) / H];   // 第 k 個字起 n 個字的方框
+  const l1 = "年金給付開始日前，要保人得向本公司申請保險單借款，其可借金額上限", l2 = "為借款當日保單帳戶價值之百分之五十。逾期未還款", prose = [line("第二十九條保險單借款", 0, 0), line(l1, 0, 20), line(l2, 0, 38)];
+  const r1 = PEN.spread(prose, [box(l2, l2.indexOf("五十"), 2, 0, 38)], W, H), px = (r) => r.map((x) => [Math.round(x[0] * W), Math.round(x[2] * W), Math.round(x[1] * H)]);
+  check("CP40 一句話：從前一個標點畫到下一個標點，跨行接上，標點不畫", JSON.stringify(px(r1)) === JSON.stringify([[l1.lastIndexOf("，") * 10 + 10, l1.length * 10, 20], [0, l2.indexOf("。") * 10, 38]]), JSON.stringify(px(r1)));
+  const r1b = PEN.spread(prose, [box(l1, l1.indexOf("要保人"), 3, 0, 20)], W, H);
+  check("CP40 一句話：標題、段落最後一行沒排滿，不往上一行接", JSON.stringify(px(r1b)) === JSON.stringify([[l1.indexOf("，") * 10 + 10, l1.lastIndexOf("，") * 10, 20]]), JSON.stringify(px(r1b)));
+  const table = [line("保單年度", 0, 0), line("解約費用率", 200, 0), line("1", 0, 16), line("7.5%", 200, 16), line("2", 0, 32), line("6.5%", 200, 32)], rt = [box("7.5%", 0, 4, 200, 16)];
+  check("CP40 表格：只畫那個數字", JSON.stringify(PEN.spread(table, rt, W, H)) === JSON.stringify(rt));
+  const t2 = "同一保單年度內轉換在十二次以內者免收轉換費，超過者每次收取新臺幣伍佰元。", r2 = PEN.spread([line("(1)", 0, 0), line(t2, 30, 0)], [box(t2, t2.indexOf("十二"), 2, 30, 0)], W, H);
+  check("CP40 開頭的項次「(1)」不畫；對不到字的方框照舊", JSON.stringify(px(r2)) === JSON.stringify([[30, 30 + t2.indexOf("，") * 10, 0]]) && JSON.stringify(PEN.spread(table, [[0.9, 0.9, 0.95, 0.95]], W, H)) === "[[0.9,0.9,0.95,0.95]]", JSON.stringify(px(r2)));
+  check("CP40 半形逗號夾在數字中間不算標點", px(PEN.spread([line("每次收取新臺幣", 0, 0), line("1,000", 70, 0), line("元之費用，其餘免收", 120, 0)], [[70 / W, 0, 120 / W, 12 / H]], W, H))[0].join() === "0,160,0");
+  const fee = "四、本險相關費用說明：\n費用項目 收取標準\n一、保費費用\n保費費用率 1%\n二、保險相關費用\n無\n三、投資相關費用\n1.投資標的申購費 本公司未另外收取。";
+  check("CP40 保單維護費、帳戶管理費「無」：只畫「保險相關費用」下的「無」，不畫別列的「本公司未另外收取」", ["maint_fee", "account_fee"].every((k) => pickText(fee, findMarks(k, { display: "無" }, fee).main).join("|") === "無") && pickText("保單維護費：本公司未另外收取。", findMarks("maint_fee", { display: "無" }, "保單維護費：本公司未另外收取。").main).join() === "未另外收取");
+  const cjs = readFileSync(resolve(ROOT, "js/compare.js"), "utf8"), W2 = JSON.parse(readFileSync(resolve(ROOT, "data/web-pdf.json"), "utf8"));
+  check("CP40 檢視器畫螢光筆前先用那一頁的字放大成整句（spreadOn → PEN.spread），再 tidy", /marks\[i\] = await spreadOn\(pdf, \+i, marks\[i\]\)/.test(cjs) && /return PEN\.spread\(items, rects, vp\.width, vp\.height\)/.test(cjs) && cjs.indexOf("spreadOn(pdf, +i") < cjs.indexOf("PEN.tidy(marks[i]"));
+  check("CP40 iFund 變額年金（DM）的保單維護費只畫一處", ((W2.hl.P781 || {}).maint_fee || []).reduce((n, h) => n + h.rects.length, 0) === 1);
+}
+
 console.log(`\n${pass} 通過，${bad} 失敗`);
 process.exit(bad ? 1 : 0);

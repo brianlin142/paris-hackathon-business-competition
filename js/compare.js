@@ -730,6 +730,8 @@
         const pp = await pdf.getPage(target); vp0 = pp.getViewport({ scale: 1 });
         // 沒有事先算好的位置（工作台的引用原文，F72）：在那一頁的文字裡找，只畫跟 want 一樣的數字或詞；找不到就只開到那一頁
         if (find && !(hl && hl.length)) { const rs = await findRects(pp, find, want).catch(() => []); if (rs.length) marks[target] = rs; }
+        // 一句話畫整句、表格只畫數字（F123）：用那一頁的字與位置把螢光筆放大到前後的標點；讀不到字就照原來的
+        await Promise.all(Object.keys(marks).map(async (i) => { if (+i >= 1 && +i <= n) marks[i] = await spreadOn(pdf, +i, marks[i]).catch(() => marks[i]); }));
       })();
       await Promise.race([ready, new Promise((_, no) => { timer = setTimeout(() => no(new Error("timeout")), PDF_WAIT); })]);
     } catch (e) {
@@ -774,6 +776,17 @@
   }
 
   R.openClausePdf = openPdf;
+  /** 那一頁的字（pdf.js 的文字與位置，頁面座標）交給 PEN.spread：在一句話裡的螢光筆換成整句，在表格裡的只畫數字（F123） */
+  async function spreadOn(pdf, i, rects) {
+    const pp = await pdf.getPage(i), vp = pp.getViewport({ scale: 1 }), items = [];
+    if (vp.rotation % 180) return rects;   // 橫放的頁：字是直的，不改
+    for (const x of (await pp.getTextContent()).items) {
+      if (!x.str || !x.str.trim() || Math.abs(x.transform[1]) > 1e-3 || Math.abs(x.transform[2]) > 1e-3) continue;   // 直排、旋轉的字不算
+      const [, , , , tx, ty] = x.transform, h = x.height || Math.abs(x.transform[3]) || 10, [ax, ay] = vp.convertToViewportPoint(tx, ty + h * 0.85), [bx, by] = vp.convertToViewportPoint(tx + x.width, ty - h * 0.15);
+      items.push({ s: x.str, x0: Math.min(ax, bx), y0: Math.min(ay, by), x1: Math.max(ax, bx), y1: Math.max(ay, by) });
+    }
+    return PEN.spread(items, rects, vp.width, vp.height);
+  }
   // 在一頁 PDF 的文字裡找一段話（不管空白、全半形），回傳裡面跟 want 一樣的數字或詞的位置（0–1 比例；PEN.words）；跨頁時找得到的開頭也算
   const sq = PEN.sq;
   async function findRects(pp, text, want0) {

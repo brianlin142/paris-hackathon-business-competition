@@ -304,6 +304,10 @@ mark.vf { background: var(--warn-soft); color: inherit; border-bottom: 2px solid
 .legend-pick label.off { color: var(--muted); }
 .legend-pick label.off i { opacity: .35; }
 .tip { position: fixed; pointer-events: none; z-index: 90; background: var(--surface); color: var(--ink); border: 1px solid var(--line); box-shadow: var(--shadow); border-radius: 6px; padding: 8px 10px; font-size: 12px; max-width: 260px; }
+.tip.fade { animation: tipIn .14s ease-out; }
+.tip.fade.out { animation: tipOut .12s ease-in forwards; }
+@keyframes tipIn { from { opacity: 0; transform: translateY(3px); } }
+@keyframes tipOut { to { opacity: 0; transform: translateY(3px); } }
 .tip b { font-weight: 500; }
 .tip .r { display: flex; gap: 8px; justify-content: space-between; align-items: center; }
 .tip .r i { width: 8px; height: 8px; border-radius: 2px; display: inline-block; margin-right: 6px; }

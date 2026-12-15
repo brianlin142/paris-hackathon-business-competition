@@ -281,11 +281,12 @@
    *  其他元素要同樣的效果，加 data-info="文字" 就好（例如「相似 72%」的標籤） */
   const info = (text) => `<button type="button" class="ii" data-info="${esc(text)}" aria-label="${esc(text)}">i</button>`;
   const infoHTML = (text) => `<div class="tip-i">${text.split("\n").map((x) => (x.includes("\t") ? `<div class="tip-r">${x.split("\t").map((c) => `<span>${esc(c)}</span>`).join("")}</div>` : `<p>${esc(x)}</p>`)).join("")}</div>`;
-  // 滑鼠：氣泡跟著游標（使用者 2026-12-15）；鍵盤聚焦、點按鈕沒有游標位置時，放在元素右下角
+  // 圓框 i：氣泡固定在 i 的右下角，淡入淡出；其他 data-info（長條、「相似 n%」）的氣泡跟著游標（使用者 2026-12-15）。鍵盤聚焦沒有游標位置，一律放在元素右下角
   const infoShow = (e) => {
     const b = e.target.closest && e.target.closest("[data-info]"); if (!b) return;
-    const mouse = e.type !== "focusin" && !(e.type === "click" && !e.detail), q = b.getBoundingClientRect();
-    R().tip.show(infoHTML(b.dataset.info), mouse ? e.clientX : q.right - 8, mouse ? e.clientY : q.bottom - 8);
+    const ii = b.classList.contains("ii"); if (ii && e.type === "mousemove") return;
+    const mouse = !ii && e.type !== "focusin" && !(e.type === "click" && !e.detail), q = b.getBoundingClientRect();
+    R().tip.show(infoHTML(b.dataset.info), mouse ? e.clientX : q.right - 8, mouse ? e.clientY : q.bottom - 8, ii);
   };
   const infoHide = (e) => { if (e.target.closest && e.target.closest("[data-info]")) R().tip.hide(); };
   if (typeof document !== "undefined" && document.addEventListener) { for (const k of ["mouseover", "mousemove", "focusin", "click"]) document.addEventListener(k, infoShow); for (const k of ["mouseout", "focusout"]) document.addEventListener(k, infoHide); document.addEventListener("scroll", () => { const t = document.getElementById("tip"); if (t && t.querySelector(".tip-i")) R().tip.hide(); }, true); }

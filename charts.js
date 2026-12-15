@@ -2,9 +2,20 @@
 (function () {
   const R = window.R, esc = R.esc;
   const tipEl = () => document.getElementById("tip");
+  let fadeTimer = 0;
   R.tip = {
-    show(html, x, y) { const t = tipEl(); t.innerHTML = html; t.hidden = false; const w = t.offsetWidth, h = t.offsetHeight; let L = x + 14, T = y + 14; if (L + w > innerWidth - 8) L = x - w - 14; if (T + h > innerHeight - 8) T = y - h - 14; t.style.left = Math.max(8, L) + "px"; t.style.top = Math.max(8, T) + "px"; },
-    hide() { tipEl().hidden = true; },
+    // fade：淡入，hide() 時淡出（圓框 i 用）；已經顯示同一段內容時只移位置，不重播淡入
+    show(html, x, y, fade) {
+      const t = tipEl(), same = fade && !t.hidden && t.classList.contains("fade") && !t.classList.contains("out") && t.dataset.html === html;
+      clearTimeout(fadeTimer); t.classList.remove("out");
+      if (!same) { t.innerHTML = html; t.dataset.html = html; t.classList.remove("fade"); if (fade) { void t.offsetWidth; t.classList.add("fade"); } }
+      t.hidden = false; const w = t.offsetWidth, h = t.offsetHeight; let L = x + 14, T = y + 14; if (L + w > innerWidth - 8) L = x - w - 14; if (T + h > innerHeight - 8) T = y - h - 14; t.style.left = Math.max(8, L) + "px"; t.style.top = Math.max(8, T) + "px"; },
+    hide() {
+      const t = tipEl(); if (t.hidden) return;
+      if (!t.classList.contains("fade")) { t.hidden = true; return; }
+      if (t.classList.contains("out")) return;
+      t.classList.add("out"); clearTimeout(fadeTimer); fadeTimer = setTimeout(() => { t.hidden = true; t.classList.remove("fade", "out"); }, 120);
+    },
   };
   const nice = (min, max, n = 4) => {
     const span = max - min || 1; const raw = span / n; const mag = Math.pow(10, Math.floor(Math.log10(raw)));

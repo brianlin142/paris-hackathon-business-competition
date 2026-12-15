@@ -12,19 +12,22 @@ const coName = (co) => {
   return r ? r.name : co;
 };
 const fmtMetric = (val, metric, p) => (val == null || isNaN(val) ? null : DR ? DR.formatMetric(val, metric, { company: p && p.co, currency: p && p.cur }) : String(val));
-const productRow = (p) => ({ id: p.id, company: p.co, name: p.name, line: p.line, line_name: LINES[p.line] || p.line, currency: p.cur, status: p.status,
+const productRow = (p) => ({ id: p.id, company: p.co, name: p.name, line: p.line, line_name: LINES[p.line] || p.line, currency: p.cur, status: p.status, launch: p.launch,
   ...(p.declared != null ? { declared_rate: p.declared, declared_rate_display: fmtMetric(p.declared, "declared_rate", p), declared_month: p.declaredMonth } : {}), ...(p.banks && p.banks.length ? { banks: p.banks } : {}) });
 const match = (text, q) => !q || String(text || "").includes(q);
+// 上市年月（p.launch，YYYY-MM，第一版的日期）在這之後：「今年新出的」（F66）
+export const LAUNCH = { type: "string", pattern: "^\\d{4}(-\\d{2})?$", description: "上市年月在這之後（含），YYYY 或 YYYY-MM" };
+export const launchedSince = (p, from) => !from || String(p.launch || "") >= from;
 
 export const find_products = {
   name: "find_products", readOnly: true,
-  description: "依公司代碼、險種（inv 投資型、par 分紅、mort 房貸壽險、usd 美元利變）、幣別、關鍵字篩選商品，回傳商品編號 P… 與基本欄位。",
+  description: "依公司代碼、險種（inv 投資型、par 分紅、mort 房貸壽險、usd 美元利變）、幣別、關鍵字、上市年月篩選商品，回傳商品編號 P… 與基本欄位（launch 是上市年月）。「今年新出的」＝launched_from 寫今年（YYYY）。",
   schema: { type: "object", additionalProperties: false, properties: {
     company: { type: "string", description: "公司代碼，例如 cardif、cathay、fubon" }, line: { type: "string", enum: LINE_ENUM },
-    currency: { type: "string", description: "例如 USD、TWD" }, query: { type: "string", description: "商品名稱關鍵字" },
+    currency: { type: "string", description: "例如 USD、TWD" }, query: { type: "string", description: "商品名稱關鍵字" }, launched_from: LAUNCH,
     limit: { type: "integer", minimum: 1, maximum: 30 } } },
-  run({ company, line, currency, query, limit = 15 }) {
-    const all = site().products.filter((p) => (!company || p.co === company) && (!line || p.line === line) && (!currency || String(p.cur || "").includes(currency)) && match(p.name, query));
+  run({ company, line, currency, query, launched_from, limit = 15 }) {
+    const all = site().products.filter((p) => (!company || p.co === company) && (!line || p.line === line) && (!currency || String(p.cur || "").includes(currency)) && match(p.name, query) && launchedSince(p, launched_from));
     const rows = all.slice(0, limit).map(productRow);
     return { total: all.length, shown: rows.length, products: rows, refs: rows.map((r) => r.id) };
   },

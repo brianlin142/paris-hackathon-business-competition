@@ -355,6 +355,13 @@ else {
   check("CP11 沒說只要哪些（「存成 Excel」「只看差異」、匯出前面挑商品的「只要身故保本的」）→ 全部欄位", EK("這張表存成 Excel 給我", usd) === null && EK("只看差異，再匯出 PDF", inv) === null && EK("只要身故保本的拉出來比，再存成 Excel", inv) === null && (EK("只匯出解約費用", inv) || []).join() === "surrender_schedule");
 }
 
+// ---------- CP11 小助手：問上市時間、有哪幾張的句子交給 agent；AI 回答的問題留在對話框 ----------
+{
+  const N = X.products.map((p) => p.name), q = "今年同業新出的外幣變額年金有哪幾張？跟我們的豐祿人生比比看，費用差在哪。", A = globalThis.AssistantAnswerOf;
+  check("CP11 「今年同業新出的…跟我們的豐祿人生比比看，費用差在哪」→ 交給 agent（不是跳到費用那一列）；法巴商品名稱（法商法國巴黎人壽…）也認得", globalThis.AssistantComplex(q, N) && globalThis.AssistantComplex("跟我們的豐祿人生比比看", N) && !globalThis.AssistantComplex("國泰的投資型拉出來比", N));
+  check("CP11 AI 回覆扣掉「已打開比較表…」與編號，剩下回答問題的部分", A("已打開比較表：法巴 1 張、國泰 2 張 [P485][P540]。費用差異：豐祿人生不收帳戶管理費 [P485]") === "費用差異：豐祿人生不收帳戶管理費" && A("已打開比較表：法巴 1 張、國泰 2 張 [P683][P705]") === "" && A("已打開比較表：法巴 1 張、台灣人壽 2 張；費用上豐祿人生不收帳戶管理費 [P485]") === "費用上豐祿人生不收帳戶管理費");
+}
+
 // ---------- CP17 相似商品工作台（F72）：勾屬性、agent 讀條款、程式查證 ----------
 {
   const docs = { clauses: CL }, A = (id) => CC.attrList(X.products, { base: id, docs }), ids = (o) => CC.sameAs(X.products, { docs, ...o }), by = new Map(X.products.map((p) => [p.id, p]));

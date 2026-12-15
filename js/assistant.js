@@ -1,7 +1,7 @@
 /* js/assistant.js — 小助手（F66）：任何一頁按 ⌘K／Ctrl+K 叫出右下角的小對話框，打字或用講的下指令。
  *   parse(text, ctx)：先用規則解析常見指令（開比較表、加入／移除公司、只看差異、跳到某一列、字體、投影、匯出、找相似商品（打開工作台，F72）、換頁、
  *                     問資料庫沒有的事）→ 回傳意圖物件；解析不了回 null。純函式，tools/test_compare.mjs CP11 測。
- *   complex(text, names)：一句話有兩個以上的動作、有挑選條件（不收費用的、成數最高的）、點名特定商品 → 規則只會做對一部分，改交給 agent。
+ *   complex(text, names)：一句話有兩個以上的動作、有挑選條件（不收費用的、成數最高的）、問上市時間或有哪幾張（今年新出的）、點名特定商品 → 規則只會做對一部分，改交給 agent。
  *   解析不了或 complex 才問 agent（skill operate，api/agent.js）：final.actions 由 run() 照做，final.result.reply 顯示在對話框。
  *   exportKeys(text, groups, extra)：「只要比較利率就好」「只要客戶結果」→ 對到比較表的分組或欄位，匯出只放這些（預覽直接看到）；純函式，CP11 測。
  *   動作只改網址參數與設定，不改資料（R14）。Esc 關閉，畫面停在它打開的頁。
@@ -71,14 +71,17 @@
   }
 
   // ================= 規則做不完整的句子 =================
+  // 要先查商品才知道開哪幾張：上市時間（今年新出的）、問有哪幾張（F66）
+  const ASKS = /今年|去年|新出|新上市|新推出|剛推出|最近(推出|上市)|新商品|哪幾張|哪些商品|有幾張/;
+  const EXPORT_WORDS = /匯出|下載|輸出|存成|列印|印出|印成|export|excel|pdf/i;
   const KINDS = [/只(看|顯示|列|留).{0,3}(差異|不同|不一樣)|有差的/, /匯出|下載|輸出|存成|列印|印出|印成|export/i, /投影/, /字.{0,6}(大|小)|放大|縮小/];
   // 商品名稱的專名：拿掉幣別與險種用語，「享富足外幣變額年金保險」→「享富足」
-  const coreOf = (n) => String(n || "").replace(/^.{2,5}人壽/, "").replace(/^(外幣計價|新臺幣計價|美元|外幣)+/, "").split(/外幣|美元|澳幣|新臺幣|台幣|變額|萬能|利率變動|分紅|不分紅|年金|終身|壽險|保險|定期|[(（－–-]/)[0];
+  const coreOf = (n) => String(n || "").replace(/^(法商)?.{2,6}人壽/, "").replace(/^(外幣計價|新臺幣計價|美元|外幣)+/, "").split(/外幣|美元|澳幣|新臺幣|台幣|變額|萬能|利率變動|分紅|不分紅|年金|終身|壽險|保險|定期|[(（－–-]/)[0];
   /** 開比較表的句子，規則只看公司、險種、幣別；還有別的要求時回 true。names：商品名稱清單（認點名的商品用）。 */
   function complex(text, names = []) {
     const s = String(text || ""), C = CC(), what = C.findCompanies(s).length || C.findLine(s);
     if (!what || !OPEN_VERB.test(s)) return false;
-    if (KINDS.some((re) => re.test(s)) || C.hasCondition(s)) return true;
+    if (KINDS.some((re) => re.test(s)) || C.hasCondition(s) || ASKS.test(s)) return true;
     return names.some((n) => { const c = coreOf(n); return c.length >= 3 && s.includes(c); });
   }
 
@@ -124,7 +127,14 @@
     return keys.size ? [...keys] : null;
   }
 
+  /** AI 的回覆扣掉「已打開比較表…」那一句（張數由程式數）與 [P…] 編號，剩下的是在回答問題（「費用差在哪」）；沒有就回 ""。純函式，CP11 測 */
+  function answerOf(reply) {
+    const s = String(reply || "").replace(/\s*\[P\d+\]/g, "").replace(/^已(打)?開(啟)?比較表[^。；;]*[。；;]?/, "").trim();
+    return s.length >= 8 ? s : "";
+  }
+
   root.AssistantParse = parse;
+  root.AssistantAnswerOf = answerOf;
   root.AssistantExportKeys = exportKeys;
   root.AssistantComplex = complex;
   root.AssistantPick = pick;
@@ -369,14 +379,19 @@
     if (ac.signal.aborted) { draw(); return; }   // 關掉對話框或換了一題：不做任何動作
     if (!fin && simple && simple.type === "open") { say(t("AI 沒有回應，先只照公司與險種挑，其他條件沒有套用"), "none"); return run(simple); }
     if (!fin) { log.push({ who: "bot", text: t("這句我還不會，可以這樣說："), kind: "none", chips: EXAMPLES.slice(0, 4) }); return draw(); }
-    const res = fin.result || {}, acts = (fin.actions || []).slice();
+    // 使用者沒說要匯出，AI 卻匯出了（「費用差在哪」被當成匯出費用，2026-12-15 實測）：不做
+    const res = fin.result || {}, acts = (fin.actions || []).filter((a) => a.action !== "export" || EXPORT_WORDS.test(q));
     // 說了要匯出、AI 卻漏了匯出這一步：程式補上（放最後，表開好才匯出）
     if (!res.not_found && simple && simple.type === "export" && !acts.some((a) => a.action === "export")) acts.push({ action: "export", format: simple.format });
     let exp = null;
     for (const a of acts) { if (ac.signal.aborted) return; try { const r = await apply(a, q); if (a.action === "export") exp = r; } catch (e) { /* 一個動作失敗不影響其他 */ } }
     const line = [res.not_found ? t("資料庫沒有這項資料") : res.reply || t("好了"), res.not_found ? "none" : acts.length ? "act" : ""];
     const shown = !res.not_found && acts.filter((a) => a.action === "open_compare").pop();
-    if (shown && R.compareCtl.state().on) opened([...openedLines(shown.ids || [], (await catalog()).products, CC().findCompanies(q)), ...(acts.some((a) => a.action === "only_diff" && (a.value === true || a.value === "on")) ? [[t("已切到只看差異"), "act"]] : []), ...(exp ? [[exp, "act"]] : [])]);
+    const said = res.not_found ? "" : answerOf(res.reply);
+    if (shown && R.compareCtl.state().on) {
+      const ls = [...openedLines(shown.ids || [], (await catalog()).products, CC().findCompanies(q)), ...(acts.some((a) => a.action === "only_diff" && (a.value === true || a.value === "on")) ? [[t("已切到只看差異"), "act"]] : []), ...(exp ? [[exp, "act"]] : [])];
+      if (said) { ls.forEach(([x, k]) => say(x, k)); say(said, ""); } else opened(ls);   // 有回答問題（費用差在哪）：對話框留著給使用者讀
+    }
     else { if (!(exp && acts.length === 1)) say(...line); if (exp && !res.not_found) say(exp, "act"); }
   }
 

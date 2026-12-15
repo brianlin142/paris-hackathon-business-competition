@@ -377,6 +377,12 @@ delete process.env.OLLAMA_THINK;
   const g = await runAgent({ request: ask, skill: "operate", ...prepareOperate(ask), complete: async () => { const c = seq.shift(); return { text: c ? "" : '{"reply":"好","not_found":false}', toolCalls: c ? [{ id: "x" + seq.length, ...c }] : [], usage: { in: 1, out: 1 }, provider: "fake", model: "m" }; } });
   check("小助手：有挑選條件時，沒篩過的商品開不了比較表，篩過的才行", /不在篩過的商品裡/.test(g.steps[0].error || "") && g.actions.length === 1 && g.actions[0].ids.join() === "P409,P538", JSON.stringify(g.actions));
   check("小助手：沒有挑選條件時照舊不擋", Object.keys(prepareOperate("把我們的美元利變跟國泰、富邦同類的拉出來比")).length === 0);
+  {   // 「今年同業新出的外幣變額年金」：上市年月篩選；幣別、細類寫在外面、細類只寫開頭也收（2026-12-15 DeepSeek 實測會這樣寫）
+    const { list_candidates } = await import("../agent/tools/clauses.js"), { find_products } = await import("../agent/tools/data.js");
+    const r = list_candidates.run({ launched_from: "2026", sub: "變額年金", cur: "外幣", not_companies: ["cardif"] }), f = find_products.run({ line: "inv", launched_from: "2026-09", limit: 30 });
+    check("小助手：今年新出的外幣變額年金（同業）＝P540、P663、P574、P789，清單帶上市年月", r.products.map((p) => p.id).sort().join() === "P540,P574,P663,P789" && r.products.every((p) => p.launch >= "2026"), JSON.stringify(r).slice(0, 300));
+    check("小助手：find_products 也能用上市年月篩、回 launch", f.total > 0 && f.products.every((p) => p.launch >= "2026-09"));
+  }
   {   // 條件寫在條款裡（宣告利率保底）：search_clauses 搜過的也算篩過；公司寫名稱也收（2026-12-15 正式網站只開了 2 張，還混進沒寫保底的 P763）
     const s0 = { name: "search_clauses", args: { terms: ["宣告利率", "不得低於|不低於"], match: "all", companies: ["新光人壽"] } };
     const q = "客戶擔心宣告利率以後一直往下調，想找條款寫明宣告利率有保底、不會低於某個利率的，只要新光人壽的就好 給我匯出excel 比較表 只要比較利率就好", s2 = [

@@ -48,6 +48,9 @@ export function select(ids, { where = [], companies, not_companies } = {}) {
     const label = FIELDS.get(w.field); if (!label) throw bad(`沒有欄位 ${w.field}（可用：${[...FIELDS].map(([k, l]) => k + " " + l).join("、")}）`);
     const have = new Set(ids.flatMap((id) => (valuesOf(id)[w.field] ? parts(valuesOf(id)[w.field]) : [])));
     if (!have.size) throw bad(`候選都沒有「${label}」的資料，改查條款`);
+    // 只寫了開頭、而且只對到一個值時照收（「變額年金」→「變額年金保險」）
+    const fix = (l) => l && l.map((v) => { if (have.has(v)) return v; const m = [...have].filter((x) => String(x).startsWith(v)); return m.length === 1 ? m[0] : v; });
+    if (w.is) w.is = fix(w.is); if (w.not) w.not = fix(w.not);
     for (const v of [...(w.is || []), ...(w.not || [])]) if (!have.has(v)) throw bad(`「${label}」沒有「${v}」這個值，可用：${[...have].slice(0, 20).join("、")}`);
     if (!(w.is || w.not || w.min != null || w.max != null || w.best)) throw bad(`「${label}」要給 is、not、min、max 或 best`);
     if (w.field === "min_amount" && (w.min != null || w.max != null || w.best)) throw bad("最低保費是分級、幣別也不同，用 is 選級距");

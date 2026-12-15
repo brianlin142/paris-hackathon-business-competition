@@ -6,6 +6,7 @@
  * maxChars：這個工具的結果交給模型的上限（條款段落比一般結果長）。 */
 import "../../js/compare-core.js";
 import { site } from "../../api/_agent/data.js";
+import { LAUNCH, launchedSince } from "./data.js";
 import { doc, hasText, searchDoc, squash } from "../../api/_agent/clauses.js";
 import { FIELDS, select, valuesOf, WHERE } from "../../api/_agent/fields.js";
 
@@ -22,19 +23,20 @@ const known = (ctx, id) => site().products.some((p) => p.id === id) && (!ctx || 
 
 export const list_candidates = {
   name: "list_candidates", readOnly: true, hideRefs: true, maxChars: 9000,
-  description: `用比較表的欄位篩候選（程式篩的，值都核對過出處）。where 每項 { field, is:[值], not:[值], min, max, best:"high"|"low" }，全部都要符合；best＝其他條件篩完後最高或最低的那一群，值寫欄位總表裡的原文。companies、not_companies 是公司代碼（cardif 法巴、cathay 國泰、fubon 富邦、kgi 凱基、taiwanlife 台灣人壽、nanshan 南山）。回傳符合的張數、每家幾張、商品清單（帶用到的欄位；fields 可以多帶最多 8 個欄位）；no_data 是其他條件都符合、但這個欄位沒資料的。欄位：${[...FIELDS].map(([k, l]) => `${k} ${l}`).join("、")}。投資標的不用給 where。`,
-  schema: { type: "object", additionalProperties: false, properties: { where: WHERE, companies: COS, not_companies: COS, query: { type: "string", maxLength: 40 }, line: { type: "string", enum: LINE }, fields: { type: "array", maxItems: 40, items: { type: "string" } },
+  description: `用比較表的欄位篩候選（程式篩的，值都核對過出處）。where 每項 { field, is:[值], not:[值], min, max, best:"high"|"low" }，全部都要符合；best＝其他條件篩完後最高或最低的那一群，值寫欄位總表裡的原文。companies、not_companies 是公司代碼（cardif 法巴、cathay 國泰、fubon 富邦、kgi 凱基、taiwanlife 台灣人壽、nanshan 南山）。launched_from＝上市年月在這之後（「今年新出的」寫今年 YYYY）。回傳符合的張數、每家幾張、商品清單（帶上市年月 launch、用到的欄位；fields 可以多帶最多 8 個欄位）；no_data 是其他條件都符合、但這個欄位沒資料的。欄位：${[...FIELDS].map(([k, l]) => `${k} ${l}`).join("、")}。投資標的不用給 where。`,
+  schema: { type: "object", additionalProperties: false, properties: { where: WHERE, companies: COS, not_companies: COS, query: { type: "string", maxLength: 40 }, launched_from: LAUNCH, cur: { type: "string" }, sub: { type: "string" }, line: { type: "string", enum: LINE }, fields: { type: "array", maxItems: 40, items: { type: "string" } },
     offset: { type: "integer", minimum: 0 }, limit: { type: "integer", minimum: 1, maximum: 50 } } },
-  run({ where = [], line, companies, not_companies, query, fields = [], offset = 0, limit = 30 }, ctx) {
+  run({ where = [], line, companies, not_companies, query, launched_from, cur, sub, fields = [], offset = 0, limit = 30 }, ctx) {
+    where = [...where, ...(cur ? [{ field: "cur", is: [cur] }] : []), ...(sub ? [{ field: "sub", is: [sub] }] : [])];   // 模型常把幣別、細類寫在外面
     if (ctx && ctx.kind === "funds") {
       const fs = CC.FUNDS.filter((f) => ctx.scope.includes(f.id) && (!query || f.name.includes(query)));
       return { total: fs.length, note: "投資標的是模擬資料", products: fs.map((f) => ({ ...f, type: CC.FUND_TYPES[f.type] })), refs: fs.map((f) => f.id) };
     }
-    const all = pool(ctx).filter((p) => (!query || p.name.includes(query)) && (!line || p.line === line || CC.LINES[p.line] === line)), byId = new Map(all.map((p) => [p.id, p]));
+    const all = pool(ctx).filter((p) => (!query || p.name.includes(query)) && launchedSince(p, launched_from) && (!line || p.line === line || CC.LINES[p.line] === line)), byId = new Map(all.map((p) => [p.id, p]));
     let r; try { r = select(all.map((p) => p.id), { where, companies: coIds(companies), not_companies: coIds(not_companies) }); } catch (e) { return { error: e.message, refs: [] }; }
     const keys = [...new Set([...where.map((w) => w.field), ...fields.filter((f) => FIELDS.has(f)).slice(0, 8)])], rows = []; let n = 0, hit = r.ids.map((id) => byId.get(id));
     if (offset === 0) { const turn = new Map(), k = new Map(hit.map((p) => { const i = turn.get(p.co) || 0; turn.set(p.co, i + 1); return [p.id, i]; })); hit = hit.map((p, i) => [k.get(p.id), i, p]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map((x) => x[2]); }   // 各公司輪流排，截斷時每家都看得到
-    for (const p of hit.slice(offset, offset + limit)) { const v = valuesOf(p.id), x = { ...label(p), ...Object.fromEntries(keys.filter((y) => v[y] != null).map((y) => [FIELDS.get(y), v[y]])) }; n += JSON.stringify(x).length + 1; if (n > 7000) break; rows.push(x); }
+    for (const p of hit.slice(offset, offset + limit)) { const v = valuesOf(p.id), x = { ...label(p), launch: p.launch, ...Object.fromEntries(keys.filter((y) => v[y] != null).map((y) => [FIELDS.get(y), v[y]])) }; n += JSON.stringify(x).length + 1; if (n > 7000) break; rows.push(x); }
     const next = offset + rows.length;
     if (ctx && ctx.filter && where.some((w) => !["line", "sub", "cur"].includes(w.field))) r.ids.forEach((id) => ctx.filter.ok.add(id));   // 小助手：記下篩過的（api/_agent/operate.js）
     return { total: r.ids.length, ...(r.text ? { conditions: r.text } : {}), by_company: Object.fromEntries(Object.entries(byCompany(hit)).map(([c, l]) => [c, l.length])), products: rows, ...(next < hit.length ? { next_offset: next } : {}),

@@ -191,6 +191,41 @@ T("T49 R53：沒填最低保費用試算保費；缺費用說缺什麼；自訂�
   assert.deepEqual(rule(P.blankDraft("VUL"), {}, "R53").need, ["最低保費"]);
   const x = rule(d, { premium: 2000, currency: "TWD" }, "R53"); assert.equal(x.mode, "remind"); assert.equal(x.verified, false); assert.equal(x.source_level, "自訂");
 });
+T("T45 R7：解約金一個月以 30 日計；評價日超過 5 個營業日觸發（解約與部分提領共用）", () => {
+  const r7 = (rules) => rule(P.applyPatch(P.blankDraft("VA"), { rules }), {}, "R7");
+  assert.equal(r7({ valuation_days: 5, surrender_pay_days: 31 }).result, "triggered", "31 日超過一個月"); assert.equal(r7({ valuation_days: 5, surrender_pay_days: 30 }).result, "not_triggered");
+  assert.equal(r7({ valuation_days: 6 }).result, "triggered"); assert.ok(/部分提領/.test(r7({}).message) && /解約、提領/.test(PR.INPUTS.valuation_days));
+});
+T("T53 R13：撤銷期少於 10 日觸發；超過 10 日不觸發、只提醒", () => {
+  const r13 = (d) => rule(P.applyPatch(P.blankDraft("VA"), { rules: { cooling_off_days: d } }), {}, "R13");
+  assert.equal(r13(7).result, "triggered"); assert.equal(r13(10).result, "not_triggered"); const l = r13(14); assert.equal(l.result, "not_triggered"); assert.deepEqual(l.detail, { longer_than_10: true });
+});
+T("T54 R26：每年給的、多筆一次給的都要第 5 週年日起；只有一筆一次給的不限", () => {
+  const r26 = (bonus) => rule(P.applyPatch(P.blankDraft("VA"), { bonus, rules: { bonus_source: "保費費用" } }), {}, "R26").result;
+  assert.equal(r26([{ type: "fixed", from: 1, to: 1, rate: 1 }]), "not_triggered"); assert.equal(r26([{ type: "fixed", from: 1, to: 1, rate: 1 }, { type: "fixed", from: 3, to: 3, rate: 1 }]), "triggered", "多筆一次給的");
+  assert.equal(r26([{ type: "fixed", from: 5, to: 5, rate: 1 }, { type: "fixed", from: 8, to: 8, rate: 1 }]), "not_triggered"); assert.equal(r26([{ type: "annual", from: 4, to: 10, rate: .5 }]), "triggered");
+  assert.ok(/明顯處/.test(PR.RULES.find((r) => r.id === "R26").message));
+});
+T("T55 R30：只有保費費用率是負的才觸發；其他費用的負值說資料可能有誤", () => {
+  const d = P.applyPatch(P.blankDraft("VA"), { premium_load_pct: 3, acct_fee_by_year: ten(.1), surrender_by_year: ten(), maint_fee: 0 }), r30 = (p) => rule(P.applyPatch(d, p), {}, "R30");
+  assert.equal(r30({}).result, "not_triggered"); assert.equal(r30({ premium_load_pct: -1 }).result, "triggered");
+  const a = r30({ acct_fee_by_year: ten(-.1) }); assert.equal(a.result, "no_data"); assert.ok(/可能有誤/.test(a.need[0]));
+  assert.equal(r30({ rules: { target_load_by_year: [50, -5, 10, 10, 10] } }).result, "triggered", "目標保費費用率也是附加費用率");
+});
+T("T56 R35：4 個情境要互不相同、最高 6%、至少一個負的", () => {
+  const r35 = (l) => rule(P.applyPatch(P.blankDraft("VA"), { rules: { illustration_rates: l } }), {}, "R35").result;
+  assert.equal(r35([6, 2, 0, -6]), "not_triggered"); assert.equal(r35([6, 2, 2, -6]), "triggered", "有重複"); assert.equal(r35([7, 2, 0, -6]), "triggered"); assert.equal(r35([6, 4, 2, 0]), "triggered");
+});
+T("T57 R38：類全委而且有撥回機制才檢查", () => {
+  const at = (rules) => rule(P.applyPatch(P.blankDraft("VA"), { rules }), {}, "R38");
+  assert.equal(at({ has_managed_account: true, has_asset_payout: false }), undefined); assert.equal(at({ has_managed_account: true, has_asset_payout: true, payout_disclosure: false }).result, "triggered");
+  assert.ok(at({ has_managed_account: true }).need.includes(PR.INPUTS.has_asset_payout));
+});
+T("T58 R39：問整段警語，比「並非屬保本」；舊的是／否停用", () => {
+  const g = P.applyPatch(P.blankDraft("VA"), { gmdb_va: true }), r39 = (rules) => rule(P.applyPatch(g, { rules }), {}, "R39");
+  assert.equal(r39({ gmdb_warning_text: "本保證給付並非屬保本，投資盈虧由要保人自負" }).result, "not_triggered"); assert.equal(r39({ gmdb_warning_text: "本保證並非 屬 保本" }).result, "not_triggered", "空白不算");
+  assert.equal(r39({ gmdb_warning_text: "本保證給付並非保本" }).result, "triggered", "少了「屬」"); assert.deepEqual(r39({ gmdb_warning: true }).need, [PR.INPUTS.gmdb_warning_text]); assert.ok(PR.DEPRECATED.includes("gmdb_warning"));
+});
 T("T22 只賣財管客戶：不檢查最低比率，改提醒", () => { const d = P.applyPatch(vul, { rules: { wm_only: true } }); assert.equal(rule(d, ratioSc, "R1"), undefined); assert.equal(rule(d, ratioSc, "R2").result, "triggered"); });
 T("空白草稿：沒填幣別時照保費的幣別算，只說缺哪些費用；填好就算得出來", () => {
   for (const currency of ["TWD", "USD"]) {
@@ -206,8 +241,8 @@ T("新增的規則：填了就判斷，沒填說缺什麼", () => {
   const va = P.blankDraft("VA"), hit = (d, id) => rule(d, {}, id).result, put = (d, rules) => P.applyPatch(d, { rules });
   for (const [d, id, bad, good] of [[va, "R7", { valuation_days: 6 }, { valuation_days: 5, surrender_pay_days: 30 }], [va, "R13", { cooling_off_days: 7 }, { cooling_off_days: 10 }], [va, "R14", { distribution_pay_days: 16 }, { distribution_pay_days: 15 }], [vul, "R4", { ratio_checked_on_payment: false }, { ratio_checked_on_payment: true }], [vul, "R24", { has_coi_table: false }, { has_coi_table: true }],
     [va, "R25", { parking_fee: true }, { parking_fee: false, managed_fee_from_allocation: true }], [vul, "R27", { db_at_least_sum: false }, { db_at_least_sum: true }], [vul, "R28", { no_lapse_guarantee: true }, { no_lapse_guarantee: false }], [va, "R32", { rider_fee: true }, { rider_fee: false }], [va, "R37", { fee_increase_notice_months: 2 }, { fee_table_complete: true, fee_increase_notice_months: 3 }],
-    [va, "R38", { payout_disclosure: false }, { has_managed_account: true, payout_disclosure: true }], [va, "R44", { invests_tlac: true }, { invests_tlac: false }], [va, "R45", { managed_hy60_fund_pct: 11 }, { has_managed_account: true, managed_hy60_fund_pct: 10 }]]) { assert.equal(hit(put(d, bad), id), "triggered", id); assert.equal(hit(put(d, good), id), "not_triggered", id); if (id !== "R27") assert.equal(hit(d, id), "no_data", id); }
-  const g = P.applyPatch(va, { gmdb_va: "已繳保費 100%", annuity_default_age: 71, rules: { gmdb_warning: false } }); for (const id of ["R9", "R29", "R39", "R46"]) assert.equal(hit(g, id), "triggered", id); assert.throws(() => put(va, { typo: 1 }), (e) => e.code === "bad_patch");
+    [va, "R38", { payout_disclosure: false }, { has_managed_account: true, has_asset_payout: true, payout_disclosure: true }], [va, "R44", { invests_tlac: true }, { invests_tlac: false }], [va, "R45", { managed_hy60_fund_pct: 11 }, { has_managed_account: true, managed_hy60_fund_pct: 10 }]]) { assert.equal(hit(put(d, bad), id), "triggered", id); assert.equal(hit(put(d, good), id), "not_triggered", id); if (id !== "R27") assert.equal(hit(d, id), "no_data", id); }
+  const g = P.applyPatch(va, { gmdb_va: "已繳保費 100%", annuity_default_age: 71, rules: { gmdb_warning_text: "本保證給付並非保本" } }); for (const id of ["R9", "R29", "R39", "R46"]) assert.equal(hit(g, id), "triggered", id); assert.throws(() => put(va, { typo: 1 }), (e) => e.code === "bad_patch");
 });
 T("缺資料的規則說缺什麼，不當成未觸發", () => { const r = rule(vul, {}, "R1"); assert.equal(r.result, "no_data"); assert.ok(r.need.length); });
 T("規則拿現有商品跑一遍：沒有哪一條對大部分商品都觸發", () => { const hit = {}, seen = {}; for (const r of M.records) for (const x of PR.check(P.draftFrom(M, r.id), SC, { own: M.series.filter((s) => s.is_own) }).results) { if (x.result !== "no_data") seen[x.id] = (seen[x.id] || 0) + 1; if (x.result === "triggered") hit[x.id] = (hit[x.id] || 0) + 1; } for (const [id, k] of Object.entries(hit)) if (id !== "R46") assert.ok(k / M.records.length < .1, `${id} 觸發 ${k}/${seen[id]}`); });
@@ -219,7 +254,7 @@ T("從現有商品開始的草稿：不跟自己的系列比，原本的資料�
   assert.equal(r.market.all, P.scopeOf(M, "VA").filter((s) => !s.record_ids.includes(base.base_id)).length);
 });
 T("改一個規格看影響：費用、位置、法規都有前後", () => {
-  const x = P.impact(M, base, P.applyPatch(base, { premium_load_pct: 6, acct_fee_by_year: [-.1] }), SC);
+  const x = P.impact(M, base, P.applyPatch(base, { premium_load_pct: 6, rules: { excess_load_pct: -1 } }), SC);
   assert.ok(x.cost.riy[10].change !== 0); assert.deepEqual(x.rules.new.map((r) => r.id), ["R30"]); assert.ok(x.fields.some((f) => f.key === "front_load_max" && f.to === 6)); assert.ok(!x.fields.some((f) => f.key === "loan_ratio"));
   const none = P.impact(M, base, P.applyPatch(base, {}), SC); assert.equal(none.fields.length + none.rules.new.length + none.rules.cleared.length + none.similar.added.length, 0);
 });

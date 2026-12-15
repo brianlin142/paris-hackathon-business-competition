@@ -341,7 +341,7 @@
   const DERIVED = ["riy1", "riy10", "load_structure", "front_load_max", "acct_fee_total", "surrender_y1", "surrender_years", "surrender_sum"];
   /** 改草稿的規格，回傳新的草稿（不動原本的）。patch 的鍵：
    *   premium_load_pct 數字、premium_load_tiers {幣別:[[保費下限, %]]}、acct_fee_by_year [10 年]、surrender_by_year [10 年]、maint_fee 數字或 {幣別: 金額}、maint_fee_waiver {幣別: 門檻}、
-   *   bonus []（沒有）、true（有，但還沒定費率，不計入費用）或 [{ type, from, to, rate }]、gmdb_va／vul_paid_minus_withdrawn_floor true｜false、其他欄位直接給值；null ＝ 沒填。rules：{ 只給法規檢核用的資料，鍵見 PositionRules.INPUTS } */
+   *   bonus []（沒有）、true（有，但還沒定費率，不計入費用）或 [{ type, from（第幾保單週年日起給）, to, rate }]、gmdb_va／vul_paid_minus_withdrawn_floor true｜false、其他欄位直接給值；null ＝ 沒填。rules：{ 只給法規檢核用的資料，鍵見 PositionRules.INPUTS } */
   function applyPatch(draft, patch) {
     const d = clone(draft), set = (k, v) => { d.cells[k] = v == null ? unstated("草稿沒填") : v === false || v === 0 || (Array.isArray(v) && !v.length) ? none() : value(v === true ? "有" : v); }, ten = (a) => Array.from({ length: 10 }, (_, i) => a[i] || 0), unzero = (k) => { const z = d.fees.example_zero; if (z) z.keys = z.keys.filter((x) => x !== k); };
     for (const [k, v] of Object.entries(patch || {})) {

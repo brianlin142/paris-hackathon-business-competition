@@ -306,7 +306,7 @@
     if (it.type === "not_found") return say(t("資料庫沒有這項資料"), "none");
     if (it.type === "font") { R.setFontSize(it.value); return say(t("字體已調成{n}", { n: t({ s: "小", m: "中", l: "大" }[it.value]) }), "act"); }
     if (it.type === "go") { R.go(it.page); return say(t("已打開「{n}」", { n: t(PAGE_NAME[it.page] || it.page) }), "act"); }
-    if (it.type === "funds" && !ctl().hasFunds) return say(t("投資標的在比較表最下面：點開「投資標的」，再點「比較這張的標的 →」"), "none");   // 模擬的標的停用（F113）；真實標的在投資型比較表的「投資標的」組（F111）
+    if (it.type === "funds" && !ctl().hasFunds) return say(t("投資標的在比較表最下面：點開「投資標的」，再點「建立此產品投資標的比較表」"), "none");   // 模擬的標的停用（F113）；真實標的在投資型比較表的「投資標的」組（F111）
     if (it.type === "funds") return (await doThen(() => ctl().openFunds())) ? say(t("已打開投資標的比較"), "act") : FAIL();
     if (it.type === "open") return openCompare(it);
     if (!(await toCompare())) return FAIL();

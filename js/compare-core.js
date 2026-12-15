@@ -317,10 +317,10 @@
     const display = texts.length === 1 ? `通路服務費分成 ${texts[0]}` : `通路服務費分成 ${upTo ? "不多於 " : ""}${lo === hi ? hi : `${lo}%–${hi}`}%`;
     return Object.assign(textCell(display, fundDoc(c, rb[0].page)), { detail: rb.map((r) => [r.inst, share(r)]) });
   }
-  /** 「比較這張的標的 →」：有標的資料才有連結 */
+  /** 「建立此產品投資標的比較表」：有標的資料才有連結 */
   function fundLinkCell(p, c) {
     const L = c.funds; if (!L) return missCell(c, "funds");
-    return Object.assign(textCell("比較這張的標的 →", fundDoc(c, L.funds[0].page)), { value: L.funds.length, link: "funds" });
+    return Object.assign(textCell("建立此產品投資標的比較表", fundDoc(c, L.funds[0].page)), { value: L.funds.length, link: "funds" });
   }
 
   // ---------- 保險商品的列：共通層＋各專屬層（F76） ----------

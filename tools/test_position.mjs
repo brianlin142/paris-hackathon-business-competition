@@ -145,6 +145,13 @@ T("T39 R1：分母是扣掉保費費用的投資保費；沒有保費費用率�
   const kid = rule(vul, { ...ratioSc, age: 10 }, "R1"); assert.equal(kid.result, "not_triggered"); assert.deepEqual(kid.detail, { under15: true, protection: 500000 });
   const kidB = rule(P.applyPatch(vul, { db_types: ["乙型"] }), { ...ratioSc, age: 10 }, "R1"); assert.equal(kidB.detail.protection, 1500000);
 });
+T("T40 R16、R17：變額萬能、變額壽險有保證時也檢查；沒有保證不檢查", () => {
+  for (const ty of ["VUL", "VL"]) {
+    const none = P.blankDraft(ty); assert.equal(rule(none, {}, "R16"), undefined); assert.equal(rule(none, {}, "R17"), undefined);
+    const g = P.applyPatch(none, { rules: { gmdb_pct: 120 } }); assert.equal(rule(g, {}, "R16").result, "triggered", ty + " 保證 120% 超過已繳保費"); assert.equal(rule(g, {}, "R17").result, "no_data");
+    const t = P.applyPatch(none, { rules: { guarantee_types: ["GMDB"], gmdb_fee_age_band: 10 } }); assert.equal(rule(t, {}, "R17").result, "triggered");
+  }
+});
 T("T22 只賣財管客戶：不檢查最低比率，改提醒", () => { const d = P.applyPatch(vul, { rules: { wm_only: true } }); assert.equal(rule(d, ratioSc, "R1"), undefined); assert.equal(rule(d, ratioSc, "R2").result, "triggered"); });
 T("空白草稿：沒填幣別時照保費的幣別算，只說缺哪些費用；填好就算得出來", () => {
   for (const currency of ["TWD", "USD"]) {

@@ -29,7 +29,7 @@
 
   function context(draft, sc) {
     const P = root.PositionCore, v = (k) => (draft.cells[k] ? P.val(draft.cells[k]) : null), zero = (k) => { const c = draft.cells[k]; return P.known(c) && c.state === "none"; };
-    const types = (draft.rules || {}).guarantee_types, guarantee = types ? types.length > 0 : v("gmdb_va") != null ? true : zero("gmdb_va") || draft.product_type !== "VA" ? false : null, curs = v("currencies");
+    const r = draft.rules || {}, types = r.guarantee_types, guarantee = types ? types.length > 0 : v("gmdb_va") != null || r.gmdb_pct != null ? true : zero("gmdb_va") || draft.product_type !== "VA" ? false : null, curs = v("currencies");   // 變額萬能、變額壽險：填了保證種類或最低身故保證比率才算有保證（R16、R17、R46）
     return { draft, sc, v, zero, r: draft.rules || {}, fees: draft.fees || {}, guarantee, foreign: curs ? curs.some((c) => c !== "TWD") : null };
   }
   const need = (o) => Object.entries(o).filter(([, v]) => v == null).map(([k]) => k);
@@ -60,9 +60,9 @@
       when: (x) => !x.zero("loan_ratio"), test: (x) => { const a = x.v("loan_notice_pct"), b = x.r.loan_notice2_pct; return a > 80 || b > 90 ? true : need({ 第一次通知門檻: a }); } },
     { id: "R15", article: "人身保險商品審查應注意事項一五一之一（或一五一，待核對）", applies_to: ALL, url: REVIEW, source_level: "摘", verified: false, message: "保證給付只能是最低身故保證，草稿有其他保證。",
       test: (x) => (x.r.guarantee_types == null ? (x.guarantee === false && x.draft.product_type === "VA" ? false : ask(x, "guarantee_types")) : x.r.guarantee_types.some((g) => g !== "GMDB")) },
-    { id: "R16", article: "人身保險商品審查應注意事項一五一之一", applies_to: ["VA"], url: REVIEW, source_level: "摘", verified: false, message: "最低身故保證超過已繳保費，或提領、借款時沒有依比例降低。", when: (x) => x.guarantee !== false,
+    { id: "R16", article: "人身保險商品審查應注意事項一五一之一", applies_to: ALL, url: REVIEW, source_level: "摘", verified: false, message: "最低身故保證超過已繳保費，或提領、借款時沒有依比例降低。", when: (x) => x.guarantee !== false,
       test: (x) => { const pct = x.r.gmdb_pct ?? Math.max(0, ...(String(x.v("gmdb_va") || "").match(/[\d.]+(?=%)/g) || []).map(Number)), d = x.r.gmdb_reduces; return pct > 100 || d === false ? true : ask(x, ...(pct ? [] : ["gmdb_pct"]), "gmdb_reduces"); } },
-    { id: "R17", article: "人身保險商品審查應注意事項一五一之二", applies_to: ["VA"], url: REVIEW, source_level: "摘", verified: false, message: "身故保證費率的年齡級距超過 5 歲，或沒有分性別與投保年齡。", when: (x) => x.guarantee !== false,
+    { id: "R17", article: "人身保險商品審查應注意事項一五一之二", applies_to: ALL, url: REVIEW, source_level: "摘", verified: false, message: "身故保證費率的年齡級距超過 5 歲，或沒有分性別與投保年齡。", when: (x) => x.guarantee !== false,
       test: (x) => (x.r.gmdb_fee_by_sex_age === false || x.r.gmdb_fee_age_band > 5 ? true : ask(x, "gmdb_fee_by_sex_age", "gmdb_fee_age_band")) },
     { id: "R19", article: "人身保險商品審查應注意事項一五一之三", applies_to: ALL, url: REVIEW, source_level: "摘", verified: false, message: "草稿有「立即投資」的選擇。", test: (x) => x.r.immediate_invest ?? ask(x, "immediate_invest") },
     { id: "R20", article: "人身保險商品審查應注意事項一五一之三", applies_to: ALL, url: REVIEW, source_level: "摘", verified: false, message: "類全委帳戶撥回只能給現金；淨值低於成立日 80% 時不能撥回。", when: (x) => x.r.has_managed_account !== false,

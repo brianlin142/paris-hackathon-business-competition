@@ -98,7 +98,7 @@ export async function runAgent({ request, skill, complete = defaultComplete, reg
   const collect = (name, result) => {   // F95 商品開發：提議卡、版本表由前端照工具結果（程式算的）畫，不用模型寫的數字
     if (!result || result.error) return;
     if (result.proposal) proposals.push(result.proposal);
-    if (name === "dev_try_versions" && Array.isArray(result.versions)) { versions.push(...result.versions); versionsBase = result.base || null; }
+    if ((name === "dev_try_versions" || name === "dev_enumerate") && Array.isArray(result.versions)) { versions.push(...result.versions); versionsBase = result.base || null; }
   };
   let calls = 0, tokens = 0, stop = null, last = null, rounds = 0, prefer = (preset && !(picked && picked !== "auto") && PREFER[preset.name]) || null, roundErrors = [];
   if (preset) emit({ type: "skill", name: preset.name, by: presetBy });

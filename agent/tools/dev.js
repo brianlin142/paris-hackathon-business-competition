@@ -1,5 +1,6 @@
 /* agent/tools/dev.js — 商品開發 agent 的工具（F95–F101，全部唯讀：只算，不寫草稿）。
- *   dev_draft_state 讀目前的草稿；dev_try_versions 一次另算 1–6 個版本（影子草稿）；dev_propose_patch 產生給使用者逐項勾選的提議；dev_explain 解釋結果。
+ *   dev_draft_state 讀目前的草稿；dev_try_versions 一次另算 1–6 個版本（影子草稿）；dev_propose_patch 產生給使用者逐項勾選的提議；dev_explain 解釋結果；
+ *   dev_enumerate 由目標反推（F104）：程式在 CONFIG.dev 的步距與範圍內列舉，結果走版本表。
  * 草稿從 ctx.draft 讀（{ type, base_id, patch, scenario, hash, request }，前端每次整份送來），模型不能傳草稿進來。數字全部由 api/_agent/position.js（js/position-core.js）算。
  * 提議的數字要有來源（R23）：from "user" 的數字要出現在使用者這次的請求裡；from 是工具編號（P###、V1、D0）的要出現在那份資料裡。對不上就回 error，不產生提議。
  * 使用者 2026-12-15 決定：所有提議都要使用者逐一勾選、按確認才改（沒有「直接改」）。
@@ -165,6 +166,82 @@ export const dev_propose_patch = {
   },
 };
 
+// ---------- 由目標反推（C，F104）：程式在步距與範圍內列舉，人挑 ----------
+export const ENUM_KEYS = ["premium_load_pct", "acct_fee_by_year", "surrender_by_year", "maint_fee"];
+export const ENUM_MAX = 500, ENUM_SHOW = 6;
+const SHORT = { premium_load_pct: "前收", acct_fee_by_year: "帳管", surrender_by_year: "解約費", maint_fee: "月費" };
+const round = (x, d = 4) => +x.toFixed(d);
+/** 這個欄位的候選值：從目前的值往下，每次減一個步距，到 0 為止（陣列是每一年一起減，最低 0）。第一個是目前的值 */
+function candidates(key, cur, step) {
+  if (Array.isArray(cur)) { const top = Math.max(0, ...cur), out = []; for (let d = 0; d <= top + 1e-9; d = round(d + step)) out.push({ value: cur.map((x) => round(Math.max(0, x - d))), shift: d }); return out; }
+  const out = []; for (let v = cur; v >= -1e-9; v = round(v - step)) out.push({ value: round(Math.max(0, v)), shift: round(cur - Math.max(0, v)) }); return out;
+}
+/** 太多組時，候選最多的欄位每隔一個留一個（頭尾都留），直到 ≤ 上限 */
+function thin(lists, max) {
+  const size = () => lists.reduce((a, l) => a * l.length, 1);
+  while (size() > max) { const i = lists.reduce((b, l, j) => (l.length > lists[b].length ? j : b), 0), l = lists[i]; lists[i] = l.filter((_, j) => j % 2 === 0 || j === l.length - 1); }
+  return lists;
+}
+const wordsOf = (key) => (CFG().words.find(([, k]) => k === key) || [[]])[0].concat(SHORT[key] ? [SHORT[key]] : []);
+export const dev_enumerate = {
+  name: "dev_enumerate", readOnly: true,
+  description: "由目標反推：使用者給目標（每年費用率 riy10 不超過 max%，或排進市場最低的 rank_lowest_k 名）和可以動的欄位（1–3 個），程式在步距與範圍內列舉（最多 500 組），回達標的組合（最多 6 組，走版本表）。目標不能指定某一張競品。可以動哪幾個欄位、用多少保費試算沒說清楚時，先問使用者。",
+  schema: { type: "object", additionalProperties: false, required: ["target", "open"], properties: {
+    target: { type: "object", additionalProperties: false, required: ["metric"], properties: { metric: { type: "string", enum: ["riy10"] }, max: { type: "number", minimum: 0 }, rank_lowest_k: { type: "integer", minimum: 1 }, than_id: { type: "string", description: "不要用：目標不能指定某一張競品" } } },
+    open: { type: "array", minItems: 1, maxItems: 3, items: { type: "string" } },
+    sort: { type: "string", enum: ["fields", "size", "riy10"], description: "排序：fields 改動的欄位少的先、size 改動幅度小的先、riy10 費用率低的先" },
+    scenario: { type: "object", additionalProperties: false, properties: { premium: { type: "number", minimum: 1 }, currency: { type: "string", enum: ["TWD", "USD"] } } } } },
+  run(args, ctx) {
+    const st = state(ctx), W = work(ctx), C = CFG(), t = args.target || {}, req = String(st.request || "");
+    if (t.than_id || /^P\d+$/.test(String(t.metric))) return { error: "目標不能指定某一張競品（不對齊、不錨定特定商品）；改用費用率上限或市場排名" };
+    if (t.max == null && t.rank_lowest_k == null) return { error: "目標要給 max（每年費用率上限 %）或 rank_lowest_k（排進最低幾名），先問使用者" };
+    const sc = { ...scenarioOf(st), ...(args.scenario || {}) }; if (!(sc.premium > 0)) return { error: "沒有保費不能試算，先問使用者用多少保費" };
+    const open = [...new Set(args.open || [])], { draft } = draftOf(st);
+    for (const k of open) {
+      if (tierOf(k) === "never") return { error: `「${labelOf(k)}」不能開放列舉` };
+      if (!ENUM_KEYS.includes(k)) return { error: `「${labelOf(k)}」不能列舉；可以列舉的是 ${ENUM_KEYS.map(labelOf).join("、")}` };
+      const w = wordsOf(k);
+      if (tierOf(k) === "high" && !w.some((x) => req.includes(x))) return { error: `「${labelOf(k)}」後期改動成本高，使用者明講才能開放` };
+      if (w.some((x) => new RegExp(x + "[^，。,；;]{0,4}(不能|不要|別|不)動|不動" + x).test(req))) return { error: `使用者說「${labelOf(k)}」不能動` };
+    }
+    const lists = [];
+    for (const k of open) {
+      let cur = currentOf(draft, k);
+      if (k === "premium_load_pct" && cur && typeof cur === "object") { const tr = cur[sc.currency] || cur["*"] || Object.values(cur)[0]; cur = tr ? PC().tierAt(tr, sc.premium) : null; }   // 分級的：用這筆保費的那一級，改成單一費率
+      let obj = null; if (k === "maint_fee" && cur && typeof cur === "object") { obj = cur; cur = cur[sc.currency] ?? cur["*"]; }
+      if (cur == null || (Array.isArray(cur) && !cur.length)) return { error: `草稿的「${labelOf(k)}」沒填，不能列舉；先填或先問使用者` };
+      lists.push(candidates(k, cur, C.steps[k]).map((c) => ({ key: k, shift: c.shift, value: obj ? { ...obj, [sc.currency in obj ? sc.currency : "*"]: c.value } : c.value })));
+    }
+    thin(lists, ENUM_MAX);
+    let combos = [[]]; for (const l of lists) combos = combos.flatMap((c) => l.map((x) => c.concat(x)));
+    combos = combos.filter((c) => c.some((x) => x.shift > 0));
+    const rows = [];
+    for (const c of combos) {
+      const patch = Object.fromEntries(c.filter((x) => x.shift > 0).map((x) => [x.key, x.value]));
+      if (rangeCheck(patch).errs.length) continue;
+      const x = shadow(st, patch, args.scenario || null), r = x.cost.riy && x.cost.riy[10]; if (!r || r.to == null) continue;
+      const f10 = x.after.fields.find((f) => f.key === "riy10"), pos = f10 && (f10.peers.position || f10.peers.position_few), to = pct(r.to);
+      const met = (t.max == null || to <= t.max + 1e-9) && (t.rank_lowest_k == null || (pos && pos.below < t.rank_lowest_k));
+      rows.push({ patch, c, x, to, pos, met, fields: Object.keys(patch).length, size: c.reduce((a, y) => a + y.shift / C.steps[y.key], 0) });
+    }
+    const key = args.sort || "fields", by = { fields: (a, b) => a.fields - b.fields || a.size - b.size || a.to - b.to, size: (a, b) => a.size - b.size || a.to - b.to, riy10: (a, b) => a.to - b.to || a.size - b.size }[key];
+    const hit = rows.filter((r) => r.met).sort(by), gap = (r) => (t.max != null ? round(r.to - t.max, 3) : null);
+    const pick = hit.length ? hit.slice(0, ENUM_SHOW) : rows.slice().sort((a, b) => a.to - b.to).slice(0, 1);
+    const cur = evaluateState(st), f10 = cur.fields.find((f) => f.key === "riy10"), p0 = f10 && (f10.peers.position || f10.peers.position_few);
+    const out = pick.map((r) => {
+      const id = "V" + ++W.seq.V, label = (hit.length ? "" : "最接近：") + r.c.filter((y) => y.shift > 0).map((y) => `${SHORT[y.key]} ${Array.isArray(y.value) ? "−" + y.shift : show(y.key, typeof y.value === "object" ? y.value[sc.currency] ?? y.value["*"] : y.value)}`).join("、");
+      W.versions[id] = { patch: r.patch, scenario: args.scenario || null };
+      return { id, label: label.slice(0, 30), patch: r.patch, scenario: args.scenario || null, changed: r.x.fields.filter((f) => !/^riy/.test(f.key)).map((f) => ({ key: f.key, label: f.label, from: f.from, to: f.to })),
+        riy_pct: Object.fromEntries(Object.entries(r.x.cost.riy).map(([y, c]) => [y, { from: pct(c.from), to: pct(c.to) }])), cannot: null, position_riy10: r.pos ? { below: r.pos.below, equal: r.pos.equal, above: r.pos.above } : null,
+        rules: { new: r.x.rules.new.map(ruleBrief), cleared: r.x.rules.cleared.map(ruleBrief) }, links: linksFor(Object.keys(r.patch)), warnings: rangeCheck(r.patch).warns, full_patch: r.x.patch };
+    });
+    return { base: { riy_pct: cur.cost.computable && cur.cost.riy ? Object.fromEntries(Object.entries(cur.cost.riy).map(([k, v]) => [k, pct(v)])) : null, position_riy10: p0 ? { below: p0.below, equal: p0.equal, above: p0.above } : null, scenario: scenarioOf(st), draft_hash: hashOf(st) },
+      versions: out, met: hit.length > 0, tried: rows.length, met_count: hit.length, sort: key,
+      ...(hit.length || !out.length ? {} : { closest: { id: out[0].id, label: out[0].label, riy10_pct: pick[0].to, gap_pct: gap(pick[0]), below: pick[0].pos ? pick[0].pos.below : null }, note: "在開放的欄位內都達不到目標，回的是最接近的一組" }),
+      draft_hash: hashOf(st), refs: ["D0", ...out.map((x) => x.id), ...out.flatMap((x) => [...x.rules.new, ...x.rules.cleared].map((r) => r.id))] };
+  },
+};
+
 // ---------- 解釋（E） ----------
 const PARTS = [["load", "保費費用率"], ["acct", "帳戶管理費"], ["maint", "保單維護費"], ["surrender", "解約費用"], ["bonus", "加值給付"]];
 /** 草稿的費用一次換一項成對方的值，重算 10 年每年費用率 */
@@ -206,4 +283,4 @@ export const dev_explain = {
   },
 };
 
-export default [dev_draft_state, dev_try_versions, dev_propose_patch, dev_explain];
+export default [dev_draft_state, dev_try_versions, dev_propose_patch, dev_explain, dev_enumerate];

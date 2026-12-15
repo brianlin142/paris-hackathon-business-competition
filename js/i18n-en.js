@@ -1488,7 +1488,7 @@ Object.assign(window.I18N_EN, {
   "草稿已變更，請重算": "The draft has changed. Please ask again.", "出處：{x}": "Source: {x}", "只改這一項：每年費用率 {a} → {b}": "This change alone: annual cost rate {a} → {b}", "每年費用率 {a} → {b}": "Annual cost rate {a} → {b}", "已收到": "Received",
   "新觸發的規則": "Newly triggered rules", "新觸發的規則：{x}": "Newly triggered rules: {x}", "後期改動成本高": "Costly to change late", "要一起看：{x}": "Also check: {x}", "目前的草稿": "Current draft",
   "標準化試算：投資報酬當 0%，持有 10 年後解約，只算條款寫的費用。": "Standardised illustration: 0% investment return, surrendered after 10 years, only charges stated in the policy terms.",
-  "程式查證有疑問：": "The automatic check flagged:", "讀草稿": "Reading draft", "試算版本": "Calculating versions", "準備修改": "Preparing changes", "整理說明": "Writing answer", "查條款": "Searching terms", "讀條款": "Reading terms", "找商品": "Finding products",
+  "程式查證有疑問：": "The automatic check flagged:", "讀草稿": "Reading draft", "試算版本": "Calculating versions", "準備修改": "Preparing changes", "整理說明": "Writing answer", "列舉組合": "Enumerating combinations", "查條款": "Searching terms", "讀條款": "Reading terms", "找商品": "Finding products",
   "草稿算不出來，請先檢查草稿": "The draft can't be calculated. Please check it first.", "請先在 AI 設定輸入團隊密碼": "Enter the team code in AI settings first", "請拿掉身分證字號、手機號碼或 Email 再送出": "Remove ID numbers, phone numbers or emails before sending",
   "外幣保單有任何款項用新臺幣收付": "Any payment of the foreign-currency policy made in NT$", "累積期滿轉即期年金、以新臺幣給付": "Converts to an immediate annuity paid in NT$ at the end of accumulation", "類全委投資非投資等級債占六成以上的基金（金額占比 %）": "Managed account: funds with 60%+ in non-investment-grade bonds (% of amount)", "連結非投資等級債或新興市場債基金": "Links non-investment-grade or emerging market bond funds", "觸發": "Triggered",
   // ---------- 投資標的比較（F110–F113） ----------

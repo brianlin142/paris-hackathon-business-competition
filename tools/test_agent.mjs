@@ -162,7 +162,7 @@ const { validate } = await import("../api/_agent/schema.js");
 const agentApi = await import("../api/agent.js");
 
 // ---------- 工具（F44）：每個都有測試、回傳帶網站編號 ----------
-check("工具註冊表：23 個工具（2026-12-13 加 search_docs、read_doc；2026-12-15 加商品開發的 4 個 dev_），都有 schema 與描述，資料工具都是唯讀", TOOLS.length === 23 && TOOLS.every((t) => t.schema && t.description && t.readOnly === true));
+check("工具註冊表：24 個工具（2026-12-13 加 search_docs、read_doc；2026-12-15 加商品開發的 5 個 dev_），都有 schema 與描述，資料工具都是唯讀", TOOLS.length === 24 && TOOLS.every((t) => t.schema && t.description && t.readOnly === true));
 let tr = T.find_products.run({ line: "usd", limit: 5 });
 check("find_products：依險種篩選，回傳 P… 編號", tr.total > 0 && tr.products.length === 5 && tr.products.every((p) => p.line === "usd" && /^P\d+/.test(p.id)) && tr.refs.length === 5);
 const pid = tr.products[0].id;
@@ -269,7 +269,7 @@ check("SK02 使用者在介面直接選 skill → 全文放進 context、只給�
 // ---------- api/agent.js ----------
 keys(FAKE);
 let ag = await (await agentApi.GET(new Request("http://x/api/agent"))).json();
-check("GET /api/agent：列出 skill 與工具、預算", ag.ok && ag.skills.some((s) => s.name === "research") && ag.tools.length === 23 && ag.budget.toolCalls === 12);
+check("GET /api/agent：列出 skill 與工具、預算", ag.ok && ag.skills.some((s) => s.name === "research") && ag.tools.length === 24 && ag.budget.toolCalls === 12);
 const agentPost = async (body, headers = {}) => {
   const r = await agentApi.POST(new Request("http://x/api/agent", { method: "POST", headers: { "content-type": "application/json", ...headers }, body: JSON.stringify(body) }));
   return { status: r.status, lines: r.status === 200 ? (await r.text()).trim().split("\n").map((l) => JSON.parse(l)) : [await r.json()] };
@@ -445,7 +445,7 @@ check("EV01 跑一題：經過真的執行迴圈與工具，算得出分數、to
   check("AT04 照使用者的 3% → 提議 X1：舊值、新值、單項影響、草稿指紋", pp.proposal && pp.proposal.id === "X1" && it0.to_display === "3%" && it0.row === "front_load_max" && it0.alone.riy10_pct && pp.proposal.draft_hash === POS.hashOf(ctx.draft), JSON.stringify(pp).slice(0, 300));
   check("AT04 算出來的欄位、換險種不能提議", /算出來/.test(DT.dev_propose_patch.run({ items: [{ key: "front_load_max", value: 3, reason: "x", from: "user" }] }, ctx).error || "") && /另開/.test(DT.dev_propose_patch.run({ items: [{ key: "product_type", value: "VUL", reason: "x", from: "user" }] }, ctx).error || ""));
   // AT05 沒有直接改
-  check("AT05 提議沒有「直接改」：沒有 direct 欄位，4 個工具全部唯讀", !("direct" in pp.proposal) && !pp.proposal.items.some((x) => "direct" in x) && DT.default.length === 4 && DT.default.every((t) => t.readOnly === true));
+  check("AT05 提議沒有「直接改」：沒有 direct 欄位，5 個工具全部唯讀（2026-12-15 加 dev_enumerate）", !("direct" in pp.proposal) && !pp.proposal.items.some((x) => "direct" in x) && DT.default.length === 5 && DT.default.every((t) => t.readOnly === true));
   const c2 = st({}, "套用第一個版本"); DT.dev_try_versions.run({ versions: [{ label: "a", patch: { premium_load_pct: 2 } }] }, c2);
   check("AT05 套用版本：from V1 的數字要在 V1 裡", DT.dev_propose_patch.run({ items: [{ key: "premium_load_pct", value: 2, reason: "x", from: "V1" }] }, c2).proposal && DT.dev_propose_patch.run({ items: [{ key: "premium_load_pct", value: 1, reason: "x", from: "V1" }] }, c2).error);
   // AT06 解釋：換一項費用重算
@@ -456,6 +456,28 @@ check("EV01 跑一題：經過真的執行迴圈與工具，算得出分數、to
   const ds = DT.dev_draft_state.run({}, st());
   check("AT06 讀草稿：範圍句由程式組（公司數、競品系列數、資料日期）", /^已收錄 \d+ 家公司、\d+ 個競品系列（不含本公司），資料日期 \d{4}-\d{2}-\d{2}。/.test(ds.scope_note) && ds.refs[0] === "D0", ds.scope_note);
   check("AT06 沒有草稿 → 工具丟錯", (() => { try { DT.dev_draft_state.run({}, {}); return false; } catch (e) { return e.code === "no_draft"; } })());
+
+  // AT07–AT10 由目標反推（F104；變更文件的 T50–T52）
+  const en = (args, request = "每年費用率壓到 0.2% 以下") => { const c = st({}, request); return { c, r: DT.dev_enumerate.run(args, c) }; };
+  const steps = PCx.CONFIG.dev.steps, onGrid = (d, step) => Math.abs(d / step - Math.round(d / step)) < 1e-6;
+  let { c: ec, r: er } = en({ target: { metric: "riy10", max: 0.2 }, open: ["premium_load_pct", "surrender_by_year", "maint_fee"] });
+  const base0 = { premium_load_pct: 1.5, surrender_by_year: [7.5, 6.5, 5.5, 0, 0, 0, 0, 0, 0, 0], maint_fee: 100 };   // P402 躉繳 150 萬：保費費用率那一級 1.5%、維護費每月新臺幣 100
+  const okStep = (v) => Object.entries(v.patch).every(([k, x]) => k === "premium_load_pct" ? x >= 0 && x <= 100 && onGrid(base0[k] - x, steps[k]) : k === "maint_fee" ? x.TWD >= 0 && onGrid(base0[k] - x.TWD, steps[k]) : x.every((y, i) => y >= 0 && y <= 100 && (y === 0 || onGrid(base0[k][i] - y, steps[k]))));
+  check("AT07 列舉：每一組都在步距與範圍內、只往下調、最多 500 組、最多回 6 組，都達標而且進了版本表", !er.error && er.tried > 0 && er.tried <= 500 && er.versions.length > 0 && er.versions.length <= 6 && er.versions.every((v) => okStep(v) && v.riy_pct[10].to <= 0.2 && ec.dev.versions[v.id]), JSON.stringify(er).slice(0, 400));
+  check("AT08 列舉：沒開放的欄位不動（帳管、加值給付、法規資料都沒進 patch）", er.versions.every((v) => Object.keys(v.patch).every((k) => ["premium_load_pct", "surrender_by_year", "maint_fee"].includes(k)) && !v.changed.some((f) => /acct|bonus/.test(f.key))));
+  const errs = [en({ target: { metric: "riy10", max: 0.2, than_id: "P538" }, open: ["premium_load_pct"] }).r, en({ target: { metric: "riy10", max: 0.2 }, open: ["annuity_start_year"] }).r, en({ target: { metric: "riy10", max: 0.2 }, open: ["acct_fee_by_year"] }, "每年費用率壓到 0.2% 以下，帳管不能動").r, en({ target: { metric: "riy10" }, open: ["premium_load_pct"] }).r, en({ target: { metric: "riy10", max: 0.2 }, open: ["gmdb_va"] }).r];
+  check("AT09 列舉回錯：目標指定競品、開放不能動的欄位、使用者說不能動、沒有目標、不能列舉的欄位", errs.every((x) => x.error) && /競品/.test(errs[0].error) && /不能開放/.test(errs[1].error) && /不能動/.test(errs[2].error), JSON.stringify(errs));
+  ({ r: er } = en({ target: { metric: "riy10", max: 0.01 }, open: ["maint_fee"] }));
+  check("AT10 都達不到：回最接近的一組與差距，標成「最接近」", er.met === false && er.versions.length === 1 && er.closest && er.closest.gap_pct > 0 && /^最接近/.test(er.versions[0].label), JSON.stringify(er.closest));
+  ({ r: er } = en({ target: { metric: "riy10", rank_lowest_k: 5 }, open: ["premium_load_pct", "maint_fee"], sort: "riy10" }));
+  check("AT10 排進最低 5 名：每一組前面比它便宜的不到 5 張；照費用率排序", er.versions.length && er.versions.every((v) => v.position_riy10.below < 5) && er.versions.every((v, i, a) => !i || a[i - 1].riy_pct[10].to <= v.riy_pct[10].to));
+
+  {
+    const pe = D.prepareDev({ base_id: "P402", patch: {}, scenario: { premium: 1500000, currency: "TWD" } }, "每年費用率壓到 0.2% 以下", { env: {} });
+    const turns = [{ text: "", toolCalls: [{ id: "e1", name: "dev_enumerate", args: { target: { metric: "riy10", max: 0.2 }, open: ["premium_load_pct"] } }] }, { text: JSON.stringify({ mode: "versions", reply: "列了幾組，見表。", version_ids: ["V1"] }), toolCalls: [] }];
+    const fin = await runAgent({ ...pe, request: "每年費用率壓到 0.2% 以下", complete: async () => ({ ...turns.shift(), usage: { in: 1, out: 1 }, provider: "fake", model: "m" }) });
+    check("AT10 列舉的結果經過執行迴圈進了版本表（final.versions），mode 維持 versions", fin.result.mode === "versions" && fin.versions && fin.versions.length > 0 && fin.versions_base && fin.versions_base.draft_hash, JSON.stringify(fin.result));
+  }
 
   // AG06–AG07 白名單
   const env = (o) => ({ ANTHROPIC_API_KEY: "k", GROQ_API_KEY: "k", GEMINI_API_KEY: "k", OLLAMA_API_KEY: "k", NVIDIA_API_KEY: "k", ...o });
@@ -527,7 +549,7 @@ check("EV01 跑一題：經過真的執行迴圈與工具，算得出分數、to
 {
   const DT = await import("../agent/tools/dev.js"), D = await import("../api/_agent/dev.js");
   const pd = golden.filter((q) => q.task === "dev"), prep = (q) => D.prepareDev(q.draft, q.q, { env: {} });
-  check("EV02 考卷：商品開發 20 題，編號 PD 加句號，每題有草稿", pd.length === 20 && pd.every((q) => /^PD\d+$/.test(q.id) && q.draft && q.q));
+  check("EV02 考卷：商品開發 23 題（2026-12-15 加由目標反推 3 題），編號 PD 加句號，每題有草稿", pd.length === 23 && pd.every((q) => /^PD\d+$/.test(q.id) && q.draft && q.q));
   // 標準答案用真的工具算得出來：版本不回錯；提議的數字是使用者說的，觸發的規則算得出來
   const bad2 = [];
   for (const q of pd.filter((x) => x.expect && (x.expect.versions || x.expect.patch))) {
@@ -564,6 +586,10 @@ check("EV01 跑一題：經過真的執行迴圈與工具，算得出分數、to
     && !EV.grade(Q2("PD34"), fin({ result: { mode: "answer", reply: "條款寫 30%，說明書寫 50%" } })).pass
     && EV.grade(Q2("PD31"), fin({ result: { mode: "answer" }, steps: [{ tool: "dev_explain", args: { focus: "cannot" } }] })).pass && !EV.grade(Q2("PD31"), fin({ result: { mode: "answer" } })).pass
     && !EV.grade(Q2("PD33"), fin({ result: { mode: "answer", quotes: [{ ref: "P400", text: "加值給付" }] } })).pass);
+  check("EV02 由目標反推：用了 dev_enumerate、目標對、沒開放使用者說不能動的欄位才算對",
+    EV.grade(Q2("PD16"), fin({ result: { mode: "versions" }, versions: ver([{ patch: { premium_load_pct: 1 } }]), steps: [{ tool: "dev_enumerate", args: { target: { metric: "riy10", max: 0.2 }, open: ["premium_load_pct", "maint_fee"] } }] })).pass
+    && /不能動/.test(EV.grade(Q2("PD16"), fin({ result: { mode: "versions" }, versions: ver([{ patch: { premium_load_pct: 1 } }]), steps: [{ tool: "dev_enumerate", args: { target: { metric: "riy10", max: 0.2 }, open: ["premium_load_pct", "acct_fee_by_year"] } }] })).why)
+    && !EV.grade(Q2("PD16"), fin({ result: { mode: "versions" }, versions: ver([{ patch: { premium_load_pct: 1 } }]), steps: [{ tool: "dev_enumerate", args: { target: { metric: "riy10", max: 1 }, open: ["premium_load_pct"] } }] })).pass);
   // 跑一題：真的 prepareDev、執行迴圈與工具
   const script2 = [{ text: "", toolCalls: [{ id: "c1", name: "dev_try_versions", args: { versions: [2, 3, 4].map((n) => ({ label: "前收 " + n + "%", patch: { premium_load_pct: n } })) } }], usage: { in: 100, out: 10 } },
     { text: JSON.stringify({ mode: "versions", reply: "三個版本算好了，請看表。", version_ids: ["V1", "V2", "V3"] }), toolCalls: [], usage: { in: 120, out: 8 } }];

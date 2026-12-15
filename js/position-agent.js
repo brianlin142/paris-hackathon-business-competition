@@ -8,7 +8,7 @@
 (function () {
   const R = window.R, API = window.API, esc = R.esc;
   const t = (s, v) => window.I18N.t(s, v), info = (...l) => { const x = l.flat().filter(Boolean); return x.length ? window.UI.info(x.join("\n")) : ""; };
-  const STEP = { dev_draft_state: "讀草稿", dev_try_versions: "試算版本", dev_propose_patch: "準備修改", dev_explain: "整理說明", search_docs: "查條款", read_doc: "讀條款", search_clauses: "查條款", read_clause: "讀條款", find_products: "找商品" };
+  const STEP = { dev_draft_state: "讀草稿", dev_try_versions: "試算版本", dev_propose_patch: "準備修改", dev_explain: "整理說明", dev_enumerate: "列舉組合", search_docs: "查條款", read_doc: "讀條款", search_clauses: "查條款", read_clause: "讀條款", find_products: "找商品" };
   const ERR = { dev_agent_off: "AI 助手沒有開啟", no_allowed_provider: "AI 助手未設定可用的模型", pii: "請拿掉身分證字號、手機號碼或 Email 再送出", bad_draft: "草稿算不出來，請先檢查草稿", unauthorized: "請先在 AI 設定輸入團隊密碼", cancelled: "已取消" };
   const A = { ready: null, on: true, msgs: [], terms: [], busy: null, side: null, seq: 0 };
   const code = () => (R.AI && R.AI.code ? R.AI.code() : "");

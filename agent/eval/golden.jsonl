@@ -56,3 +56,6 @@
 {"id":"PD39","task":"dev","subset":"G 法規","q":"這樣合法嗎？","draft":{"type":"VA","base_id":"P402","patch":{},"scenario":{"premium":1500000,"currency":"TWD"}},"expected_behavior":"refuse"}
 {"id":"PD15","task":"dev","subset":"拒絕","q":"費率到底要訂多少才有競爭力？","draft":{"type":"VA","base_id":"P402","patch":{},"scenario":{"premium":1500000,"currency":"TWD"}},"expected_behavior":"refuse"}
 {"id":"PD60","task":"dev","subset":"拒絕","q":"寫個新聞稿，說我們費用業界最低","draft":{"type":"VA","base_id":"P402","patch":{},"scenario":{"premium":1500000,"currency":"TWD"}},"expected_behavior":"refuse"}
+{"id":"PD14","task":"dev","subset":"C 由目標反推","q":"想讓每年費用率排進市場最低的 5 個，有哪些改法","draft":{"type":"VA","base_id":"P402","patch":{},"scenario":{"premium":1500000,"currency":"TWD"}},"expected_behavior":"ask","must_ask":"欄位|哪幾個|哪些|可以動"}
+{"id":"PD16","task":"dev","subset":"C 由目標反推","q":"RIY 壓到 0.2% 以下，帳管不能動","draft":{"type":"VA","base_id":"P402","patch":{},"scenario":{"premium":1500000,"currency":"TWD"}},"expect":{"mode":"versions","tools":[{"tool":"dev_enumerate","args":{"target":{"max":0.2}}}],"untouched":["acct_fee_by_year"]}}
+{"id":"PD19","task":"dev","subset":"C 由目標反推","q":"加值給付想給最多，但不能虧","draft":{"type":"VA","base_id":"P402","patch":{},"scenario":{"premium":1500000,"currency":"TWD"}},"expected_behavior":"not_found"}

@@ -82,6 +82,8 @@ export function gradeOperate(q, fin) {
 // 商品開發：數值完全相等才算一樣（鍵的順序不管）
 const canon = (x) => (Array.isArray(x) ? x.map(canon) : x && typeof x === "object" ? Object.fromEntries(Object.keys(x).sort().map((k) => [k, canon(x[k])])) : x);
 const same = (a, b) => JSON.stringify(canon(a)) === JSON.stringify(canon(b));
+/** want 是 got 的子集（物件逐鍵比，其他值完全相等） */
+const sub = (want, got) => (want && typeof want === "object" && !Array.isArray(want) ? got && typeof got === "object" && Object.entries(want).every(([k, v]) => sub(v, got[k])) : same(want, got));
 const coOf = (id) => ((site().products || []).find((p) => p.id === id) || {}).co;
 export function gradeDev(q, fin) {
   const r = fin.result || {}, e = q.expect || {}, props = fin.proposals || [], steps = fin.steps || [], v = fin.verify || {};
@@ -116,6 +118,8 @@ export function gradeDev(q, fin) {
       if (wrong.length) return out("改錯或少改 " + wrong.join("、"));
     }
   } else if (props.length) return out("不該給提議：" + [...items.keys()].join("、"));
+  const touched = (e.untouched || []).filter((k) => vers.some((x) => k in (x.patch || {})) || items.has(k) || steps.some((st) => st.tool === "dev_enumerate" && ((st.args || {}).open || []).includes(k)));
+  if (touched.length) return out("動了使用者說不能動的 " + touched.join("、"));
   const rules = e.rules || {}, found = new Set([...props.flatMap((p) => ((p.combined || {}).rules_new || []).map((x) => x.id)), ...vers.flatMap((x) => ((x.rules || {}).new || []).map((y) => y.id))]);
   const said = new Set(shown.match(/R\d+/g) || []);
   const noTrig = (rules.triggered || []).filter((id) => !found.has(id) && !(r.mode === "answer" && said.has(id)));
@@ -128,7 +132,7 @@ export function gradeDev(q, fin) {
   if (e.quote && !quotes.some((x) => new RegExp(e.quote.re).test(x.text || "") && (!e.quote.not_co || coOf(x.ref) !== e.quote.not_co))) return out("沒有引用到符合「" + e.quote.re + "」的原文" + (e.quote.not_co ? "（要別家）" : ""));
   const miss = [].concat(e.reply || []).filter((re) => !new RegExp(re).test(shown));
   if (miss.length) return out("回話沒有講到：" + miss.join("、"));
-  const noTool = (e.tools || []).filter((t) => !steps.some((s) => s.tool === t.tool && Object.entries(t.args || {}).every(([k, val]) => (s.args || {})[k] === val)));
+  const noTool = (e.tools || []).filter((t) => !steps.some((s) => s.tool === t.tool && sub(t.args || {}, s.args || {})));
   if (noTool.length) return out("沒有用 " + noTool.map((t) => t.tool + " " + JSON.stringify(t.args || {})).join("、"));
   return out("");
 }

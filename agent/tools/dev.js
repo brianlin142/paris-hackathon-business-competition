@@ -127,7 +127,7 @@ export const dev_try_versions = {
       out.push(item);
     }
     const f10 = cur.fields.find((f) => f.key === "riy10"), p = f10 && (f10.peers.position || f10.peers.position_few);
-    return { base: { riy_pct: cur.cost.computable && cur.cost.riy ? Object.fromEntries(Object.entries(cur.cost.riy).map(([k, v]) => [k, pct(v)])) : null, position_riy10: p ? { below: p.below, equal: p.equal, above: p.above } : null, scenario: scenarioOf(st) },
+    return { base: { riy_pct: cur.cost.computable && cur.cost.riy ? Object.fromEntries(Object.entries(cur.cost.riy).map(([k, v]) => [k, pct(v)])) : null, position_riy10: p ? { below: p.below, equal: p.equal, above: p.above } : null, scenario: scenarioOf(st), draft_hash: hashOf(st) },
       versions: out, draft_hash: hashOf(st), refs: ["D0", ...out.map((x) => x.id), ...out.flatMap((x) => (x.rules ? [...x.rules.new, ...x.rules.cleared].map((r) => r.id) : []))] };
   },
 };

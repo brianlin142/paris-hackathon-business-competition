@@ -15,6 +15,12 @@
 
 ## 紀錄（新的在上）
 
+### 2026-12-15 商品開發 AI 助手側欄、逐項勾選的提議卡、上一步與草稿存檔（F95–F98、F103、F108，P1-5）
+- 側欄 `js/position-agent.js`：伺服器 `GET /api/agent` 回 `dev_agent: true`（`DEV_AGENT_ENABLED=1` 而且白名單有可用的模型）才出現，否則頁面跟以前一樣。對話、進度與取消、版本表（「套用」變成提議卡）、提議卡（每一項可勾選，按「確認修改（n）」才寫入；草稿在提議之後改過就變灰）、追問選項、條款引用、開關、代號表、下載紀錄。出處編號、資料範圍句、查證疑問都收在圓框 i，畫面上不加小字。
+- `js/position.js`：改草稿只經 `edit(p, meta)`；每次改都推快照（「上一步」、「版本（n）」清單）；AI 改的格子有小圓點與底色，圓框 i 寫原值、理由、時間，使用者再改就拿掉。「草稿存檔」：取名、存檔、打開、刪除，存在 localStorage `radar-position-drafts-v1`，沒有上限。
+- ⌘K 小助手在商品開發分頁、側欄開著時，把改規格、試版本這類的話轉給側欄。
+- 測試：position 67（新增 T34–T38）。本機沒有 `.env`，側欄還沒接真的模型看過；要 Brian 在 `.env` 或 Vercel 填 `ANTHROPIC_API_KEY` 與 `DEV_AGENT_ENABLED=1`。
+
 ### 2026-12-15 商品開發 AI agent 第一階段後端（F95–F102，P1-1～P1-4）
 - 伺服器端規格定位引擎 `api/_agent/position.js`，跟網頁同一份 `js/position-core.js`（建市場的參數抽成 `PositionCore.marketInputs()`，兩邊共用）；草稿指紋 `stateHash()`。
 - Claude 補上工具呼叫（只在指定 `route` 時用，不進其他功能的自動輪替）；去識別化 `api/_agent/mask.js`；`runAgent` 加 `mask`、`route`、`system`、`tier`，工具結果的提議與版本收進 `final.proposals`、`final.versions`。

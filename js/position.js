@@ -3,7 +3,9 @@
  *   欄：草稿（可以改）、市場位置，打開「顯示相似商品」才有最接近的 3 個競品；列：依費用、保證、投保、其他分組，最後是法規。
  *   市場位置是從草稿看出去：「高於 32」＝草稿比 32 個系列高。空白＝還沒決定，不會當成「無」或 0。
  *   改過的列跟「只顯示差異」一樣左邊有線，舊值畫刪除線。補充說明一律收在圓框 i（UI.info），不直接印在畫面上。
- * 草稿只存在這個分頁的記憶體：起點 base＋累積的修改 patch，每次都從起點重算（API.positionImpact）。 */
+ * 草稿只存在這個分頁的記憶體：起點 base＋累積的修改 patch，每次都從起點重算（API.positionImpact）。
+ * 2026-12-15 商品開發 AI agent（F97、F98、F108）：edit(p, meta) 寫入前推快照（上一步、版本）；meta.by "ai" 時那一列標成 AI 改的（S.ai.marks，圓框 i 寫原值、理由、時間）。
+ *   側欄在 js/position-agent.js，只經 R.positionState()、R.positionHash()、R.positionEdit() 讀寫草稿。草稿可以存檔（localStorage radar-position-drafts-v1，F108）。 */
 (function () {
   const R = window.R, API = window.API, esc = R.esc;
   const t = (s, v) => window.I18N.t(s, v), name = (s) => `<span data-i18n-skip>${esc(s)}</span>`, info = (...l) => { const x = l.flat().filter(Boolean); return x.length ? window.UI.info(x.join("\n")) : ""; };
@@ -11,8 +13,14 @@
   const TYPES = [["VA", "變額年金"], ["VUL", "變額萬能"], ["VL", "變額壽險"]], CURS = ["TWD", "USD", "EUR", "AUD", "CNY", "JPY", "GBP", "HKD", "NZD", "CAD", "CHF", "SGD", "ZAR"], DB = ["甲型", "乙型", "丙型", "丁型", "戊型", "單一型"];
   const GROUPS = [["費用", ["riy10", "front_load_max", "acct_fee_total", "surrender_y1", "surrender_years", "maint_fee"]], ["保證與給付", ["bonus", "gmdb_va", "vul_paid_minus_withdrawn_floor", "db_types"]], ["幣別與投保", ["currencies", "premium_mode", "min_premium", "issue_age_max"]], ["其他", ["loan_ratio", "free_switches", "annuity_start_year", "coverage_end_age", "load_structure"]]];
   const LABEL = { riy10: "每年費用率（10 年）", riy1: "每年費用率（1 年）", front_load_max: "保費費用率", acct_fee_total: "帳戶管理費（10 年合計）", surrender_y1: "解約費用（第 1 年）", surrender_years: "解約費用收取年數", maint_fee: "保單維護費（每月）", vul_paid_minus_withdrawn_floor: "身故給付不低於已繳保費", annuity_start_year: "最早開始領年金", issue_age_max: "最高投保年齡", free_switches: "每年免費轉換" };
-  const S = { type: null, baseId: null, base: null, patch: {}, premium: 1500000, currency: "TWD", age: null, sum_insured: null, similar: false, open: {}, asked: {}, seq: 0 };   // 換頁回來時保留草稿
+  const S = { type: null, baseId: null, base: null, patch: {}, premium: 1500000, currency: "TWD", age: null, sum_insured: null, similar: false, open: {}, asked: {}, seq: 0, ai: { marks: {}, snaps: [], log: [] } };   // 換頁回來時保留草稿；ai：AI 改過的列、快照（最多 30 個）、使用者的決定（下載紀錄用）
   let box = null, openCompare = null, res = null, cat = null;
+  const PC = () => window.PositionCore, clone = (x) => JSON.parse(JSON.stringify(x == null ? {} : x)), DRAFTS = "radar-position-drafts-v1", SNAPS = 30;
+  const scenario = () => ({ premium: S.premium, currency: S.currency, age: S.age, sum_insured: S.sum_insured });
+  const stateNow = () => ({ type: S.type, base_id: S.baseId, patch: clone(S.patch), scenario: scenario() });
+  const rowOf = (k) => (k.startsWith("rules.") ? null : PC().PATCH_ROW[k] || k);
+  const keysOf = (p) => Object.keys(p).flatMap((k) => (k === "rules" ? Object.keys(p.rules || {}).map((r) => "rules." + r) : [k]));
+  const hhmm = (ms) => new Date(ms).toTimeString().slice(0, 5);
 
   // ================= 顯示 =================
   const num = (x, d = 3) => (+(+x).toFixed(d)).toLocaleString("en-US", { maximumFractionDigits: d }), pct = (x, d = 2) => (x * 100).toFixed(d) + "%", miss = (k = "條款未載明") => `<span class="cx-miss">${t(k)}</span>`;
@@ -163,7 +171,7 @@
       body += `<tr class="cx-g"><th colspan="${sides.length + 3}" scope="rowgroup"><span>${t(g)}</span></th></tr>`;
       for (const k of keys) { const f = by.get(k); if (!f) continue; const sub = subs(f), on = !!S.open[k], ch = diff.has(k), was = ch && res.before ? text(f, res.before.side) : null, now = text(f, A.side);
         const note = k === "riy10" ? info(costNote(A)) : k === "front_load_max" ? info(t("分級收費的，用最高的一級跟市場比。")) : "";
-        body += `<tr class="cx-r ${ch ? "diff" : ""}"><th scope="row" class="cx-rh">${sub ? `<button type="button" class="cx-x" data-open="${k}" aria-expanded="${on}">${CARET}<span>${label(f)}</span></button>` : label(f)}${note}</th><td class="cx-c self pin pt-d">${was != null && was !== now ? `<span class="pt-was" data-i18n-skip>${esc(was)}</span>` : ""}${editor(f)}</td><td class="cx-c pt-m" data-mk="${k}" tabindex="0">${market(f)}</td>${sides.map((x, i) => `<td class="cx-c" data-cell="${k}|${i}" tabindex="0">${show(f, x.side)}</td>`).join("")}</tr>`;
+        body += `<tr class="cx-r ${ch ? "diff" : ""}"><th scope="row" class="cx-rh">${sub ? `<button type="button" class="cx-x" data-open="${k}" aria-expanded="${on}">${CARET}<span>${label(f)}</span></button>` : label(f)}${note}</th><td class="cx-c self pin pt-d${S.ai.marks[k] ? " pt-ai" : ""}">${was != null && was !== now ? `<span class="pt-was" data-i18n-skip>${esc(was)}</span>` : ""}${editor(f)}${aiNote(k)}</td><td class="cx-c pt-m" data-mk="${k}" tabindex="0">${market(f)}</td>${sides.map((x, i) => `<td class="cx-c" data-cell="${k}|${i}" tabindex="0">${show(f, x.side)}</td>`).join("")}</tr>`;
         if (sub && on) body += sub.map(([l, d, c]) => `<tr class="cx-yr"><th scope="row" class="cx-rh">${esc(l)}</th><td class="cx-c self pin pt-d">${d}</td><td class="cx-c pt-ro"></td>${sides.map((x) => `<td class="cx-c pt-ro">${c(x.side)}</td>`).join("")}</tr>`).join(""); }
     }
     box.innerHTML = `<div class="cx-pick"><div class="pt-set">
@@ -171,16 +179,47 @@
         <div class="cx-add" id="ptBase"><button class="btn cx-add-b ${b && b.is_self ? "self" : ""}" type="button" aria-expanded="false">${b ? `<b>${t(b.company_name)}</b><span class="cx-chip-n">${name(b.name)}</span>` : t("空白草稿")}${CARET}</button><div class="cx-add-pop" hidden><input type="search" placeholder="${t("搜尋公司、商品名稱或代碼")}" aria-label="${t("搜尋")}"><div class="cx-add-list" role="listbox"></div></div></div>
         <label class="pt-money"><span>${t("躉繳保費")}</span><input type="text" inputmode="numeric" data-k="premium" value="${S.premium ? S.premium.toLocaleString("en-US") : ""}"><select data-k="currency" aria-label="${t("幣別")}">${["TWD", "USD"].map((c) => `<option ${S.currency === c ? "selected" : ""}>${c}</option>`).join("")}</select></label>
         <label class="switch cx-sw"><input type="checkbox" data-sim data-k="similar" ${S.similar ? "checked" : ""}><span class="switch-ui"></span>${t("顯示相似商品")}</label>${S.similar && !near.length ? info(t("草稿填的規格還太少，找不到相似商品。多填幾項就會出現。")) : ""}</div>
-        <div class="cx-pick-r cx-bar-l">${edited() ? `<button class="btn primary" type="button" id="ptImpact">${t("看影響")}</button><button class="btn" type="button" id="ptReset">${t("還原")}</button>` : ""}${sides.length ? `<button class="btn" type="button" id="ptCmp">${t("放進比較表（{n}）", { n: sides.length + (S.baseId ? 1 : 0) })}</button>` : ""}</div></div>
+        <div class="cx-pick-r cx-bar-l">${edited() ? `<button class="btn primary" type="button" id="ptImpact">${t("看影響")}</button><button class="btn" type="button" id="ptReset">${t("還原")}</button>` : ""}${S.ai.snaps.length ? `<button class="btn" type="button" data-undo>${t("上一步")}</button>${snapsMenu()}` : ""}${draftsMenu()}${sides.length ? `<button class="btn" type="button" id="ptCmp">${t("放進比較表（{n}）", { n: sides.length + (S.baseId ? 1 : 0) })}</button>` : ""}</div></div>
       <div class="cx-wrap"><div class="cx" style="--n:${sides.length + 2};--lab:15"><table class="cx-t pt-t ${sides.length ? "" : "solo"}"><thead>${head}</thead><tbody>${body}${rules()}</tbody></table></div></div>`;
     const tb = box.querySelector(".cx"); tb.scrollTop = keep[0]; tb.scrollLeft = keep[1];
     bind(by, sides);
     if (popKey) { const p = box.querySelector(`[data-pop="${popKey}"]`); if (p) toggle(p, true); }
     if (focus) { const el = box.querySelector(focus.startsWith("open:") ? `[data-open="${focus.slice(5)}"]` : `[data-k="${CSS.escape(focus)}"]`); if (el) el.focus({ preventScroll: true }); }
+    if (R.positionAgent) R.positionAgent.refresh();
   }
   const toggle = (btn, on) => { btn.nextElementSibling.hidden = !on; btn.setAttribute("aria-expanded", String(on)); };
   const q = (s, f) => box.querySelectorAll(s).forEach(f), press = (el, f) => { el.onclick = (e) => { if (!e.target.closest(".ii, a")) f(); }; el.onkeydown = (e) => { if (e.target === el && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); f(); } }; };
-  function edit(p) { const { rules: r, ...o } = p; if ("premium_load_pct" in o) delete S.patch.premium_load_tiers; if ("premium_load_tiers" in o) delete S.patch.premium_load_pct; Object.assign(S.patch, o); if (r) S.patch.rules = Object.assign({}, S.patch.rules, r); run(); }
+  /** 改草稿的唯一入口。meta { by:"user"|"ai", proposal, reasons:{鍵: 理由} }；舊的呼叫點不傳，當使用者改的 */
+  function edit(p, meta = {}) {
+    const by = meta.by === "ai" ? "ai" : "user", keys = keysOf(p); snap(by, keys);
+    for (const k of keys) { const row = rowOf(k); if (!row) continue;
+      if (by === "ai") { const f = res && res.after.fields.find((x) => x.key === row); S.ai.marks[row] = { from: f ? text(f, res.after.side) : null, reason: (meta.reasons || {})[k] || "", at: Date.now(), proposal: meta.proposal || null }; }
+      else delete S.ai.marks[row]; }
+    const { rules: r, ...o } = p; if ("premium_load_pct" in o) delete S.patch.premium_load_tiers; if ("premium_load_tiers" in o) delete S.patch.premium_load_pct; Object.assign(S.patch, clone(o)); if (r) S.patch.rules = Object.assign({}, S.patch.rules, r); return run();
+  }
+  // ---------- 快照：上一步、版本 ----------
+  function snap(by, keys) { S.ai.snaps.push({ at: Date.now(), by, keys, patch: clone(S.patch), scenario: scenario(), marks: clone(S.ai.marks) }); if (S.ai.snaps.length > SNAPS) S.ai.snaps.shift(); }
+  function restore(x) { S.patch = clone(x.patch); Object.assign(S, x.scenario); S.ai.marks = clone(x.marks); return run(); }
+  function undo() { const x = S.ai.snaps.pop(); if (!x) return; S.ai.log.push({ at: Date.now(), type: "undo", keys: x.keys }); return restore(x); }
+  function jump(i) { const x = S.ai.snaps[i]; if (!x) return; snap("user", ["版本"]); S.ai.log.push({ at: Date.now(), type: "jump", to: x.at }); return restore(x); }
+  const keyLabel = (k) => { const row = rowOf(k), f = row && res && res.after.fields.find((x) => x.key === row); return f ? label(f) : k.startsWith("rules.") ? t(window.PositionRules.INPUTS[k.slice(6)] || k) : t(k); };
+  function snapsMenu() {
+    const l = S.ai.snaps.map((x, i) => [x, i]).reverse();
+    return `<span class="pt-pop"><button class="btn" type="button" data-pop="snaps" aria-expanded="false">${t("版本（{n}）", { n: S.ai.snaps.length })}${CARET}</button><div class="pt-menu" hidden>${l.map(([x, i]) => `<button type="button" data-snap="${i}"><b>${hhmm(x.at)}</b><span>${x.by === "ai" ? t("AI 助手改之前") : t("改之前")}：${esc([...new Set(x.keys.map(keyLabel))].join("、"))}</span></button>`).join("")}</div></span>`;
+  }
+  function aiNote(k) { const m = S.ai.marks[k]; return m ? info(t("原本：{x}", { x: m.from == null ? t("空白") : m.from }), m.reason, t("{time} AI 助手改的", { time: hhmm(m.at) })) : ""; }
+  // ---------- 存檔（F108）：只存起點、修改與試算條件；沒有上限 ----------
+  const drafts = () => { try { const l = JSON.parse(localStorage.getItem(DRAFTS) || "[]"); return Array.isArray(l) ? l : []; } catch (e) { return []; } };
+  const putDrafts = (l) => { try { localStorage.setItem(DRAFTS, JSON.stringify(l)); return true; } catch (e) { return false; } };
+  const defaultName = () => { const b = cat && cat.find((p) => p.id === S.baseId); return `${b ? b.name : t("空白草稿")} ${new Date().toISOString().slice(5, 10).replace("-", "/")}`; };
+  function saveDraft(name) { const n = String(name || "").trim() || defaultName(), l = drafts().filter((d) => d.name !== n), d = Object.assign({ id: "d" + Date.now().toString(36), name: n, at: new Date().toISOString() }, stateNow()); l.unshift(d); return putDrafts(l) ? d : null; }
+  async function openDraft(id) { const d = drafts().find((x) => x.id === id); if (!d) return;
+    Object.assign(S, { type: d.type, baseId: d.base_id, patch: clone(d.patch), asked: {}, bfrom: undefined, brate: undefined, ai: { marks: {}, snaps: [], log: S.ai.log } }, d.scenario || {});
+    S.base = (await API.positionDraft(d.base_id ? { id: d.base_id } : { type: d.type })).data; return run(); }
+  function draftsMenu() {
+    const l = drafts();
+    return `<span class="pt-pop"><button class="btn" type="button" data-pop="drafts" aria-expanded="false">${t("草稿存檔")}${CARET}</button><div class="pt-menu pt-drafts" hidden><div class="pt-save"><input type="text" data-dname placeholder="${esc(defaultName())}" aria-label="${t("草稿名稱")}"><button class="btn primary" type="button" data-dsave>${t("存檔")}</button></div>${l.map((d) => `<div class="pt-dr"><button type="button" data-dopen="${esc(d.id)}"><b data-i18n-skip>${esc(d.name)}</b><span>${esc(d.at.slice(0, 16).replace("T", " "))}</span></button><button type="button" class="pt-del" data-ddel="${esc(d.id)}" aria-label="${t("刪除")}">×</button></div>`).join("")}</div></span>`;
+  }
   function bind(by, sides) {
     q("[data-type]", (b) => (b.onclick = () => { if (b.dataset.type !== S.type) start(b.dataset.type); }));
     q("[data-open]", (b) => (b.onclick = () => { const k = b.dataset.open; S.open[k] = b.getAttribute("aria-expanded") !== "true"; draw(); }));
@@ -193,7 +232,10 @@
     q("[data-sc]", (el) => (el.onchange = () => { S[el.dataset.sc] = el.value === "" ? null : +el.value; run(); })); q("[data-rule]", (el) => (el.onchange = () => edit({ rules: readRule(el) })));
     q("[data-k]", (el) => { if (el.onchange) return; const k = el.dataset.k; el.onchange = () => { if (k === "premium") { S.premium = +el.value.replace(/[^\d.]/g, "") || null; run(); } else if (k === "currency") { S.currency = el.value; run(); } else edit(patchOf(k, el.value.trim())); }; });
     const on = (id, f) => { const b = box.querySelector(id); if (b) b.onclick = f; };
-    on("#ptImpact", openImpact); on("#ptReset", () => { S.patch = {}; S.bfrom = S.brate = undefined; run(); }); on("#ptCmp", () => openCompare([S.baseId].concat(sides.map((x) => x.id)).filter(Boolean)));
+    on("#ptImpact", openImpact); on("#ptReset", () => { snap("user", keysOf(S.patch)); S.patch = {}; S.ai.marks = {}; S.bfrom = S.brate = undefined; run(); });
+    q("[data-undo]", (b) => (b.onclick = () => undo())); q("[data-snap]", (b) => (b.onclick = () => jump(+b.dataset.snap)));
+    q("[data-dsave]", (b) => (b.onclick = () => { const i = box.querySelector("[data-dname]"); if (saveDraft(i && i.value)) draw(); }));
+    q("[data-dopen]", (b) => (b.onclick = () => openDraft(b.dataset.dopen))); q("[data-ddel]", (b) => (b.onclick = () => { putDrafts(drafts().filter((d) => d.id !== b.dataset.ddel)); draw(); })); on("#ptCmp", () => openCompare([S.baseId].concat(sides.map((x) => x.id)).filter(Boolean)));
     const add = box.querySelector("#ptBase"), ab = add.querySelector("button"), pop = add.querySelector(".cx-add-pop"), inp = pop.querySelector("input"), lst = pop.querySelector(".cx-add-list");
     const list = () => { const k = inp.value.trim(), mk = (s) => (k ? window.SEARCH.mark(s, k) : esc(s)), l = window.SEARCH.rank(cat.filter((p) => p.ptype === S.type), k, (x) => ({ id: x.id, name: x.name, co: x.company, co_name: x.company_name, line: "inv", cur: x.cur })).slice(0, 60);
       lst.innerHTML = (k ? "" : `<button type="button" role="option" data-pick="">${t("空白草稿")}</button>`) + l.map((x) => `<button type="button" role="option" data-pick="${esc(x.id)}"><b>${mk(x.company_name)}</b><span data-i18n-skip>${mk(x.name)}</span></button>`).join(""); lst.querySelectorAll("[data-pick]").forEach((b) => (b.onclick = () => start(S.type, b.dataset.pick || null))); };
@@ -213,11 +255,17 @@
   async function start(type, id) {
     if (id === undefined) { const l = cat.filter((p) => p.ptype === type && p.is_self); id = l.length ? l[0].id : null;
       for (const p of l.slice(0, 8)) { const d = (await API.positionDraft({ id: p.id })).data, e = (await API.positionEvaluate(d, { premium: S.premium, currency: S.currency })).data; if (e.cost.computable) { id = p.id; break; } } }
-    Object.assign(S, { type, baseId: id, patch: {}, asked: {}, bfrom: undefined, brate: undefined });
+    Object.assign(S, { type, baseId: id, patch: {}, asked: {}, bfrom: undefined, brate: undefined, ai: { marks: {}, snaps: [], log: S.ai.log } });
     try { S.base = (await API.positionDraft(id ? { id } : { type })).data; await run(); } catch (e) { box.innerHTML = window.UI.errorHTML(e); }
   }
+  // 給側欄（js/position-agent.js）用：讀目前的草稿、寫入（只能經 edit）、AI 改過的紀錄
+  R.positionState = stateNow;
+  R.positionHash = () => PC().stateHash(stateNow());
+  R.positionEdit = (p, meta) => edit(p, meta);
+  R.positionAI = () => S.ai;
   R.positionView = async (el, ids, go) => {
-    box = el; openCompare = go; box.innerHTML = window.UI.loadingHTML();
+    openCompare = go; el.innerHTML = window.UI.loadingHTML();
+    box = R.positionAgent ? await R.positionAgent.wrap(el) : el;   // 側欄開著時，表格畫在左邊
     try {
       if (!cat) { const [m, c] = await Promise.all([API.positionMarket(), API.compareCatalog()]), ty = new Map(m.data.series.flatMap((s) => s.record_ids.map((id) => [id, s.product_type]))); cat = c.data.products.filter((p) => ty.has(p.id)).map((p) => Object.assign({}, p, { ptype: ty.get(p.id) })); }
       if (S.base) return await run();

@@ -1476,3 +1476,19 @@ Object.assign(window.I18N_EN, {
   "有不停效保證": "No-lapse guarantee", "收付有台外幣互換": "Payments swap NT$ and foreign currency", "繳費時檢查最低比率": "Minimum ratio checked at payment", "每次提領下限（新臺幣）": "Minimum withdrawal (NT$)", "提領後餘額下限（新臺幣）": "Minimum balance after withdrawal (NT$)", "第一次通知門檻": "First notice threshold", "第二次借款通知門檻（%）": "Second loan notice threshold (%)", "有類全委帳戶": "Has managed account", "條款有保險成本表": "Terms include cost of insurance table", "身故給付不低於保險金額": "Death benefit at least the sum assured",
   "只賣給財富管理客戶": "Sold only to wealth management clients", "最低身故保證占已繳保費（%）": "Minimum death guarantee (% of premiums paid)", "提領、借款時保證依比例降低": "Guarantee reduced in proportion to withdrawals and loans", "保證費率分性別與年齡": "Guarantee charge split by sex and age", "保證費率的年齡級距（歲）": "Guarantee charge age band (yrs)", "保證的警語寫了「並非保本」": "Warning says not principal-protected", "有訂目標保費上限": "Target premium is capped", "目標保費各年費用率（%）": "Target premium charges by year (%)", "超額保費費用率（%）": "Excess premium charge (%)", "送審方式（核准／備查）": "Filing type (approval / filing)", "核准": "Approval", "備查": "Filing",
 });
+
+// ---------- 商品開發 AI 助手（F95–F108，js/position-agent.js、js/position.js 的上一步、版本、存檔） ----------
+Object.assign(window.I18N_EN, {
+  "AI 助手": "AI assistant", "AI 助手改之前": "Before AI edit", "改之前": "Before edit", "{time} AI 助手改的": "Changed by AI assistant at {time}", "原本：{x}": "Was: {x}",
+  "AI 助手未設定可用的模型": "No approved model is set up for the AI assistant", "AI 助手沒有開啟": "The AI assistant is off", "AI 助手暫時無法回應": "The AI assistant can't respond right now",
+  "上一步": "Undo", "版本": "Version", "版本（{n}）": "Versions ({n})", "草稿存檔": "Saved drafts", "草稿名稱": "Draft name", "存檔": "Save",
+  "下載紀錄": "Download log", "代號表": "Code names", "更多": "More", "一行一個詞。送出前換成「專案代號A」這類代號，只存在這個分頁。": "One term per line. Replaced with code names such as \"Project A\" before sending; kept only in this tab.",
+  "例如：前收試 0%、1%、2%": "e.g. try premium charge 0%, 1%, 2%", "問 AI 助手": "Ask the AI assistant",
+  "要試幾個版本、改哪一格，或問為什麼，直接說。修改都會先列出來，勾選確認才會改。": "Ask to try versions, change a field, or explain why. Changes are listed first and only applied after you tick and confirm.",
+  "修改提議": "Proposed changes", "套用版本 {id}": "Apply version {id}", "套用": "Apply", "全部放棄": "Discard all", "確認修改（{n}）": "Confirm changes ({n})", "已套用（{n}）": "Applied ({n})", "已放棄": "Discarded", "已取消": "Cancelled",
+  "草稿已變更，請重算": "The draft has changed. Please ask again.", "出處：{x}": "Source: {x}", "只改這一項：每年費用率 {a} → {b}": "This change alone: annual cost rate {a} → {b}", "每年費用率 {a} → {b}": "Annual cost rate {a} → {b}", "已收到": "Received",
+  "新觸發的規則": "Newly triggered rules", "新觸發的規則：{x}": "Newly triggered rules: {x}", "後期改動成本高": "Costly to change late", "要一起看：{x}": "Also check: {x}", "目前的草稿": "Current draft",
+  "標準化試算：投資報酬當 0%，持有 10 年後解約，只算條款寫的費用。": "Standardised illustration: 0% investment return, surrendered after 10 years, only charges stated in the policy terms.",
+  "程式查證有疑問：": "The automatic check flagged:", "讀草稿": "Reading draft", "試算版本": "Calculating versions", "準備修改": "Preparing changes", "整理說明": "Writing answer", "查條款": "Searching terms", "讀條款": "Reading terms", "找商品": "Finding products",
+  "草稿算不出來，請先檢查草稿": "The draft can't be calculated. Please check it first.", "請先在 AI 設定輸入團隊密碼": "Enter the team code in AI settings first", "請拿掉身分證字號、手機號碼或 Email 再送出": "Remove ID numbers, phone numbers or emails before sending",
+});

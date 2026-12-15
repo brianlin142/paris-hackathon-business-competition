@@ -1,5 +1,5 @@
 /* api/agent.js — AI agent（F43，本機和 Vercel 都能跑；線上沒有知識庫，kb_search 回 local_only）。
- *   GET  /api/agent → { ok, skills:[{name, description, output}], tools:[名稱], budget, errors }
+ *   GET  /api/agent → { ok, skills:[{name, description, output}], tools:[名稱], budget, dev_agent（商品開發側欄能不能用）, errors }
  *   POST /api/agent { request, skill?, model? }（skill "similar" 改給 input：{ kind, base, same:[屬性], text }，F72） → NDJSON 串流，一行一個事件：
  *        {type:"skill",name,by} {type:"step",step,tool,args,summary,ms,error?} {type:"final",skill,result,…} {type:"verify",ok,flagged,…} 或 {type:"error",error}
  *   POST { request, skill:"product_dev", draft:{ type, base_id, patch, scenario, terms } }（商品開發分頁的側欄，F95–F102）：
@@ -15,6 +15,8 @@ import { prepareOperate } from "./_agent/operate.js";
 import { plan } from "./_rag/plan.js";
 import { TOOLS } from "../agent/tools/index.js";
 import { enabled as devEnabled, routeFor, checkDraft, prepareDev, pii, logLine } from "./_agent/dev.js";
+import { evaluateState } from "./_agent/position.js";
+import { scopeOf } from "../agent/tools/dev.js";
 
 const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
 const NDJSON = { "content-type": "application/x-ndjson; charset=utf-8", "cache-control": "no-store", "x-accel-buffering": "no" };
@@ -22,7 +24,7 @@ const NDJSON = { "content-type": "application/x-ndjson; charset=utf-8", "cache-c
 export function GET(req) {
   const { skills, errors } = loadAll();
   return json({ ok: order().length > 0, authorized: authorized(req), skills: [...skills.values()].map((s) => ({ name: s.name, description: s.description, output: s.output })),
-    tools: TOOLS.map((t) => t.name), budget: BUDGET, ...(errors.length ? { errors } : {}) });
+    tools: TOOLS.map((t) => t.name), budget: BUDGET, dev_agent: devEnabled() && routeFor().route.length > 0, ...(errors.length ? { errors } : {}) });
 }
 
 export async function POST(req) {
@@ -73,6 +75,7 @@ async function devPost(req, body) {
       let firstMs = null;
       const send = (o) => { if (firstMs == null) firstMs = Date.now() - t0; try { controller.enqueue(enc.encode(JSON.stringify(o) + "\n")); } catch (e) {} };
       try {
+        send({ type: "scope", note: scopeOf(evaluateState(prep.ctx.draft)).note });   // 範圍句由程式組，側欄放在回話旁的圓框 i
         const done = await runAgent({ ...prep, request, signal: ac.signal, emit: send });
         logLine({ prep, user, request, steps: done.steps, final: done, t0, firstMs });
       } catch (e) {

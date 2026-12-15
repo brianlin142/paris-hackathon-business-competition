@@ -268,6 +268,8 @@
   const FAIL = () => say(t("這一步沒做成，請再說一次"), "err");
 
   async function ask(q) {
+    const PA = R.positionAgent;   // 商品開發分頁、側欄開著：改規格、試版本這類的話交給側欄（F95）
+    if (PA && PA.active() && R.current() === "compare" && ctl() && ctl().state().tab === "dev" && PA.wants(q)) { close(); PA.ask(q); return; }
     log.push({ who: "me", text: q }); draw();
     const it = parse(q, { onCompare: onCompare() });
     try {

@@ -26,7 +26,7 @@
 | P1-2 | Claude 工具呼叫；去識別化 `api/_agent/mask.js`；`runAgent` 加 `mask`、`route`、`system`；修 `picks` 寫死；`routeFor()`；AG06–AG08 | 完成 |
 | P1-3 | 工具 `agent/tools/dev.js`：`dev_draft_state`、`dev_try_versions`、`dev_propose_patch`、`dev_explain`；AT01–AT06 | 完成 |
 | P1-4 | skill `product_dev`、輸出格式、`api/_agent/dev.js`（`prepareDev`、`finish`）、`api/agent.js`；AG09–AG12、SK03 | 完成（禁語 T46、T47 一起做；`data/position-rule-texts.json` 空檔提前在這步建；紀錄 `[dev-agent]` 已寫） |
-| P1-5 | 側欄 `js/position-agent.js`、提議卡（逐項勾選＋確認）、AI 標記、快照與上一步、草稿存檔（F108）；T34–T38 | |
+| P1-5 | 側欄 `js/position-agent.js`、提議卡（逐項勾選＋確認）、AI 標記、快照與上一步、草稿存檔（F108）；T34–T38 | 完成（⌘K 小助手在商品開發分頁把改規格的話轉給側欄；本機沒有 `.env`，還沒用真的模型看過） |
 | P1-6 | E 與 G-lite 接上側欄；`data/position-rule-texts.json`（空檔）；Q9 必修規則 R1、R16、R17、R22、R43、R45、R47；AG13、T39–T45 | |
 | P1-7 | 考卷 20 題、`gradeDev()`、紀錄與開關、`docs/demo-商品開發AI-agent.md` | |
 

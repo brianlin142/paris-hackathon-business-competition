@@ -220,6 +220,57 @@ T("網頁的 API 跟核心算出同一份數字；草稿轉成 JSON 再傳回來
   T("畫面：沒填的格子是空的，不寫字；缺費用時可以點去填", () => { assert.ok(!plainText(cleared).includes("沒填")); assert.ok(/尚缺 \d 欄/.test(cleared) && !/不能直接填/.test(cleared)); assert.ok(!plainText(cleared).includes("undefined")); });
   T("畫面：數字欄的市場位置都是長條，險類市場全距藏在長條右邊，不用氣泡", () => { const tds = [first, cleared].flatMap((h) => [...h.matchAll(/data-mk="[^"]*"[^>]*>(.*?)<\/td>/g)].map((m) => m[1])), rgs = tds.flatMap((h) => [...h.matchAll(/<div class="pt-seg">.*?<\/div><span class="pt-rg">(.*?)<\/span><\/div>/g)].map((m) => plainText(m[1]).trim())); assert.ok(rgs.length > 5, "沒有全距"); for (const x of rgs) assert.match(x, /^變額(年金|萬能|壽險)險類市場全距 [^–]+( – [^–]+)?$/, x); for (const h of tds) { assert.ok(!h.includes("pt-seg\" data-info"), "還有氣泡"); assert.ok(!plainText(h.replace(/<span class="pt-rg">.*?<\/span><\/div>/g, "")).includes("全距"), plainText(h)); } });
   const go = box.querySelector("[data-go]"); go.onclick(); const at = box.focused; T("畫面：按「尚缺 n 欄」跳到缺的那一格", () => assert.ok(["premium_load_pct", "tier|0", "maint_fee", "acct|0", "surr|0"].includes(at), String(at)));
+
+  // ---------- T34–T38 商品開發 AI 助手的掛勾（F97、F98、F108） ----------
+  const before = plain(w.R.positionState().patch), nSnap = w.R.positionAI().snaps.length;
+  await w.R.positionEdit({ premium_load_pct: 1 }, { by: "ai", proposal: "X1", reasons: { premium_load_pct: "使用者指定 1%" } });
+  const aiRow = row("front_load_max"), mark = plain(w.R.positionAI().marks.front_load_max || {});
+  await put("premium_load_pct", "2"); const userRow = row("front_load_max"), markAfter = w.R.positionAI().marks.front_load_max;
+  T("T34 AI 改的格子有標記，圓框 i 寫原值、理由、時間；使用者自己再改就拿掉", () => {
+    assert.ok(/pt-d pt-ai/.test(aiRow), "要有 pt-ai"); assert.ok(aiRow.includes("原本：") && aiRow.includes("使用者指定 1%") && aiRow.includes("AI 助手改的"), aiRow.slice(0, 400));
+    assert.equal(mark.proposal, "X1"); assert.ok(!/pt-ai/.test(userRow)); assert.equal(markAfter, undefined);
+  });
+  T("T35 每次改都推快照：AI 改一次、使用者改一次", () => assert.equal(w.R.positionAI().snaps.length, nSnap + 2));
+  await box.querySelector("[data-undo]").onclick(); const afterUndo = plain(w.R.positionState().patch), markBack = !!w.R.positionAI().marks.front_load_max;
+  await box.querySelector("[data-undo]").onclick(); const afterUndo2 = plain(w.R.positionState().patch);
+  T("T35 上一步一次退一步，AI 標記跟著回來；再退回到 AI 改之前", () => {
+    assert.equal(afterUndo.premium_load_pct, 1); assert.ok(markBack, "退回 AI 改的那一步要有標記"); assert.deepEqual(afterUndo2, before); assert.ok(!w.R.positionAI().marks.front_load_max);
+  });
+  await w.R.positionEdit({ premium_load_pct: 1.5 }, { by: "ai" }); const vers = box.querySelectorAll("[data-snap]").length; await box.querySelector(`[data-snap="${w.R.positionAI().snaps.length - 1}"]`).onclick();
+  T("T35 版本清單點了跳回那份（跳回也可以再上一步）", () => { assert.ok(vers >= 1); assert.deepEqual(plain(w.R.positionState().patch), before); assert.ok(box.querySelector("[data-undo]")); });
+  const { hashOf } = await import("../api/_agent/position.js"), stNow = plain(w.R.positionState());
+  T("T36 R.positionState 給伺服器要的格式，瀏覽器與伺服器的草稿指紋一樣", () => {
+    assert.deepEqual(Object.keys(stNow).sort(), ["base_id", "patch", "scenario", "type"]); assert.deepEqual(Object.keys(stNow.scenario).sort(), ["age", "currency", "premium", "sum_insured"]);
+    assert.equal(w.R.positionHash(), hashOf(stNow)); assert.match(w.R.positionHash(), /^[0-9a-f]{12}$/);
+  });
+  const store = {}; ctx.localStorage = { getItem: (k) => store[k] ?? null, setItem: (k, v) => { store[k] = String(v); } };
+  await w.R.positionEdit({ maint_fee: 80 }); const saved0 = plain(w.R.positionState());
+  box.querySelector("[data-dname]").value = "方案甲"; box.querySelector("[data-dsave]").onclick();
+  const list1 = JSON.parse(store["radar-position-drafts-v1"] || "[]");
+  await put("maint_fee", "120"); const id1 = list1[0] && list1[0].id; await box.querySelector(`[data-dopen="${id1}"]`).onclick(); const reopened = plain(w.R.positionState());
+  for (let i = 0; i < 35; i++) { box.querySelector("[data-dname]").value = "方案" + i; box.querySelector("[data-dsave]").onclick(); }
+  const many = JSON.parse(store["radar-position-drafts-v1"]).length; box.querySelector(`[data-ddel="${id1}"]`).onclick(); const afterDel = JSON.parse(store["radar-position-drafts-v1"]);
+  T("T37 草稿存檔：存起點、修改與試算條件；打開還原；沒有上限；可以刪", () => {
+    assert.equal(list1.length, 1); assert.equal(list1[0].name, "方案甲"); assert.deepEqual({ type: list1[0].type, base_id: list1[0].base_id, patch: list1[0].patch, scenario: list1[0].scenario }, saved0);
+    assert.deepEqual(reopened, saved0); assert.equal(many, 36); assert.equal(afterDel.length, 35); assert.ok(!afterDel.some((d) => d.id === id1));
+  });
+  // 側欄（js/position-agent.js）：只測不用真的 DOM 的部分
+  vm.runInContext(readFileSync(new URL("../js/position-agent.js", import.meta.url), "utf8"), ctx);
+  const PA = w.R.positionAgent, edits = [], realEdit = w.R.positionEdit; w.R.positionEdit = (p, m) => { edits.push(plain([p, m])); return realEdit(p, m); };
+  const prop = { id: "X7", draft_hash: w.R.positionHash(), items: [{ key: "premium_load_pct", patch: { premium_load_pct: 2 }, reason: "甲" }, { key: "maint_fee", patch: { maint_fee: 50 }, reason: "乙" }] }, card = { proposal: prop };
+  const ok1 = PA.accept(card, ["premium_load_pct"]); await wait(); const log1 = plain(w.R.positionAI().log.at(-1));
+  const card2 = { proposal: Object.assign({}, prop, { id: "X8", draft_hash: "000000000000" }) }, ok2 = PA.accept(card2, ["maint_fee"]);
+  const fv = plain(PA.fromVersion({ id: "V2", label: "前收 0%", patch: { premium_load_pct: 0, rules: { wm_only: true } }, changed: [{ key: "front_load_max", label: "保費費用率", from: 3, to: 0 }] }, "abc"));
+  const srcAgent = readFileSync(new URL("../js/position-agent.js", import.meta.url), "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
+  T("T38 提議卡：只寫勾選的項目、一次寫入、標成 AI 改的；草稿改過就不能確認", () => {
+    assert.ok(ok1); assert.equal(edits.length, 1); assert.deepEqual(edits[0][0], { premium_load_pct: 2 }); assert.equal(edits[0][1].by, "ai"); assert.equal(edits[0][1].proposal, "X7"); assert.deepEqual(edits[0][1].reasons, { premium_load_pct: "甲" });
+    assert.equal(log1.type, "accept"); assert.deepEqual(log1.rejected, ["maint_fee"]); assert.equal(card.done, "accepted");
+    assert.ok(!ok2 && card2.stale && edits.length === 1, "草稿指紋不同不能寫入");
+  });
+  T("T38 版本表的「套用」變成逐項勾選的提議卡；側欄只有 accept() 寫入草稿（沒有直接改）", () => {
+    assert.deepEqual(fv.items.map((x) => x.key), ["premium_load_pct", "rules.wm_only"]); assert.deepEqual(fv.items[1].patch, { rules: { wm_only: true } }); assert.equal(fv.items[0].from_display, "3"); assert.equal(fv.items[0].to_display, "0"); assert.equal(fv.draft_hash, "abc");
+    assert.equal((srcAgent.match(/positionEdit\(/g) || []).length, 1); assert.ok(!/direct/.test(srcAgent));
+  });
 }
 
 // ---------- 商品開發 AI agent（F95–F108）----------

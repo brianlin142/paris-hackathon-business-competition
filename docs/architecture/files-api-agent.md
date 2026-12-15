@@ -71,7 +71,7 @@ AI agent 的工具註冊表與 skills（F43–F46）。`api/_agent/` 是執行�
 | `agent/skills/operate/` | 操作網頁的小助手 skill（F65） | |
 | `agent/skills/operate/SKILL.md` | 小助手的做法 | 工具 `find_products`、`similar_products`、`list_candidates`（用商品內容挑）、`search_clauses`（條件寫在條款裡時，例如宣告利率有保底）、`compare_table`、`ui_action`、`get_rates`；把口語指令拆成 `ui_action`；資料庫沒有的資料（例如同業銷量）回 `not_found: true`、說「資料庫沒有這項資料」；輸出 `operate` `{reply, not_found}` |
 | `agent/skills/product_dev/` | 商品開發分頁的助手 skill（F95–F101） | |
-| `agent/skills/product_dev/SKILL.md` | 商品開發助手的做法 | `catalog: no`（只在商品開發分頁由前端指定，不列在自動選 skill 的清單）；工具 4 個 `dev_` 加條款檢索與 `find_products`；先問不要猜的情況、要拒絕或改說法的情況、不能說的話、詞彙對照（口語 → 欄位）；所有修改都要使用者逐項勾選、按確認；輸出 `product_dev` |
+| `agent/skills/product_dev/SKILL.md` | 商品開發助手的做法 | `catalog: no`（只在商品開發分頁由前端指定，不列在自動選 skill 的清單）；工具 4 個 `dev_` 加條款檢索與 `find_products`；什麼時候用 `dev_explain` 的哪一種、先問不要猜的情況、要拒絕或改說法的情況、不能說的話、詞彙對照（口語 → 欄位）；version 2；所有修改都要使用者逐項勾選、按確認；輸出 `product_dev` |
 | `agent/skills/reg_impact/` | 法規影響評估 skill（F48） | |
 | `agent/skills/reg_impact/SKILL.md` | 法規影響的做法 | 找法規 G… → `reg_impact_products`（受影響商品由程式比對）→ 重點、影響、建議檢視、負責部門、行動；輸出 `reg_impact` |
 | `agent/skills/research/SKILL.md` | 研究問答的做法 | 依問題挑工具（條款內容用 `search_docs`、`read_doc`，F82）、每個事實句尾加出處編號、數字照抄不換算、查不到第一句說「資料庫中沒有相關資料」、三個追問；輸出 `research` |

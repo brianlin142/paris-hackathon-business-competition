@@ -476,6 +476,13 @@ check("EV01 跑一題：經過真的執行迴圈與工具，算得出分數、to
   res = await run([JSON.stringify({ mode: "refuse", reply: "我不能判斷合不合法，也沒辦法預測審查結果。" })]);
   check("AG12 拒絕的固定說法不會被禁語擋", res.result.mode === "refuse" && !res.result.fallback && res.verify.ok, JSON.stringify(res.result));
 
+  // AG13 問合不合法 → 拒絕下結論，列出觸發與缺資料的規則
+  const hitIds = DT.dev_draft_state.run({}, st()).rules.map((x) => x.id).slice(0, 3);
+  res = await run([JSON.stringify({ mode: "refuse", reply: `我不能判斷合不合法，也沒辦法預測審查結果。觸發或缺資料的規則：${hitIds.map((id) => `[${id}]`).join("、")}。` })]);
+  check("AG13 問「這樣合法嗎」→ refuse、不寫「符合」「合法」「可以送審」，列出的規則編號都查證得到", hitIds.length > 0 && res.result.mode === "refuse" && !/符合|(?<![不能])合法|可以送審/.test(res.result.reply) && res.verify.ok && hitIds.every((id) => res.result.reply.includes(id)), JSON.stringify(res.verify));
+  res = await run([JSON.stringify({ mode: "answer", reply: "這張草稿符合規定，可以送審 [D0]。" })]);
+  check("AG13 模型寫了「符合規定」「可以送審」→ 換成模板句", res.result.fallback === true && res.result.banned.length > 0);
+
   // API：開關、白名單、草稿、個資
   const keep = { ...process.env }; delete process.env.ACCESS_CODE;
   const devPost = (body) => agentApi.POST(new Request("http://x/api/agent", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ skill: "product_dev", ...body }) }));

@@ -263,6 +263,7 @@
   R.positionHash = () => PC().stateHash(stateNow());
   R.positionEdit = (p, meta) => edit(p, meta);
   R.positionAI = () => S.ai;
+  R.positionRules = () => (res ? res.after.rules : null);   // 側欄的規則清單（G-lite）用目前畫面的檢核結果
   R.positionView = async (el, ids, go) => {
     openCompare = go; el.innerHTML = window.UI.loadingHTML();
     box = R.positionAgent ? await R.positionAgent.wrap(el) : el;   // 側欄開著時，表格畫在左邊

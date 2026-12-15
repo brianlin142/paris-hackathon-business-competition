@@ -37,6 +37,11 @@
   }
   function reject(card) { card.done = "rejected"; R.positionAI().log.push({ at: Date.now(), type: "reject", proposal: card.proposal.id, keys: card.proposal.items.map((x) => x.key) }); }
 
+  // ---------- 規則清單（G-lite，F101）：觸發與缺資料各一組；條文還沒核對的在圓框 i 註明 ----------
+  function rulesHTML(rs) {
+    if (!rs) return ""; const grp = [["triggered", "觸發"], ["no_data", "缺資料"]].map(([k, l]) => [l, rs.results.filter((x) => x.result === k)]).filter(([, l]) => l.length);
+    return grp.length ? `<div class="pa-rules">${grp.map(([l, list]) => `<div class="pa-rg"><b>${t(l)}（${list.length}）</b>${list.map((x) => `<div class="pa-rule"><span class="pa-ref">${esc(x.id)}</span><span>${esc(t(x.message))}${info(x.article, x.verified === false && t("條文還沒跟原文核對，先當提醒"), (x.need || []).length && t("缺：{x}", { x: x.need.map((q) => t(q)).join("、") }))}${x.url ? ` <a href="${esc(x.url)}" target="_blank" rel="noopener noreferrer">${t("條文")}</a>` : ""}</span></div>`).join("")}</div>`).join("")}</div>` : "";
+  }
   // ---------- 畫面 ----------
   const refs = (s) => esc(s).replace(/\[([A-Z]{1,2}-?[A-Za-z0-9_]+)\]/g, '<span class="pa-ref">$1</span>');
   function cardHTML(m, i) {
@@ -61,7 +66,7 @@
     const r = m.final.result || {}, flagged = (m.verify && m.verify.flagged) || [];
     const ask = r.mode === "ask" && r.ask ? `<div class="pa-ask"><p data-i18n-skip>${esc(r.ask.question)}</p>${(r.ask.options || []).map((o, j) => `<button class="btn" type="button" data-opt="${i}|${j}" data-i18n-skip>${esc(o)}</button>`).join("")}</div>` : "";
     const quotes = (r.quotes || []).map((q) => `<blockquote class="pa-q"><span class="pa-ref">${esc(q.ref)}${q.page ? " p." + q.page : ""}</span><span data-i18n-skip>${esc(q.text)}</span></blockquote>`).join("");
-    return `<div class="pa-ai"><p data-i18n-skip>${refs(r.reply || "")}${info(m.scope, flagged.length ? [t("程式查證有疑問：")].concat(flagged.map((f) => f.problem)) : [])}</p>${ask}${quotes}${(m.final.versions || []).length ? versionsHTML(m, i) : ""}</div>`;
+    return `<div class="pa-ai"><p data-i18n-skip>${refs(r.reply || "")}${info(m.scope, flagged.length ? [t("程式查證有疑問：")].concat(flagged.map((f) => f.problem)) : [])}</p>${ask}${quotes}${(m.final.versions || []).length ? versionsHTML(m, i) : ""}${r.mode === "refuse" || /\[R\d+\]/.test(r.reply || "") ? rulesHTML(m.rules) : ""}</div>`;
   }
   function draw() {
     const s = A.side; if (!s || !s.isConnected) return;
@@ -93,7 +98,7 @@
     A.busy = ac; A.msgs.push({ who: "me", text: shown || request }, m); draw();
     try {
       await API.agent({ request, skill: "product_dev", draft: Object.assign(R.positionState(), { terms: A.terms }) }, { accessCode: code(), signal: ac.signal, onEvent: (ev) => {
-        if (ev.type === "step") m.steps.push(ev.tool); else if (ev.type === "scope") m.scope = ev.note; else if (ev.type === "final") m.final = ev; else if (ev.type === "verify") m.verify = ev; else if (ev.type === "error") m.error = ev.error;
+        if (ev.type === "step") m.steps.push(ev.tool); else if (ev.type === "scope") m.scope = ev.note; else if (ev.type === "final") { m.final = ev; m.rules = R.positionRules ? R.positionRules() : null; } else if (ev.type === "verify") m.verify = ev; else if (ev.type === "error") m.error = ev.error;
         draw(); } });
       if (!m.final && !m.error) m.error = "upstream_error";
       for (const p of (m.final && m.final.proposals) || []) A.msgs.push({ who: "ai", card: { proposal: p } });   // 提議卡接在回話後面

@@ -3,6 +3,8 @@
  *                     問資料庫沒有的事）→ 回傳意圖物件；解析不了回 null。純函式，tools/test_compare.mjs CP11 測。
  *   complex(text, names)：一句話有兩個以上的動作、有挑選條件（不收費用的、成數最高的）、問上市時間或有哪幾張（今年新出的）、點名特定商品 → 規則只會做對一部分，改交給 agent。
  *   解析不了或 complex 才問 agent（skill operate，api/agent.js）：final.actions 由 run() 照做，final.result.reply 顯示在對話框。
+ *   isQuestion(text)：問問題（解釋、是什麼、多少、哪張、為什麼、差在哪）→ 交給 agent 回答，順便帶上眼前這張表（page：分頁與表上的商品），回答留在對話框；
+ *                     在商品開發分頁、側欄開著時改問側欄（skill product_dev）。純函式，CP11 測。
  *   exportKeys(text, groups, extra)：「只要比較利率就好」「只要客戶結果」→ 對到比較表的分組或欄位，匯出只放這些（預覽直接看到）；純函式，CP11 測。
  *   動作只改網址參數與設定，不改資料（R14）。Esc 關閉，畫面停在它打開的頁。
  *   瀏覽器：靠 window.R、window.API、window.CompareCore、R.compareCtl（js/compare.js）；Node 測試只用 parse()。 */
@@ -77,6 +79,11 @@
   const KINDS = [/只(看|顯示|列|留).{0,3}(差異|不同|不一樣)|有差的/, /匯出|下載|輸出|存成|列印|印出|印成|export/i, /投影/, /字.{0,6}(大|小)|放大|縮小/];
   // 商品名稱的專名：拿掉幣別與險種用語，「享富足外幣變額年金保險」→「享富足」
   const coreOf = (n) => String(n || "").replace(/^(法商)?.{2,6}人壽/, "").replace(/^(外幣計價|新臺幣計價|美元|外幣)+/, "").split(/外幣|美元|澳幣|新臺幣|台幣|變額|萬能|利率變動|分紅|不分紅|年金|終身|壽險|保險|定期|[(（－–-]/)[0];
+  // 問問題：要的是答案，不是畫面動作（「解釋年金化年齡」「解約費用是多少」「哪張借款成數最高？」）
+  const QUESTION = /解釋|說明一下|是什麼|什麼是|甚麼是|什麼意思|啥意思|意思是|為什麼|為何|怎麼(算|看|收|計算|定義|回事|領|給付)|如何(計算|收|算|領)|多少|幾(歲|年|次|個月|成|%)|哪(一|個|張|家|些|幾|裡不同)|是否|有沒有|會不會|能不能|可不可以|差在哪|差別|差異在|差多少|優缺點|優勢|劣勢|特色|適合|比較好|[嗎呢吗][？?。]?$|[？?]/;
+  const UI_ONLY = /匯出|下載|輸出|存成|列印|印出|投影|字體|放大|縮小|只看差異|打開|開啟|切到|換到/;
+  /** 這句是在問問題（要答案）；「可以幫我匯出嗎」「能不能放大字」是指令，不算。純函式，CP11 測 */
+  const isQuestion = (text) => { const s = String(text || "").trim(); return QUESTION.test(s) && !(UI_ONLY.test(s) && !/解釋|是什麼|什麼是|意思|為什麼|多少|哪/.test(s)); };
   /** 開比較表的句子，規則只看公司、險種、幣別；還有別的要求時回 true。names：商品名稱清單（認點名的商品用）。 */
   function complex(text, names = []) {
     const s = String(text || ""), C = CC(), what = C.findCompanies(s).length || C.findLine(s);
@@ -138,6 +145,7 @@
   root.AssistantExportKeys = exportKeys;
   root.AssistantComplex = complex;
   root.AssistantPick = pick;
+  root.AssistantIsQuestion = isQuestion;
   const R = root.R, doc = root.document;
   if (!R || !doc) return;   // Node 測試只要 parse()
 
@@ -279,11 +287,14 @@
 
   async function ask(q) {
     const PA = R.positionAgent;   // 商品開發分頁、側欄開著：改規格、試版本這類的話交給側欄（F95）
-    if (PA && PA.active() && R.current() === "compare" && ctl() && ctl().state().tab === "dev" && PA.wants(q)) { close(); PA.ask(q); return; }
+    const it = parse(q, { onCompare: onCompare() }), qa = isQuestion(q);
+    // 商品開發分頁、側欄開著：改規格、試版本，以及任何問題、規則聽不懂的話，都交給側欄（它看得到草稿）
+    if (PA && PA.active() && R.current() === "compare" && ctl() && ctl().state().tab === "dev" && (PA.wants(q) || qa || !it)) { close(); PA.ask(q); return; }
     log.push({ who: "me", text: q }); draw();
-    const it = parse(q, { onCompare: onCompare() });
     try {
-      if (it && !(it.type !== "not_found" && complex(q, (await catalog()).products.map((p) => p.name)))) await run(it, q);
+      // 問問題（「解約費用是多少」「國泰的投資型有什麼特色」）：規則只會跳到那一列或開表，答案要問 agent；先跳到那一列，邊等邊看
+      if (qa && it && (it.type === "focus" || it.type === "open")) { if (it.type === "focus" && onCompare()) ctl().focus(it.key); await askAgent(q, it.type === "open" ? it : null); }
+      else if (it && !(it.type !== "not_found" && complex(q, (await catalog()).products.map((p) => p.name)))) await run(it, q);
       else await askAgent(q, it);
     } catch (e) { say(t("這一步沒做成，請再說一次"), "err"); }
   }
@@ -371,7 +382,8 @@
     const ac = (busy = new AbortController()); draw();
     let fin = null;
     try {
-      await root.API.agent({ request: q, skill: "operate", model: R.AI && R.AI.model ? R.AI.model() : undefined }, {
+      const page = pageNow(isQuestion(q) || !simple);
+      await root.API.agent(Object.assign({ request: q, skill: "operate", model: R.AI && R.AI.model ? R.AI.model() : undefined }, page ? { page } : {}), {
         accessCode: R.AI && R.AI.code ? R.AI.code() : "", signal: ac.signal,
         onEvent: (ev) => { if (ev.type === "final") fin = ev; } });
     } catch (e) { /* 連不上、沒額度、被取消：下面處理 */ }
@@ -385,7 +397,7 @@
     if (!res.not_found && simple && simple.type === "export" && !acts.some((a) => a.action === "export")) acts.push({ action: "export", format: simple.format });
     let exp = null;
     for (const a of acts) { if (ac.signal.aborted) return; try { const r = await apply(a, q); if (a.action === "export") exp = r; } catch (e) { /* 一個動作失敗不影響其他 */ } }
-    const line = [res.not_found ? t("資料庫沒有這項資料") : res.reply || t("好了"), res.not_found ? "none" : acts.length ? "act" : ""];
+    const line = [res.not_found ? t("資料庫沒有這項資料") : String(res.reply || "").replace(/\s*\[P\d+\]/g, "").trim() || t("好了"), res.not_found ? "none" : acts.length ? "act" : ""];
     const shown = !res.not_found && acts.filter((a) => a.action === "open_compare").pop();
     const said = res.not_found ? "" : answerOf(res.reply);
     if (shown && R.compareCtl.state().on) {
@@ -393,6 +405,14 @@
       if (said) { ls.forEach(([x, k]) => say(x, k)); say(said, ""); } else opened(ls);   // 有回答問題（費用差在哪）：對話框留著給使用者讀
     }
     else { if (!(exp && acts.length === 1)) say(...line); if (exp && !res.not_found) say(exp, "act"); }
+  }
+
+  /** 使用者眼前的畫面，跟問題一起送給 agent（「這張表」指哪幾張）；ask：在問問題，伺服器先把這張表算好給模型 */
+  function pageNow(ask) {
+    if (R.current() !== "compare" || !ctl()) return null;
+    const st = ctl().state();
+    if (st.tab === "dev") { const d = R.positionState ? R.positionState() || {} : {}; return { tab: "dev", ids: [], base: d.base_id || undefined, ask }; }
+    return st.blank || !(st.ids || []).length ? null : { tab: st.tab, ids: st.ids.slice(0, 10), ask };
   }
 
   async function apply(a, q) {

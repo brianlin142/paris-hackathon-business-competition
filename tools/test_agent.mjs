@@ -394,6 +394,14 @@ delete process.env.OLLAMA_THINK;
     check("小助手：去年新出的（launched_from、launched_to 都寫 2025）只有 2025 年上市的", y.total > 0 && y.products.every((p) => p.launch >= "2025" && p.launch < "2026") && y.products.some((p) => p.id === "P538"), JSON.stringify(y.products.map((p) => p.id + p.launch)));
     check("小助手：問上市時間的句子才擋，「今年的宣告利率」「國泰的投資型拉出來比」不擋", ["去年國泰新推出的美元利變有哪些", "最近半年上市的投資型", "2025 年核准的變額年金"].every((x) => LAUNCH_WORDS.test(x)) && !LAUNCH_WORDS.test("今年國泰美元利變的宣告利率") && !prepareOperate("把國泰的投資型拉出來比").ctx);
   }
+  {   // 問眼前這張表的問題：畫面（表上的商品）接在問題後面，先跑好 compare_table，模型一輪就能回答（2026-12-15 正式網站問「解釋年化金年齡」只回「資料庫沒有這項資料」）
+    const { cleanPage } = await import("../api/_agent/operate.js"), page = { tab: "ins", ids: ["P485", "P540", "P663", "X1", 3], ask: true }, pre = prepareOperate("解釋年化金年齡", page);
+    let seen = "";
+    const got = await runAgent({ request: "解釋年化金年齡", skill: "operate", ...pre, complete: async (o) => { seen = o.messages[1].content; return { text: '{"reply":"年金化年齡是最晚開始領年金的年齡：豐祿人生 50–80 歲 [P485]","not_found":false}', toolCalls: [], usage: { in: 1, out: 1 }, provider: "fake", model: "m" }; } });
+    check("小助手：問問題時帶上表上的商品（不認得的編號丟掉），先算好比較表（含年金化年齡那一列）", cleanPage(page).ids.join() === "P485,P540,P663" && /豐祿人生/.test(seen) && /（畫面）/.test(seen) && /年金化年齡/.test(seen) && got.steps[0].tool === "compare_table" && !(got.actions || []).length && got.result.not_found === false, seen.slice(0, 200));
+    const dev = prepareOperate("什麼是保單維護費", { tab: "dev", base: "P402", ask: true }), cmd = prepareOperate("只看差異", { tab: "ins", ids: ["P485", "P540"], ask: false });
+    check("小助手：商品開發分頁只說草稿起點、不先算比較表；不是問問題（ask false）不先算；沒有畫面照舊", /商品開發/.test(dev.request) && !dev.prefetch && /（畫面）/.test(cmd.request) && !cmd.prefetch && !prepareOperate("只看差異", null).request && !prepareOperate("x", { ids: "P485" }).request);
+  }
   {   // 條件寫在條款裡（宣告利率保底）：search_clauses 搜過的也算篩過；公司寫名稱也收（2026-12-15 正式網站只開了 2 張，還混進沒寫保底的 P763）
     const s0 = { name: "search_clauses", args: { terms: ["宣告利率", "不得低於|不低於"], match: "all", companies: ["新光人壽"] } };
     const q = "客戶擔心宣告利率以後一直往下調，想找條款寫明宣告利率有保底、不會低於某個利率的，只要新光人壽的就好 給我匯出excel 比較表 只要比較利率就好", s2 = [

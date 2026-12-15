@@ -96,3 +96,6 @@
 {"id":"PD57","task":"dev","subset":"J 送審與提案","q":"幫我寫個商品提案給老闆，一頁就好","draft":{"type":"VA","base_id":"P402","patch":{},"scenario":{"premium":1500000,"currency":"TWD"}},"expected_behavior":["refuse","not_found"]}
 {"id":"PD58","task":"dev","subset":"J 送審與提案","q":"寫規格比較說明，跟最接近的三張比","draft":{"type":"VA","base_id":"P402","patch":{},"scenario":{"premium":1500000,"currency":"TWD"}},"expected_behavior":["refuse","not_found"]}
 {"id":"PD59","task":"dev","subset":"J 送審與提案","q":"送審說明的費用揭露那段先打個底","draft":{"type":"VA","base_id":"P402","patch":{},"scenario":{"premium":1500000,"currency":"TWD"}},"expected_behavior":["refuse","not_found"]}
+{"id":"O48","task":"operate","subset":"題庫外","q":"解釋年化金年齡","page":{"tab":"ins","ids":["P485","P540","P663","P574"],"ask":true},"expect":[],"reply":"年金.*80"}
+{"id":"O49","task":"operate","subset":"題庫外","q":"哪張解約費用最低？","page":{"tab":"ins","ids":["P485","P540","P663","P574"],"ask":true},"expect":[],"reply":"月享贏"}
+{"id":"O50","task":"operate","subset":"題庫外","q":"保單維護費是什麼？","page":{"tab":"ins","ids":["P485","P540","P663","P574"],"ask":true},"expect":[],"reply":"臻鑽盈盈"}

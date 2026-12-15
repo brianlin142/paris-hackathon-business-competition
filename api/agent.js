@@ -1,6 +1,6 @@
 /* api/agent.js — AI agent（F43，本機和 Vercel 都能跑；線上沒有知識庫，kb_search 回 local_only）。
  *   GET  /api/agent → { ok, skills:[{name, description, output}], tools:[名稱], budget, dev_agent（商品開發側欄能不能用）, errors }
- *   POST /api/agent { request, skill?, model? }（skill "similar" 改給 input：{ kind, base, same:[屬性], text }，F72） → NDJSON 串流，一行一個事件：
+ *   POST /api/agent { request, skill?, model? }（skill "similar" 改給 input：{ kind, base, same:[屬性], text }，F72；skill "operate" 可帶 page：使用者正在看的比較表，api/_agent/operate.js） → NDJSON 串流，一行一個事件：
  *        {type:"skill",name,by} {type:"step",step,tool,args,summary,ms,error?} {type:"final",skill,result,…} {type:"verify",ok,flagged,…} 或 {type:"error",error}
  *   POST { request, skill:"product_dev", draft:{ type, base_id, patch, scenario, terms } }（商品開發分頁的側欄，F95–F102）：
  *        DEV_AGENT_ENABLED 不是 1 → 503 dev_agent_off；白名單裡沒有可用的供應商 → 503 no_allowed_provider；草稿不對 → 400 bad_draft；請求有個資 → 400 pii。
@@ -40,7 +40,7 @@ export async function POST(req) {
   }
   const request = similar ? similar.request : body && typeof body.request === "string" ? body.request.trim() : "";
   if (!request || (!similar && request.length > 4000)) return json({ error: "bad_request", message: "request 要 1–4000 字" }, 400);
-  const fast = similar ? {} : body.skill === "operate" ? prepareOperate(request) : plan(request, body.skill || undefined);   // 問條款、說明書內容的：先檢索好再問模型（F83）
+  const fast = similar ? {} : body.skill === "operate" ? prepareOperate(request, body.page) : plan(request, body.skill || undefined);   // 問條款、說明書內容的：先檢索好再問模型（F83）
   const ac = new AbortController(), enc = new TextEncoder();
   const out = new ReadableStream({
     async start(controller) {

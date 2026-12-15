@@ -3,6 +3,7 @@
  * 題目 agent/eval/golden.jsonl。標準答案不寫死：truth 寫條件，由程式從比較表欄位（CompareCore.attrList）與條款全文算，資料更新時跟著變。
  *   找相似商品（similar）：答對＝挑的每一張都符合，而且至少 3 張（符合的不到 3 張就全部）；查無的題目要一張都不挑。
  *   小助手（operate）：答對＝該做的畫面動作都做了、參數對、沒有多做；查無的題目不能做任何動作，not_found 要是 true。
+ *     題目可帶 page（使用者正在看的比較表）；expect 是空的＝只回答不動畫面，not_found 不能是 true，reply 要對到 q.reply。
  *   商品開發（dev，F95–F102）：versions／propose 的鍵與值跟標準答案完全一樣、沒有多改；ask 要追問而且沒有提議；refuse 不下結論、沒有禁語；
  *   另外每題記編造數字、禁語、改用模板句與時間。題目的 draft 是草稿（起點、修改、試算條件），用 prepareDev 準備。 */
 import { readFileSync, writeFileSync } from "node:fs";
@@ -75,6 +76,7 @@ export function gradeOperate(q, fin) {
   }
   const extra = names.filter((n) => !q.expect.some((e) => e.action === n));
   if (!why && extra.length) why = "多做了 " + extra.join("、");
+  if (!why && !q.expect.length && r.not_found === true) why = "答得出來的問題說了查無資料";   // 問眼前這張表的問題（page）：只回答、不動畫面
   if (!why && q.reply && !new RegExp(q.reply, "i").test(r.reply || "")) why = "回覆沒有講清楚：" + (r.reply || "");
   return { pass: !why, why, actions: names };
 }
@@ -152,7 +154,7 @@ export const grade = (q, fin) => (q.task === "similar" ? gradeSimilar(q, fin) : 
 export async function runOne(q, { provider, model, call = complete }) {
   const route = [{ provider, model }], usage = { in: 0, out: 0 }, t0 = Date.now();
   const asked = async (o) => { const r = await call({ ...o, route }); usage.in += r.usage.in; usage.out += r.usage.out; return r; };
-  const opts = q.task === "similar" ? { ...prepare({ kind: "insurance", ...q.input }), skill: "similar" } : q.task === "dev" ? { ...prepareDev(q.draft, q.q), request: q.q } : { request: q.q, skill: "operate", ...prepareOperate(q.q) };
+  const opts = q.task === "similar" ? { ...prepare({ kind: "insurance", ...q.input }), skill: "similar" } : q.task === "dev" ? { ...prepareDev(q.draft, q.q), request: q.q } : { request: q.q, skill: "operate", ...prepareOperate(q.q, q.page) };
   try {
     const { messages, steps, ...fin } = await runAgent({ ...opts, complete: asked });
     return { id: q.id, task: q.task, subset: q.subset, ...grade(q, { ...fin, steps }), ms: Date.now() - t0, usage, calls: fin.tool_calls, ...(fin.result.incomplete ? { incomplete: fin.result.incomplete } : {}), steps: steps.map((s) => ({ tool: s.tool, args: s.args, error: s.error })), result: fin.result };

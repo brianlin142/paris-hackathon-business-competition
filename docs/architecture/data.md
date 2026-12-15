@@ -218,7 +218,7 @@ CSV（全部有 `is_mock` bool 欄）：
 - 欄位 key：`company`、`product_type`、`launch`、`currency`、`pay`、`death_type`、`min_guarantee`、`coverage`、`distribution`、`bonus`、`withdrawal`、`front_fee`。沒有 `doc` 是條款；`doc: "prospectus"` 是說明書（條款找不到才用）。`hl` 同上。
 - `data/pdf-hosted.json`（F74）：`{"P635|clause": Blob 網址}`，放在網站檔案空間的 PDF，253 份：台灣人壽條款 32、富邦說明書原檔 10、壓小的說明書 211（F78，網址有 `/slim/`；法巴 123、國泰 48、凱基 33、富邦 7）；`tools/host_pdfs.mjs` 寫、`api/pdf.js` 讀。不收錄的商品（F114）從這裡拿掉，檔案空間裡的檔沒刪。
 - `data/site-pdf.json`（F114）：`{"_說明", "P784|clause": "data/site-pdf/P784-clause.pdf"}`，保險公司擋伺服器、檔案空間還沒有的 13 份（富邦 P784–P787 條款與說明書、P578、P586 說明書，台壽 P788、P790、P791 條款），檔案放在 `data/site-pdf/`，跟官網原檔一樣；`js/compare.js` 的檢視器先看這裡，直接讀、不經 `/api/pdf`。上傳到檔案空間後可以拿掉。
-- `data/web-pdf.json`（F121）：`{ _說明, docs: { "<網址 sha1 前 12 碼>": 原網址（不含 #） }, hl: { 商品編號: { 欄位 key: [{ page, rects: [[x0,y0,x1,y1]…] }] } } }`。`tools/web_pdf.mjs` 從 `data/compare-fields.json` 的 doc "web" 格子產生，只列內容是 PDF 的網址（98 份）；`api/pdf.js` 的 `doc=web` 只送這裡的網址；`js/compare.js` 點 DM、官網格子時用 `docs` 找編號、`hl` 畫螢光筆。台灣人壽 P635、P640 的說明書另外放進 `data/site-pdf.json`（F121）。
+- `data/web-pdf.json`（F121）：`{ _說明, docs: { "<網址 sha1 前 12 碼>": 原網址（不含 #） }, hl: { 商品編號: { 欄位 key: [{ page, rects: [[x0,y0,x1,y1]…] }] } } }`。`tools/web_pdf.mjs` 從 `data/compare-fields.json` 的 doc "web" 格子產生，只列內容是 PDF 的網址（94 份；台灣人壽、富邦網站擋 Vercel，不列）；`api/pdf.js` 的 `doc=web` 只送這裡的網址；`js/compare.js` 點 DM、官網格子時用 `docs` 找編號、`hl` 畫螢光筆。台灣人壽 P635、P640 的說明書另外放進 `data/site-pdf.json`（F121）。
 - 段落裡要寫到那一格的值才有；沒有這個 key 就是沒有原文可以點。商品改了值要重跑。
 
 ### 3.11 比較表的值 `data/compare-fields.json`、`data/compare-quotes.json`（進 git；F76、F79）

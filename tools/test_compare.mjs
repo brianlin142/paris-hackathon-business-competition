@@ -1071,6 +1071,8 @@ else {
   const ids = Object.keys(W.docs || {});
   check("CP38 data/web-pdf.json：編號是網址 sha1 前 12 碼，網址都是比較表 DM、官網格子用的", ids.length > 50 && ids.every((k) => /^[0-9a-f]{12}$/.test(k) && webUrls.has(W.docs[k])), `${ids.length}`);
   const rectOk = (h) => Array.isArray(h) && h.every((x) => Number.isInteger(x.page) && x.page > 0 && Array.isArray(x.rects) && x.rects.every((r) => r.length === 4 && r.every((v) => v >= 0 && v <= 1)));
+  const blocked = new RegExp(readFileSync(resolve(ROOT, "api/pdf.js"), "utf8").match(/const BLOCKED = \/(.+)\/i;/)[1], "i");
+  check("CP38 擋 Vercel 的網站（台灣人壽、富邦）的 PDF 不列，照舊另開分頁", ids.every((k) => !blocked.test(W.docs[k])));
   check("CP38 螢光筆位置格式對（頁碼、0–1 的方框）", Object.values(W.hl || {}).every((o) => Object.values(o).every(rectOk)) && Object.keys(W.hl || {}).length > 30);
   const { target, setWeb } = await import("../api/pdf.js");
   setWeb({ abcdef012345: "https://example.com/a.pdf" });

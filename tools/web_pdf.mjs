@@ -6,8 +6,9 @@
  *
  * 輸入：data/compare-fields.json 裡 doc "web" 的格子（F93：tools/web_facts.mjs 從 data/web-facts.json 合併進去的 DM、官網值）。
  * 網址回來的內容是 PDF（開頭 %PDF）的才列；官網網頁、宣告利率頁不是 PDF，照舊另開分頁。
+ * 擋 Vercel 的網站（台灣人壽、富邦，跟 api/pdf.js 的 BLOCKED 一樣）不列：正式網站轉送不了，照舊另開分頁。
  * 輸出：data/web-pdf.json（進 git）{ _說明, docs: { 網址 sha1 前 12 碼: 原網址（不含 #） }, hl: { 商品編號: { 欄位 key: [{ page, rects }] } } }；
- *   下載的原檔放 data/web-pdf/<編號>.pdf（不進 git，約 220 MB）。
+ *   下載的原檔放 data/web-pdf/<編號>.pdf（不進 git，約 200 MB）。
  * 正式網站不放原檔：api/pdf.js 的 doc "web" 照 docs 向銀行、保險公司網站抓（跟條款一樣分段轉送）。
  * js/compare.js 點 DM、官網的格子時：docs 有的在網站裡的檢視器開到那一頁，hl 有的畫螢光筆。
  * 螢光筆用 tools/marks.mjs 的 findMarks（跟條款同一套：數字要對、單位要對），找不到的只開到那一頁。需要 poppler 的 pdftotext、pdfinfo。 */
@@ -23,6 +24,7 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const DIR = resolve(ROOT, "data/web-pdf"), OUT = resolve(ROOT, "data/web-pdf.json");
 const args = process.argv.slice(2), offline = args.includes("--offline"), from = args.includes("--from") ? args[args.indexOf("--from") + 1] : null;
 const sha = (u) => createHash("sha1").update(u).digest("hex").slice(0, 12);
+const BLOCKED = /^https:\/\/www\.(taiwanlife|fubon)\.com\//i;   // 跟 api/pdf.js 一樣
 const isPdf = (b) => b && b.length > 1000 && b.subarray(0, 4).toString() === "%PDF";
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -34,6 +36,7 @@ const urls = [...new Set(cells.map((c) => c.url))];
 mkdirSync(DIR, { recursive: true });
 const files = {}, last = {};
 for (const u of urls) {
+  if (BLOCKED.test(u)) continue;
   const name = `${sha(u)}.pdf`, file = resolve(DIR, name);
   if (!existsSync(file)) {
     let buf = null;

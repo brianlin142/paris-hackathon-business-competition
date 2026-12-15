@@ -226,6 +226,14 @@ T("T58 R39：問整段警語，比「並非屬保本」；舊的是／否停用"
   assert.equal(r39({ gmdb_warning_text: "本保證給付並非屬保本，投資盈虧由要保人自負" }).result, "not_triggered"); assert.equal(r39({ gmdb_warning_text: "本保證並非 屬 保本" }).result, "not_triggered", "空白不算");
   assert.equal(r39({ gmdb_warning_text: "本保證給付並非保本" }).result, "triggered", "少了「屬」"); assert.deepEqual(r39({ gmdb_warning: true }).need, [PR.INPUTS.gmdb_warning_text]); assert.ok(PR.DEPRECATED.includes("gmdb_warning"));
 });
+T("T59 小修規則：R9 開始日前 60 日通知、R12 還款期限 2 日與條號、R2／R4／R15／R21／R24 的訊息與連結", () => {
+  const R = (id) => PR.RULES.find((r) => r.id === id), va = P.applyPatch(P.blankDraft("VA"), { annuity_start_year: 6, annuity_default_age: 70, annuity_change_days: 60 });
+  assert.deepEqual(rule(va, {}, "R9").need, [PR.INPUTS.annuity_notice_days]); assert.equal(rule(P.applyPatch(va, { rules: { annuity_notice_days: 30 } }), {}, "R9").result, "triggered"); assert.equal(rule(P.applyPatch(va, { rules: { annuity_notice_days: 60 } }), {}, "R9").result, "not_triggered");
+  const loan = P.applyPatch(P.blankDraft("VA"), { loan_notice_pct: 80 }); assert.equal(rule(P.applyPatch(loan, { rules: { loan_repay_days: 1 } }), {}, "R12").result, "triggered"); assert.equal(rule(P.applyPatch(loan, { rules: { loan_repay_days: 5 } }), {}, "R12").result, "not_triggered");
+  assert.ok(/第三十三條/.test(R("R12").article) && /第二十六條/.test(R("R12").article)); assert.equal(R("R15").article, "人身保險商品審查應注意事項一五一之一");
+  assert.ok(/不是本規範的要件/.test(R("R2").message)); assert.ok(/變更基本保額/.test(R("R4").message) && R("R4").url === R("R1").url); assert.ok(/生命表/.test(R("R21").message)); assert.ok(/保障費用/.test(R("R24").message));
+  assert.ok(R("R23").applies_to.join() === "VUL,VL", "R23 維持變額萬能、變額壽險（變更文件第 12 節第 7 點的工程預設）");
+});
 T("T22 只賣財管客戶：不檢查最低比率，改提醒", () => { const d = P.applyPatch(vul, { rules: { wm_only: true } }); assert.equal(rule(d, ratioSc, "R1"), undefined); assert.equal(rule(d, ratioSc, "R2").result, "triggered"); });
 T("空白草稿：沒填幣別時照保費的幣別算，只說缺哪些費用；填好就算得出來", () => {
   for (const currency of ["TWD", "USD"]) {

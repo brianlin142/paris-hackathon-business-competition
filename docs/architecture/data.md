@@ -81,7 +81,7 @@
 |---|---|---|---|
 | `meta` | 產生資訊 | `generated_at` str、`note` str | — |
 | `companies` | 公司 | `id` str、`name` str、`short_name` str、`is_self` bool、`group_name` str | 真實資料 |
-| `products` | 商品 | `id` str、`company_id` str、`name` str、`line` str（`investment`／`participating`／`mortgage_term`／`usd_interest`／`annuity`／`health`）、`currency` str、`channels` str[]、`status` str（`on_sale`／`discontinued`／`suspended`）、`launch_date` str、`end_date` str?、`source_url` str?、`is_mock` bool | 真實資料 |
+| `products` | 商品 | `id` str、`company_id` str、`name` str、`line` str（`investment`／`participating`／`mortgage_term`／`usd_interest`／`annuity`／`health`）、`currency` str、`channels` str[]、`status` str（`on_sale`／`discontinued`／`suspended`）、`launch_date` str（上市日＝首次核准日 YYYY-MM-DD，F117）、`end_date` str?、`source_url` str?、`is_mock` bool | 真實資料 |
 | `product_versions` | 規格快照 | `id` str、`product_id` str、`captured_at` str、`specs` {}、`doc_url` str?、`is_mock` bool | 真實資料 |
 | `declared_rates` | 宣告利率 | `product_id` str、`month` str、`rate_pct` num、`currency` str | 真實資料 |
 | `premium_samples` | 保費試算樣本 | `product_id` str、`age` int、`gender` str、`pay_years` int、`sum_insured` int、`annual_premium` int | 清空 |

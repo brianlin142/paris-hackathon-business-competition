@@ -6,7 +6,7 @@
  * maxChars：這個工具的結果交給模型的上限（條款段落比一般結果長）。 */
 import "../../js/compare-core.js";
 import { site } from "../../api/_agent/data.js";
-import { LAUNCH, LAUNCH_TO, launchedSince, markLaunch } from "./data.js";
+import { LAUNCH, LAUNCH_TO, launchedSince, markLaunch, launchOf } from "./data.js";
 import { doc, hasText, searchDoc, squash } from "../../api/_agent/clauses.js";
 import { FIELDS, select, valuesOf, WHERE } from "../../api/_agent/fields.js";
 
@@ -36,7 +36,7 @@ export const list_candidates = {
     let r; try { r = select(all.map((p) => p.id), { where, companies: coIds(companies), not_companies: coIds(not_companies) }); } catch (e) { return { error: e.message, refs: [] }; }
     const keys = [...new Set([...where.map((w) => w.field), ...fields.filter((f) => FIELDS.has(f)).slice(0, 8)])], rows = []; let n = 0, hit = r.ids.map((id) => byId.get(id));
     if (offset === 0) { const turn = new Map(), k = new Map(hit.map((p) => { const i = turn.get(p.co) || 0; turn.set(p.co, i + 1); return [p.id, i]; })); hit = hit.map((p, i) => [k.get(p.id), i, p]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map((x) => x[2]); }   // 各公司輪流排，截斷時每家都看得到
-    for (const p of hit.slice(offset, offset + limit)) { const v = valuesOf(p.id), x = { ...label(p), launch: p.launch, ...Object.fromEntries(keys.filter((y) => v[y] != null).map((y) => [FIELDS.get(y), v[y]])) }; n += JSON.stringify(x).length + 1; if (n > 7000) break; rows.push(x); }
+    for (const p of hit.slice(offset, offset + limit)) { const v = valuesOf(p.id), x = { ...label(p), launch: launchOf(p), ...Object.fromEntries(keys.filter((y) => v[y] != null).map((y) => [FIELDS.get(y), v[y]])) }; n += JSON.stringify(x).length + 1; if (n > 7000) break; rows.push(x); }
     const next = offset + rows.length;
     if (ctx && ctx.filter && where.some((w) => !["line", "sub", "cur"].includes(w.field))) r.ids.forEach((id) => ctx.filter.ok.add(id));   // 小助手：記下篩過的（api/_agent/operate.js）
     markLaunch(ctx, r.ids, launched_from, launched_to);

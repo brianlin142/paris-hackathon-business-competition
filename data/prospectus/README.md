@@ -96,6 +96,7 @@ python3 scripts/fetch_prospectus.py --build-only    # 不連網：改了 field_k
 |---|---|---|
 | `insinfo.json` | `{商品編號: {proc, uid, status, note?, name, url_base, line_type, filing: {first, last}, sections, cv_rows, files}}`；`url_base` 的 `{n}` 換成分頁號 | 是 |
 | `insinfo-links.json` | `{商品編號: 觀測站商品頁}` | 是 |
+| `first-approved.js` | `globalThis.FIRST_APPROVED = {商品編號: 首次核准日 YYYY-MM-DD}`，網站的上市日（F117） | 是 |
 | `data/clauses/insinfo/`、`data/clauses/insinfo.json` | 沒有官網條款的 93 張的條款 PDF 與索引，網站直接開（F77） | 是 |
 | `insinfo/{公司代碼}/` | 下載的附件原檔 | 否 |
 | `prospectus.db` 的 `insinfo_products`、`insinfo_sections`、`insinfo_cv_table`、`insinfo_loading`、`insinfo_files` | 欄位見 `docs/architecture/data.md` 3.9；附件全文也在 `docs`、`pages`、`pages_fts`（`title` 開頭是「觀測站附件」） | 否 |

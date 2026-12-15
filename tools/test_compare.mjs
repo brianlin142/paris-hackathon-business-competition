@@ -5,6 +5,7 @@ import { resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import "../js/decimal-rules.js";
 import "../js/compare-core.js";
+import "../data/prospectus/first-approved.js";
 import "../js/data-fixes.js";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -628,10 +629,21 @@ else {
   check("CP26 真資料：位置都在那一頁或下一頁、座標在頁面內", !bad.length, bad.slice(0, 5).join());
 }
 
+// ---------- CP36 上市日＝首次核准日（F117） ----------
+{
+  const FA = globalThis.FIRST_APPROVED, by = Object.fromEntries(X.products.map((p) => [p.id, p])), D = /^\d{4}-\d\d-\d\d$/;
+  check("CP36 每張商品都有上市日，格式 YYYY-MM-DD；觀測站有的用觀測站的首次核准日", X.products.every((p) => D.test(p.approved || "")) && Object.keys(FA).length > 380 && Object.entries(FA).every(([id, d]) => !by[id] || by[id].approved === d));
+  check("CP36 房貸壽險、分紅這些沒有條款版本的也有（原本是「—」）", ["P676", "P677", "P679"].every((id) => by[id] && D.test(by[id].approved)) && by.P676.approved === "2024-05-09");
+  check("CP36 觀測站的日期跟文號民國年對不上時用條款日期（P462：2025/1/16、文號 115 年）", by.P462.approved === "2026-01-16");
+  check("CP36 觀測站查不到的用條款第一版", !FA.P436 && by.P436.approved === by.P436.versions[0].d);
+  const { launchOf, launchedSince } = await import("../agent/tools/data.js");
+  check("CP36 小助手的上市年月跟網頁同一個；沒有日期的不算今年新出的", launchOf(by.P679) === "2026-07" && !launchedSince({ launch: "—" }, "2026") && launchedSince(by.P679, "2026") && !launchedSince(by.P677, "2026"));
+}
+
 // ---------- CP18 爬蟲資料的更正（F73） ----------
 {
   const J = JSON.stringify, raw = Object.fromEntries(RAW.products.map((p) => [p.id, p])), now = Object.fromEntries(X.products.map((p) => [p.id, p])), AP = globalThis.DATA_FIXES.apply;
-  const di = FIXED.filter((f) => f.field === "distribution"), other = X.products.filter((p) => J(p) !== J(raw[p.id]) && !FIXED.some((f) => f.id === p.id));
+  const di = FIXED.filter((f) => f.field === "distribution"), other = X.products.filter((p) => J({ ...p, approved: undefined }) !== J(raw[p.id]) && !FIXED.some((f) => f.id === p.id));   // approved 是每一張都補的上市日（F117），另外測
   check("CP18 只動到更正名單上的商品；再套一次不會再改", !other.length && AP(X).length === 0, other.map((p) => p.id).join(","));
   check("CP18 爬蟲自己修好、或值變成別的，就不再改", (() => { const d = JSON.parse(J(RAW)); d.products.forEach((p) => { if (p.premCharge != null) p.premCharge = 20; if (p.feat) p.feat.dist = true; if (!p.src) p.src = "https://example.com/x.pdf"; p.name = p.name.replace("利率變動型美元終身壽險(定額給付型)", "利率變動型終身壽險(定額給付型)"); }); return AP(d).filter((x) => !["added", "retired", "banks"].includes(x.field)).length === 0 && d.products.filter((p) => !p.added).every((p) => p.premCharge == null || p.premCharge === 20); })());
   check("CP18 沒有資料、欄位缺的不會壞掉", AP(null).length === 0 && AP({}).length === 0 && AP({ products: [{ name: "x" }] }).length === 0);

@@ -50,6 +50,7 @@ FILE_DIR = os.path.join(OUT, "insinfo")
 CACHE = os.path.join(OUT, "cache", "insinfo")
 JSON_PATH = os.path.join(OUT, "insinfo.json")
 LINKS_PATH = os.path.join(OUT, "insinfo-links.json")
+APPROVED_PATH = os.path.join(OUT, "first-approved.js")
 PUB_DIR = os.path.join(fp.ROOT, "data", "clauses", "insinfo")
 PUB_JSON = PUB_DIR + ".json"
 DELAY = 1.1
@@ -650,6 +651,43 @@ def build_json(db, products):
     with open(LINKS_PATH, "w", encoding="utf-8") as f:
         json.dump(links, f, ensure_ascii=False, indent=0)
         f.write("\n")
+    write_first_approved(products)
+
+
+def first_approved(e, versions):
+    """觀測站「初次送審核准、核備或備查日期」→ YYYY-MM-DD（上市日，F117）。
+    日期的年份跟同一行文號的民國年對不上、條款第一版的日期對得上時，用條款的日期（P462：日期寫 2025/1/16，文號 1150000001 是民國 115 年）。"""
+    m = re.match(r"(\d{4})\D(\d{1,2})\D(\d{1,2})", (e.get("date") or "").strip())
+    if not m:
+        return None
+    d = f"{m[1]}-{int(m[2]):02d}-{int(m[3]):02d}"
+    roc = re.search(r"第\s*(\d{3})\d{4,}\s*號", e.get("no") or "")
+    v = ((versions or [{}])[0] or {}).get("d") or ""
+    if roc and int(m[1]) - 1911 != int(roc[1]) and v[:4] == str(int(roc[1]) + 1911):
+        return v
+    return d
+
+
+def write_first_approved(products):
+    """js 檔 data/prospectus/first-approved.js：{編號: 首次核准日}，網頁在 js/data-fixes.js 之前載入、agent 也 import，全站的上市日用這一份（F117）。"""
+    with open(JSON_PATH, encoding="utf-8") as f:
+        info = json.load(f)
+    out, fixed = {}, []
+    for p in products:
+        e = info.get(p["id"]) or {}
+        if e.get("status") != "ok":
+            continue
+        d = first_approved((e.get("filing") or {}).get("first") or {}, p.get("versions"))
+        if not d:
+            continue
+        if d != first_approved((e.get("filing") or {}).get("first") or {}, None):
+            fixed.append(p["id"])
+        out[p["id"]] = d
+    with open(APPROVED_PATH, "w", encoding="utf-8") as f:
+        f.write("/* data/prospectus/first-approved.js — 自動產生（scripts/fetch_insinfo.py），不要手改。\n"
+                " * 各商品的首次核准日＝上市日（保險業公開資訊觀測站「初次送審核准、核備或備查日期」，F117）。 */\n"
+                "globalThis.FIRST_APPROVED = {\n" + ",\n".join(f"{json.dumps(k)}: {json.dumps(v)}" for k, v in sorted(out.items())) + "\n};\n")
+    fp.log(f"首次核准日 {len(out)} 張；日期跟文號年份對不上、改用條款日期：{'、'.join(fixed) or '無'}")
 
 
 # 觀測站的條款附件抓不到（網站說檔案不存在）、但銀行網站放了同一份現行條款的：核對過名稱與備查文號，PDF 已放在 data/clauses/insinfo/
@@ -745,10 +783,13 @@ if __name__ == "__main__":
     ap.add_argument("--refresh", action="store_true", help="忽略快取，全部重抓")
     ap.add_argument("--build-only", action="store_true", help="不連網，用快取重新解析")
     ap.add_argument("--publish-clauses", action="store_true", help="不連網，把沒有官網條款的商品的條款 PDF 放進 data/clauses/insinfo/")
+    ap.add_argument("--first-approved", action="store_true", help="不連網，從 insinfo.json 重寫 data/prospectus/first-approved.js")
     ap.add_argument("--publish-costs", action="store_true", help="不連網，把「保險商品成本分析」的 PDF 附件放進 data/clauses/insinfo/")
     ap.add_argument("--converted", help="--publish-costs 用：Word 附件轉好的 PDF 放在哪個資料夾（{編號}-cost.pdf）")
     a = ap.parse_args()
-    if a.publish_costs:
+    if a.first_approved:
+        write_first_approved(fp.load_products())
+    elif a.publish_costs:
         publish_costs(fp.open_db(), fp.load_products(), a.converted)
     elif a.publish_clauses:
         publish_clauses(fp.open_db(), fp.load_products())

@@ -12,14 +12,15 @@ const coName = (co) => {
   return r ? r.name : co;
 };
 const fmtMetric = (val, metric, p) => (val == null || isNaN(val) ? null : DR ? DR.formatMetric(val, metric, { company: p && p.co, currency: p && p.cur }) : String(val));
-const productRow = (p) => ({ id: p.id, company: p.co, name: p.name, line: p.line, line_name: LINES[p.line] || p.line, currency: p.cur, status: p.status, launch: p.launch,
+const productRow = (p) => ({ id: p.id, company: p.co, name: p.name, line: p.line, line_name: LINES[p.line] || p.line, currency: p.cur, status: p.status, launch: launchOf(p),
   ...(p.declared != null ? { declared_rate: p.declared, declared_rate_display: fmtMetric(p.declared, "declared_rate", p), declared_month: p.declaredMonth } : {}), ...(p.banks && p.banks.length ? { banks: p.banks } : {}) });
 const match = (text, q) => !q || String(text || "").includes(q);
-// 上市年月（p.launch，YYYY-MM，第一版的日期）在這之後：「今年新出的」（F66）
+// 上市年月（YYYY-MM）＝首次核准日的年月（p.approved，js/data-fixes.js 填，F117；沒有的用 p.launch）：「今年新出的」（F66）
+export const launchOf = (p) => (p.approved ? p.approved.slice(0, 7) : /^\d{4}-\d\d/.test(p.launch || "") ? p.launch : null);
 export const LAUNCH = { type: "string", pattern: "^\\d{4}(-\\d{2})?$", description: "上市年月在這之後（含），YYYY 或 YYYY-MM" };
 export const LAUNCH_TO = { type: "string", pattern: "^\\d{4}(-\\d{2})?$", description: "上市年月在這之前（含），YYYY 或 YYYY-MM；「去年新出的」from、to 都寫去年" };
 /** 上市年月在 from 之後、to 之前（都含；to 寫 YYYY 時整年都算） */
-export const launchedSince = (p, from, to) => { const l = String(p.launch || ""); return (!from || l >= from) && (!to || (!!l && l.slice(0, to.length) <= to)); };
+export const launchedSince = (p, from, to) => { const l = String(launchOf(p) || ""); return (!from || l >= from) && (!to || (!!l && l.slice(0, to.length) <= to)); };
 /** 小助手問某段時間新出的：記下用上市年月篩過的（api/_agent/operate.js） */
 export const markLaunch = (ctx, ids, from, to) => { if (ctx && ctx.launch && (from || to)) ids.forEach((id) => ctx.launch.ok.add(id)); };
 
@@ -38,7 +39,7 @@ export const find_products = {
   },
 };
 
-const DETAIL = ["id", "co", "name", "line", "sub", "cur", "launch", "status", "channel", "banks", "min", "age", "pay", "term", "coverage", "fees", "premCharge", "surrMax", "guarantee", "declared", "declaredMonth", "rateHist", "predetermined", "riders", "dividend", "deathType", "minGuar", "segment", "pros", "cons", "src"];
+const DETAIL = ["id", "co", "name", "line", "sub", "cur", "launch", "approved", "status", "channel", "banks", "min", "age", "pay", "term", "coverage", "fees", "premCharge", "surrMax", "guarantee", "declared", "declaredMonth", "rateHist", "predetermined", "riders", "dividend", "deathType", "minGuar", "segment", "pros", "cons", "src"];
 export const get_product = {
   name: "get_product", readOnly: true,
   description: "取一張商品的詳細規格（商品編號 P…）。",

@@ -234,7 +234,7 @@
     if (n < t2) out.values = ok.map((r) => ({ company: r.s.company, name: r.s.name, value: r.v })).sort((a, b) => a.value - b.value);
     if (n >= t1) { out.min = Math.min(...xs); out.median = quantile(xs, 0.5); out.max = Math.max(...xs); }
     if (n >= t3) { out.q1 = quantile(xs, 0.25); out.q3 = quantile(xs, 0.75); }
-    if (n < t2) return out;
+    if (n < t2) { if (x != null) { const p = threeWay(xs, x); out.position_few = { below: p.below, equal: p.equal, above: p.above }; } return out; }   // 系列太少：只給三個計數畫長條，不排名次
     out.zero_share = xs.filter((v) => cmp(v, 0) === 0).length / n;
     const per = {}; for (const r of ok) (per[r.s.company] = per[r.s.company] || []).push(r.v); out.company_medians = Object.fromEntries(Object.entries(per).map(([c, v]) => [c, quantile(v, 0.5)]));
     if (x == null) return out;

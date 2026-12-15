@@ -35,23 +35,23 @@
   }
 
   // ---------- 市場位置 ----------
-  const seg = (l) => `<div class="pt-seg">${l.filter(([, n]) => n > 0).map(([c, n, x]) => `<span class="${c}" style="flex-grow:${n}">${esc(x === undefined ? String(n) : x)}</span>`).join("")}</div>`;
+  const seg = (l, tip) => `<div class="pt-seg"${tip ? ` data-info="${esc(tip)}"` : ""}>${l.filter(([, n]) => n > 0).map(([c, n, x]) => `<span class="${c}" style="flex-grow:${n}">${esc(x === undefined ? String(n) : x)}</span>`).join("")}</div>`;
   const money = (f, v) => (f.unit === "ratio" || ["%", "年", "歲", "次"].includes(f.unit) ? unit(f, v) : num(v));
   function market(f) {
     const s = f.peers; if (!s.n_known) return miss();
     if (f.kind === "binary") return seg([[f.draft === true ? "eq" : "", s.yes, t("有 {n}", { n: s.yes })], [f.draft === false ? "eq" : "", s.no, t("無 {n}", { n: s.no })]]);
     if (f.kind === "category") { const same = f.draft ? s.counts[f.draft] || 0 : 0; return f.draft ? seg([["eq", same, t("相同 {n}", { n: same })], ["", s.n_known - same, t("不同 {n}", { n: s.n_known - same })]]) : esc(top(Object.entries(s.counts).map(([k, n]) => [t(f.names[k]), n]))); }
     if (f.kind === "set") return `<span data-i18n-skip>${esc(top(Object.entries(s.items).map(([k, n]) => [t(k), n])))}</span>`;
-    if (s.position) return seg([["lo", s.position.below, t("高於 {n}", { n: s.position.below })], ["eq", s.position.equal, t("相同 {n}", { n: s.position.equal })], ["", s.position.above, t("低於 {n}", { n: s.position.above })]]);
-    const v = s.values ? s.values.map((x) => x.value) : [s.min, s.max], a = Math.min(...v), b = Math.max(...v);   // 系列太少不排位置，只寫最低到最高
-    return `<span data-i18n-skip>${esc(t("{t}險類市場全距：{r}", { t: t((TYPES.find(([k]) => k === S.type) || [, ""])[1]), r: a === b ? money(f, a) : `${money(f, a)} – ${money(f, b)}` }))}</span>`;
+    const v = s.values ? s.values.map((x) => x.value) : [s.min, s.max], a = Math.min(...v), b = Math.max(...v);
+    const tip = t("{t}險類市場全距：{r}", { t: t((TYPES.find(([k]) => k === S.type) || [, ""])[1]), r: a === b ? money(f, a) : `${money(f, a)} – ${money(f, b)}` }), p = s.position || s.position_few;   // 全距放在長條的懸停提示
+    return seg(p ? [["lo", p.below, t("高於 {n}", { n: p.below })], ["eq", p.equal, t("相同 {n}", { n: p.equal })], ["", p.above, t("低於 {n}", { n: p.above })]] : [["", s.n_known, t("{n} 個系列", { n: s.n_known })]], tip);
   }
   const top = (l) => l.sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k, n]) => `${k} ${n}`).join("・");
   const CO = (id) => { const x = cat.find((p) => p.company === id); return x ? x.company_name : id; };
   function openMarket(f) {
     const s = f.peers, rows = [], add = (a, b) => b != null && b !== "" && rows.push([t(a), b]);
     add("草稿", text(f, res.after.side));
-    if (s.position) { add("草稿高於", t("{n} 個系列", { n: s.position.below })); add("草稿相同", t("{n} 個系列", { n: s.position.equal })); add("草稿低於", t("{n} 個系列", { n: s.position.above })); }
+    const p = s.position || s.position_few; if (p) { add("草稿高於", t("{n} 個系列", { n: p.below })); add("草稿相同", t("{n} 個系列", { n: p.equal })); add("草稿低於", t("{n} 個系列", { n: p.above })); }
     if (s.min != null) { add("最低", money(f, s.min)); add("中位數", money(f, s.median)); add("最高", money(f, s.max)); } if (s.q1 != null) add("中間一半", `${money(f, s.q1)}–${money(f, s.q3)}`);
     if (f.kind === "binary") { add("有", t("{n} 個系列", { n: s.yes })); add("無", t("{n} 個系列", { n: s.no })); }
     for (const [k, n] of Object.entries(s.counts || s.items || {}).sort((a, b) => b[1] - a[1])) add(f.names ? f.names[k] : k, t("{n} 個系列", { n }));

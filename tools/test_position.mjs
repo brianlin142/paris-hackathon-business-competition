@@ -110,6 +110,7 @@ T("T10 件數少時只給該給的", () => {
   assert.deepEqual(has(4), ["values"]); assert.deepEqual(has(9), ["values", "median"]); assert.deepEqual(has(19), ["median", "position"]); assert.deepEqual(has(20), ["median", "position", "q1"]);
   assert.ok(!/mean|sd|stdev/.test(JSON.stringify(P.numericStat(rows(20, (i) => i), 3))));
 });
+T("件數少時不排名次，但給高於／相同／低於的計數畫長條", () => { for (const n of [3, 9]) { const p = P.numericStat(rows(n, (i) => i), 2).position_few; assert.deepEqual(p, { below: 2, equal: 1, above: n - 3 }); } assert.ok(!("position_few" in P.numericStat(rows(9, (i) => i), null))); assert.ok(!("position_few" in P.numericStat(rows(19, (i) => i), 3))); });
 T("T11 有效公司數；少於 3 家要加註", () => { near(P.effectiveCompanies([20, 8, 6, 4]), 2.8, .01); assert.ok(P.numericStat(rows(12, (i) => i, (i) => "c" + (i % 2)), 3).notes.length); });
 T("T12 三態上下界", () => { const b = P.bounds(40, 70, 43); near(b.low, .261, .001); near(b.high, .542, .001); near(b.known_only, .364, .001); assert.equal(b.unreliable, true); });
 T("各家一票：跟件數算的差超過 15 個百分點要提醒", () => { const s = P.numericStat(rows(20, (i) => (i < 18 ? 0 : 9), (i) => (i < 18 ? "a" : "b" + i)), 5); assert.equal(s.position.company_weight_alert, true); });
@@ -217,7 +218,7 @@ T("網頁的 API 跟核心算出同一份數字；草稿轉成 JSON 再傳回來
   T("畫面：相似商品預設不顯示，打開才有", () => { assert.ok(!first.includes("data-cell=")); assert.ok(!first.includes('id="ptCmp"')); assert.ok(withSim.includes("data-cell=")); assert.ok(withSim.includes('id="ptCmp"')); });
   T("畫面：市場位置從草稿看出去，高於幾個就寫高於幾個", () => { const x = plainText(firstLoad); for (const [k, v] of [["高於", pos.below], ["相同", pos.equal], ["低於", pos.above]]) assert.equal(x.includes(`${k} ${v}`), v > 0, `${k} ${v}：${x}`); });
   T("畫面：沒填的格子是空的，不寫字；缺費用時可以點去填", () => { assert.ok(!plainText(cleared).includes("沒填")); assert.ok(/尚缺 \d 欄/.test(cleared) && !/不能直接填/.test(cleared)); assert.ok(!plainText(cleared).includes("undefined")); });
-  T("畫面：系列太少只寫範圍時，寫明是哪一種險的市場全距", () => { const xs = [first, cleared].flatMap((h) => [...h.matchAll(/data-mk="[^"]*"[^>]*>(.*?)<\/td>/g)].map((m) => m[1])).filter((h) => !h.includes("pt-seg") && (/\d\S*\s?–\s?\S*\d/.test(plainText(h)) || h.includes("市場全距"))); assert.ok(xs.length, "沒有只寫範圍的格子"); for (const h of xs) assert.match(plainText(h), /^ ?變額(年金|萬能|壽險)險類市場全距：[^–]+( – [^–]+)?$/, plainText(h)); });
+  T("畫面：數字欄的市場位置都是長條，險類市場全距只在懸停提示", () => { const tds = [first, cleared].flatMap((h) => [...h.matchAll(/data-mk="[^"]*"[^>]*>(.*?)<\/td>/g)].map((m) => m[1])), tips = tds.flatMap((h) => [...h.matchAll(/class="pt-seg" data-info="([^"]*)"/g)].map((m) => m[1])); assert.ok(tips.length > 5, "沒有懸停提示"); for (const x of tips) assert.match(x, /^變額(年金|萬能|壽險)險類市場全距：[^–]+( – [^–]+)?$/, x); for (const h of tds) assert.ok(!plainText(h).includes("全距"), plainText(h)); });
   const go = box.querySelector("[data-go]"); go.onclick(); const at = box.focused; T("畫面：按「尚缺 n 欄」跳到缺的那一格", () => assert.ok(["premium_load_pct", "tier|0", "maint_fee", "acct|0", "surr|0"].includes(at), String(at)));
 }
 

@@ -162,7 +162,7 @@ const { validate } = await import("../api/_agent/schema.js");
 const agentApi = await import("../api/agent.js");
 
 // ---------- 工具（F44）：每個都有測試、回傳帶網站編號 ----------
-check("工具註冊表：26 個工具（2026-12-13 加 search_docs、read_doc；2026-12-15 加商品開發的 6 個 dev_、小助手的 fee_cost），都有 schema 與描述，資料工具都是唯讀", TOOLS.length === 26 && TOOLS.every((t) => t.schema && t.description && t.readOnly === true));
+check("工具註冊表：29 個工具（2026-12-13 加 search_docs、read_doc；2026-12-15 加商品開發的 6 個 dev_、小助手的 fee_cost、數字怎麼來的 number_method、table_cell、market_position），都有 schema 與描述，資料工具都是唯讀", TOOLS.length === 29 && TOOLS.every((t) => t.schema && t.description && t.readOnly === true));
 let tr = T.find_products.run({ line: "usd", limit: 5 });
 check("find_products：依險種篩選，回傳 P… 編號", tr.total > 0 && tr.products.length === 5 && tr.products.every((p) => p.line === "usd" && /^P\d+/.test(p.id)) && tr.refs.length === 5);
 const pid = tr.products[0].id;
@@ -269,7 +269,7 @@ check("SK02 使用者在介面直接選 skill → 全文放進 context、只給�
 // ---------- api/agent.js ----------
 keys(FAKE);
 let ag = await (await agentApi.GET(new Request("http://x/api/agent"))).json();
-check("GET /api/agent：列出 skill 與工具、預算", ag.ok && ag.skills.some((s) => s.name === "research") && ag.tools.length === 26 && ag.budget.toolCalls === 12);
+check("GET /api/agent：列出 skill 與工具、預算", ag.ok && ag.skills.some((s) => s.name === "research") && ag.tools.length === 29 && ag.budget.toolCalls === 12);
 const agentPost = async (body, headers = {}) => {
   const r = await agentApi.POST(new Request("http://x/api/agent", { method: "POST", headers: { "content-type": "application/json", ...headers }, body: JSON.stringify(body) }));
   return { status: r.status, lines: r.status === 200 ? (await r.text()).trim().split("\n").map((l) => JSON.parse(l)) : [await r.json()] };
@@ -402,7 +402,7 @@ delete process.env.OLLAMA_THINK;
     const dev = prepareOperate("什麼是保單維護費", { tab: "dev", base: "P402", ask: true }), cmd = prepareOperate("只看差異", { tab: "ins", ids: ["P485", "P540"], ask: false });
     const nn = prepareOperate("最底下『投資標的』出現『條款未載明（4）』是什麼意思？", { tab: "ins", ids: ["P485", "P540"], none: ["帳戶類型限制", "上架銀行", 3, "x".repeat(60)], ask: true });
     check("小助手：表格最下面收起來的「條款未載明（n）」是哪幾個欄位，寫進畫面說明（不認得的丟掉）", /條款未載明（2）/.test(nn.request) && /帳戶類型限制、上架銀行/.test(nn.request) && /不屬於上面任何一組/.test(nn.request), nn.request.slice(-200));
-    check("小助手：商品開發分頁只說草稿起點、不先算比較表；不是問問題（ask false）不先算；沒有畫面照舊", /商品開發/.test(dev.request) && !dev.prefetch && /（畫面）/.test(cmd.request) && !cmd.prefetch && !prepareOperate("只看差異", null).request && !prepareOperate("x", { ids: "P485" }).request);
+    check("小助手：商品開發分頁只說草稿起點、不先算比較表；不是問問題（ask false）不先算；沒有畫面照舊", /商品開發/.test(dev.request) && !(dev.prefetch || []).some((x) => x.tool === "compare_table" || x.tool === "market_position") && /（畫面）/.test(cmd.request) && !cmd.prefetch && !prepareOperate("只看差異", null).request && !prepareOperate("x", { ids: "P485" }).request);
   }
   {   // 分析題「費用比我們低的那幾張是怎麼做到的？是真的便宜，還是錢從別的地方收回來？」：標準化費用試算拆項，問費用時先算好（2026-12-15）
     const { fee_cost } = await import("../agent/tools/compare.js"), r = fee_cost.run({ ids: ["P485", "P540", "P663", "P574", "P761"] }), by = Object.fromEntries(r.products.map((x) => [x.id, x]));
@@ -411,6 +411,18 @@ delete process.env.OLLAMA_THINK;
     let seen = "";
     const got = await runAgent({ request: q, skill: "operate", ...pre, complete: async (o) => { seen = o.messages[1].content; return { text: '{"reply":"表上沒有一張比豐祿人生便宜 [P485]","not_found":false}', toolCalls: [], usage: { in: 1, out: 1 }, provider: "fake", model: "m" }; } });
     check("小助手：問費用的分析題，先把比較表和標準化費用試算都算好給模型", got.steps.map((x) => x.tool).join() === "compare_table,fee_cost" && /cost_per_year_pct/.test(seen) && /cheaper_than_base/.test(seen) && !prepareOperate("解釋年金化年齡", { tab: "ins", ids: ["P485", "P540"], ask: true }).prefetch.some((x) => x.tool === "fee_cost"));
+  }
+  {   // 數字怎麼來的（2026-12-15 使用者問「每年費用率（10 年）市場全距 -0.12%」，AI 不知道是哪一張、怎麼算的）
+    const N = await import("../agent/tools/numbers.js"), { cleanPage } = await import("../api/_agent/operate.js"), page = { tab: "dev", ids: [], base: "P400", type: "VA", premium: 1500000, currency: "TWD", ask: true, patch: { premium_load_pct: 1 }, edited: false };
+    const mp = N.market_position.run({ field: "每年費用率（10 年）" }, { page: cleanPage(page) }), low = mp.why && Object.entries(mp.why).find(([k]) => /^最低/.test(k));
+    check("數字：market_position 說出市場全距的最低、最高是哪一張（-0.12% 是國泰新豐利888），拆項看得出是加值給付造成的，用到的費率附頁碼", mp.range === "-0.12% – 1.04%" && /新豐利888/.test(mp.lowest[0].name) && mp.lowest[0].value === "-0.12%" && /臻鑽旺旺/.test(mp.highest[0].name) && low && low[1].parts["加值給付"]["持有10年"] === -0.12 && /0\.3%/.test(low[1].fees_used["加值給付"]) && /第 \d+ 頁/.test(low[1].fees_used["加值給付"]) && mp.known + mp.cannot_compute === 51 && mp.start.value === "無法試算或條款未載明" && mp.refs.includes("P400"), JSON.stringify(mp).slice(0, 300));
+    check("數字：商品開發分頁只收險種、保費、幣別、改過沒有，草稿的修改不收（R24）", !("patch" in cleanPage(page)) && cleanPage(page).premium === 1500000 && cleanPage({ ...page, premium: "x", currency: "BTC", type: "Z" }).premium === undefined && N.market_position.run({ field: "riy10" }, { page: { ...cleanPage(page), edited: true } }).draft && !N.market_position.run({ field: "riy10" }, { page: { ...cleanPage(page), edited: true } }).start);
+    const nm = N.number_method.run({ name: "每年費用率為什麼是負的" }), tc = N.table_cell.run({ ids: ["P485", "P540", "P663"], field: "帳戶價值 ÷ 已繳保費" }), c540 = tc.cells.find((x) => x.id === "P540");
+    check("數字：number_method 回算法（常數由程式組，例如 0% 報酬、持有 1、3、5、10 年），對不到回可查的名稱；table_cell 給算式、範例條件、取位、出處頁碼", nm.methods.some((m) => /1 −（第 N 年末解約金 ÷ 保費）\^\(1\/N\)/.test(m.how) && /0%/.test(m.how)) && nm.methods.some((m) => /加值給付/.test(m.how)) && N.number_method.run({ name: "abc" }).available.length > 20 && /29,253\.01 ÷ 累計已繳保費 30,000/.test(c540.formula) && c540.source.page === 10 && /小數第 1 位/.test(c540.rounding) && /報酬 \+6%・第 1 年/.test(Object.keys(c540.by_year)[0]) && N.table_cell.run({ ids: ["P485", "P540"], field: "不存在的列" }).fields.length > 10);
+    const g = (k) => REGISTRY.get("get_market_series").run({ key: k }), fx = g("usdtwd");
+    check("數字：市場數據的其他卡片也查得到（歷年最高、外幣占比、供給排名、同業排名、利差、10 年減 2 年、匯率變動 %）", g("annual").peak_since_2014.year > 2013 && g("fx_share").peak.fx >= g("fx_share").latest.fx && g("supply").companies[0].rank === 1 && g("peers").indicators.length >= 2 && "spread" in g("spread").latest && typeof g("curve").spread_10y_2y.now === "number" && typeof fx.pct_change_vs_1y === "number" && REGISTRY.get("get_rates").run({}).last_change_month);
+    const p1 = prepareOperate("每年費用率（10 年）的市場全距 -0.12% 是怎麼來的？", page).prefetch.map((x) => x.tool).join(), p2 = prepareOperate("帳戶價值 ÷ 已繳保費 97.5% 是怎麼算的", { tab: "ins", ids: ["P485", "P540"], ask: true }).prefetch.map((x) => x.tool).join();
+    check("數字：問怎麼來的先查好（商品開發分頁 market_position＋算法；比較表 table_cell＋算法；說「已繳保費」不算問費用）；只操作不查", p1 === "market_position,number_method" && p2 === "compare_table,table_cell,number_method" && !prepareOperate("只看差異", { tab: "ins", ids: ["P485", "P540"], ask: false }).prefetch, p1 + " | " + p2);
   }
   {   // 條件寫在條款裡（宣告利率保底）：search_clauses 搜過的也算篩過；公司寫名稱也收（2026-12-15 正式網站只開了 2 張，還混進沒寫保底的 P763）
     const s0 = { name: "search_clauses", args: { terms: ["宣告利率", "不得低於|不低於"], match: "all", companies: ["新光人壽"] } };

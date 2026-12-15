@@ -4,9 +4,12 @@
  *   問某段時間新出的（今年新出的、去年新上市的，F66）：ctx.launch：{ ok:Set 用上市年月篩過的編號, named:Set 使用者點名的商品 }；
  *   list_candidates、find_products 帶 launched_from／launched_to 篩了就記進 ok，開比較表只能放 ok 或 named 裡的（2026-12-15：原本只靠 skill 提示）。
  *   使用者正在看的畫面（page，F66）：{ tab:"ins"|"funds"|"dev", ids:[表上的商品], none?:[表格最下面「條款未載明（n）」收起來的欄位名稱], base?:商品開發草稿的起點, ask?:問問題 }。
- *   pageNote(page) 寫成一段「畫面」說明接在問題後面（「這張表」「表上」指的是哪幾張）；ask 時先跑一次 compare_table（prefetch），問費用再加 fee_cost，模型一輪就能回答。 */
+ *   pageNote(page) 寫成一段「畫面」說明接在問題後面（「這張表」「表上」指的是哪幾張）；ask 時先跑一次 compare_table（prefetch），問費用再加 fee_cost，模型一輪就能回答。
+ *   商品開發分頁另外收 type、premium、currency、edited（草稿的修改不收，R24）；ctx.page 給 market_position 用。
+ *   問數字怎麼來的（HOW_Q）：比較表上問到某一列 → 先跑 table_cell；商品開發分頁問市場位置（DEV_Q）→ 先跑 market_position；對得到算法名稱 → 先跑 number_method。 */
 import "../../js/compare-core.js";
-import { site } from "./data.js";
+import { site, docs } from "./data.js";
+import { methodsIn, fieldOf } from "../../agent/tools/numbers.js";
 
 /** 問的是某段時間新出的商品（不是「今年的宣告利率」這種） */
 export const LAUNCH_WORDS = /(今年|去年|前年|明年|上半年|下半年|\d{4}\s*年|最近|近期|這\s*\d*\s*個?月).{0,10}(新出|上市|推出|核准|新商品|新的)|新出的|新上市|新推出|剛推出/;
@@ -15,6 +18,16 @@ const coreOf = (n) => String(n || "").replace(/^(法商)?.{2,6}人壽/, "").repl
 /** 句子裡點名的商品編號 */
 export const namedIn = (request) => new Set(site().products.filter((p) => { const c = coreOf(p.name); return c.length >= 3 && String(request || "").includes(c); }).map((p) => p.id));
 const ID = /^P\d{2,5}$/, FEE_Q = /費|便宜|貴|成本|划算|收回|吃掉|扣/;
+// 問數字怎麼來的；商品開發分頁問市場位置
+const HOW_Q = /怎麼(算|來|計算|得|會)|算出|算法|公式|計算方式|依據|根據什麼|從哪|哪裡來|哪來|什麼意思|代表什麼|是什麼|為什麼|為何|負的|負值|負數|-\s*\d/;
+const DEV_Q = /全距|市場位置|最低|最高|中位數|中間一半|高於|低於|相同|費用率|無法試算|幾個系列/;
+/** 問題裡提到比較表的哪一列（最長的列名優先） */
+function rowIn(q, ids) {
+  try {
+    const t = globalThis.CompareCore.build(site().products, ids, { meta: site().meta, docs: docs() }), n = (x) => String(x).normalize("NFKC").replace(/\s/g, ""), s = n(q);
+    return t.groups.flatMap((g) => g.rows.map((r) => String(r.label))).filter((l) => n(l).length >= 2 && s.includes(n(l))).sort((a, b) => b.length - a.length)[0] || null;
+  } catch { return null; }
+}
 /** 前端送來的畫面資訊：只收認得的商品編號（最多 10 張），其他丟掉 */
 export function cleanPage(page) {
   if (!page || typeof page !== "object") return null;
@@ -22,13 +35,15 @@ export function cleanPage(page) {
   const ids = (Array.isArray(page.ids) ? page.ids : []).filter((x) => typeof x === "string" && ID.test(x) && have.has(x)).slice(0, 10);
   const tab = ["ins", "funds", "dev"].includes(page.tab) ? page.tab : null, base = typeof page.base === "string" && have.has(page.base) ? page.base : null;
   const none = (Array.isArray(page.none) ? page.none : []).filter((x) => typeof x === "string" && x.length <= 40).slice(0, 40);
-  return tab || ids.length || base ? { tab, ids, base, ask: page.ask === true, ...(none.length ? { none } : {}) } : null;
+  // 商品開發分頁：只收險種、試算保費與幣別、改過沒有（草稿的修改不送：R24 草稿只走白名單供應商）
+  const dev = tab === "dev" ? { ...(["VA", "VUL", "VL"].includes(page.type) ? { type: page.type } : {}), ...(Number.isFinite(page.premium) && page.premium >= 1000 && page.premium <= 1e10 ? { premium: page.premium } : {}), ...(["TWD", "USD", "EUR", "AUD", "JPY", "CNY"].includes(page.currency) ? { currency: page.currency } : {}), ...(page.edited === true ? { edited: true } : {}) } : {};
+  return tab || ids.length || base ? { tab, ids, base, ask: page.ask === true, ...(none.length ? { none } : {}), ...dev } : null;
 }
 const nameOf = (id) => { const p = site().products.find((x) => x.id === id); return p ? `${id} ${globalThis.CompareCore.coName(p.co)} ${p.name}` : id; };
 /** 畫面說明（資料，不是指令） */
 export function pageNote(page) {
   if (!page) return "";
-  if (page.tab === "dev") return `\n\n（畫面）使用者在比較表的「商品開發」分頁${page.base ? `，草稿以 ${nameOf(page.base)} 為起點` : "，草稿是空白的"}。`;
+  if (page.tab === "dev") return `\n\n（畫面）使用者在比較表的「商品開發」分頁${page.base ? `，草稿以 ${nameOf(page.base)} 為起點` : `，草稿是空白的${page.type ? `（${{ VA: "變額年金", VUL: "變額萬能", VL: "變額壽險" }[page.type]}）` : ""}`}${page.premium ? `，試算保費 ${page.currency || "TWD"} ${page.premium.toLocaleString("en-US")}` : ""}${page.edited ? "；草稿改過了（改了什麼不會送來）" : ""}。畫面上「市場位置」那一欄的數字用 market_position 查。`;
   if (!page.ids.length) return "";
   const none = page.none ? `表格最下面收起來的一列「條款未載明（${page.none.length}）」：表上每一張的文件都沒寫的 ${page.none.length} 個欄位（${page.none.join("、")}），點開才看得到；它不屬於上面任何一組。` : "";
   return `\n\n（畫面）使用者正在看比較表，表上 ${page.ids.length} 張（第一張是基準）：${page.ids.map(nameOf).join("；")}。使用者說「這張表」「表上」「這幾張」「它們」就是指這些；問題沒點名商品時，就回答這幾張。${none}`;
@@ -38,12 +53,17 @@ export const prepareOperate = (request, page) => {
   if (globalThis.CompareCore.hasCondition(request)) ctx.filter = { ok: new Set() };
   if (LAUNCH_WORDS.test(String(request || ""))) ctx.launch = { ok: new Set(), named: namedIn(request) };
   if (Object.keys(ctx).length) out.ctx = ctx;
+  const pre = [], q = String(request || "");
   if (pg) {
-    out.request = String(request || "") + pageNote(pg);
+    out.request = q + pageNote(pg);
+    (out.ctx = out.ctx || {}).page = pg;
     if (pg.ask && pg.tab !== "dev" && pg.ids.length >= 2) {
-      out.prefetch = [{ tool: "compare_table", args: { ids: pg.ids } }, ...(FEE_Q.test(request) ? [{ tool: "fee_cost", args: { ids: pg.ids } }] : [])];   // 問費用：連標準化費用試算一起算好（非投資型沒有結果，會略過）
-      out.prefetchNote = "這是使用者眼前這張比較表（問費用時還有標準化費用試算）；夠回答就直接回答，不夠（名詞定義、條款細節、投資標的內含費用）再查";
+      pre.push({ tool: "compare_table", args: { ids: pg.ids } }, ...(FEE_Q.test(q.replace(/(已繳|累計|應繳|躉繳|追加)?保費(?!費用)/g, "")) ? [{ tool: "fee_cost", args: { ids: pg.ids } }] : []));   // 問費用：連標準化費用試算一起算好（非投資型沒有結果，會略過）
+      const row = HOW_Q.test(q) && rowIn(q, pg.ids); if (row) pre.push({ tool: "table_cell", args: { ids: pg.ids, field: row } });   // 問某一列的數字怎麼來的
     }
+    if (pg.ask && pg.tab === "dev" && DEV_Q.test(q)) { const f = fieldOf(q); pre.push({ tool: "market_position", args: { field: f ? f.key : "riy10" } }); }
   }
+  if ((!pg || pg.ask) && HOW_Q.test(q) && methodsIn(q).length) pre.push({ tool: "number_method", args: { name: q.slice(0, 200) } });   // 問「怎麼算的」：算法先查好
+  if (pre.length) { out.prefetch = pre; out.prefetchNote = "這是程式算好的資料（使用者眼前的畫面、算法）；夠回答就直接回答，不夠（名詞定義、條款細節、投資標的內含費用）再查"; }
   return out;
 };

@@ -444,7 +444,8 @@
   function pageNow(ask) {
     if (R.current() !== "compare" || !ctl()) return null;
     const st = ctl().state();
-    if (st.tab === "dev") { const d = R.positionState ? R.positionState() || {} : {}; return { tab: "dev", ids: [], base: d.base_id || undefined, ask }; }
+    // 商品開發分頁：起點、險種、試算保費與幣別、改過沒有；草稿改了什麼不送（R24：草稿只走商品開發 agent 的白名單供應商）
+    if (st.tab === "dev") { const d = R.positionState ? R.positionState() || {} : {}, sc = d.scenario || {}; return { tab: "dev", ids: [], base: d.base_id || undefined, type: d.type || undefined, premium: sc.premium || undefined, currency: sc.currency || undefined, edited: Object.keys(d.patch || {}).length > 0, ask }; }
     if (st.blank || !(st.ids || []).length) return null;
     // 表格最下面收起來的「條款未載明（n）」是哪幾個欄位（跟 js/compare.js 的 noValue 同一個判斷）：使用者會問「那是什麼意思」
     const T = ctl().table && ctl().table(), none = T ? T.groups.flatMap((g) => g.rows.filter((r) => Object.values(r.cells || {}).every((c) => c.missing || c.na))).map((r) => String(r.label)) : [];

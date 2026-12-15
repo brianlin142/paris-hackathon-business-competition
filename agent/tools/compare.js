@@ -69,6 +69,19 @@ const pct2 = (x) => (x == null ? null : +(x * 100).toFixed(2));
 const riyPct = (riy) => riy && Object.fromEntries(Object.entries(riy).map(([y, v]) => [`持有${y}年`, pct2(v)]));   // 持有 N 年、平均每年吃掉幾 %（不是第 N 年收的費率：模型曾把它讀成「收到第 10 年」）
 // 商品簡稱：「豐祿人生外幣變額年金保險(乙型)」→「豐祿人生(乙型)」（回答裡寫這個，不寫公司全名）
 const shortOf = (p) => String(p.short || p.name).replace(/(外幣|美元|新臺幣|台幣)?(變額|利率變動型)?(年金|萬能壽|壽|終身壽)?(保險)?/g, "") || p.short || p.name;
+/** 一張投資型商品（market().byId 的紀錄）的標準化試算，加上拆項 parts（只收那一項時的每年費用率；加值給付是全部減掉沒有加值給付）。
+ *  sc：{ premium, currency, fx }。商品開發分頁的市場位置（agent/tools/numbers.js）也用這個，數字跟畫面同一套 */
+export function costParts(r, sc) {
+  const P = PC(), Cost = globalThis.PositionCost, c = P.recordCost(r, sc);
+  if (!c.computable) return c;
+  const inp = P.feeInput(r.fees || {}, P.val(r.cells.surrender_by_year), c.premium, c.currency, r.hold).input, zero = { premium: inp.premium, load_pct: 0, load_installments: inp.load_installments, acct_by_year: [0], fixed_by_year: [0], surrender_by_year: [0], bonus: [] };
+  const o = { N: P.CONFIG.riy.N, curve: P.CONFIG.riy.curve }, parts = {};
+  for (const [, label, put] of PARTS) { const f = Object.assign({}, zero); put(f, inp); const x = Cost.cost(f, o); if (!x.riy) parts[label] = "扣到失效"; else if (Object.values(x.riy).some((v) => Math.abs(v) > 1e-9)) parts[label] = riyPct(x.riy); }
+  if ((inp.bonus || []).length) { const all = Cost.cost(inp, o), no = Cost.cost(Object.assign({}, inp, { bonus: [] }), o); if (all.riy && no.riy) parts["加值給付"] = Object.fromEntries(Object.keys(all.riy).map((y) => [`持有${y}年`, pct2(all.riy[y] - no.riy[y])])); }
+  return Object.assign({}, c, { parts, input: inp });
+}
+export { shortOf, riyPct, pct2 };
+
 export const fee_cost = {
   name: "fee_cost", readOnly: true, maxChars: 9000,
   description: "投資型商品的標準化費用試算（程式算，跟商品開發分頁同一套）：躉繳一筆（預設 USD 10 萬）、帳戶 0% 報酬，持有 1／3／5／10 年後解約，平均每年被條款寫的收費吃掉幾 %（cost_per_year_pct，愈低愈便宜；是持有那麼久的平均，不是那一年收的費率）；parts 是只收那一項時的同一個數字（保費費用、帳戶管理費、保單維護費、解約費用；加值給付是負的；沒收的項目不列）。比較基準 base（預設表上第一張法巴商品）：vs_base 是程式比好的「持有幾年比基準便宜、幾年比較貴」，cheaper_than_base 是至少一種持有年數比基準便宜的商品——「比我們便宜的」照這兩個說，不要自己比。費用表不全的商品回 missing（缺哪一項）。這個試算不含：投資標的淨值內含的費用（基金經理費、類全委帳戶管理費、通路服務費）、保險成本、身故保證費用——要回答「錢從哪裡收回來」，再看 compare_table 的投資標的組（通路報酬、類全委撥回）、保障與給付組，或用 search_docs 找說明書。",
@@ -76,19 +89,15 @@ export const fee_cost = {
     premium: { type: "number", minimum: 1000 }, currency: { type: "string", enum: ["USD", "TWD", "EUR", "AUD", "JPY", "CNY"] }, base: { type: "string" } } },
   run({ ids, premium = 100000, currency = "USD", base }) {
     try {
-      const m = market(), P = PC(), Cost = globalThis.PositionCost, sc = { premium, currency, fx: m.fx }, out = [], refs = [];
+      const m = market(), sc = { premium, currency, fx: m.fx }, out = [], refs = [];
       for (const id of ids) {
         const p = products().find((x) => x.id === id), r = m.byId.get(id);
         if (!p) { out.push({ id, error: "找不到商品" }); continue; }
         if (!r) { out.push({ id, name: p.name, error: "只有投資型商品能試算費用" }); continue; }
         refs.push(id);
-        const c = P.recordCost(r, sc);
+        const c = costParts(r, sc);
         if (!c.computable) { out.push({ id, company: CC.coName(p.co), name: shortOf(p), missing: c.missing_labels }); continue; }
-        const inp = P.feeInput(r.fees || {}, P.val(r.cells.surrender_by_year), c.premium, c.currency, r.hold).input, zero = { premium: inp.premium, load_pct: 0, load_installments: inp.load_installments, acct_by_year: [0], fixed_by_year: [0], surrender_by_year: [0], bonus: [] };
-        const o = { N: P.CONFIG.riy.N, curve: P.CONFIG.riy.curve }, parts = {};
-        for (const [, label, put] of PARTS) { const f = Object.assign({}, zero); put(f, inp); const x = Cost.cost(f, o); if (!x.riy) parts[label] = "扣到失效"; else if (Object.values(x.riy).some((v) => Math.abs(v) > 1e-9)) parts[label] = riyPct(x.riy); }
-        if ((inp.bonus || []).length) { const all = Cost.cost(inp, o), no = Cost.cost(Object.assign({}, inp, { bonus: [] }), o); if (all.riy && no.riy) parts["加值給付"] = Object.fromEntries(Object.keys(all.riy).map((y) => [y, pct2(all.riy[y] - no.riy[y])])); }
-        out.push({ id, company: CC.coName(p.co), name: shortOf(p), currency: c.currency, premium: c.premium, cost_per_year_pct: riyPct(c.riy), parts, ...(c.notes.length ? { notes: c.notes } : {}), _riy: c.riy });
+        out.push({ id, company: CC.coName(p.co), name: shortOf(p), currency: c.currency, premium: c.premium, cost_per_year_pct: riyPct(c.riy), parts: c.parts, ...(c.notes.length ? { notes: c.notes } : {}), _riy: c.riy });
       }
       // 跟基準比：每種持有年數各比一次（差不到 0.01 個百分點算一樣）
       const b = out.find((x) => x.id === base) || out.find((x) => x._riy && (products().find((p) => p.id === x.id) || {}).co === "cardif") || out.find((x) => x._riy), cheaper = [];

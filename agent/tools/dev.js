@@ -1,6 +1,6 @@
 /* agent/tools/dev.js — 商品開發 agent 的工具（F95–F101，全部唯讀：只算，不寫草稿）。
  *   dev_draft_state 讀目前的草稿；dev_try_versions 一次另算 1–6 個版本（影子草稿）；dev_propose_patch 產生給使用者逐項勾選的提議；dev_explain 解釋結果；
- *   dev_enumerate 由目標反推（F104）：程式在 CONFIG.dev 的步距與範圍內列舉，結果走版本表。
+ *   dev_enumerate 由目標反推（F104）：程式在 CONFIG.dev 的步距與範圍內列舉，結果走版本表；dev_review 挑毛病（F105）：程式組題庫，AI 只改寫成提問。
  * 草稿從 ctx.draft 讀（{ type, base_id, patch, scenario, hash, request }，前端每次整份送來），模型不能傳草稿進來。數字全部由 api/_agent/position.js（js/position-core.js）算。
  * 提議的數字要有來源（R23）：from "user" 的數字要出現在使用者這次的請求裡；from 是工具編號（P###、V1、D0）的要出現在那份資料裡。對不上就回 error，不產生提議。
  * 使用者 2026-12-15 決定：所有提議都要使用者逐一勾選、按確認才改（沒有「直接改」）。
@@ -14,7 +14,7 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const RULES = () => globalThis.PositionRules, CFG = () => PC().CONFIG.dev;
 const pct = (x, d = 3) => (typeof x === "number" ? +(x * 100).toFixed(d) : null);
 const state = (ctx) => { const d = ctx && ctx.draft; if (!d || (!d.base_id && !d.type)) throw Object.assign(new Error("沒有草稿"), { code: "no_draft" }); return d; };
-const work = (ctx) => (ctx.dev = ctx.dev || { versions: {}, proposals: {}, seq: { V: 0, X: 0 } });
+const work = (ctx) => (ctx.dev = ctx.dev || { versions: {}, proposals: {}, reviews: {}, seq: { V: 0, X: 0 } });
 let _texts;
 export const ruleTexts = () => { if (_texts === undefined) { try { _texts = JSON.parse(readFileSync(resolve(ROOT, "data/position-rule-texts.json"), "utf8")); } catch { _texts = {}; } } return _texts; };
 export const setRuleTexts = (x) => { _texts = x; };
@@ -242,6 +242,53 @@ export const dev_enumerate = {
   },
 };
 
+// ---------- 挑毛病（H，F105）：程式先組題庫，AI 只把題庫改寫成提問 ----------
+export const ROLES = { manager: "主管", compliance: "法遵", channel: "通路" };
+export const REVIEW_RULES = 8;   // 法遵題庫最多列幾條規則，其他的併成一題
+const CHANNEL_KEYS = ["min_premium", "maint_fee", "surrender_years", "surrender_y1", "loan_ratio", "free_switches", "currencies", "premium_mode"];
+/** 一格跟市場比：多數競品比草稿有利（弱點）或草稿比多數競品有利（強項）；只用程式算好的件數 */
+function standing(f) {
+  const p = f.peers && (f.peers.position || f.peers.position_few); if (!p || f.draft == null) return null;
+  const n = p.below + p.equal + p.above, better = f.better === "higher_is_better" ? p.above : p.below, worse = f.better === "higher_is_better" ? p.below : p.above; if (!n) return null;
+  return { n, better, worse, weak: better / n >= 2 / 3, strong: worse / n >= 2 / 3 };
+}
+export const dev_review = {
+  name: "dev_review", readOnly: true,
+  description: "挑毛病：用主管（manager）、法遵（compliance）或通路（channel）的角度，程式先組題庫（Q1…，每題有事實與出處），你只把題庫改寫成提問，不新增事實、不預測審查結果。",
+  schema: { type: "object", additionalProperties: false, required: ["role"], properties: { role: { type: "string", enum: Object.keys(ROLES) } } },
+  run(args, ctx) {
+    const st = state(ctx), W = work(ctx), r = evaluateState(st), role = args.role, items = [], q0 = Object.keys(W.reviews || {}).length, add = (o) => items.push({ id: "Q" + (q0 + items.length + 1), ...o });   // 同一次對話問第二個角色，編號接下去
+    if (!ROLES[role]) return { error: "角色只能是 " + Object.entries(ROLES).map(([k, v]) => `${k}（${v}）`).join("、") };
+    const F = (k) => r.fields.find((f) => f.key === k), rules = r.rules ? r.rules.results : [], scope = scopeOf(r);
+    const fieldFact = (f, st2) => `「${f.label}」：已收錄的競品系列裡 ${st2.better} 個比草稿有利、${st2.worse} 個比草稿不利（共 ${st2.n} 個有資料）`;
+    if (role === "manager") {
+      const f10 = F("riy10"), s10 = f10 && standing(f10);
+      if (r.cost.computable && s10) add({ kind: "cost_position", ref: "D0", fact: "每年費用率（第 10 年）：" + fieldFact(f10, s10).replace(/^「[^」]+」：/, ""), angle: "費用位置怎麼解釋" });
+      if (!r.cost.computable) add({ kind: "cannot", ref: "D0", fact: "草稿還不能試算，缺：" + r.cost.missing_labels.join("、"), angle: "什麼時候補齊" });
+      for (const f of r.fields.filter((x) => !/^riy/.test(x.key))) { const z = standing(f); if (z && (z.weak || z.strong)) add({ kind: z.weak ? "weak" : "strong", ref: f.key, fact: fieldFact(f, z), angle: z.weak ? "為什麼這格比多數競品不利" : "這格比多數競品有利，成本怎麼吸收" }); }
+      if (r.similar.list.length) add({ kind: "similar", ref: r.similar.list[0].id, fact: "最接近的競品：" + r.similar.list.map((x) => x.name).join("、"), angle: "跟最接近的幾張差在哪" });
+      const hit = rules.filter((x) => x.result === "triggered"); if (hit.length) add({ kind: "rules", ref: hit[0].id, fact: `觸發 ${hit.length} 條規則：${hit.map((x) => x.id).join("、")}`, angle: "送審前要先處理哪些" });
+    }
+    if (role === "compliance") {
+      const open = rules.filter((y) => y.result !== "not_triggered" && y.id !== "R7").sort((a, b) => (a.result === "triggered" ? 0 : 1) - (b.result === "triggered" ? 0 : 1)), shown = open.slice(0, REVIEW_RULES), rest = open.slice(REVIEW_RULES);   // R7 放在「計算日期」那一題
+      for (const x of shown) add({ kind: x.result === "triggered" ? "rule_triggered" : "rule_no_data", ref: x.id, fact: `${x.id}（${x.article}）${x.result === "triggered" ? "觸發" : "缺資料"}：${x.message}${x.need && x.need.length ? "　缺：" + x.need.join("、") : ""}`, angle: x.result === "triggered" ? "怎麼處理" : "資料什麼時候補" });
+      if (rest.length) add({ kind: "rule_more", ref: "D0", fact: `另外還有 ${rest.length} 條缺資料：${rest.map((y) => y.id).join("、")}`, angle: "這些資料誰來補" });
+      const r53 = rules.find((y) => y.id === "R53");
+      if (r53 && r53.result === "not_triggered" && r53.detail) add({ kind: "q10_invest", ref: "R53", fact: `第 1 年扣除額占保費 ${r53.detail.first_year_deduction_pct}%（R53，自訂檢查）`, angle: "扣完費用後還有沒有可以投資的金額" });
+      const miss = r.cost.computable ? [] : r.cost.missing_labels; add({ kind: "q10_disclosure", ref: "D0", fact: miss.length ? "草稿沒填的費用：" + miss.join("、") : "五類費用裡草稿有填的都列得出來；「條款未載明」的要確認是不收還是沒寫", angle: "費用揭露完整嗎" });
+      add({ kind: "q10_documents", ref: "D0", fact: "網站沒有送審文件，沒辦法比對草稿的費用跟送審文件一不一致", angle: "條款、說明書、送審文件的費用數字一致嗎" });
+      const r7 = rules.find((y) => y.id === "R7"); add({ kind: "q10_dates", ref: "R7", fact: r7 ? `R7 評價日與給付期限：${r7.result === "triggered" ? "觸發" : r7.result === "no_data" ? "缺資料（" + r7.need.join("、") + "）" : "未觸發"}` : "評價日與給付期限沒有檢核結果", angle: "計算用的評價日跟條款寫的一致嗎" });
+    }
+    if (role === "channel") {
+      for (const k of CHANNEL_KEYS) { const f = F(k), z = f && standing(f); if (z && (z.weak || z.strong)) add({ kind: z.weak ? "weak" : "strong", ref: k, fact: fieldFact(f, z), angle: z.weak ? "客戶或理專會不會嫌這格" : "這格可以怎麼講" }); }
+      const cur = F("currencies"); if (cur && cur.draft) add({ kind: "currency", ref: "currencies", fact: "草稿的幣別：" + [].concat(cur.draft).join("、"), angle: "通路要的幣別有沒有" });
+      add({ kind: "no_data", ref: "D0", fact: "網站沒有佣金、通路服務費、各銀行的銷售資料，只能從費用與規格的位置提問題", angle: "要先問哪一家銀行" });
+    }
+    W.reviews = W.reviews || {}; for (const it of items) W.reviews[it.id] = it;
+    return { role, role_name: ROLES[role], items, scope_note: scope.note, note: "只把 items 改寫成提問；每題 ref 寫 Q 編號；不要加 items 沒有的事實，不預測審查結果", refs: ["D0", ...items.map((x) => x.id), ...items.filter((x) => /^R\d+$/.test(x.ref)).map((x) => x.ref)] };
+  },
+};
+
 // ---------- 解釋（E） ----------
 const PARTS = [["load", "保費費用率"], ["acct", "帳戶管理費"], ["maint", "保單維護費"], ["surrender", "解約費用"], ["bonus", "加值給付"]];
 /** 草稿的費用一次換一項成對方的值，重算 10 年每年費用率 */
@@ -283,4 +330,4 @@ export const dev_explain = {
   },
 };
 
-export default [dev_draft_state, dev_try_versions, dev_propose_patch, dev_explain, dev_enumerate];
+export default [dev_draft_state, dev_try_versions, dev_propose_patch, dev_explain, dev_enumerate, dev_review];

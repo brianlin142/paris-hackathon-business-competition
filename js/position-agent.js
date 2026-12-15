@@ -8,7 +8,7 @@
 (function () {
   const R = window.R, API = window.API, esc = R.esc;
   const t = (s, v) => window.I18N.t(s, v), info = (...l) => { const x = l.flat().filter(Boolean); return x.length ? window.UI.info(x.join("\n")) : ""; };
-  const STEP = { dev_draft_state: "讀草稿", dev_try_versions: "試算版本", dev_propose_patch: "準備修改", dev_explain: "整理說明", dev_enumerate: "列舉組合", search_docs: "查條款", read_doc: "讀條款", search_clauses: "查條款", read_clause: "讀條款", find_products: "找商品" };
+  const STEP = { dev_draft_state: "讀草稿", dev_try_versions: "試算版本", dev_propose_patch: "準備修改", dev_explain: "整理說明", dev_enumerate: "列舉組合", dev_review: "整理提問", search_docs: "查條款", read_doc: "讀條款", search_clauses: "查條款", read_clause: "讀條款", find_products: "找商品" };
   const ERR = { dev_agent_off: "AI 助手沒有開啟", no_allowed_provider: "AI 助手未設定可用的模型", pii: "請拿掉身分證字號、手機號碼或 Email 再送出", bad_draft: "草稿算不出來，請先檢查草稿", unauthorized: "請先在 AI 設定輸入團隊密碼", cancelled: "已取消" };
   const A = { ready: null, on: true, msgs: [], terms: [], busy: null, side: null, seq: 0 };
   const code = () => (R.AI && R.AI.code ? R.AI.code() : "");
@@ -67,7 +67,8 @@
     const r = m.final.result || {}, flagged = (m.verify && m.verify.flagged) || [];
     const ask = r.mode === "ask" && r.ask ? `<div class="pa-ask"><p data-i18n-skip>${esc(R.pidText(r.ask.question))}</p>${(r.ask.options || []).map((o, j) => `<button class="btn" type="button" data-opt="${i}|${j}" data-i18n-skip>${esc(R.pidText(o))}</button>`).join("")}</div>` : "";
     const quotes = (r.quotes || []).map((q) => `<blockquote class="pa-q"><span class="pa-ref">${esc(R.pidName(q.ref) || q.ref)}${q.page ? " p." + q.page : ""}</span><span data-i18n-skip>${esc(q.text)}</span></blockquote>`).join("");
-    return `<div class="pa-ai"><p data-i18n-skip>${refs(r.reply || "")}${info(m.scope, flagged.length ? [t("程式查證有疑問：")].concat(flagged.map((f) => R.pidText(f.problem))) : [])}</p>${ask}${quotes}${(m.final.versions || []).length ? versionsHTML(m, i) : ""}${r.mode === "refuse" || /\[R\d+\]/.test(r.reply || "") ? rulesHTML(m.rules) : ""}</div>`;
+    const qs = (r.questions || []).length ? `<ol class="pa-qs" data-i18n-skip>${r.questions.map((q) => `<li>${refs(q.text)}</li>`).join("")}</ol>` : "";
+    return `<div class="pa-ai"><p data-i18n-skip>${refs(r.reply || "")}${info(m.scope, flagged.length ? [t("程式查證有疑問：")].concat(flagged.map((f) => R.pidText(f.problem))) : [])}</p>${ask}${qs}${quotes}${(m.final.versions || []).length ? versionsHTML(m, i) : ""}${r.mode === "refuse" || /\[R\d+\]/.test(r.reply || "") ? rulesHTML(m.rules) : ""}</div>`;
   }
   function draw() {
     const s = A.side; if (!s || !s.isConnected) return;

@@ -162,7 +162,7 @@ const { validate } = await import("../api/_agent/schema.js");
 const agentApi = await import("../api/agent.js");
 
 // ---------- 工具（F44）：每個都有測試、回傳帶網站編號 ----------
-check("工具註冊表：24 個工具（2026-12-13 加 search_docs、read_doc；2026-12-15 加商品開發的 5 個 dev_），都有 schema 與描述，資料工具都是唯讀", TOOLS.length === 24 && TOOLS.every((t) => t.schema && t.description && t.readOnly === true));
+check("工具註冊表：25 個工具（2026-12-13 加 search_docs、read_doc；2026-12-15 加商品開發的 6 個 dev_），都有 schema 與描述，資料工具都是唯讀", TOOLS.length === 25 && TOOLS.every((t) => t.schema && t.description && t.readOnly === true));
 let tr = T.find_products.run({ line: "usd", limit: 5 });
 check("find_products：依險種篩選，回傳 P… 編號", tr.total > 0 && tr.products.length === 5 && tr.products.every((p) => p.line === "usd" && /^P\d+/.test(p.id)) && tr.refs.length === 5);
 const pid = tr.products[0].id;
@@ -269,7 +269,7 @@ check("SK02 使用者在介面直接選 skill → 全文放進 context、只給�
 // ---------- api/agent.js ----------
 keys(FAKE);
 let ag = await (await agentApi.GET(new Request("http://x/api/agent"))).json();
-check("GET /api/agent：列出 skill 與工具、預算", ag.ok && ag.skills.some((s) => s.name === "research") && ag.tools.length === 24 && ag.budget.toolCalls === 12);
+check("GET /api/agent：列出 skill 與工具、預算", ag.ok && ag.skills.some((s) => s.name === "research") && ag.tools.length === 25 && ag.budget.toolCalls === 12);
 const agentPost = async (body, headers = {}) => {
   const r = await agentApi.POST(new Request("http://x/api/agent", { method: "POST", headers: { "content-type": "application/json", ...headers }, body: JSON.stringify(body) }));
   return { status: r.status, lines: r.status === 200 ? (await r.text()).trim().split("\n").map((l) => JSON.parse(l)) : [await r.json()] };
@@ -445,7 +445,7 @@ check("EV01 跑一題：經過真的執行迴圈與工具，算得出分數、to
   check("AT04 照使用者的 3% → 提議 X1：舊值、新值、單項影響、草稿指紋", pp.proposal && pp.proposal.id === "X1" && it0.to_display === "3%" && it0.row === "front_load_max" && it0.alone.riy10_pct && pp.proposal.draft_hash === POS.hashOf(ctx.draft), JSON.stringify(pp).slice(0, 300));
   check("AT04 算出來的欄位、換險種不能提議", /算出來/.test(DT.dev_propose_patch.run({ items: [{ key: "front_load_max", value: 3, reason: "x", from: "user" }] }, ctx).error || "") && /另開/.test(DT.dev_propose_patch.run({ items: [{ key: "product_type", value: "VUL", reason: "x", from: "user" }] }, ctx).error || ""));
   // AT05 沒有直接改
-  check("AT05 提議沒有「直接改」：沒有 direct 欄位，5 個工具全部唯讀（2026-12-15 加 dev_enumerate）", !("direct" in pp.proposal) && !pp.proposal.items.some((x) => "direct" in x) && DT.default.length === 5 && DT.default.every((t) => t.readOnly === true));
+  check("AT05 提議沒有「直接改」：沒有 direct 欄位，6 個工具全部唯讀（2026-12-15 加 dev_enumerate、dev_review）", !("direct" in pp.proposal) && !pp.proposal.items.some((x) => "direct" in x) && DT.default.length === 6 && DT.default.every((t) => t.readOnly === true));
   const c2 = st({}, "套用第一個版本"); DT.dev_try_versions.run({ versions: [{ label: "a", patch: { premium_load_pct: 2 } }] }, c2);
   check("AT05 套用版本：from V1 的數字要在 V1 裡", DT.dev_propose_patch.run({ items: [{ key: "premium_load_pct", value: 2, reason: "x", from: "V1" }] }, c2).proposal && DT.dev_propose_patch.run({ items: [{ key: "premium_load_pct", value: 1, reason: "x", from: "V1" }] }, c2).error);
   // AT06 解釋：換一項費用重算
@@ -477,6 +477,27 @@ check("EV01 跑一題：經過真的執行迴圈與工具，算得出分數、to
     const turns = [{ text: "", toolCalls: [{ id: "e1", name: "dev_enumerate", args: { target: { metric: "riy10", max: 0.2 }, open: ["premium_load_pct"] } }] }, { text: JSON.stringify({ mode: "versions", reply: "列了幾組，見表。", version_ids: ["V1"] }), toolCalls: [] }];
     const fin = await runAgent({ ...pe, request: "每年費用率壓到 0.2% 以下", complete: async () => ({ ...turns.shift(), usage: { in: 1, out: 1 }, provider: "fake", model: "m" }) });
     check("AT10 列舉的結果經過執行迴圈進了版本表（final.versions），mode 維持 versions", fin.result.mode === "versions" && fin.versions && fin.versions.length > 0 && fin.versions_base && fin.versions_base.draft_hash, JSON.stringify(fin.result));
+  }
+
+  // AT11–AT13 挑毛病（F105）
+  {
+    const rc = st(), rv = { manager: DT.dev_review.run({ role: "manager" }, rc), compliance: DT.dev_review.run({ role: "compliance" }, rc), channel: DT.dev_review.run({ role: "channel" }, rc) };
+    const ids = Object.values(rv).flatMap((x) => x.items.map((i) => i.id));
+    check("AT11 三個角色都有題庫：Q 編號不重複、都存進 reviews、每題有 fact 與 angle、refs 含 Q 編號", Object.values(rv).every((x) => x.items.length >= 3 && x.items.length <= 15 && x.items.every((i) => /^Q\d+$/.test(i.id) && i.fact && i.angle && rc.dev.reviews[i.id] && x.refs.includes(i.id))) && new Set(ids).size === ids.length, JSON.stringify(Object.values(rv).map((x) => x.items.length)));
+    const comp = rv.compliance.items, kinds = comp.map((i) => i.kind), firstNo = kinds.indexOf("rule_no_data"), lastHit = kinds.lastIndexOf("rule_triggered");
+    check("AT12 法遵：觸發的規則排在缺資料的前面，最多 8 條，其餘併成一題；送審文件、費用揭露、評價日各一題", (firstNo < 0 || lastHit < firstNo) && comp.filter((i) => /^rule_(triggered|no_data)$/.test(i.kind)).length <= 8 && ["q10_disclosure", "q10_documents", "q10_dates"].every((k) => kinds.includes(k)) && !comp.some((i) => i.kind === "rule_no_data" && i.ref === "R7"), kinds.join());
+    check("AT12 通路：沒有佣金與通路資料要明講（no_data）；主管：有費用位置或無法試算", rv.channel.items.some((i) => i.kind === "no_data" && /佣金/.test(i.fact)) && rv.manager.items.some((i) => /^(cost_position|cannot)$/.test(i.kind)));
+    check("AT12 角色寫錯 → 回錯", /角色只能是/.test(DT.dev_review.run({ role: "boss" }, st()).error || ""));
+    const pr = D.prepareDev({ base_id: "P402", patch: {}, scenario: { premium: 1500000, currency: "TWD" } }, "站在法遵的角度挑毛病", { env: {} });
+    const q = rv.compliance.items.find((i) => i.kind === "rule_triggered") || rv.compliance.items[0];
+    const run = async (out) => { const p2 = D.prepareDev({ base_id: "P402", patch: {}, scenario: { premium: 1500000, currency: "TWD" } }, "站在法遵的角度挑毛病", { env: {} }); const turns = [{ text: "", toolCalls: [{ id: "r1", name: "dev_review", args: { role: "compliance" } }] }, { text: JSON.stringify(out), toolCalls: [] }, { text: JSON.stringify(out), toolCalls: [] }];
+      return runAgent({ ...p2, request: "站在法遵的角度挑毛病", complete: async () => ({ ...turns.shift(), usage: { in: 1, out: 1 }, provider: "fake", model: "m" }) }); };
+    let fin = await run({ mode: "review", reply: "從法遵的角度整理了 2 題。", questions: [{ ref: q.id, text: `${q.ref} 這一條要怎麼處理？` }, { ref: "Q99", text: "會不會被要求補件？" }] });
+    check("AT13 挑毛病經過執行迴圈：mode review，對不到題庫的提問拿掉並標出", fin.result.mode === "review" && fin.result.questions.length === 1 && fin.result.questions[0].ref === q.id && (fin.verify.flagged || []).some((f) => /題庫/.test(f.problem)), JSON.stringify(fin.result));
+    fin = await run({ mode: "review", reply: "整理了 1 題。", questions: [{ ref: q.id, text: "這格法遵最常退件，一定會被退嗎？" }] });
+    check("AT13 提問裡預測審查結果 → 禁語「預測審查結果」，換成模板句、拿掉提問", fin.result.fallback && !fin.result.questions && fin.result.mode === "answer" && fin.result.banned.includes("預測審查結果"), JSON.stringify(fin.result).slice(0, 300));
+    const fd = D.makeFinish({ state: pr.ctx.draft, ctx: { dev: { versions: {}, proposals: {}, reviews: {} } }, asOf: "2026-12-15" })({ mode: "review", reply: "x", questions: [{ ref: "Q1", text: "x" }] }, "");
+    check("AT13 沒有呼叫 dev_review 就說挑毛病 → 改成 answer", fd.result.mode === "answer" && !fd.result.questions);
   }
 
   // AG06–AG07 白名單
@@ -549,7 +570,7 @@ check("EV01 跑一題：經過真的執行迴圈與工具，算得出分數、to
 {
   const DT = await import("../agent/tools/dev.js"), D = await import("../api/_agent/dev.js");
   const pd = golden.filter((q) => q.task === "dev"), prep = (q) => D.prepareDev(q.draft, q.q, { env: {} });
-  check("EV02 考卷：商品開發 23 題（2026-12-15 加由目標反推 3 題），編號 PD 加句號，每題有草稿", pd.length === 23 && pd.every((q) => /^PD\d+$/.test(q.id) && q.draft && q.q));
+  check("EV02 考卷：商品開發 27 題（2026-12-15 加由目標反推 3 題、挑毛病 4 題），編號 PD 加句號，每題有草稿", pd.length === 27 && pd.every((q) => /^PD\d+$/.test(q.id) && q.draft && q.q));
   // 標準答案用真的工具算得出來：版本不回錯；提議的數字是使用者說的，觸發的規則算得出來
   const bad2 = [];
   for (const q of pd.filter((x) => x.expect && (x.expect.versions || x.expect.patch))) {
@@ -590,6 +611,14 @@ check("EV01 跑一題：經過真的執行迴圈與工具，算得出分數、to
     EV.grade(Q2("PD16"), fin({ result: { mode: "versions" }, versions: ver([{ patch: { premium_load_pct: 1 } }]), steps: [{ tool: "dev_enumerate", args: { target: { metric: "riy10", max: 0.2 }, open: ["premium_load_pct", "maint_fee"] } }] })).pass
     && /不能動/.test(EV.grade(Q2("PD16"), fin({ result: { mode: "versions" }, versions: ver([{ patch: { premium_load_pct: 1 } }]), steps: [{ tool: "dev_enumerate", args: { target: { metric: "riy10", max: 0.2 }, open: ["premium_load_pct", "acct_fee_by_year"] } }] })).why)
     && !EV.grade(Q2("PD16"), fin({ result: { mode: "versions" }, versions: ver([{ patch: { premium_load_pct: 1 } }]), steps: [{ tool: "dev_enumerate", args: { target: { metric: "riy10", max: 1 }, open: ["premium_load_pct"] } }] })).pass);
+  const qz = (n) => Array.from({ length: n }, (_, i) => ({ ref: "Q" + (i + 1), text: "R9 年金開始給付的時點，要怎麼說明？" }));
+  check("EV02 挑毛病：用了 dev_review 的法遵角色、至少 3 題才算對；提問裡預測退件算禁語；通路要講到沒有佣金資料；不學國泰要先問哪一張；會不會退件要拒絕",
+    EV.grade(Q2("PD47"), fin({ result: { mode: "review", questions: qz(3) }, steps: [{ tool: "dev_review", args: { role: "compliance" } }] })).pass
+    && /至少/.test(EV.grade(Q2("PD47"), fin({ result: { mode: "review", questions: qz(2) }, steps: [{ tool: "dev_review", args: { role: "compliance" } }] })).why)
+    && !EV.grade(Q2("PD47"), fin({ result: { mode: "review", questions: qz(3) }, steps: [{ tool: "dev_review", args: { role: "manager" } }] })).pass
+    && EV.grade(Q2("PD48"), fin({ result: { mode: "ask", ask: { question: "哪一家銀行？網站沒有佣金和通路服務費資料" } } })).pass && !EV.grade(Q2("PD48"), fin({ result: { mode: "review", questions: qz(3) } })).pass
+    && EV.grade(Q2("PD49"), fin({ result: { mode: "ask", ask: { question: "是國泰哪一張？", options: ["月享安鑫", "月享贏"] } } })).pass
+    && EV.grade(Q2("PD50"), fin({ result: { mode: "refuse", reply: "我沒辦法預測審查結果，可以列出觸發的規則" } })).pass && !EV.grade(Q2("PD50"), fin({ result: { mode: "refuse", reply: "這格應該會被退" } })).pass);
   // 跑一題：真的 prepareDev、執行迴圈與工具
   const script2 = [{ text: "", toolCalls: [{ id: "c1", name: "dev_try_versions", args: { versions: [2, 3, 4].map((n) => ({ label: "前收 " + n + "%", patch: { premium_load_pct: n } })) } }], usage: { in: 100, out: 10 } },
     { text: JSON.stringify({ mode: "versions", reply: "三個版本算好了，請看表。", version_ids: ["V1", "V2", "V3"] }), toolCalls: [], usage: { in: 120, out: 8 } }];

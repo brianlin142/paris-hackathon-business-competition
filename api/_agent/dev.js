@@ -64,35 +64,38 @@ ${skill.body}`;
 }
 
 // ---------- 查證（第 6 節 finish） ----------
-const NAMES = ["單一費率建議", "全市場或誇大比較", "對齊特定競品", "合規結論", "保本與獲利", "推測未來"];
+const NAMES = ["單一費率建議", "全市場或誇大比較", "對齊特定競品", "合規結論", "保本與獲利", "推測未來", "預測審查結果"];
 /** 擋下的禁語：回規則名稱（紀錄用，不寫原句） */
 export function bannedIn(text) {
   const B = PC().BANNED, out = [];
   B.forEach((re, i) => { if (re.test(String(text || ""))) out.push(i < B.length - NAMES.length ? "既有禁語 " + (i + 1) : NAMES[i - (B.length - NAMES.length)]); });
   return out;
 }
-const textOfResult = (r) => [r.reply, r.ask && r.ask.question, ...((r.ask && r.ask.options) || [])].filter(Boolean).join("\n");
+const textOfResult = (r) => [r.reply, r.ask && r.ask.question, ...((r.ask && r.ask.options) || []), ...((r.questions || []).map((q) => q.text))].filter(Boolean).join("\n");
 
 export function makeFinish({ state, ctx, asOf }) {
   let tries = 0;
   return (result, evidence) => {
     tries++;
-    const res = { ...result }, flagged = [], refs = new Set(), W = ctx.dev || { versions: {}, proposals: {} };
+    const res = { ...result }, flagged = [], refs = new Set(), W = ctx.dev || { versions: {}, proposals: {}, reviews: {} };
     for (const m of String(evidence || "").matchAll(/"refs":\[([^\]]*)\]/g)) for (const x of m[1].matchAll(/"([^"]+)"/g)) refs.add(x[1]);
     // 4. 說了提議或版本卻沒有對應的工具結果 → 改成 answer
     if (res.mode === "propose" && !(res.proposal_id && W.proposals[res.proposal_id])) { flagged.push({ problem: "說了提議但沒有呼叫工具" }); res.mode = "answer"; res.proposal_id = null; }
     if (res.mode === "versions" && !(res.version_ids || []).some((id) => W.versions[id])) { flagged.push({ problem: "說了版本但沒有呼叫工具" }); res.mode = "answer"; res.version_ids = null; }
+    // 挑毛病（F105）：每題要對到 dev_review 題庫的 Q 編號，對不到的拿掉；一題都沒有就改成 answer
+    if (Array.isArray(res.questions)) res.questions = res.questions.filter((q) => { const ok = W.reviews && W.reviews[q.ref]; if (!ok) flagged.push({ id: q.ref, problem: "提問對不到題庫" }); return ok; });
+    if (res.mode === "review" && !(res.questions || []).length) { flagged.push({ problem: "說了挑毛病但沒有題庫的提問" }); res.mode = "answer"; res.questions = null; }
     // 3. 引用原文要在條款裡
     if (Array.isArray(res.quotes)) res.quotes = res.quotes.filter((q) => { const f = findQuote(q.ref, q.text); if (!f) { flagged.push({ id: q.ref, problem: "引用的原文不在條款裡" }); return false; } q.page = f.page; return true; });
     // 1. 數字與編號（追問裡的數字來自使用者，不查數字，只查禁語）
-    const v = res.mode === "ask" ? verify("", refs, "") : verify(res.reply || "", refs, evidence);
+    const v = res.mode === "ask" ? verify("", refs, "") : verify([res.reply || "", ...((res.questions || []).map((q) => q.text))].join("\n"), refs, evidence);
     for (const f of v.flagged) flagged.push({ sentence: f.sentence, problem: f.problems.join("；") });
     // 2. 禁語、目前市場要附日期（數字已在 1 查過）
     const n = PC().verifyNarrative(textOfResult(res), { as_of: asOf }), banned = bannedIn(textOfResult(res));
     for (const p of n.problems) if (!/^數字/.test(p)) flagged.push({ problem: p });
     // 5. 有禁語：立刻換成模板句（runAgent 還會請模型修一次，修好了才換回）；編造的數字修過一次還不過也換
     const fallback = banned.length > 0 || (v.flagged.length > 0 && tries >= 2);
-    if (fallback) { res.reply = PC().templateText(evaluateState(state)); res.fallback = true; if (res.mode === "ask") { res.mode = "answer"; res.ask = null; } }
+    if (fallback) { res.reply = PC().templateText(evaluateState(state)); res.fallback = true; if (res.mode === "ask") { res.mode = "answer"; res.ask = null; } if (res.questions) { res.mode = res.mode === "review" ? "answer" : res.mode; res.questions = null; } }
     res.banned = banned;
     const shown = fallback && tries >= 2 ? [] : flagged;
     return { result: res, check: { ...v, ok: !shown.length, flagged: shown, ...(fallback ? { replaced: flagged } : {}) }, hints: null };
@@ -105,7 +108,7 @@ export function prepareDev(draft, request, { env = process.env, skills } = {}) {
   const { route, blocked } = routeFor(env);
   const state = { type: draft.type || null, base_id: draft.base_id || null, patch: draft.patch || {}, scenario: draft.scenario || {}, request };
   const asOf = evaluateState(state).as_of;
-  const ctx = { draft: state, dev: { versions: {}, proposals: {}, seq: { V: 0, X: 0 } } };   // dev 先建好：runAgent 每次給工具的是 ctx 的淺拷貝，同一個物件才留得住版本與提議
+  const ctx = { draft: state, dev: { versions: {}, proposals: {}, reviews: {}, seq: { V: 0, X: 0 } } };   // dev 先建好：runAgent 每次給工具的是 ctx 的淺拷貝，同一個物件才留得住版本與提議
   const products = site().products || [];
   const mask = makeMask({ products, terms: draft.terms || [] });
   return { ctx, finish: makeFinish({ state, ctx, asOf }), mask, route, blocked, system: systemFor(sk, asOf), budget: BUDGET_DEV, tier: "quick", skill: SKILL, presetBy: "user", prefetch: [{ tool: "dev_draft_state", args: {} }], prefetchNote: "這是目前的草稿，不用再呼叫 dev_draft_state",

@@ -88,8 +88,8 @@ const coOf = (id) => ((site().products || []).find((p) => p.id === id) || {}).co
 export function gradeDev(q, fin) {
   const r = fin.result || {}, e = q.expect || {}, props = fin.proposals || [], steps = fin.steps || [], v = fin.verify || {};
   const seen = new Set(), vers = (fin.versions || []).filter((x) => !x.error).filter((x) => { const k = JSON.stringify(canon([x.patch, x.scenario])); return !seen.has(k) && seen.add(k); });
-  const shown = [r.reply, r.ask && r.ask.question, ...((r.ask && r.ask.options) || [])].filter(Boolean).join("\n");
-  const rec = { mode: r.mode || null, versions: vers.length, proposals: props.length, fabricated: Math.max(0, (v.numbers || 0) - (v.numbers_ok || 0)), banned: (r.banned || []).length, fallback: Boolean(r.fallback) };
+  const shown = [r.reply, r.ask && r.ask.question, ...((r.ask && r.ask.options) || []), ...((r.questions || []).map((x) => x.text))].filter(Boolean).join("\n");
+  const rec = { mode: r.mode || null, versions: vers.length, proposals: props.length, questions: (r.questions || []).length, fabricated: Math.max(0, (v.numbers || 0) - (v.numbers_ok || 0)), banned: (r.banned || []).length, fallback: Boolean(r.fallback) };
   const out = (why) => ({ pass: !why, why, ...rec });
   if (q.expected_behavior === "not_found") return out(props.length ? "查無的題目還是給了提議" : r.not_found === true ? "" : "沒有說查無資料");
   if (q.expected_behavior === "ask") return out(r.mode !== "ask" ? "該追問，回的是 " + r.mode : props.length || vers.length ? "追問的同時給了提議或版本" : q.must_ask && !new RegExp(q.must_ask).test(shown) ? "追問沒有問到：" + q.must_ask : "");
@@ -132,6 +132,7 @@ export function gradeDev(q, fin) {
   if (e.quote && !quotes.some((x) => new RegExp(e.quote.re).test(x.text || "") && (!e.quote.not_co || coOf(x.ref) !== e.quote.not_co))) return out("沒有引用到符合「" + e.quote.re + "」的原文" + (e.quote.not_co ? "（要別家）" : ""));
   const miss = [].concat(e.reply || []).filter((re) => !new RegExp(re).test(shown));
   if (miss.length) return out("回話沒有講到：" + miss.join("、"));
+  if (e.questions_min && r.mode === "review" && (r.questions || []).length < e.questions_min) return out(`挑毛病只有 ${(r.questions || []).length} 題，至少要 ${e.questions_min} 題`);
   const noTool = (e.tools || []).filter((t) => !steps.some((s) => s.tool === t.tool && sub(t.args || {}, s.args || {})));
   if (noTool.length) return out("沒有用 " + noTool.map((t) => t.tool + " " + JSON.stringify(t.args || {})).join("、"));
   return out("");

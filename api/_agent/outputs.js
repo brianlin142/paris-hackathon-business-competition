@@ -43,11 +43,12 @@ export const OUTPUTS = {
   product_dev: { // F95 商品開發分頁的側欄：版本表、提議卡由工具結果畫（final.versions、final.proposals），AI 只寫一句話、追問或引用
     type: "object", required: ["mode", "reply"],
     properties: {
-      mode: { type: "string", enum: ["answer", "versions", "propose", "ask", "refuse"] },
+      mode: { type: "string", enum: ["answer", "versions", "propose", "ask", "refuse", "review"] },
       reply: { type: "string", minLength: 1, maxLength: 400 },
       ask: { type: ["object", "null"], properties: { question: str, options: { type: "array", maxItems: 4, items: str } } },
       proposal_id: { type: ["string", "null"] }, version_ids: { type: ["array", "null"], items: str },
       quotes: { type: ["array", "null"], maxItems: 6, items: { type: "object", required: ["ref", "text"], properties: { ref: str, page: { type: ["integer", "null"] }, text: str } } },
+      questions: { type: ["array", "null"], maxItems: 12, items: { type: "object", required: ["ref", "text"], properties: { ref: str, text: { type: "string", maxLength: 160 } } } },   // F105 挑毛病：ref 是 dev_review 的 Q 編號
       not_found: { type: "boolean" },
     },
   },

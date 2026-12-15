@@ -109,6 +109,7 @@
 | `docs/plan-規格定位後端重做.md` | 規格定位後端重做的計畫、限制、跟規格不同的地方（F90） | |
 | `docs/plan-商品說明書資料庫.md` | 商品說明書資料庫的計畫：存放結構、`prospectus.db` 資料表、去哪裡找、抓取規則 | 2026-12-11；從 main 2 複製過來 |
 | `docs/功能建議_20261206.md` | Chris 提的三個功能建議：快捷鍵叫出的 agent 小對話框、比較表依業師 Andy 的細節調整、小數位數取法不同的痛點 | 2026-12-06；還不是 README 變更文件，未整合、未實作 |
+| `docs/題庫-AI功能.md` | 小助手建立比較表、找相似商品、商品開發的考題與標準答案（O16–O44、S21–S46、D01–D32） | 2026-12-15 草稿，待 Brian 確認後才併進 `agent/eval/golden.jsonl`；附錄列出評分程式要補的寫法 |
 | `docs/changes/` | 處理完的 README 變更文件與初始化指令 [整批] | 整合進 README 後從根目錄搬來（CLAUDE.md 第 1 條）；檔名不改；內容是當時的紀錄，不再修改 |
 | `docs/architecture/` | ARCHITECTURE.md 拆出來的細節 | 由 `scripts/check_architecture.py` 一起檢查 |
 | `docs/architecture/files-root.md` | 目錄地圖：根目錄、`.claude/`、`.vscode/`、`assets/`、`docs/`、`mock/`、`mock_data/`、`scripts/`、`server/`、`deploy/` | ARCHITECTURE 第 2 節的一部分 |

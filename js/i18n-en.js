@@ -314,7 +314,7 @@ window.I18N_EN = {
   "商品詳細": "Product detail",
   "加入比較": "Add to compare",
   "已在比較清單": "In compare list",
-  "並排比較（{n}）": "Compare ({n})",
+  "並排比較（{n}）": "Compare ({n})", "建立比較表（{n}）": "Build comparison ({n})",
   "已加入比較清單（{n} 張）": "Added to compare list ({n})",
   "最新規格": "Latest specs",
   "版本紀錄": "Version history",

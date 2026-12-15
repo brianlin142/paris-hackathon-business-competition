@@ -72,7 +72,7 @@
   // 其他頁面帶篩選條件進商品資料庫（例如競爭公司的「看全部」、利率頁的公司列）
   R.productFilter = (o) => Object.assign(pf, { q: "", company: "", line: "", follow: "", page: 1 }, o);
   R.ROUTES.products = (v) => {
-    v.innerHTML = `<div class="ph"><div class="ph-row"><h1>${t("商品資料庫")}</h1><div class="p-acts"><a class="btn primary lg" id="pGo" href="#compare" role="button">${t("並排比較")}</a><button class="btn lg btn-clear" type="button" id="pClear" hidden>${U.clearIcon}${t("一鍵清空")}</button></div></div></div>
+    v.innerHTML = `<div class="ph"><div class="ph-row"><h1>${t("商品資料庫")}</h1><div class="p-acts"><a class="btn primary lg" id="pGo" href="#compare" role="button">${t("建立比較表")}</a><button class="btn lg btn-clear" type="button" id="pClear" hidden>${U.clearIcon}${t("一鍵清空")}</button></div></div></div>
       <div class="filters pfilters">
         <div class="field f-q"><label for="pfQ">${t("關鍵字")}</label><input id="pfQ" type="search" value="${esc(pf.q)}" placeholder="${t("輸入公司、商品名稱或代碼，例如：國泰 美元")}"></div>
         <div class="field"><label for="pfCo">${t("公司")}</label><select id="pfCo"><option value="">${t("全部公司")}</option></select></div>
@@ -101,10 +101,10 @@
     loadProducts(v);
     updatePicked(v);
   };
-  // 「並排比較（n）」：勾選未滿 2 張時不能按
+  // 「建立比較表（n）」：勾選未滿 2 張時不能按
   function updatePicked(v) {
     const go = v.querySelector("#pGo"), n = picked.length;
-    go.textContent = n ? t("並排比較（{n}）", { n }) : t("並排比較");
+    go.textContent = n ? t("建立比較表（{n}）", { n }) : t("建立比較表");
     go.href = compareHref(picked);
     go.classList.toggle("disabled", n < 2);
     go.setAttribute("aria-disabled", String(n < 2));
@@ -147,7 +147,7 @@
   R.ROUTES.product = (v) => {
     const id = R.param("id");
     v.innerHTML = `<div class="ph"><div><h1 id="pdH">${t("商品")}</h1></div>
-      <div class="acts">${backBtn()}<button class="btn" type="button" id="pdPick" hidden>${t("加入比較")}</button><a class="btn primary" id="pdGo" href="#compare" hidden>${t("並排比較")}</a></div></div>
+      <div class="acts">${backBtn()}<button class="btn" type="button" id="pdPick" hidden>${t("加入比較")}</button><a class="btn primary" id="pdGo" href="#compare" hidden>${t("建立比較表")}</a></div></div>
       <div class="pd-grid"><section class="card pd-sales"><div class="card-h"><h2>${t("銷量趨勢")}</h2><span class="muted small">${t("模擬數據")}</span></div><div id="pdSales"></div></section>
         <section class="card pd-side"><h2 class="pd-h">${t("最新規格")}</h2><div id="pdSpec"></div><h2 class="pd-h pd-h2">${t("版本紀錄")}</h2><div id="pdVer"></div></section></div>
       <section class="card"><div class="card-h"><h2>${t("相關新聞")}</h2><span class="muted small">${t("近一個月")}</span></div><div id="pdEv"></div></section>`;
@@ -186,7 +186,7 @@
     if (!v.isConnected) return;
     v.querySelector("#pdH").textContent = p.name;
     const btn = v.querySelector("#pdPick"), go = v.querySelector("#pdGo");
-    const sync = () => { btn.textContent = t(picked.includes(p.id) ? "已在比較清單" : "加入比較"); btn.disabled = picked.includes(p.id); go.hidden = picked.length < 2; go.href = compareHref(picked); go.textContent = t("並排比較（{n}）", { n: picked.length }); };
+    const sync = () => { btn.textContent = t(picked.includes(p.id) ? "已在比較清單" : "加入比較"); btn.disabled = picked.includes(p.id); go.hidden = picked.length < 2; go.href = compareHref(picked); go.textContent = t("建立比較表（{n}）", { n: picked.length }); };
     btn.hidden = false;
     btn.onclick = () => { pick(p.id); R.toast(t("已加入比較清單（{n} 張）", { n: picked.length })); sync(); };
     sync();

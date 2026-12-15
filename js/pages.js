@@ -210,11 +210,14 @@
       : "";
     spec.innerHTML = `<table class="t kv-t"><tbody>${base.map(([k, val]) => `<tr><th scope="row">${esc(t(k))}</th><td>${esc(val)}</td></tr>`).join("")}${Object.entries(p.latest_specs || {}).map(([k, val]) => `<tr><th scope="row">${esc(t(U.SPEC_LABEL[k] || k))}</th><td${specTip(k, val)}>${esc(U.specValue(val, k, specCtx))}</td></tr>`).join("")}</tbody></table>${ruleNote}`;
     const vs = p.versions || [];
+    // 原始文件是條款 PDF 的在網站裡的檢視器開（F121）；宣告利率網頁照舊另開分頁
+    const isClause = (u) => !!(R.openClausePdf && R.prod && (R.prod(p.id) || {}).src === u);
     ver.innerHTML = vs.length ? `<ol class="ver-list">${vs.slice().reverse().map((x, i, arr) => {
       const prev = arr[i + 1];
-      return `<li><div class="row between"><b class="tnum">${U.fmtDate(x.captured_at)}</b>${x.doc_url ? `<a class="small" href="${esc(x.doc_url)}" target="_blank" rel="noopener noreferrer">${t("原始文件")} ↗</a>` : ""}</div>
+      return `<li><div class="row between"><b class="tnum">${U.fmtDate(x.captured_at)}</b>${x.doc_url ? (isClause(x.doc_url) ? `<button type="button" class="linklike small" data-doc="${esc(x.doc_url)}">${t("原始文件")}</button>` : `<a class="small" href="${esc(x.doc_url)}" target="_blank" rel="noopener noreferrer">${t("原始文件")} ↗</a>`) : ""}</div>
         ${prev ? `<div><button class="btn sm" type="button" data-ver="${esc(prev.id)}|${esc(x.id)}" aria-expanded="false">${t("查看與上一版差異")}</button><div class="ver-diff" hidden></div></div>` : `<div class="small muted">${t("第一版")}</div>`}</li>`;
     }).join("")}</ol>` : `<div class="empty">${t("沒有版本紀錄")}</div>`;
+    ver.querySelectorAll("[data-doc]").forEach((b) => (b.onclick = () => R.openClausePdf({ pid: p.id, doc: "clause", page: 1, url: b.dataset.doc, name: `${t("條款")}｜${p.name}` })));
     ver.querySelectorAll("[data-ver]").forEach((b) => (b.onclick = () => {
       const box = b.nextElementSibling, open = box.hidden;
       box.hidden = !open; b.setAttribute("aria-expanded", String(open)); b.textContent = t(open ? "收合差異" : "查看與上一版差異");

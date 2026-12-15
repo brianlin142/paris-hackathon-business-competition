@@ -14,7 +14,7 @@
     },
     "api/pdf.js": {
       "regions": ["hkg1"],
-      "includeFiles": "{data/clauses/clauses.json,data/prospectus/prospectus.json,data/pdf-hosted.json}"
+      "includeFiles": "{data/clauses/clauses.json,data/prospectus/prospectus.json,data/pdf-hosted.json,data/web-pdf.json}"
     }
   },
   "rewrites": [

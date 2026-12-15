@@ -15,6 +15,21 @@
 
 ## 紀錄（新的在上）
 
+### 2026-12-15 原文都在網站裡的 PDF 檢視器開（F121）
+- 使用者要求：螢光筆、跳頁、開啟原文不能用的補上；開的是網站連結、其實有 PDF 的改成 PDF；真的沒辦法的就算了。
+- 先把全部商品的比較表每一格照 `openCell` 的規則分類（11,581 格），再到正式網站逐份測 `/api/pdf`（256 份）：
+  - 保險公司網站轉送的 237 份都打得開；台灣人壽的說明書 19 份回 blocked（Vercel 連不到台灣人壽，F74 只放了條款）。
+  - DM、官網的值 770 格都是另開分頁、沒有螢光筆；其中 98 個網址其實是 PDF（京城銀行的 PDF 網址結尾不是 .pdf，原本也被當成網頁）。
+  - 有頁碼、沒有原文段落的條款／說明書格子沒有連結（例如給付項目、幣別），約 30 格。
+  - 欄頭「開啟條款原文」、商品開發的「條款原文」、商品頁的「原始文件」都是另開保險公司的網址。
+- 做法：
+  - `api/pdf.js` 加 `doc=web`：只送 `data/web-pdf.json` 記的網址（編號是網址 sha1 前 12 碼），跟條款一樣分段轉送；原檔 222 MB 不進 git（`data/web-pdf/` 只在本機）。
+  - `tools/web_pdf.mjs`：從 `data/compare-fields.json` 的 doc "web" 格子找網址、下載、認 PDF，用 `tools/marks.mjs` 算螢光筆（544 格有 PDF，300 格有螢光筆）。
+  - `js/compare.js`：DM、官網是 PDF 的在檢視器開（連結字「DM 原文」「官網原文」）；有頁碼的條款、說明書格子都有連結；欄頭按鈕在檢視器開。`js/position.js`、`js/pages.js` 也改在檢視器開（商品開發借用比較表同一格的螢光筆）。
+  - 台灣人壽說明書：小份的 P635、P640 放進 `data/site-pdf/`；其他 17 份用 `tools/slim_pdfs.py` 壓小（177 → 126 MB，放在本機 `data/prospectus/pdf/slim/`），還是太大不進 git，要 Brian 用 `node --env-file=.env tools/host_pdfs.mjs --slim data/prospectus/pdf/slim` 上傳。上傳前點了會顯示打不開並給「開原檔」。
+- 不改：官網網頁、宣告利率頁、觀測站網頁上的值（沒有 PDF），照舊另開分頁；觀測站的會捲到那幾個字。
+- 測試：`tools/test_compare.mjs` CP38（7 項），CP35 允許台灣人壽說明書放 `data/site-pdf/`；無頭瀏覽器點 DM 格子（開到第 4、5 頁、有螢光筆）、欄頭「開啟條款原文」、只有頁碼的給付項目、台灣人壽 P635 說明書都在檢視器打開。
+
 ### 2026-12-15 「比較這張的標的 →」改名「建立此產品投資標的比較表」（F111、F112）
 - 使用者要求。比較表「投資標的」區塊裡開標的比較視窗的那一格（`js/compare-core.js`），和小助手提到它的那句話（`js/assistant.js`）都改；英文「Build an investment options comparison for this product」。功能不變。
 

@@ -303,10 +303,11 @@
     const allRows = T.groups.flatMap((g) => g.rows), rk = {};
     allRows.forEach((r) => (rk[r.key] = rowKind(r)));
     const tableKind = allRows.length && allRows.every((r) => rk[r.key] && rk[r.key] === rk[allRows[0].key]) ? rk[allRows[0].key] : null;
-    // 欄頭商品名稱：滑鼠移上去或鍵盤聚焦時出現兩個按鈕（F72，使用者 2026-12-12）；沒有官網條款的開觀測站的條款 PDF（F77），兩個都沒有的不能按
+    // 欄頭商品名稱：滑鼠移上去或鍵盤聚焦時出現兩個按鈕（F72，使用者 2026-12-12）；沒有官網條款的開觀測站的條款 PDF（F77），兩個都沒有的不能按。
+    // 條款在網站裡的 PDF 檢視器開（F121：原本另開保險公司的網址）
     const clauseBtn = (p) => {
       const d = p.docs || {}, url = d.registry || d.clause;
-      return url ? `<a class="cx-hb" href="${esc(url)}" target="_blank" rel="noopener noreferrer" title="${esc(t(d.registry ? "點擊開啟條款原文（金管會保險業公開資訊觀測站）" : "點擊開啟條款原文"))}">${ICON.doc}${t("開啟條款原文")}</a>`
+      return url ? `<button type="button" class="cx-hb" data-clause="${esc(p.id)}" title="${esc(t(d.registry ? "點擊開啟條款原文（金管會保險業公開資訊觀測站）" : "點擊開啟條款原文"))}">${ICON.doc}${t("開啟條款原文")}</button>`
         : `<button type="button" class="cx-hb" disabled>${ICON.doc}${t("尚未收錄條款原文")}</button>`;
     };
     const acts = (p) => `<div class="cx-hact">${T.kind === "funds" ? "" : clauseBtn(p)}
@@ -355,6 +356,7 @@
       now.focus({ preventScroll: true });
     }
     wrap.querySelectorAll("[data-similar]").forEach((b) => (b.onclick = () => R.openWorkbench({ kind: T.kind, base: b.dataset.similar })));
+    wrap.querySelectorAll("[data-clause]").forEach((b) => (b.onclick = () => { const p = ps.find((x) => x.id === b.dataset.clause), d = p.docs || {}; openPdf({ pid: p.id, doc: "clause", page: 1, url: d.registry || d.clause, name: `${t("條款")}｜${p.name}` }); }));
     wrap.querySelectorAll("[data-open]").forEach((b) => (b.onclick = () => toggleRows(v, b)));
     wrap.querySelectorAll("[data-cell]").forEach((td) => {
       const open = () => { const [key, pid, ...sub] = td.dataset.cell.split("|"); openCell(key, pid, sub.length ? sub.join("|") : null); };
@@ -466,6 +468,10 @@
   let openSeq = 0, quotesP = null;
   const srcLink = (label) => `<button type="button" class="linklike cx-src-a">${t(label)}</button>`;
   const quotes = () => (quotesP = quotesP || API.compareQuotes().then((r) => r.data, () => { quotesP = null; return {}; }));   // 整份只讀一次；讀失敗下次再試
+  // 商品 DM、官網上的 PDF（F121，data/web-pdf.json，tools/web_pdf.mjs 產生）：{ docs: { 編號: 原網址 }, hl: { 商品: { 欄位: 螢光筆 } } }；
+  // 經 /api/pdf?doc=web&id=編號 轉送，在網站裡的檢視器開。by：原網址 → 編號
+  let webPdfP = null;
+  const webPdf = () => (webPdfP = webPdfP || fetch("data/web-pdf.json").then((r) => (r.ok ? r.json() : {})).catch(() => ({})).then((W) => Object.assign({ docs: {}, hl: {} }, W, { by: Object.fromEntries(Object.entries(W.docs || {}).map(([k, u]) => [u, k])) })));
   // T：哪一張表（省略＝頁面上的比較表；標的視窗傳自己的表）；doc：開 PDF 用的商品編號與名稱（標的的說明書是保單的）
   async function openCell(key, pid, subId, T = st.table, doc = null) {
     const row = T.groups.flatMap((g) => g.rows).find((r) => r.key === key), p = T.products.find((x) => x.id === pid);
@@ -478,6 +484,13 @@
       if (seq !== openSeq) return;   // 等資料時又點了別格：只開最後點的
       if (u && q.doc === "registry") s = Object.assign({}, s, q);   // 網址已經指到觀測站那一個分頁、那幾個字
       else if (u) s = Object.assign({}, s, q, { url: `${u.replace(/#.*$/, "")}#page=${q.page}`, label: q.doc === "prospectus" ? s.label.replace(/商品條款$/, "商品說明書") : s.label });
+    }
+    // DM、官網的值：是 PDF 的在網站裡的檢視器開，畫螢光筆（F121）；官網網頁照舊另開分頁
+    let web = null;
+    if (s.web && s.url && has) {
+      const W = await webPdf(), id = W.by[s.url.replace(/#.*$/, "")];
+      if (seq !== openSeq) return;
+      if (id) web = { id, hl: (W.hl[pid] || {})[key] || null };
     }
     const title = `${esc(t(row.label))}${sub ? `　${sub.scenario ? `${esc(sub.scenario)}　` : ""}${t("第 {n} 年", { n: sub.year })}` : ""}`;
     // 項目與順序照規格「格子詳細資料的項目」：原始數值、取位只有程式取過位的數字才有；條款未載明改列查過哪些文件
@@ -522,7 +535,8 @@
     const docName = s.doc === "prospectus" ? "說明書" : s.doc === "cost" ? "保險商品成本分析" : "條款";
     // 側邊面板不放「打開 PDF」按鈕，也不印原文段落（使用者 2026-12-12 要求）：有原文的只放一個連結，點了在網站裡的檢視器開到那一頁，用螢光筆畫出那個數字或關鍵詞（F69、F80）
     // 只印在觀測站網頁上的值（doc "registry"）沒有 PDF 可以開：另開觀測站那一個分頁，停在那一列並標亮（F89）
-    const reg = s.doc === "registry", none = (reg && !s.url) || (c.basis === "absent_in_full_clause" && !s.hl), link = s.web && s.url ? srcLink(/DM$/.test(s.label) ? "打開商品 DM" : "打開官網頁面") : (s.excerpt || (s.jump && s.page)) && !none ? srcLink(reg ? "觀測站原文" : s.doc === "prospectus" ? "說明書原文" : s.doc === "cost" ? "成本分析原文" : "條款原文") : "";
+    // 有頁碼的條款、說明書、成本分析都給連結（F121：原本只有帶原文段落的才有），沒有段落的開到那一頁
+    const reg = s.doc === "registry", none = (reg && !s.url) || (c.basis === "absent_in_full_clause" && !s.hl), link = web ? srcLink(/DM$/.test(s.label) ? "DM 原文" : "官網原文") : s.web && s.url ? srcLink(/DM$/.test(s.label) ? "打開商品 DM" : "打開官網頁面") : (s.excerpt || (s.page && (k === "clause" || k === "ai"))) && !none ? srcLink(reg ? "觀測站原文" : s.doc === "prospectus" ? "說明書原文" : s.doc === "cost" ? "成本分析原文" : "條款原文") : "";
     const pdfArgs = { pid: doc ? doc.pid : pid, doc: s.doc || "clause", page: s.page, url: s.url, name: `${t(docName)}｜${doc ? doc.name : p.name}` };
     R.openSheet({ title, cls: "cx-sheet", body: `
       <div class="cx-big ${String(c.display).length > 14 ? "long" : ""} ${k === "mock" || k === "assumption" ? "k-soft" : ""}">${has ? `<span data-i18n-skip>${esc(tv(c.display))}</span>${c.tag ? `<span class="cx-tag cx-sc">${esc(c.tag)}</span>` : ""}` : `<span class="cx-miss">${esc(t(c.display))}</span>`}${fmtTag(k)}</div>
@@ -530,6 +544,7 @@
       <div class="cx-src" id="cxSrc">${link}</div>`,
       mount: (el) => {
         const box = el.querySelector("#cxSrc");
+        if (web) { box.firstElementChild.onclick = () => openPdf({ pid: web.id, doc: "web", page: s.page || 1, url: s.url, name: `${s.label}｜${p.name}`, hl: web.hl }); return; }
         if (link && (reg || s.web)) { box.firstElementChild.onclick = () => window.open(s.url, "_blank", "noopener"); return; }   // 要 noopener：瀏覽器才會捲到網址指定的字
         if (link) loadPdf(pdfArgs.pid, pdfArgs.doc, s.url).then((d) => d.getPage(Math.min(s.page || 1, d.numPages))).catch(() => {});   // 面板一開就先讀，點連結時多半已經好了（F78）
         if (link) box.firstElementChild.onclick = () => openPdf(Object.assign({}, pdfArgs, { hl: (sub && s.sub && s.sub[sub.id]) || s.hl, find: k === "ai" ? s.excerpt : null, want: k === "ai" && has ? c.display : "" }));

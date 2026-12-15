@@ -712,7 +712,7 @@ else {
   // F114：保險公司擋伺服器、檔案空間也還沒有的，網站裡直接放一份（data/site-pdf/），檢視器直接讀
   const rj = (r) => JSON.parse(readFileSync(resolve(ROOT, r), "utf8")), sp = rj("data/site-pdf.json"), spk = Object.keys(sp).filter((k) => k !== "_說明"), cl = rj("data/clauses/clauses.json"), live = new Set(X.products.map((p) => p.id));
   const spOk = (k) => { const [id, doc] = k.split("|"), f = resolve(ROOT, sp[k]); return live.has(id) && sp[k] === `data/site-pdf/${id}-${doc}.pdf` && existsSync(f) && readFileSync(f).subarray(0, 5).toString() === "%PDF-"; };
-  const spWhy = (k) => { const [id, doc] = k.split("|"), p = X.products.find((x) => x.id === id), u = ((cl.products || cl)[id] || {}).url || ""; return PENDING.includes(k) || (doc === "clause" && p.co === "fubon" && !/^data\/clauses\/insinfo\//.test(u)); };
+  const spWhy = (k) => { const [id, doc] = k.split("|"), p = X.products.find((x) => x.id === id), u = ((cl.products || cl)[id] || {}).url || ""; return PENDING.includes(k) || (doc === "clause" && p.co === "fubon" && !/^data\/clauses\/insinfo\//.test(u)) || (doc === "prospectus" && p.co === "taiwanlife"); };   // F121：台灣人壽的說明書也擋伺服器，小份的先放網站裡
   check("CP35 data/site-pdf.json：每一份都是現售商品、檔案在、是 PDF，而且只放擋伺服器的（等上傳的都有）", spk.length && spk.every(spOk) && spk.every(spWhy) && PENDING.every((k) => spk.includes(k)), spk.filter((k) => !spOk(k) || !spWhy(k)).join() || String(spk.length));
   const mg = H.merge({ "P1|clause": "a", "P2|prospectus": "x/slim/2" }, { "P2|prospectus": "x/2", "P3|prospectus": "x/slim/3", "P1|clause": "b" });
   check("CP19 重新上傳原檔不會蓋掉壓小的版本，其他的照樣更新", mg["P1|clause"] === "b" && mg["P2|prospectus"] === "x/slim/2" && mg["P3|prospectus"] === "x/slim/3");
@@ -1062,6 +1062,27 @@ else {
   check("CP37 國泰的貨幣市場型基金算共同基金（有費用、績效），不是保險公司的貨幣帳戶", inv.filter((p) => p.co === "cathay" && FL[p.id]).every((p) => FL[p.id].funds.every((r) => pool[r[0]].type !== "money")) && Object.values(pool).some((f) => f.type === "fund" && /貨幣市場/.test(f.kind || "")));
   const cjs = readFileSync(resolve(ROOT, "js/compare.js"), "utf8");
   check("CP37 投資標的區塊可以收合：組名是展開按鈕，預設收起來，列印時全部展開；小助手跳到這區的列會先展開", /const SEC = \(g\) => "_sec:" \+ g\.id/.test(cjs) && /const open = !!\(st\.print \|\| st\.open\[SEC\(g\)\]\)/.test(cjs) && /data-open="\$\{SEC\(g\)\}" aria-expanded/.test(cjs) && /g && g\.section && SEC\(g\)/.test(cjs));
+}
+
+// ---------- CP38 原文都在網站裡的檢視器開（F121：DM、官網 PDF 經 /api/pdf 轉送、欄頭與商品開發的條款原文、只有頁碼的格子） ----------
+{
+  const W = JSON.parse(readFileSync(resolve(ROOT, "data/web-pdf.json"), "utf8")), CF = JSON.parse(readFileSync(resolve(ROOT, "data/compare-fields.json"), "utf8"));
+  const webUrls = new Set(Object.values(CF).flatMap((o) => (o && typeof o === "object" ? Object.values(o) : [])).filter((f) => f && f.doc === "web" && f.url).map((f) => f.url.replace(/#.*$/, "")));
+  const ids = Object.keys(W.docs || {});
+  check("CP38 data/web-pdf.json：編號是網址 sha1 前 12 碼，網址都是比較表 DM、官網格子用的", ids.length > 50 && ids.every((k) => /^[0-9a-f]{12}$/.test(k) && webUrls.has(W.docs[k])), `${ids.length}`);
+  const rectOk = (h) => Array.isArray(h) && h.every((x) => Number.isInteger(x.page) && x.page > 0 && Array.isArray(x.rects) && x.rects.every((r) => r.length === 4 && r.every((v) => v >= 0 && v <= 1)));
+  check("CP38 螢光筆位置格式對（頁碼、0–1 的方框）", Object.values(W.hl || {}).every((o) => Object.values(o).every(rectOk)) && Object.keys(W.hl || {}).length > 30);
+  const { target, setWeb } = await import("../api/pdf.js");
+  setWeb({ abcdef012345: "https://example.com/a.pdf" });
+  check("CP38 /api/pdf 的 doc=web 只送清單上的編號", target("abcdef012345", "web").url === "https://example.com/a.pdf" && target("abcdef012346", "web") === null && target("../x", "web") === null && target("P400", "web") === null);
+  setWeb(null);
+  const cjs = readFileSync(resolve(ROOT, "js/compare.js"), "utf8");
+  check("CP38 欄頭「開啟條款原文」在檢視器開，不是另開保險公司網址", /data-clause="\$\{esc\(p\.id\)\}"/.test(cjs) && !/class="cx-hb" href=/.test(cjs) && /\[data-clause\]"\)\.forEach\(\(b\) => \(b\.onclick = \(\) => \{[^\n]*openPdf\(/.test(cjs));
+  check("CP38 DM、官網是 PDF 的在檢視器開（doc web）；只有頁碼的條款、說明書格子也有連結", /openPdf\(\{ pid: web\.id, doc: "web"/.test(cjs) && /s\.page && \(k === "clause" \|\| k === "ai"\)/.test(cjs));
+  const pjs = readFileSync(resolve(ROOT, "js/position.js"), "utf8"), gjs = readFileSync(resolve(ROOT, "js/pages.js"), "utf8");
+  check("CP38 商品開發的「條款原文」、商品頁的「原始文件」（條款）在檢視器開", /R\.openClausePdf\(\{ pid: s\.id/.test(pjs) && !/cx-src-a" href=/.test(pjs) && /R\.openClausePdf\(\{ pid: p\.id, doc: "clause"/.test(gjs));
+  const site = JSON.parse(readFileSync(resolve(ROOT, "data/site-pdf.json"), "utf8"));
+  check("CP38 網站裡放的 PDF 都在（data/site-pdf/）", Object.entries(site).filter(([k]) => k !== "_說明").every(([, f]) => existsSync(resolve(ROOT, f))) && site["P635|prospectus"] && site["P640|prospectus"]);
 }
 
 console.log(`\n${pass} 通過，${bad} 失敗`);

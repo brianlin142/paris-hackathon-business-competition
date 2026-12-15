@@ -1,5 +1,6 @@
 /* api/pdf.js — 條款／說明書 PDF 轉送（F69：比較表在網站裡開 PDF、畫螢光底）
  *   GET /api/pdf?id=P400&doc=clause|prospectus            → 整份 application/pdf（超過 MAX 回 too_large）
+ *   GET /api/pdf?id=<12 碼>&doc=web                         → 商品 DM、官網上的 PDF（F121，只送 data/web-pdf.json 記的網址）
  *   GET /api/pdf?id=…&doc=…&part=0                         → 第一段（HEAD 位元組），x-pdf-size 是整份大小
  *   GET /api/pdf?id=…&doc=…&part=k&size=整份大小&kb=1536    → 第 k 段（每段 PART）；大小跟第一段不一樣回 409（檔案換過）。
  *     kb 是每段幾 KB，跟 PART 不同回 400：瀏覽器與 CDN 會留著舊的段落，以後改 PART 時網址才會跟著變，不會拿到舊的。
@@ -33,8 +34,13 @@ const hostedMap = () => { if (!_hosted) { try { _hosted = JSON.parse(readFileSyn
 export const setHosted = (m) => { _hosted = m; };   // 測試用
 const hosted = (id, doc) => { const u = hostedMap()[`${id}|${doc}`]; return /^https:\/\/[a-z0-9.-]+\.blob\.vercel-storage\.com\//i.test(u || "") ? u : null; };
 
-/** id + doc → { url, local }（local 是本機可能有的檔）；不在清單上回 null。 */
+let _web = null;
+const webDocs = () => { if (!_web) { try { _web = JSON.parse(readFileSync(resolve(ROOT, "data/web-pdf.json"), "utf8")).docs || {}; } catch { _web = {}; } } return _web; };
+export const setWeb = (m) => { _web = m; };   // 測試用
+/** id + doc → { url, local }（local 是本機可能有的檔）；不在清單上回 null。
+ *  doc "web"（F121）：商品 DM、官網上的 PDF，id 是 data/web-pdf.json docs 的編號（網址 sha1 前 12 碼）；本機檔在 data/web-pdf/（tools/web_pdf.mjs 下載，不進 git）。 */
 export function target(id, doc) {
+  if (doc === "web") { const u = /^[0-9a-f]{12}$/.test(id || "") && webDocs()[id]; return u ? { url: u, local: resolve(ROOT, "data/web-pdf", id + ".pdf") } : null; }
   if (!/^P\d{1,5}$/.test(id || "") || !["clause", "prospectus"].includes(doc)) return null;
   const d = docs();
   if (doc === "prospectus") {

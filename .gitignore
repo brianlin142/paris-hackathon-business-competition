@@ -22,3 +22,6 @@ data/prospectus/insinfo/
 
 # 條款 PDF 原檔只在本機（tools/extract_clauses.mjs 下載；只有 data/clauses/clauses.json 進 git）
 data/clauses/pdf/
+
+# 商品 DM、官網 PDF 原檔只在本機（tools/web_pdf.mjs 下載；只有 data/web-pdf.json 進 git，F121）
+data/web-pdf/

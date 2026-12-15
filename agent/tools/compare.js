@@ -2,11 +2,13 @@
  *   compare_table：呼叫共用核心 js/compare-core.js（F58），跟網頁、匯出同一份數字；2–10 張。
  *   similar_products：依要跟基準相同的屬性（F72，CompareCore.sameAs）或險種、幣別、公司找商品。
  *   投資標的 16 檔模擬資料停用（F113）：kind=funds、T01–T16 一律回錯，不會出現在回答裡。真實標的在保險商品表的「投資標的」組（F111）。
+ *   fee_cost：投資型商品的標準化費用試算（跟商品開發分頁同一套 js/position-core.js costOf()），再把每項收費各吃掉多少拆開（小助手回答「是真的便宜，還是錢從別的地方收回來」）。
  *   ui_action：操作網站的動作（開比較表、加入／移除、只看差異、字體、投影、匯出、換頁）。只回傳動作描述（ui_action 欄位），
  *              執行迴圈收進 final.actions，由前端照做；只改網址參數與設定，不改資料（R14），所以算唯讀。 */
 import "../../js/decimal-rules.js";
 import "../../js/compare-core.js";
 import { site, docs } from "../../api/_agent/data.js";
+import { market, PC } from "../../api/_agent/position.js";
 
 const CC = globalThis.CompareCore;
 const products = () => site().products;
@@ -60,6 +62,37 @@ const ACTIONS = {
   go: "換頁（page：home、intel、regs、market、products、companies、assistant、chartlab、library、collab）",
 };
 const PAGES = ["home", "intel", "regs", "market", "products", "companies", "assistant", "chartlab", "library", "collab", "watch", "account"];
+// 標準化試算拆項：只留一項收費時每年吃掉幾個百分點（各項之間會互相影響，加起來約等於全部）
+const PARTS = [["load", "保費費用", (f, x) => (f.load_pct = x.load_pct)], ["acct", "帳戶管理費", (f, x) => (f.acct_by_year = x.acct_by_year)], ["maint", "保單維護費", (f, x) => (f.fixed_by_year = x.fixed_by_year)],
+  ["surrender", "解約費用", (f, x) => (f.surrender_by_year = x.surrender_by_year)]];
+const pct2 = (x) => (x == null ? null : +(x * 100).toFixed(2));
+const riyPct = (riy) => riy && Object.fromEntries(Object.entries(riy).map(([y, v]) => [y, pct2(v)]));   // { 持有年數: 每年吃掉幾 % }
+export const fee_cost = {
+  name: "fee_cost", readOnly: true, maxChars: 9000,
+  description: "投資型商品的標準化費用試算（程式算，跟商品開發分頁同一套）：躉繳一筆（預設 USD 10 萬）、帳戶 0% 報酬，持有 1／3／5／10 年後解約，每年被條款寫的收費吃掉幾個百分點（riy_pct：{持有年數: 每年幾 %}，愈低愈便宜）；parts 是只收那一項時每年吃掉幾 %（保費費用、帳戶管理費、保單維護費、解約費用；加值給付是負的；沒收的項目不列）。費用表不全的商品回 missing（缺哪一項）。這個試算不含：投資標的淨值內含的費用（基金經理費、類全委帳戶管理費、通路服務費）、保險成本、身故保證費用——要回答「錢從哪裡收回來」，再看 compare_table 的投資標的組（通路報酬、類全委撥回）、保障與給付組，或用 search_docs 找說明書。",
+  schema: { type: "object", additionalProperties: false, required: ["ids"], properties: { ids: { type: "array", minItems: 1, maxItems: CC.MAX, items: { type: "string" } },
+    premium: { type: "number", minimum: 1000 }, currency: { type: "string", enum: ["USD", "TWD", "EUR", "AUD", "JPY", "CNY"] } } },
+  run({ ids, premium = 100000, currency = "USD" }) {
+    try {
+      const m = market(), P = PC(), Cost = globalThis.PositionCost, sc = { premium, currency, fx: m.fx }, out = [], refs = [];
+      for (const id of ids) {
+        const p = products().find((x) => x.id === id), r = m.byId.get(id);
+        if (!p) { out.push({ id, error: "找不到商品" }); continue; }
+        if (!r) { out.push({ id, name: p.name, error: "只有投資型商品能試算費用" }); continue; }
+        refs.push(id);
+        const c = P.recordCost(r, sc);
+        if (!c.computable) { out.push({ id, company: CC.coName(p.co), name: p.name, missing: c.missing_labels }); continue; }
+        const inp = P.feeInput(r.fees || {}, P.val(r.cells.surrender_by_year), c.premium, c.currency, r.hold).input, zero = { premium: inp.premium, load_pct: 0, load_installments: inp.load_installments, acct_by_year: [0], fixed_by_year: [0], surrender_by_year: [0], bonus: [] };
+        const o = { N: P.CONFIG.riy.N, curve: P.CONFIG.riy.curve }, parts = {};
+        for (const [, label, put] of PARTS) { const f = Object.assign({}, zero); put(f, inp); const x = Cost.cost(f, o); if (!x.riy) parts[label] = "扣到失效"; else if (Object.values(x.riy).some((v) => Math.abs(v) > 1e-9)) parts[label] = riyPct(x.riy); }
+        if ((inp.bonus || []).length) { const all = Cost.cost(inp, o), no = Cost.cost(Object.assign({}, inp, { bonus: [] }), o); if (all.riy && no.riy) parts["加值給付"] = Object.fromEntries(Object.keys(all.riy).map((y) => [y, pct2(all.riy[y] - no.riy[y])])); }
+        out.push({ id, company: CC.coName(p.co), name: p.name, currency: c.currency, premium: c.premium, riy_pct: riyPct(c.riy), parts, ...(c.notes.length ? { notes: c.notes } : {}) });
+      }
+      return { scenario: `躉繳 ${currency} ${premium.toLocaleString("en-US")}、帳戶 0% 報酬、第 N 年末解約`, not_included: "投資標的淨值內含費用（含類全委帳戶管理費、通路服務費）、保險成本、身故保證費用、匯率變動", products: out, refs };
+    } catch (e) { return err(e); }
+  },
+};
+
 export const ui_action = {
   name: "ui_action", readOnly: true,
   description: "操作網站畫面（不改資料）。action：" + Object.entries(ACTIONS).map(([k, v]) => `${k}＝${v}`).join("；") + "。每個動作呼叫一次；結果會顯示給使用者看。",
@@ -92,4 +125,4 @@ export const ui_action = {
   },
 };
 
-export default [compare_table, similar_products, ui_action];
+export default [compare_table, similar_products, fee_cost, ui_action];

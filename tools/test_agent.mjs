@@ -162,7 +162,7 @@ const { validate } = await import("../api/_agent/schema.js");
 const agentApi = await import("../api/agent.js");
 
 // ---------- 工具（F44）：每個都有測試、回傳帶網站編號 ----------
-check("工具註冊表：25 個工具（2026-12-13 加 search_docs、read_doc；2026-12-15 加商品開發的 6 個 dev_），都有 schema 與描述，資料工具都是唯讀", TOOLS.length === 25 && TOOLS.every((t) => t.schema && t.description && t.readOnly === true));
+check("工具註冊表：26 個工具（2026-12-13 加 search_docs、read_doc；2026-12-15 加商品開發的 6 個 dev_、小助手的 fee_cost），都有 schema 與描述，資料工具都是唯讀", TOOLS.length === 26 && TOOLS.every((t) => t.schema && t.description && t.readOnly === true));
 let tr = T.find_products.run({ line: "usd", limit: 5 });
 check("find_products：依險種篩選，回傳 P… 編號", tr.total > 0 && tr.products.length === 5 && tr.products.every((p) => p.line === "usd" && /^P\d+/.test(p.id)) && tr.refs.length === 5);
 const pid = tr.products[0].id;
@@ -269,7 +269,7 @@ check("SK02 使用者在介面直接選 skill → 全文放進 context、只給�
 // ---------- api/agent.js ----------
 keys(FAKE);
 let ag = await (await agentApi.GET(new Request("http://x/api/agent"))).json();
-check("GET /api/agent：列出 skill 與工具、預算", ag.ok && ag.skills.some((s) => s.name === "research") && ag.tools.length === 25 && ag.budget.toolCalls === 12);
+check("GET /api/agent：列出 skill 與工具、預算", ag.ok && ag.skills.some((s) => s.name === "research") && ag.tools.length === 26 && ag.budget.toolCalls === 12);
 const agentPost = async (body, headers = {}) => {
   const r = await agentApi.POST(new Request("http://x/api/agent", { method: "POST", headers: { "content-type": "application/json", ...headers }, body: JSON.stringify(body) }));
   return { status: r.status, lines: r.status === 200 ? (await r.text()).trim().split("\n").map((l) => JSON.parse(l)) : [await r.json()] };
@@ -401,6 +401,14 @@ delete process.env.OLLAMA_THINK;
     check("小助手：問問題時帶上表上的商品（不認得的編號丟掉），先算好比較表（含年金化年齡那一列）", cleanPage(page).ids.join() === "P485,P540,P663" && /豐祿人生/.test(seen) && /（畫面）/.test(seen) && /年金化年齡/.test(seen) && got.steps[0].tool === "compare_table" && !(got.actions || []).length && got.result.not_found === false, seen.slice(0, 200));
     const dev = prepareOperate("什麼是保單維護費", { tab: "dev", base: "P402", ask: true }), cmd = prepareOperate("只看差異", { tab: "ins", ids: ["P485", "P540"], ask: false });
     check("小助手：商品開發分頁只說草稿起點、不先算比較表；不是問問題（ask false）不先算；沒有畫面照舊", /商品開發/.test(dev.request) && !dev.prefetch && /（畫面）/.test(cmd.request) && !cmd.prefetch && !prepareOperate("只看差異", null).request && !prepareOperate("x", { ids: "P485" }).request);
+  }
+  {   // 分析題「費用比我們低的那幾張是怎麼做到的？是真的便宜，還是錢從別的地方收回來？」：標準化費用試算拆項，問費用時先算好（2026-12-15）
+    const { fee_cost } = await import("../agent/tools/compare.js"), r = fee_cost.run({ ids: ["P485", "P540", "P663", "P574", "P761"] }), by = Object.fromEntries(r.products.map((x) => [x.id, x]));
+    check("小助手：fee_cost 算每年被費用吃掉幾 %、拆出哪一項在收；費用表不全的回缺哪項，非投資型回錯", by.P485.riy_pct["10"] === 0 && Object.keys(by.P485.parts).join() === "解約費用" && Object.keys(by.P540.parts).join() === "帳戶管理費,解約費用" && by.P663.riy_pct["1"] > by.P540.riy_pct["1"] && by.P574.missing.includes("帳戶管理費") && /投資型/.test(by.P761.error) && r.refs.join() === "P485,P540,P663,P574" && /類全委/.test(r.not_included), JSON.stringify(r).slice(0, 300));
+    const q = "費用比我們低的那幾張，它們是怎麼做到的？是真的便宜，還是錢從別的地方收回來？", pre = prepareOperate(q, { tab: "ins", ids: ["P485", "P540", "P663", "P574"], ask: true });
+    let seen = "";
+    const got = await runAgent({ request: q, skill: "operate", ...pre, complete: async (o) => { seen = o.messages[1].content; return { text: '{"reply":"表上沒有一張比豐祿人生便宜 [P485]","not_found":false}', toolCalls: [], usage: { in: 1, out: 1 }, provider: "fake", model: "m" }; } });
+    check("小助手：問費用的分析題，先把比較表和標準化費用試算都算好給模型", got.steps.map((x) => x.tool).join() === "compare_table,fee_cost" && /riy_pct/.test(seen) && !prepareOperate("解釋年金化年齡", { tab: "ins", ids: ["P485", "P540"], ask: true }).prefetch.some((x) => x.tool === "fee_cost"));
   }
   {   // 條件寫在條款裡（宣告利率保底）：search_clauses 搜過的也算篩過；公司寫名稱也收（2026-12-15 正式網站只開了 2 張，還混進沒寫保底的 P763）
     const s0 = { name: "search_clauses", args: { terms: ["宣告利率", "不得低於|不低於"], match: "all", companies: ["新光人壽"] } };

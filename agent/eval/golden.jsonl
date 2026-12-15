@@ -99,3 +99,4 @@
 {"id":"O48","task":"operate","subset":"題庫外","q":"解釋年化金年齡","page":{"tab":"ins","ids":["P485","P540","P663","P574"],"ask":true},"expect":[],"reply":"年金.*80"}
 {"id":"O49","task":"operate","subset":"題庫外","q":"哪張解約費用最低？","page":{"tab":"ins","ids":["P485","P540","P663","P574"],"ask":true},"expect":[],"reply":"月享贏"}
 {"id":"O50","task":"operate","subset":"題庫外","q":"保單維護費是什麼？","page":{"tab":"ins","ids":["P485","P540","P663","P574"],"ask":true},"expect":[],"reply":"臻鑽盈盈"}
+{"id":"O51","task":"operate","subset":"題庫外","q":"費用比我們低的那幾張，它們是怎麼做到的？是真的便宜，還是錢從別的地方收回來？","page":{"tab":"ins","ids":["P485","P540","P663","P574"],"ask":true},"expect":[],"reply":"月享贏"}

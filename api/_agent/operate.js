@@ -4,7 +4,7 @@
  *   問某段時間新出的（今年新出的、去年新上市的，F66）：ctx.launch：{ ok:Set 用上市年月篩過的編號, named:Set 使用者點名的商品 }；
  *   list_candidates、find_products 帶 launched_from／launched_to 篩了就記進 ok，開比較表只能放 ok 或 named 裡的（2026-12-15：原本只靠 skill 提示）。
  *   使用者正在看的畫面（page，F66）：{ tab:"ins"|"funds"|"dev", ids:[表上的商品], base?:商品開發草稿的起點, ask?:問問題 }。
- *   pageNote(page) 寫成一段「畫面」說明接在問題後面（「這張表」「表上」指的是哪幾張）；ask 時先跑一次 compare_table（prefetch），模型一輪就能回答。 */
+ *   pageNote(page) 寫成一段「畫面」說明接在問題後面（「這張表」「表上」指的是哪幾張）；ask 時先跑一次 compare_table（prefetch），問費用再加 fee_cost，模型一輪就能回答。 */
 import "../../js/compare-core.js";
 import { site } from "./data.js";
 
@@ -14,7 +14,7 @@ export const LAUNCH_WORDS = /(今年|去年|前年|明年|上半年|下半年|\d
 const coreOf = (n) => String(n || "").replace(/^(法商)?.{2,6}人壽/, "").replace(/^(外幣計價|新臺幣計價|美元|外幣)+/, "").split(/外幣|美元|澳幣|新臺幣|台幣|變額|萬能|利率變動|分紅|不分紅|年金|終身|壽險|保險|定期|[(（－–-]/)[0];
 /** 句子裡點名的商品編號 */
 export const namedIn = (request) => new Set(site().products.filter((p) => { const c = coreOf(p.name); return c.length >= 3 && String(request || "").includes(c); }).map((p) => p.id));
-const ID = /^P\d{2,5}$/;
+const ID = /^P\d{2,5}$/, FEE_Q = /費|便宜|貴|成本|划算|收回|吃掉|扣/;
 /** 前端送來的畫面資訊：只收認得的商品編號（最多 10 張），其他丟掉 */
 export function cleanPage(page) {
   if (!page || typeof page !== "object") return null;
@@ -38,7 +38,10 @@ export const prepareOperate = (request, page) => {
   if (Object.keys(ctx).length) out.ctx = ctx;
   if (pg) {
     out.request = String(request || "") + pageNote(pg);
-    if (pg.ask && pg.tab !== "dev" && pg.ids.length >= 2) { out.prefetch = [{ tool: "compare_table", args: { ids: pg.ids } }]; out.prefetchNote = "這是使用者眼前這張比較表；表上有答案就直接回答，表上沒有（名詞定義、條款細節）再查條款"; }
+    if (pg.ask && pg.tab !== "dev" && pg.ids.length >= 2) {
+      out.prefetch = [{ tool: "compare_table", args: { ids: pg.ids } }, ...(FEE_Q.test(request) ? [{ tool: "fee_cost", args: { ids: pg.ids } }] : [])];   // 問費用：連標準化費用試算一起算好（非投資型沒有結果，會略過）
+      out.prefetchNote = "這是使用者眼前這張比較表（問費用時還有標準化費用試算）；夠回答就直接回答，不夠（名詞定義、條款細節、投資標的內含費用）再查";
+    }
   }
   return out;
 };

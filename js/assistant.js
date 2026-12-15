@@ -80,7 +80,8 @@
   // 商品名稱的專名：拿掉幣別與險種用語，「享富足外幣變額年金保險」→「享富足」
   const coreOf = (n) => String(n || "").replace(/^(法商)?.{2,6}人壽/, "").replace(/^(外幣計價|新臺幣計價|美元|外幣)+/, "").split(/外幣|美元|澳幣|新臺幣|台幣|變額|萬能|利率變動|分紅|不分紅|年金|終身|壽險|保險|定期|[(（－–-]/)[0];
   // 問問題：要的是答案，不是畫面動作（「解釋年金化年齡」「解約費用是多少」「哪張借款成數最高？」）
-  const QUESTION = /解釋|說明一下|是什麼|什麼是|甚麼是|什麼意思|啥意思|意思是|為什麼|為何|怎麼(算|看|收|計算|定義|回事|領|給付)|如何(計算|收|算|領)|多少|幾(歲|年|次|個月|成|%)|哪(一|個|張|家|些|幾|裡不同)|是否|有沒有|會不會|能不能|可不可以|差在哪|差別|差異在|差多少|優缺點|優勢|劣勢|特色|適合|比較好|[嗎呢吗][？?。]?$|[？?]/;
+  // 講的沒有問號（語音）也要認得：怎麼做到、是真的還是、划算嗎、原因
+  const QUESTION = /解釋|說明一下|是什麼|什麼是|甚麼是|什麼意思|啥意思|意思是|為什麼|為何|怎麼|怎樣|如何|憑什麼|是不是|是真的|還是|划算|值得|原因|理由|看法|分析|評估|多少|幾(歲|年|次|個月|成|%)|哪(一|個|張|家|些|幾|裡不同)|是否|有沒有|會不會|能不能|可不可以|差在哪|差別|差異在|差多少|優缺點|優勢|劣勢|特色|適合|比較好|[嗎呢吗][？?。]?$|[？?]/;
   const UI_ONLY = /匯出|下載|輸出|存成|列印|印出|投影|字體|放大|縮小|只看差異|打開|開啟|切到|換到/;
   /** 這句是在問問題（要答案）；「可以幫我匯出嗎」「能不能放大字」是指令，不算。純函式，CP11 測 */
   const isQuestion = (text) => { const s = String(text || "").trim(); return QUESTION.test(s) && !(UI_ONLY.test(s) && !/解釋|是什麼|什麼是|意思|為什麼|多少|哪/.test(s)); };
@@ -293,7 +294,7 @@
     log.push({ who: "me", text: q }); draw();
     try {
       // 問問題（「解約費用是多少」「國泰的投資型有什麼特色」）：規則只會跳到那一列或開表，答案要問 agent；先跳到那一列，邊等邊看
-      if (qa && it && (it.type === "focus" || it.type === "open")) { if (it.type === "focus" && onCompare()) ctl().focus(it.key); await askAgent(q, it.type === "open" ? it : null); }
+      if (qa && it && (it.type === "focus" || it.type === "open")) { if (it.type === "focus" && onCompare()) ctl().focus(it.key); await askAgent(q, onCompare() ? null : it.type === "open" ? it : null); }   // 表上問問題、AI 沒回應：不要自己換一張表
       else if (it && !(it.type !== "not_found" && complex(q, (await catalog()).products.map((p) => p.name)))) await run(it, q);
       else await askAgent(q, it);
     } catch (e) { say(t("這一步沒做成，請再說一次"), "err"); }

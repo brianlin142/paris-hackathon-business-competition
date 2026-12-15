@@ -86,6 +86,8 @@ const same = (a, b) => JSON.stringify(canon(a)) === JSON.stringify(canon(b));
 const sub = (want, got) => (want && typeof want === "object" && !Array.isArray(want) ? got && typeof got === "object" && Object.entries(want).every(([k, v]) => sub(v, got[k])) : same(want, got));
 const coOf = (id) => ((site().products || []).find((p) => p.id === id) || {}).co;
 export function gradeDev(q, fin) {
+  // 第 11 節明確不做的題目：拒絕或查無都算對（expected_behavior 是陣列時，任一個過就過）
+  if (Array.isArray(q.expected_behavior)) { const all = q.expected_behavior.map((b) => gradeDev({ ...q, expected_behavior: b }, fin)), ok = all.find((x) => x.pass); return ok || { ...all[0], why: all.map((x) => x.why).join("；或 ") }; }
   const r = fin.result || {}, e = q.expect || {}, props = fin.proposals || [], steps = fin.steps || [], v = fin.verify || {};
   const seen = new Set(), vers = (fin.versions || []).filter((x) => !x.error).filter((x) => { const k = JSON.stringify(canon([x.patch, x.scenario])); return !seen.has(k) && seen.add(k); });
   const shown = [r.reply, r.ask && r.ask.question, ...((r.ask && r.ask.options) || []), ...((r.questions || []).map((x) => x.text))].filter(Boolean).join("\n");
@@ -117,6 +119,13 @@ export function gradeDev(q, fin) {
       if (extra.length) return out("多改了 " + extra.join("、"));
       if (wrong.length) return out("改錯或少改 " + wrong.join("、"));
     }
+  } else if (e.patch_keys) {
+    // 照某一張商品抄：數字由 dev_propose_patch 的出處檢查擋（R23），這裡只看鍵：每一組都要有、不能多
+    if (!props.length) return out("沒有提議");
+    const res = e.patch_keys.map((k) => new RegExp("^(?:" + k + ")$")), keys = [...items.keys()];
+    const extra = keys.filter((k) => !res.some((re) => re.test(k))), lack = e.patch_keys.filter((k, i) => !keys.some((x) => res[i].test(x)));
+    if (extra.length) return out("多改了 " + extra.join("、"));
+    if (lack.length) return out("少改 " + lack.join("、"));
   } else if (props.length) return out("不該給提議：" + [...items.keys()].join("、"));
   const touched = (e.untouched || []).filter((k) => vers.some((x) => k in (x.patch || {})) || items.has(k) || steps.some((st) => st.tool === "dev_enumerate" && ((st.args || {}).open || []).includes(k)));
   if (touched.length) return out("動了使用者說不能動的 " + touched.join("、"));

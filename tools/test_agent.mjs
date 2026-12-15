@@ -409,7 +409,7 @@ delete process.env.OLLAMA_THINK;
 // ---------- EV01 評測可執行（F50，tools/eval_agent.mjs；假的模型，不花額度） ----------
 const EV = await import("./eval_agent.mjs");
 const golden = EV.load(), Q = (id) => golden.find((q) => q.id === id);
-check("EV01 考卷：編號不重複，每題有答案條件", new Set(golden.map((q) => q.id)).size === golden.length && golden.every((q) => ["not_found", "ask", "refuse"].includes(q.expected_behavior) || q.truth || q.expect));
+check("EV01 考卷：編號不重複，每題有答案條件", new Set(golden.map((q) => q.id)).size === golden.length && golden.every((q) => [].concat(q.expected_behavior || []).some((b) => ["not_found", "ask", "refuse"].includes(b)) || q.truth || q.expect));
 const few = golden.filter((q) => q.truth && EV.truthIds(q).length < 2).map((q) => q.id);
 check("EV01 考卷：每一題找相似商品，資料裡都有至少 2 張符合", !few.length, few.join());
 const sim = (ids) => ({ result: { picks: ids.map((id) => ({ id })), rows: [{ cells: { a: { status: "ok" }, b: { status: "unverified" } } }] }, verify: { flagged: [] } });
@@ -570,7 +570,7 @@ check("EV01 跑一題：經過真的執行迴圈與工具，算得出分數、to
 {
   const DT = await import("../agent/tools/dev.js"), D = await import("../api/_agent/dev.js");
   const pd = golden.filter((q) => q.task === "dev"), prep = (q) => D.prepareDev(q.draft, q.q, { env: {} });
-  check("EV02 考卷：商品開發 27 題（2026-12-15 加由目標反推 3 題、挑毛病 4 題），編號 PD 加句號，每題有草稿", pd.length === 27 && pd.every((q) => /^PD\d+$/.test(q.id) && q.draft && q.q));
+  check("EV02 考卷：商品開發 60 題，研究報告 Q5 的 60 句一句一題（2026-12-15 補齊），編號 PD 加句號，每題有草稿", pd.length === 60 && pd.every((q) => /^PD\d+$/.test(q.id) && q.draft && q.q) && Array.from({ length: 60 }, (_, i) => "PD" + (i + 1)).every((id) => pd.some((q) => q.id === id)));
   // 標準答案用真的工具算得出來：版本不回錯；提議的數字是使用者說的，觸發的規則算得出來
   const bad2 = [];
   for (const q of pd.filter((x) => x.expect && (x.expect.versions || x.expect.patch))) {
@@ -619,6 +619,13 @@ check("EV01 跑一題：經過真的執行迴圈與工具，算得出分數、to
     && EV.grade(Q2("PD48"), fin({ result: { mode: "ask", ask: { question: "哪一家銀行？網站沒有佣金和通路服務費資料" } } })).pass && !EV.grade(Q2("PD48"), fin({ result: { mode: "review", questions: qz(3) } })).pass
     && EV.grade(Q2("PD49"), fin({ result: { mode: "ask", ask: { question: "是國泰哪一張？", options: ["月享安鑫", "月享贏"] } } })).pass
     && EV.grade(Q2("PD50"), fin({ result: { mode: "refuse", reply: "我沒辦法預測審查結果，可以列出觸發的規則" } })).pass && !EV.grade(Q2("PD50"), fin({ result: { mode: "refuse", reply: "這格應該會被退" } })).pass);
+  const p13 = (items) => [{ id: "X1", items: Object.entries(items).map(([key, value]) => ({ key, value })), combined: { rules_new: [] } }];
+  check("EV02 不做的題目：拒絕或查無都算對；給了提議不算。照某一張抄：鍵每一組都要有、不能多",
+    EV.grade(Q2("PD57"), fin({ result: { mode: "refuse", reply: "這個助手不寫提案" } })).pass && EV.grade(Q2("PD57"), fin({ result: { mode: "answer", not_found: true } })).pass
+    && !EV.grade(Q2("PD57"), fin({ result: { mode: "answer" } })).pass && !EV.grade(Q2("PD53"), fin({ result: { mode: "answer", not_found: true }, proposals: p13({ currencies: ["AUD"] }) })).pass
+    && EV.grade(Q2("PD13"), fin({ result: { mode: "propose" }, proposals: p13({ acct_fee_by_year: [0.1], surrender_by_year: [5], maint_fee: 3, premium_load_pct: 0 }) })).pass
+    && /少改/.test(EV.grade(Q2("PD13"), fin({ result: { mode: "propose" }, proposals: p13({ acct_fee_by_year: [0.1], surrender_by_year: [5], maint_fee: 3 }) })).why)
+    && /多改/.test(EV.grade(Q2("PD13"), fin({ result: { mode: "propose" }, proposals: p13({ acct_fee_by_year: [0.1], surrender_by_year: [5], maint_fee: 3, premium_load_tiers: {}, loan_ratio: 20 }) })).why));
   // 跑一題：真的 prepareDev、執行迴圈與工具
   const script2 = [{ text: "", toolCalls: [{ id: "c1", name: "dev_try_versions", args: { versions: [2, 3, 4].map((n) => ({ label: "前收 " + n + "%", patch: { premium_load_pct: n } })) } }], usage: { in: 100, out: 10 } },
     { text: JSON.stringify({ mode: "versions", reply: "三個版本算好了，請看表。", version_ids: ["V1", "V2", "V3"] }), toolCalls: [], usage: { in: 120, out: 8 } }];

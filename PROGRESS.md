@@ -122,6 +122,15 @@
   - **要 Brian 做**：`node --env-file=.env tools/host_pdfs.mjs` 上傳 10 份（台壽 P788–P791 條款、富邦 P578、P586、P784–P787 說明書）；上傳前網站開這幾份 PDF 會向保險公司抓。上傳後把 `tools/test_compare.mjs` CP19 的 `PENDING` 拿掉。
   - P688、P707、P792、P794–P796 的「保險商品成本分析」是 Word 檔，本機沒有 LibreOffice 轉不了 PDF（安裝被權限擋下）；比值照觀測站網頁的值，點格子開觀測站分頁、沒有標亮。轉好後用 `fetch_insinfo.py --publish-costs --converted` 放進來、重跑 `extract_fields.mjs`，再拿掉 CP28 的 `WORD_COST`。
 
+### 2026-12-15 規格定位規則 R53：第 1 年扣完費用後的可投資金額（F106，P2-3）
+- 第二階段開始（使用者要求接著做）；步驟寫在 `docs/plan-商品開發AI-agent.md`「第二階段」。
+- R53：用最低保費（沒填用試算保費）算第 1 年扣除額＝保費費用（目標保費型用第 1 年的目標保費費用率）＋12 個月保單維護費＋12 個月帳戶管理費；扣除額 ≥ 保費就觸發。`detail` 只放扣除額占保費 %。`verified:false`、`source_level:"自訂"`，所以只是提醒。
+- 測試：position 75（T48、T49）。
+- 整合時的判斷：
+  - 帳戶管理費是按帳戶價值逐月收，這裡用「保費扣掉保費費用」×每月費率×12 估，比逐月扣少一點的實際值略高，寧可多提醒。
+  - R53 是自訂檢查，沒有條文連結；「每條都有連結」的測試改成自訂檢查可以沒有連結。
+  - R54 的訊息之前漏了英文，跟 R53 一起補。
+
 ### 2026-12-15 商品開發 AI 助手：考卷 20 題、`gradeDev()`、複賽影片腳本（F95–F102，P1-7）
 - `agent/eval/golden.jsonl` 加 PD 題 20 題（變更文件 9.2 節的句號）；`tools/eval_agent.mjs` 加 `gradeDev()`，`--task dev`，`summary()` 多 `dev` 一組（編造數字、禁語、模板句、該問沒問）。
 - `docs/demo-商品開發AI-agent.md`：複賽影片只錄一條路（試版本 → 逐項勾選確認 → AI 標記 → 上一步），起點 P402。

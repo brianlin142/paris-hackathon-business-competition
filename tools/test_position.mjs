@@ -176,6 +176,21 @@ T("T44 R47「第一張外幣保單」看本公司全部人身保險商品，不�
   assert.equal(r47([{ line: "par", currencies: ["USD"] }]).result, "not_triggered", "分紅保單已經有美元：不是第一張"); assert.ok(r47([]).message.includes("第二點第（四）目"));
   assert.ok(M.own_all.length > 0 && M.own_all.some((p) => p.line !== "inv"), "市場帶本公司各險種的商品");
 });
+T("T48 R53：第 1 年扣掉保費費用、維護費、帳管後沒有剩下就觸發；用最低保費算", () => {
+  const base = P.applyPatch(P.blankDraft("VA"), { premium_load_pct: 5, acct_fee_by_year: ten(), surrender_by_year: ten(), maint_fee: 200, min_premium: 3000 }), r53 = (d, sc = { premium: 1500000, currency: "TWD" }) => rule(d, sc, "R53");
+  let r = r53(base); assert.equal(r.result, "not_triggered", "150 + 2,400 < 3,000"); assert.deepEqual(r.detail, { first_year_deduction_pct: 85 });
+  r = r53(P.applyPatch(base, { maint_fee: 250 })); assert.equal(r.result, "triggered", "150 + 3,000 ≥ 3,000"); assert.equal(r.detail.first_year_deduction_pct, 105);
+  r = r53(P.applyPatch(base, { acct_fee_by_year: [1, 0, 0, 0, 0, 0, 0, 0, 0, 0] })); assert.equal(r.detail.first_year_deduction_pct, +((150 + 2850 * 0.12 + 2400) / 3000 * 100).toFixed(2), "帳管每月 1% 用扣完保費費用的金額估");
+  assert.equal(r53(P.applyPatch(base, { rules: { target_load_by_year: [100, 10, 10, 10, 10] } })).result, "triggered", "目標保費型用第 1 年的目標保費費用率");
+  assert.deepEqual(Object.keys(r.detail), ["first_year_deduction_pct"], "不放逐年帳戶價值");
+});
+T("T49 R53：沒填最低保費用試算保費；缺費用說缺什麼；自訂檢查只當提醒", () => {
+  const d = P.applyPatch(P.blankDraft("VA"), { premium_load_pct: 5, acct_fee_by_year: ten(), surrender_by_year: ten(), maint_fee: 200 });
+  assert.equal(rule(d, { premium: 1500000, currency: "TWD" }, "R53").result, "not_triggered"); assert.equal(rule(d, { premium: 2000, currency: "TWD" }, "R53").result, "triggered", "試算保費 2,000：100 + 2,400 ≥ 2,000");
+  assert.deepEqual(rule(P.applyPatch(P.blankDraft("VA"), { premium_load_pct: 5 }), { premium: 3000, currency: "TWD" }, "R53").need, ["帳戶管理費", "保單維護費"]);
+  assert.deepEqual(rule(P.blankDraft("VUL"), {}, "R53").need, ["最低保費"]);
+  const x = rule(d, { premium: 2000, currency: "TWD" }, "R53"); assert.equal(x.mode, "remind"); assert.equal(x.verified, false); assert.equal(x.source_level, "自訂");
+});
 T("T22 只賣財管客戶：不檢查最低比率，改提醒", () => { const d = P.applyPatch(vul, { rules: { wm_only: true } }); assert.equal(rule(d, ratioSc, "R1"), undefined); assert.equal(rule(d, ratioSc, "R2").result, "triggered"); });
 T("空白草稿：沒填幣別時照保費的幣別算，只說缺哪些費用；填好就算得出來", () => {
   for (const currency of ["TWD", "USD"]) {
@@ -185,7 +200,7 @@ T("空白草稿：沒填幣別時照保費的幣別算，只說缺哪些費用�
 });
 T("T23 規則不下結論", () => { for (const type of ["VA", "VUL", "VL"]) assert.ok(!/符合|合規|違法|違規/.test(JSON.stringify(PR.check(P.blankDraft(type), SC, {})))); assert.ok(!/符合|合規|違法|違規/.test(JSON.stringify(PR.RULES))); });
 T("T24 條文沒核對的只當提醒", () => { for (const r of PR.check(vul, ratioSc, {}).results) assert.equal(r.mode, r.verified ? "auto" : "remind"); assert.equal(rule(vul, ratioSc, "R1").mode, "remind"); });
-T("研究報告的 52 條都在（加上 2026-12-15 的 R54），每條只出現一次，都有條號和連結", () => { const all = [...PR.RULES, ...PR.REMINDERS].filter((x) => /^R\d/.test(x.id)); assert.deepEqual(all.map((x) => +x.id.slice(1)).sort((a, b) => a - b), Array.from({ length: 52 }, (_, i) => i + 1).concat([54])); for (const x of all) assert.ok(x.article && /^https:/.test(x.url), x.id); });
+T("研究報告的 52 條都在（加上 2026-12-15 的 R53、R54），每條只出現一次，都有條號和連結（R53 是自訂檢查，沒有條文連結）", () => { const all = [...PR.RULES, ...PR.REMINDERS].filter((x) => /^R\d/.test(x.id)); assert.deepEqual(all.map((x) => +x.id.slice(1)).sort((a, b) => a - b), Array.from({ length: 52 }, (_, i) => i + 1).concat([53, 54])); for (const x of all) assert.ok(x.article && (/^https:/.test(x.url) || (x.source_level === "自訂" && x.url === null)), x.id); });
 T("目標保費各年費用率剛好在上限不觸發，超過一點就觸發", () => { const at = (l) => rule(P.applyPatch(vul, { rules: { target_load_by_year: l } }), {}, "R22").result; assert.equal(at([60, 35, 25, 15, 15]), "not_triggered"); assert.equal(at([61, 35, 24, 15, 15]), "triggered"); assert.equal(at([60, 35, 25, 15, 16]), "triggered"); assert.equal(at([40, 30, 20, 10]), "triggered"); });
 T("新增的規則：填了就判斷，沒填說缺什麼", () => {
   const va = P.blankDraft("VA"), hit = (d, id) => rule(d, {}, id).result, put = (d, rules) => P.applyPatch(d, { rules });

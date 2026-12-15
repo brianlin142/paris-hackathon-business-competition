@@ -1,4 +1,4 @@
-/* js/position-rules.js — 規格定位的法規檢核（F90）。規則是研究報告「規格定位後端重做研究」Q4 規則表的 52 條，編號 R1–R52 跟表上的列號一樣（2026-12-15 加 R54，見商品開發 AI agent 研究報告 Q9；R53 留給 F106）；怎麼判斷見 docs/changes/spec-規格定位後端重做.md 第 8 節。RULES 是程式能判斷的，REMINDERS 是只能提醒人去看的。
+/* js/position-rules.js — 規格定位的法規檢核（F90）。規則是研究報告「規格定位後端重做研究」Q4 規則表的 52 條，編號 R1–R52 跟表上的列號一樣（2026-12-15 加 R53：F106 第 1 年可投資金額；R54：見商品開發 AI agent 研究報告 Q9）；怎麼判斷見 docs/changes/spec-規格定位後端重做.md 第 8 節。RULES 是程式能判斷的，REMINDERS 是只能提醒人去看的。
  * 只回答「觸發／未觸發／缺資料」＋條號＋連結，不下「合不合法」的結論。verified:false（條文還沒人工核對）的規則一律當提醒（mode:"remind"）。
  *
  *   check(草稿, scenario, { own: 法巴的系列 }) → { results:[{ id, article, result, mode, message, need 缺的資料名稱, ask 可以填的鍵（INPUTS 或 scenario 的 age、sum_insured）, url … }], reminders:[…] }
@@ -41,6 +41,15 @@
   function loadPct(x) {
     const l = x.fees.load, c = x.draft.cells.front_load_max; if (!l) return root.PositionCore.known(c) && c.state === "none" ? 0 : null;
     const t = l.tiers[x.sc.currency] || l.tiers["*"] || Object.values(l.tiers)[0]; return t ? root.PositionCore.tierAt(t, x.sc.premium || 0) : null;
+  }
+  /** R53：第 1 年扣除額（保費費用＋12 個月保單維護費＋12 個月帳戶管理費）有沒有吃掉整筆保費。帳戶管理費用扣完保費費用的金額估，偏高不偏低 */
+  function firstYear(x) {
+    const PC = root.PositionCore, cur = x.sc.currency || "TWD", m = x.v("min_premium"), min = m && typeof m === "object" ? m[cur] ?? m["*"] : m, P = min > 0 ? min : x.sc.premium;
+    if (!(P > 0)) return ["最低保費"];
+    const f = PC.feeInput(x.fees, [0], P, cur, null), tl = x.r.target_load_by_year, names = { premium_load_tiers: "保費費用率", acct_fee_by_year: "帳戶管理費", maint_fee: "保單維護費" };
+    const lack = (f.missing || []).filter((k) => !(k === "premium_load_tiers" && tl)); if (lack.length) return lack.map((k) => names[k] || k);
+    const i = f.input || {}, loadP = tl ? tl[0] : i.load_pct, load = P * (loadP || 0) / 100, acct = (P - load) * ((i.acct_by_year || [])[0] || 0) / 100 * 12, maint = ((i.fixed_by_year || [])[0] || 0) * 12, d = load + acct + maint;
+    x.detail = { first_year_deduction_pct: +(d / P * 100).toFixed(2) }; return d >= P;
   }
 
   const RULES = [
@@ -100,6 +109,8 @@
     { id: "R43", article: "保險業辦理外匯業務管理辦法第十三條", applies_to: ALL, url: MOJ("G0450013"), source_level: "摘", verified: false, message: "外幣保單用新臺幣收付（外幣年金轉新臺幣即期年金除外）。", when: (x) => x.foreign !== false, test: (x) => (x.foreign == null ? ["計價幣別"] : x.r.va_twd_annuity_exception === true ? false : x.r.twd_payment_any ?? ask(x, "twd_payment_any")) },   // 2026-12-15 改：不再跟 R40 共用 twd_fx_exchange
     { id: "R44", article: "投資型保險專設帳簿保管機構及投資標的應注意事項第七點第五款", applies_to: ALL, url: BOOKS, source_level: "會", verified: false, message: "可以投資 TLAC 債券。", test: (x) => x.r.invests_tlac ?? ask(x, "invests_tlac") },
     { id: "R45", article: "投資型保險專設帳簿保管機構及投資標的應注意事項第八之二點第一款", applies_to: ALL, url: BOOKS, source_level: "會", verified: false, message: "類全委帳戶投資非投資等級債占六成以上的基金，金額占比超過 10%。", when: (x) => x.r.has_managed_account !== false, test: (x) => (x.r.managed_hy60_fund_pct > 10 ? true : ask(x, "has_managed_account", "managed_hy60_fund_pct")) },   // 2026-12-15 改：看基金的金額占比；門檻 10% 沿用舊訊息，條文要人工核對
+    { id: "R53", article: "本網站自訂檢查（依 2022-09-26 保險局裁罰案：保費扣除相關費用後即無剩餘金額可供投資）", applies_to: ALL, url: null, source_level: "自訂", verified: false, message: "第 1 年扣掉保費費用、保單維護費與帳戶管理費之後，沒有剩下可以投資的金額。用最低保費算，草稿沒填最低保費時用試算保費。",
+      test: (x) => firstYear(x) },   // F106（2026-12-15）：detail 只放扣除額占保費的 %，不放逐年帳戶價值
     { id: "R54", article: "投資型保險專設帳簿保管機構及投資標的應注意事項第八之二點", applies_to: ALL, url: BOOKS, source_level: "會", verified: false, message: "沒有類全委帳戶，卻連結非投資等級債或新興市場債基金。", when: (x) => x.r.has_managed_account === false, test: (x) => x.r.links_hy_em_funds ?? ask(x, "links_hy_em_funds") },
   ];
   RULES.sort((a, b) => a.id.slice(1) - b.id.slice(1));

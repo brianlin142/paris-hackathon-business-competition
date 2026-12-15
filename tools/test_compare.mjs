@@ -1085,5 +1085,12 @@ else {
   check("CP38 網站裡放的 PDF 都在（data/site-pdf/）", Object.entries(site).filter(([k]) => k !== "_說明").every(([, f]) => existsSync(resolve(ROOT, f))) && site["P635|prospectus"] && site["P640|prospectus"]);
 }
 
+// ---------- CP39 小助手可以切大小視窗（F122） ----------
+{
+  const ajs = readFileSync(resolve(ROOT, "js/assistant.js"), "utf8"), html = readFileSync(resolve(ROOT, "index.html"), "utf8"), en = readFileSync(resolve(ROOT, "js/i18n-en.js"), "utf8");
+  check("CP39 標題列有切換大小的按鈕，按了切 .big、記在 radar-asst-size-v1，打開時照上次的大小", /id="asstSz"/.test(ajs) && /const SIZE_KEY = "radar-asst-size-v1"/.test(ajs) && /box\.classList\.toggle\("big", big\)/.test(ajs) && /asstSz"\)\.onclick = \(\) => setSize\(!big\)/.test(ajs) && /setSize\(big\);/.test(ajs));
+  check("CP39 大視窗的樣式：寬 760、高度貼齊畫面；窄螢幕佔滿；英文介面有按鈕名稱", /\.asst\.big \{ width: min\(760px/.test(html) && /\.asst\.big \{ width: calc\(100vw - 32px\)/.test(html) && /"放大視窗": "Larger window", "縮小視窗": "Smaller window"/.test(en));
+}
+
 console.log(`\n${pass} 通過，${bad} 失敗`);
 process.exit(bad ? 1 : 0);

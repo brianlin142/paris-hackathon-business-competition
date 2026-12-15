@@ -173,18 +173,32 @@
     spark: `<svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><path d="M11 2.5l1.9 5.1 5.1 1.9-5.1 1.9L11 16.5l-1.9-5.1L4 9.5l5.1-1.9z" fill="currentColor"/><path d="M17.5 14.5l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z" fill="currentColor" opacity=".7"/></svg>`,
     mic: `<svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><rect x="6.5" y="2" width="5" height="9" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M4 8.5a5 5 0 0 0 10 0M9 13.5V16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>`,
     send: `<svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M3 9h11M10 4.5 14.5 9 10 13.5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
+    big: `<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M9.5 2.5h4v4M13.5 2.5 9 7M6.5 13.5h-4v-4M2.5 13.5 7 9" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
+    small: `<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M13.5 6.5h-4v-4M9.5 6.5 14 2M2.5 9.5h4v4M6.5 9.5 2 14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
     x: `<svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M3.5 3.5l7 7M10.5 3.5l-7 7" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>`,
     ok: `<svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M3 7.2 5.8 10 11 4.4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
   };
   const log = [];   // [{ who: "me"|"bot", text, kind?: "act"|"none"|"err", chips? }]
   let box = null, busy = null;
+  // 視窗大小（F122）：小＝右下角的小對話框，大＝佔滿右半邊、高度貼齊畫面；記在瀏覽器（radar-asst-size-v1）
+  const SIZE_KEY = "radar-asst-size-v1";
+  let big = false;
+  try { big = localStorage.getItem(SIZE_KEY) === "big"; } catch (e) { /* 無痕模式等情況 */ }
+  function setSize(on) {
+    big = !!on;
+    try { localStorage.setItem(SIZE_KEY, big ? "big" : "small"); } catch (e) { /* 忽略 */ }
+    if (!box) return;
+    box.classList.toggle("big", big);
+    const b = doc.getElementById("asstSz"), label = t(big ? "縮小視窗" : "放大視窗");
+    b.innerHTML = big ? ICON.small : ICON.big; b.setAttribute("aria-label", label); b.title = label; b.setAttribute("aria-pressed", String(big));
+  }
   const Speech = root.SpeechRecognition || root.webkitSpeechRecognition;
 
   function mount() {
     if (doc.getElementById("asstFab")) return;
     (doc.getElementById("app") || doc.body).insertAdjacentHTML("beforeend", `<button type="button" class="asst-fab" id="asstFab" aria-label="${t("小助手")}（⌘K）" title="${t("小助手")}（⌘K）">${ICON.spark}</button>
       <section class="asst" id="asst" role="dialog" aria-label="${t("小助手")}" hidden>
-        <header class="asst-h"><span class="asst-ic">${ICON.spark}</span><b>${t("小助手")}</b><button type="button" class="asst-x" id="asstX" aria-label="${t("關閉")}">${ICON.x}</button></header>
+        <header class="asst-h"><span class="asst-ic">${ICON.spark}</span><b>${t("小助手")}</b><button type="button" class="asst-x" id="asstSz"></button><button type="button" class="asst-x" id="asstX" aria-label="${t("關閉")}">${ICON.x}</button></header>
         <div class="asst-log" id="asstLog" aria-live="polite"></div>
         <form class="asst-f" id="asstF" autocomplete="off">
           <input id="asstIn" type="text" placeholder="${t("AI 可能會出錯，請查核重要資訊。")}" aria-label="${t("指令")}">
@@ -195,6 +209,8 @@
     box = doc.getElementById("asst");
     doc.getElementById("asstFab").onclick = () => open();
     doc.getElementById("asstX").onclick = () => close();
+    doc.getElementById("asstSz").onclick = () => setSize(!big);
+    setSize(big);
     doc.getElementById("asstF").onsubmit = (e) => { e.preventDefault(); stopRec(); const i = doc.getElementById("asstIn"); const q = i.value.trim(); if (q) { i.value = ""; ask(q); } };
     doc.getElementById("asstIn").oninput = stopRec;   // 邊講邊改字：停止錄音，免得打的字被蓋掉
     const mic = doc.getElementById("asstMic"); if (mic) mic.onclick = () => listen(mic);
@@ -458,6 +474,6 @@
 
   const PAGE_NAME = { home: "首頁", intel: "新聞動態", regs: "法規動態", market: "市場數據", products: "商品資料庫", companies: "競爭公司", collab: "團隊協作", library: "檔案", assistant: "AI 研究助理", chartlab: "AI 製圖助手" };
 
-  R.assistant = { open, close, toggle, ask, parse };
+  R.assistant = { open, close, toggle, ask, parse, setSize };
   if (doc.readyState === "loading") doc.addEventListener("DOMContentLoaded", mount); else mount();
 })(typeof window !== "undefined" ? window : globalThis);

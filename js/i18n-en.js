@@ -1205,7 +1205,7 @@ Object.assign(window.I18N_EN, {
   "類型": "Type", "資產類別": "Asset class", "投資區域": "Region", "風險等級": "Risk level", "費用與退佣": "Fees & rebates",
   "費用率（年）": "Expense ratio (annual)", "退佣（給保險公司）": "Rebate (to insurer)", "績效": "Performance", "近 1 年報酬": "1-year return",
   "近 3 年年化報酬": "3-year annualized return", "機制": "Features", "停利機制": "Take-profit",
-  "小助手": "Assistant", "想比什麼？": "What should we compare?", "AI 可能會出錯，請查核重要資訊。": "AI can make mistakes. Please check important information.", "指令": "Command", "用講的": "Speak", "送出": "Send", "關閉": "Close",
+  "小助手": "Assistant", "想比什麼？": "What should we compare?", "AI 可能會出錯，請查核重要資訊。": "AI can make mistakes. Please check important information.", "指令": "Command", "用講的": "Speak", "送出": "Send", "關閉": "Close", "放大視窗": "Larger window", "縮小視窗": "Smaller window",
   "麥克風沒有權限": "Microphone access was denied", "這個瀏覽器不能用語音": "Voice input isn't available in this browser", "這一步沒做成，請再說一次": "That didn't work. Please try again.", "資料庫沒有這項資料": "That isn't in the database", "AI 沒有回應，先照字面做了一部分": "The AI didn't respond, so I did the part I could",
   "字體已調成{n}": "Text size set to {n}", "已打開「{n}」": "Opened {n}", "已打開投資標的比較": "Opened the investment comparison", "已結束投影": "Presentation ended",
   "已切到只看差異": "Showing differences only", "已顯示全部欄位": "Showing all fields", "已開啟列印（PDF）": "Print dialog opened (PDF)", "已匯出 Excel": "Exported to Excel", "已開啟 Excel 預覽": "Excel preview opened", "已開啟 Excel 預覽（{n} 個欄位）": "Excel preview opened ({n} fields)", "已開啟列印（PDF，{n} 個欄位）": "Print dialog opened (PDF, {n} fields)", "預覽": "Preview",

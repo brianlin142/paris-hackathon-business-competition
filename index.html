@@ -1577,6 +1577,9 @@ html.projecting .cx-tag { font-size: 18px; }
 .asst-fab:focus-visible { outline: 3px solid color-mix(in srgb, var(--accent) 45%, transparent); outline-offset: 3px; }
 .asst { position: fixed; right: 24px; bottom: 24px; z-index: 61; width: min(400px, calc(100vw - 32px)); max-height: min(560px, calc(100vh - 120px)); display: flex; flex-direction: column; background: var(--surface); border: 1px solid var(--line); border-radius: 18px; box-shadow: 0 18px 48px rgba(0,0,0,.28); overflow: hidden; animation: asstIn .16s ease-out; }
 .asst[hidden] { display: none; }
+.asst.big { width: min(760px, calc(100vw - 48px)); height: calc(100vh - 48px); max-height: none; }
+.asst.big .asst-log { padding: 20px 24px; gap: 12px; }
+.asst.big .asst-m { max-width: 80%; font-size: 16px; line-height: 1.6; }
 @keyframes asstIn { from { opacity: 0; transform: translateY(10px) scale(.98); } to { opacity: 1; transform: none; } }
 .asst-h { display: flex; align-items: center; gap: 10px; padding: 14px 14px 12px 18px; border-bottom: 1px solid var(--line); }
 .asst-h b { font-size: 16px; flex: 1; }
@@ -1607,7 +1610,8 @@ html.projecting .cx-tag { font-size: 18px; }
 @keyframes asstPulse { 0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--crit-ink) 35%, transparent); } 50% { box-shadow: 0 0 0 6px transparent; } }
 html.print-cx .asst, html.print-cx .asst-fab { display: none !important; }
 @media print { .asst, .asst-fab { display: none !important; } }
-@media (max-width: 560px) { .asst { right: 16px; bottom: 16px; } .asst-fab { right: 16px; bottom: 16px; } }
+@media (max-width: 560px) { .asst { right: 16px; bottom: 16px; } .asst-fab { right: 16px; bottom: 16px; } .asst.big { width: calc(100vw - 32px); height: calc(100vh - 32px); } }
+html.projecting .asst.big { height: calc(100vh - 40px); }
 </style>
 
 <div class="login" id="login" hidden></div>

@@ -122,6 +122,7 @@ CSV（全部有 `is_mock` bool 欄）：
 | `radar-ai-model` | localStorage | 使用者選的模型 str（`auto` 或模型編號） | `core.js` | `core.js` |
 | `radar-assistant-mode-v1` | localStorage | AI 研究助理的模式 str（`chat`／`agent`，F51） | `views-ai.js` | `views-ai.js` |
 | `radar-font-v1` | localStorage | 字級 str（`s`／`m`／`l`，F63；套在 `html[data-fs]`） | `js/compare.js`（`R.setFontSize`） | `js/compare.js` |
+| `radar-asst-size-v1` | localStorage | 小助手的視窗大小 str（`small`／`big`，F122；套在 `.asst.big`） | `js/assistant.js`（`setSize`） | `js/assistant.js` |
 | `radar-compare-cats-v1` | localStorage（伺服器帳號模式經團隊同步，集合 `compare_cats`） | （停用，F72：不再讀寫，舊資料不刪）比較表的自訂分類 [{`id` str、`name` str、`criteria` {`line`、`cur`、`pay`、`banks` str 或 null、`company` str[] 或 null}、`by` str?（建立者帳號）、`u` int（更新時間 ms）、`deleted` bool?（墓碑）}]（F62） | `js/compare.js`（`R.compareCats`）、`js/sync.js` | `js/compare.js`、`js/sync.js` |
 | `radar-compare-wb-v1` | localStorage | 相似商品工作台最近 20 次 [{`id` str、`kind` `insurance`／`funds`、`base` str、`same` str[]、`need` str（打的字）、`text` str（相似條件，顯示與匯出用）、`rows` [{`label`, `cells` {編號: {`status`, `value`?, `quote`?, `page`?}}}]、`u` int}]（F72） | `js/workbench.js` | `js/workbench.js`、`js/compare.js`（`R.workbenchSaved`） |
 | `radar-position-drafts-v1` | localStorage | 商品開發分頁存的草稿 [{`id` str、`name` str、`at` str（ISO）、`type` `VA`／`VUL`／`VL`、`base_id` str 或 null、`patch` {}（跟 `PositionCore.applyPatch()` 同一種）、`scenario` {`premium`、`currency`、`age`、`sum_insured`}}]，新的在前、同名覆蓋、沒有上限（F108） | `js/position.js` | `js/position.js` |

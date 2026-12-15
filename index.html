@@ -1303,7 +1303,8 @@ html[data-fs="l"] .cx { --cx-fs: 16px; }
 .pt-t.solo { width: 100% !important; min-width: calc(var(--rh) + 480px); }   /* 沒有相似商品欄：多的寬度給市場位置 */
 .pt-t.solo .pt-d { width: 240px; }
 .pt-t.solo .pt-m { width: auto; }
-.pt-t.solo .pt-seg { max-width: 620px; }
+.pt-t.solo .pt-m { --pt-bar: min(620px, 100% - 290px); }   /* 長條右邊留位置給全距 */
+.pt-t.solo .pt-seg { max-width: var(--pt-bar); }
 .pt-sim { cursor: help; }
 .pt-sim:hover, .pt-sim:focus-visible { border-color: var(--accent); color: var(--accent); }
 .pt-t .cx-h:has(.pt-sim:is(:hover, :focus-visible)) .cx-hact { opacity: 0; visibility: hidden; }   /* 看相似度說明時，欄頭的按鈕不要一起跳出來 */
@@ -1325,6 +1326,12 @@ html[data-fs="l"] .cx { --cx-fs: 16px; }
 .pt-pop label:hover { background: var(--accent-soft); }
 .pt-pop input { accent-color: var(--accent); width: 16px; height: 16px; }
 .pt-seg { display: flex; gap: 2px; height: 26px; }
+.pt-mk { position: relative; }
+.pt-rg { position: absolute; top: 50%; left: calc(var(--pt-bar) + 18px); display: flex; align-items: baseline; gap: 8px; white-space: nowrap; pointer-events: none; font-size: 14px; color: var(--muted);
+  opacity: 0; transform: translate(-14px, -50%); clip-path: inset(0 100% 0 0); transition: opacity .18s ease, transform .18s ease, clip-path .18s ease; }   /* 全距：平常藏著，滑鼠移到長條上才從左往右滑出來 */
+.pt-rg b { font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums; }
+.pt-mk .pt-seg:hover + .pt-rg, .pt-m:focus-visible .pt-rg { opacity: 1; transform: translate(0, -50%); clip-path: inset(0 0 0 0); transition: opacity .3s ease-out .04s, transform .55s cubic-bezier(.22, 1, .36, 1) .04s, clip-path .55s cubic-bezier(.22, 1, .36, 1) .04s; }
+.pt-t:not(.solo) .pt-rg { display: none; }   /* 有相似商品欄時市場欄太窄，全距看點開的詳細 */
 .pt-seg span { flex: 1 1 0; min-width: max-content; display: grid; place-items: center; font-variant-numeric: tabular-nums; font-weight: 600; font-size: .92em; white-space: nowrap; padding: 0 5px; background: var(--surface-2); color: var(--ink-2); }
 .pt-seg span:first-child { border-radius: 6px 0 0 6px; }
 .pt-seg span:last-child { border-radius: 0 6px 6px 0; }

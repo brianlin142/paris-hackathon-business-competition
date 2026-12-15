@@ -35,7 +35,7 @@
   }
 
   // ---------- 市場位置 ----------
-  const seg = (l, tip) => `<div class="pt-seg"${tip ? ` data-info="${esc(tip)}"` : ""}>${l.filter(([, n]) => n > 0).map(([c, n, x]) => `<span class="${c}" style="flex-grow:${n}">${esc(x === undefined ? String(n) : x)}</span>`).join("")}</div>`;
+  const seg = (l, rg) => `${rg ? `<div class="pt-mk">` : ""}<div class="pt-seg">${l.filter(([, n]) => n > 0).map(([c, n, x]) => `<span class="${c}" style="flex-grow:${n}">${esc(x === undefined ? String(n) : x)}</span>`).join("")}</div>${rg ? `<span class="pt-rg"><span>${esc(rg[0])}</span><b data-i18n-skip>${esc(rg[1])}</b></span></div>` : ""}`;
   const money = (f, v) => (f.unit === "ratio" || ["%", "年", "歲", "次"].includes(f.unit) ? unit(f, v) : num(v));
   function market(f) {
     const s = f.peers; if (!s.n_known) return miss();
@@ -43,8 +43,8 @@
     if (f.kind === "category") { const same = f.draft ? s.counts[f.draft] || 0 : 0; return f.draft ? seg([["eq", same, t("相同 {n}", { n: same })], ["", s.n_known - same, t("不同 {n}", { n: s.n_known - same })]]) : esc(top(Object.entries(s.counts).map(([k, n]) => [t(f.names[k]), n]))); }
     if (f.kind === "set") return `<span data-i18n-skip>${esc(top(Object.entries(s.items).map(([k, n]) => [t(k), n])))}</span>`;
     const v = s.values ? s.values.map((x) => x.value) : [s.min, s.max], a = Math.min(...v), b = Math.max(...v);
-    const tip = t("{t}險類市場全距：{r}", { t: t((TYPES.find(([k]) => k === S.type) || [, ""])[1]), r: a === b ? money(f, a) : `${money(f, a)} – ${money(f, b)}` }), p = s.position || s.position_few;   // 全距放在長條的懸停提示
-    return seg(p ? [["lo", p.below, t("高於 {n}", { n: p.below })], ["eq", p.equal, t("相同 {n}", { n: p.equal })], ["", p.above, t("低於 {n}", { n: p.above })]] : [["", s.n_known, t("{n} 個系列", { n: s.n_known })]], tip);
+    const rg = [t("{t}險類市場全距", { t: t((TYPES.find(([k]) => k === S.type) || [, ""])[1]) }), a === b ? money(f, a) : `${money(f, a)} – ${money(f, b)}`], p = s.position || s.position_few;   // 全距：滑鼠移到長條上，從長條右邊滑出來
+    return seg(p ? [["lo", p.below, t("高於 {n}", { n: p.below })], ["eq", p.equal, t("相同 {n}", { n: p.equal })], ["", p.above, t("低於 {n}", { n: p.above })]] : [["", s.n_known, t("{n} 個系列", { n: s.n_known })]], rg);
   }
   const top = (l) => l.sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k, n]) => `${k} ${n}`).join("・");
   const CO = (id) => { const x = cat.find((p) => p.company === id); return x ? x.company_name : id; };

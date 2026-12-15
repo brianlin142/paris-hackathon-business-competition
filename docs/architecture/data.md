@@ -125,7 +125,7 @@ CSV（全部有 `is_mock` bool 欄）：
 | `radar-asst-size-v1` | localStorage | 小助手的視窗大小 str（`small`／`big`，F122；套在 `.asst.big`） | `js/assistant.js`（`setSize`） | `js/assistant.js` |
 | `radar-compare-cats-v1` | localStorage（伺服器帳號模式經團隊同步，集合 `compare_cats`） | （停用，F72：不再讀寫，舊資料不刪）比較表的自訂分類 [{`id` str、`name` str、`criteria` {`line`、`cur`、`pay`、`banks` str 或 null、`company` str[] 或 null}、`by` str?（建立者帳號）、`u` int（更新時間 ms）、`deleted` bool?（墓碑）}]（F62） | `js/compare.js`（`R.compareCats`）、`js/sync.js` | `js/compare.js`、`js/sync.js` |
 | `radar-compare-wb-v1` | localStorage | 相似商品工作台最近 20 次 [{`id` str、`kind` `insurance`／`funds`、`base` str、`same` str[]、`need` str（打的字）、`text` str（相似條件，顯示與匯出用）、`rows` [{`label`, `cells` {編號: {`status`, `value`?, `quote`?, `page`?}}}]、`u` int}]（F72） | `js/workbench.js` | `js/workbench.js`、`js/compare.js`（`R.workbenchSaved`） |
-| `radar-position-drafts-v1` | localStorage | 商品開發分頁存的草稿 [{`id` str、`name` str、`at` str（ISO）、`type` `VA`／`VUL`／`VL`、`base_id` str 或 null、`patch` {}（跟 `PositionCore.applyPatch()` 同一種）、`scenario` {`premium`、`currency`、`r` 投資報酬率（0.03＝3%）、`hold` 持有年數（1–10）、`age`、`sum_insured`}}]，新的在前、同名覆蓋、沒有上限（F108；`r`、`hold` 是 F124 加的，舊草稿沒有時用 0%、10 年） | `js/position.js` | `js/position.js` |
+| `radar-position-drafts-v1` | localStorage | 商品開發分頁存的草稿。2026-12-16 起（F125）：`{version: 2, drafts: [{`id` str、`name` str（預設「草案A」，改過名就是使用者的名稱）、`letter` str（A、B…Z、AA）、`at` str（ISO）、`type` `VA`／`VUL`／`VL`、`base_id` str 或 null、`patch` {}（跟 `PositionCore.applyPatch()` 同一種）、`scenario` {`premium`、`currency`、`r` 投資報酬率（0.03＝3%）、`hold` 持有年數（1–10）、`age`、`sum_insured`}}], next_letter: {原版編號或 `_blank`: 下一個字母的序號}}`；沒有上限、刪掉的字母不再用。F108 的舊格式（上面那種物件的陣列，新的在前、同名覆蓋）讀進來時由 `PositionDrafts.parse()` 依存檔時間補字母，下次存檔就寫成新格式；`r`、`hold` 是 F124 加的，舊草稿沒有時用 0%、10 年 | `js/position.js`（經 `js/position-drafts.js`） | `js/position.js`、`js/compare.js`（`R.positionDrafts()`）、`js/assistant.js` |
 | `radar-compare-rounding-v1` | localStorage | 比較表的小數位數取位模式 str（`company` 依各公司標示規則〔預設〕／`unified` 統一比較基準） | `js/compare.js` | `js/compare.js` |
 | `radar-lang` | localStorage | `zh`／`en` | `js/i18n.js` | `js/i18n.js` |
 | `radar-theme` | localStorage | `light`／`dark`／`system` | `auth.js` | `auth.js` |
@@ -262,7 +262,7 @@ CSV（全部有 `is_mock` bool 欄）：
 ```
 
 - `"*"` 是不分幣別。沒有某個 key＝條款沒寫或讀不準，試算時列為缺資料，不當 0。例外是 `example_zero`：說明書 0% 報酬的範例證明沒有收的項目（README R22），目前 10 張；`doc`、`page` 是範例的出處。使用者在草稿改了那一項，就不再用這個。
-- 草稿不存檔，沒有新的資料表或 localStorage 鍵（2026-12-15 起可以存草稿：localStorage `radar-position-drafts-v1`，F108）。
+- 草稿不存檔，沒有新的資料表或 localStorage 鍵（2026-12-15 起可以存草稿：localStorage `radar-position-drafts-v1`，F108；2026-12-16 起改成草案A、B…與匯出入檔，F125–F130）。
 
 ### 3.14 規則條文原文 `data/position-rule-texts.json`（進 git；F101）
 
@@ -289,3 +289,13 @@ CSV（全部有 `is_mock` bool 欄）：
 - `rebates` 是「通路報酬揭露」那一頁的每一家投資機構（照抄）；`rebate_text` 是標的名稱或管理機構只對到一家時，那一家的通路服務費分成，對不到或對到好幾家就是 null。
 - `payout`（全委帳戶）：`has` 是介紹表的「撥回 有／無」，`tiers` 是每一級的原文（最後一級最高），`freq` 是「月」「雙週」等。
 - 讀的程式：`js/compare-core.js` `fundLinks()`（網頁經 `js/api.js`、agent 經 `api/_agent/data.js`）。
+
+## 規格定位草稿檔（F129，2026-12-16）
+
+「管理草稿」視窗匯出的檔案，檔名 `規格定位草稿_YYYYMMDD-HHmm.json`，只在使用者電腦之間搬，網站不存：
+
+```json
+{ "format": "radar-position-drafts", "version": 1, "exported_at": "ISO 時間", "drafts": [ { "id", "name", "letter", "at", "type", "base_id", "patch", "scenario" } ] }
+```
+
+`drafts[]` 每一筆跟 localStorage `radar-position-drafts-v1` 的 `drafts[]` 一樣。匯入（`PositionDrafts.importFile()`）時給新 `id`、字母照這台的計數器重排（預設名稱跟著換）、改過名而且同一個原版已有同名的加「(2)」；`format` 不對或 `drafts` 不是陣列就整份不收（「檔案格式不符」）。

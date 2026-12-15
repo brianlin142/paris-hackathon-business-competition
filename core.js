@@ -484,7 +484,7 @@ ${[...groups].map(([k, v]) => k + "\n" + v.join("\n")).join("\n")}${rest.length 
       return false;
     }
   };
-  // sheets：[{ name, rows:[[…]] }]，格子是值或 { v, fmt 數字格式, link 網址, muted 灰字 }。kinds／cols／merges／freeze／self 是版面（比較表用，說明在 js/compare-core.js 的 exportSheets）；
+  // sheets：[{ name, rows:[[…]] }]，格子是值或 { v, fmt 數字格式, link 網址, muted 灰字, fill 底色（RRGGBB，比較表的草案欄，F127） }。kinds／cols／merges／freeze／self 是版面（比較表用，說明在 js/compare-core.js 的 exportSheets）；
   // 沒給的照一般表格排：第一列是表頭並凍結，欄寬依內容。
   const cellO = (c) => (c && typeof c === "object" ? c : { v: c }), textW = (s) => [...String(s)].reduce((a, ch) => a + (ch.charCodeAt(0) > 0x2e7f ? 2.1 : 1.1), 0);
   R.buildXLSX = (ExcelJS, sheets) => {
@@ -506,7 +506,7 @@ ${[...groups].map(([k, v]) => k + "\n" + v.join("\n")).join("\n")}${rest.length 
           x.font = { name: "Microsoft JhengHei", size, bold: !!kind && kind !== "meta", underline: !!o.link, color: { argb: kind === "head" ? "FFFFFFFF" : kind === "band" ? "FF14594A" : o.muted || kind === "meta" ? "FF7A8783" : o.link ? "FF1F5FBF" : "FF1C2422" } };
           const wrap = kind !== "title" && kind !== "meta";
           x.alignment = { vertical: "middle", wrapText: wrap, horizontal: num && !s.self ? "right" : "left" };
-          if (kind === "head") x.fill = fill("14594A"); else if (kind === "band") x.fill = fill("DCEAE5"); else if (!kind && self.has(j)) x.fill = fill("F1F8F5");
+          if (kind === "head") x.fill = fill("14594A"); else if (kind === "band") x.fill = fill("DCEAE5"); else if (!kind && o.fill) x.fill = fill(o.fill); else if (!kind && self.has(j)) x.fill = fill("F1F8F5");
           if (wrap) x.border = { top: line, bottom: line, left: line, right: line };
           const m = merges.find((g) => g[0] === i && g[1] === j), w = m ? cols.slice(m[1], m[3] + 1).reduce((a, b) => a + b, 0) : cols[j];
           if (v != null && v !== "" && wrap) lines = Math.max(lines, String(v).split("\n").reduce((a, t) => a + Math.max(1, Math.ceil(textW(t) / (w - 1.5))), 0) / (m ? m[2] - m[0] + 1 : 1));
@@ -537,7 +537,7 @@ ${[...groups].map(([k, v]) => k + "\n" + v.join("\n")).join("\n")}${rest.length 
         if (skip.has(`${i},${j}`)) return "";
         const o = cellO(c), sp = span.get(`${i},${j}`), v = o.v == null ? "" : String(o.v);
         const txt = o.link ? `<a href="${esc(o.link)}" target="_blank" rel="noopener noreferrer">${esc(v || o.link)}</a>` : esc(v);
-        return `<td${sp ? ` rowspan="${sp[0]}" colspan="${sp[1]}"` : ""}${o.muted ? ' class="xp-mute"' : ""}>${txt}</td>`;
+        return `<td${sp ? ` rowspan="${sp[0]}" colspan="${sp[1]}"` : ""}${o.muted ? ' class="xp-mute"' : ""}${o.fill && /^[0-9A-F]{6}$/i.test(o.fill) ? ` style="background:#${o.fill};color:#1c2422"` : ""}>${txt}</td>`;
       }).join("")}</tr>`).join("");
       return `<table class="xp-t">${colg}<tbody>${body}</tbody></table>`;
     };

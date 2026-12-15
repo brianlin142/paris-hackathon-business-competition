@@ -404,6 +404,17 @@ delete process.env.OLLAMA_THINK;
     check("小助手：表格最下面收起來的「條款未載明（n）」是哪幾個欄位，寫進畫面說明（不認得的丟掉）", /條款未載明（2）/.test(nn.request) && /帳戶類型限制、上架銀行/.test(nn.request) && /不屬於上面任何一組/.test(nn.request), nn.request.slice(-200));
     check("小助手：商品開發分頁只說草稿起點、不先算比較表；不是問問題（ask false）不先算；沒有畫面照舊", /商品開發/.test(dev.request) && !(dev.prefetch || []).some((x) => x.tool === "compare_table" || x.tool === "market_position") && /（畫面）/.test(cmd.request) && !cmd.prefetch && !prepareOperate("只看差異", null).request && !prepareOperate("x", { ids: "P485" }).request);
   }
+  {   // 表上的草案欄（F127）：畫面說明寫明草案不是市場商品；有白名單供應商時去識別化＋只走白名單（R24），沒有就不送草案
+    const page = { tab: "ins", ids: ["P402"], ask: true, drafts: [{ name: "享富足低費版", base: "P402", changes: [{ field: "保費費用", from: "2.5%–0%", to: "0.5%" }] }, { name: 3, changes: [] }] };
+    const saved = { k: process.env.ANTHROPIC_API_KEY, p: process.env.DEV_AGENT_PROVIDERS };
+    delete process.env.ANTHROPIC_API_KEY; const off = prepareOperate("草案A 跟原版差在哪", JSON.parse(JSON.stringify(page)));
+    process.env.ANTHROPIC_API_KEY = "test"; process.env.DEV_AGENT_PROVIDERS = "anthropic"; const on = prepareOperate("草案A 跟原版差在哪", JSON.parse(JSON.stringify(page)));
+    if (saved.k === undefined) delete process.env.ANTHROPIC_API_KEY; else process.env.ANTHROPIC_API_KEY = saved.k; if (saved.p === undefined) delete process.env.DEV_AGENT_PROVIDERS; else process.env.DEV_AGENT_PROVIDERS = saved.p;
+    const masked = on.mask ? on.mask.mask(on.request) : "";
+    check("小助手：表上的草案欄寫進畫面說明（不是市場商品、不可放進市場統計），只走白名單供應商並去識別化；白名單沒有可用模型時不送草案",
+      /不是市場上的商品/.test(on.request) && /不可放進市場統計/.test(on.request) && /保費費用 2\.5%–0% → 0\.5%/.test(on.request) && on.route && on.route[0].provider === "anthropic" && !/法巴|享富足低費版/.test(masked) && /專案代號A/.test(masked)
+      && !off.mask && !off.route && !/欄草案/.test(off.request) && (on.ctx.page.drafts || []).length === 1, (on.request || "").slice(-300));
+  }
   {   // 分析題「費用比我們低的那幾張是怎麼做到的？是真的便宜，還是錢從別的地方收回來？」：標準化費用試算拆項，問費用時先算好（2026-12-15）
     const { fee_cost } = await import("../agent/tools/compare.js"), r = fee_cost.run({ ids: ["P485", "P540", "P663", "P574", "P761"] }), by = Object.fromEntries(r.products.map((x) => [x.id, x]));
     check("小助手：fee_cost 算持有 N 年平均每年被費用吃掉幾 %、拆出哪一項在收、程式跟法巴基準比好便宜貴（DeepSeek 自己比會比錯）；費用表不全的回缺哪項，非投資型回錯", by.P485.cost_per_year_pct["持有10年"] === 0 && by.P485.name === "豐祿人生(乙型)" && Object.keys(by.P485.parts).join() === "解約費用" && Object.keys(by.P540.parts).join() === "帳戶管理費,解約費用" && by.P663.cost_per_year_pct["持有1年"] > by.P540.cost_per_year_pct["持有1年"] && r.base === "P485" && r.cheaper_than_base.join() === "P540" && by.P540.vs_base === "持有 3、5 年比豐祿人生(乙型)便宜；持有 1、10 年比豐祿人生(乙型)貴" && /持有 1、3、5、10 年.*貴/.test(by.P663.vs_base) && by.P574.missing.includes("帳戶管理費") && /投資型/.test(by.P761.error) && r.refs.join() === "P485,P540,P663,P574" && /類全委/.test(r.not_included), JSON.stringify(r).slice(0, 300));

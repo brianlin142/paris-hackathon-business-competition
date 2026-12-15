@@ -502,18 +502,19 @@
   }
 
   const err = (code, message) => Object.assign(new Error(message), { code });
-  function pickIds(ids, max) {
+  function pickIds(ids, max, min = MIN) {
     if (ids != null && !Array.isArray(ids)) throw err("bad_request", "ids 要是編號的陣列");
     const out = [];
     for (const id of ids || []) if (id && !out.includes(id)) out.push(String(id));
-    if (out.length < MIN || out.length > max) throw err("bad_request", `請選 ${MIN}–${max} 張`);
+    if (out.length < min || out.length > max) throw err("bad_request", `請選 ${min}–${max} 張`);
     return out;
   }
 
-  /** 保險商品比較表。products：REAL_DATA.products；ids：商品編號；opts：{ meta（REAL_DATA.meta）, base（基準編號；預設第一張法巴商品）, pinSelf（法巴排最左，預設 true）, rule（相似條件 { id, name, text } 或 { criteria }，顯示與匯出用）, roundingMode（"company" 預設｜"unified"）, max } */
+  /** 保險商品比較表。products：REAL_DATA.products；ids：商品編號；opts：{ meta（REAL_DATA.meta）, base（基準編號；預設第一張法巴商品）, pinSelf（法巴排最左，預設 true）, rule（相似條件 { id, name, text } 或 { criteria }，顯示與匯出用）, roundingMode（"company" 預設｜"unified"）, max,
+   *  min（最少幾張，預設 2；原版＋草案的表只有 1 張真實商品，F127）, keepSame（每張都一樣的列也留著：草案改了那一列才看得到，F127） } */
   function build(products, ids, opts = {}) {
     const max = opts.max || MAX;
-    ids = pickIds(ids, max);
+    ids = pickIds(ids, max, opts.min || MIN);
     const byId = new Map((products || []).map((p) => [p.id, p]));
     const miss = ids.filter((id) => !byId.has(id));
     if (miss.length) throw err("not_found", "找不到商品 " + miss.join("、"));
@@ -656,7 +657,7 @@
       const cells = {};
       for (const it of items) cells[it.id] = cellOf(def, it);
       const list = ids.map((id) => cells[id]), keys = list.map(sameKey);
-      if (def.hideSame && keys.every((k) => k != null) && new Set(keys).size === 1) { hidden.push({ key: def.key, label: def.label, display: list[0].display }); return null; }   // 每張都有值而且一樣：整列不出現
+      if (def.hideSame && !opts.keepSame && keys.every((k) => k != null) && new Set(keys).size === 1) { hidden.push({ key: def.key, label: def.label, display: list[0].display }); return null; }   // 每張都有值而且一樣：整列不出現
       if (def.hideNone && list.every((c) => c.na || (!c.missing && c.display === "無")) && list.some((c) => !c.na)) { hidden.push({ key: def.key, label: def.label, display: "無" }); return null; }   // 每張都「無」（F111 的檔數列）
       shown.add(def.key);
       for (const c of list) {
@@ -950,7 +951,9 @@
     const ps = table.products, L = opts.t || ((s, v) => (v ? s.replace(/\{(\w+)\}/g, (_, k) => v[k]) : s)), V = opts.tv || ((s) => s), n = ps.length;
     const rows = table.groups.flatMap((g) => g.rows), title = opts.title || L(table.kind === "funds" ? "投資標的比較" : "保險商品比較"), none = { v: "—", muted: true };
     const abs = (u) => (u && opts.site && !/^https?:/.test(u) ? opts.site + u : u || null);   // 觀測站條款 PDF 放在網站裡（F77），匯出檔要寫完整網址
-    const self = ps.flatMap((p, i) => (p.is_self ? [i + 1] : [])), fullName = (p) => [p.company_name && V(p.company_name), V(p.name)].filter(Boolean).join("｜");
+    const self = ps.flatMap((p, i) => (p.is_self ? [i + 1] : [])), pname = (p) => V(p.name) + (p.is_draft ? L("（草案）") : ""), fullName = (p) => [p.company_name && V(p.company_name), pname(p)].filter(Boolean).join("｜");
+    // 草案欄（F127）：整欄淺黃、改過的格子深黃，跟畫面一樣
+    const DRAFT_FILL = { changed: "FDEFB2", blank: "FDEFB2" }, paint = (x, c, p) => (!p || !p.is_draft ? x : Object.assign(x && typeof x === "object" ? Object.assign({}, x) : { v: x }, { fill: DRAFT_FILL[c.draft] || "FFFBEA" }));
     const sheet = (name, cols, heading) => {
       const s = { name: L(name), rows: [], kinds: [], cols, merges: [] };
       s.add = (row, kind) => { s.rows.push(row.concat(Array(Math.max(0, cols.length - row.length)).fill(""))); s.kinds.push(kind || ""); return s.rows.length - 1; };
@@ -961,11 +964,11 @@
     // 商品在欄的表（比較表、每格出處）：公司與商品名稱各一列，分組是橫幅
     const grid = (name, heading, cell) => {
       const s = sheet(name, [26].concat(ps.map(() => (n <= 3 ? 36 : n <= 5 ? 30 : 24))), heading); s.wide(meta, "meta");
-      const h = s.add([L("項目"), ...ps.map((p) => V(p.company_name || ""))], "head"); s.add(["", ...ps.map((p) => V(p.name))], "head"); s.merges.push([h, 0, h + 1, 0]);
-      for (const g of table.groups) { s.wide(L(g.label), "band"); for (const r of g.rows) s.add([L(r.label), ...ps.map((p) => cell(r.cells[p.id], r))]); }
+      const h = s.add([L("項目"), ...ps.map((p) => V(p.company_name || ""))], "head"); s.add(["", ...ps.map(pname)], "head"); s.merges.push([h, 0, h + 1, 0]);
+      for (const g of table.groups) { s.wide(L(g.label), "band"); for (const r of g.rows) s.add([L(r.label), ...ps.map((p) => cell(r.cells[p.id], r, p))]); }
       return Object.assign(s, { freeze: [h + 2, 1], self });
     };
-    out.push(grid("比較表", title, (c, r) => (r.key === "currency" && !c.missing && !c.na ? V(c.value) : exportCell(c, V))));   // 幣別寫全部，不寫「USD 等 4 種」
+    out.push(grid("比較表", title, (c, r, p) => paint(r.key === "currency" && !c.missing && !c.na && !p.is_draft ? V(c.value) : exportCell(c, V), c, p)));   // 幣別寫全部，不寫「USD 等 4 種」
 
     // 逐年費率：商品在列、年度在欄；分型的（A 型、B 型）一型一列
     const yearly = rows.filter((r) => (r.subs || []).some((s) => !s.scenario));

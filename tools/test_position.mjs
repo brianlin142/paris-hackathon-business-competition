@@ -282,8 +282,8 @@ T("費用表跟比較表的欄位一致（目標保費型的兩邊記法不同�
 });
 
 // ---------- 網頁入口（window.API） ----------
-const ctx = { window: {}, console, setTimeout, localStorage: { getItem: () => null, setItem() {} }, CustomEvent: function () {}, fetch: async (u) => ({ ok: true, json: async () => read(u) }) }; ctx.window.dispatchEvent = () => {}; vm.createContext(ctx);
-for (const f of ["mock/mock-db.js", "js/api.js", "js/decimal-rules.js", "real-data.js", "js/data-fixes.js", "js/compare-core.js", "js/position-cost.js", "js/position-rules.js", "js/position-core.js"]) vm.runInContext(readFileSync(new URL("../" + f, import.meta.url), "utf8"), ctx);
+const ctx = { window: {}, console, setTimeout, clearTimeout, localStorage: { getItem: () => null, setItem() {} }, CustomEvent: function () {}, fetch: async (u) => ({ ok: true, json: async () => read(u) }) }; ctx.window.dispatchEvent = () => {}; vm.createContext(ctx);
+for (const f of ["mock/mock-db.js", "js/api.js", "js/decimal-rules.js", "real-data.js", "js/data-fixes.js", "js/compare-core.js", "js/position-cost.js", "js/position-rules.js", "js/position-core.js", "js/position-drafts.js"]) vm.runInContext(readFileSync(new URL("../" + f, import.meta.url), "utf8"), ctx);
 ctx.window.DATA_FIXES.apply(ctx.window.REAL_DATA); const API = ctx.window.API, plain = (x) => JSON.parse(JSON.stringify(x));
 const mk = plain((await API.positionMarket()).data), d0 = plain((await API.positionDraft({ id: base.base_id })).data), ev = plain((await API.positionEvaluate(d0, SC)).data), im = plain((await API.positionImpact(d0, { premium_load_pct: 0 }, SC)).data), bad = await API.positionDraft({ id: "P999" }).then(() => null, (e) => e.code);
 T("網頁的 API 跟核心算出同一份數字；草稿轉成 JSON 再傳回來也一樣", () => {
@@ -298,7 +298,7 @@ T("網頁的 API 跟核心算出同一份數字；草稿轉成 JSON 再傳回來
     all() { if (this.els) return this.els; return (this.els = [...this.h.matchAll(/<(button|input|select|td|a)\b([^>]*)>/g)].map(([, tag, at]) => { const e = { tag, dataset: {}, getAttribute: (k) => (at.match(new RegExp(`${k}="([^"]*)"`)) || [])[1] ?? null, scrollIntoView() {}, focus() { box.focused = this.dataset.k; }, select() {}, checked: / checked/.test(at), value: (at.match(/ value="([^"]*)"/) || [])[1] || "" }; e.id = e.getAttribute("id"); for (const m of at.matchAll(/data-([a-z]+)(?:="([^"]*)")?/g)) e.dataset[m[1]] = m[2] ?? ""; return e; })); },
     querySelectorAll(q) { const m = q.match(/^\[data-([a-z]+)(?:="([^"]*)")?\]$/); return m ? this.all().filter((e) => m[1] in e.dataset && (m[2] === undefined || e.dataset[m[1]] === m[2])) : []; },
     querySelector(q) { if (q === "#ptBase") return stub(); if (q[0] === "#") return this.all().find((e) => e.id === q.slice(1)) || null; return this.querySelectorAll(q)[0] || (q === ".cx" ? stub() : null); } };
-  const w = ctx.window, sheets = []; Object.assign(ctx, { document: { addEventListener() {}, querySelector: () => null, activeElement: null }, CSS: { escape: (x) => x } });
+  const w = ctx.window, sheets = []; Object.assign(ctx, { document: { keys: [], addEventListener(type, f) { if (type === "keydown") this.keys.push(f); }, querySelector: () => null, getElementById: () => null, activeElement: null }, CSS: { escape: (x) => x }, Blob: globalThis.Blob });
   w.I18N = { t: (x, v) => Object.entries(v || {}).reduce((a, [k, y]) => a.split(`{${k}}`).join(y), x) }; w.UI = { info: (x) => `<i title="${x}"></i>`, loadingHTML: () => "", errorHTML: (e) => "錯誤 " + (e.message || e) }; w.SEARCH = { rank: (l) => l, mark: (x) => x, load() {} };
   w.R = { esc: (x) => String(x ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])), cellText: (x) => x, openSheet: (o) => sheets.push(o), tip: { hide() {} } };
   vm.runInContext(readFileSync(new URL("../js/position.js", import.meta.url), "utf8"), ctx);
@@ -333,8 +333,8 @@ T("網頁的 API 跟核心算出同一份數字；草稿轉成 JSON 再傳回來
   T("T35 上一步一次退一步，AI 標記跟著回來；再退回到 AI 改之前", () => {
     assert.equal(afterUndo.premium_load_pct, 1); assert.ok(markBack, "退回 AI 改的那一步要有標記"); assert.deepEqual(afterUndo2, before); assert.ok(!w.R.positionAI().marks.front_load_max);
   });
-  await w.R.positionEdit({ premium_load_pct: 1.5 }, { by: "ai" }); const vers = box.querySelectorAll("[data-snap]").length; await box.querySelector(`[data-snap="${w.R.positionAI().snaps.length - 1}"]`).onclick();
-  T("T35 版本清單點了跳回那份（跳回也可以再上一步）", () => { assert.ok(vers >= 1); assert.deepEqual(plain(w.R.positionState().patch), before); assert.ok(box.querySelector("[data-undo]")); });
+  await w.R.positionEdit({ premium_load_pct: 1.5 }, { by: "ai" }); const vers = box.querySelectorAll("[data-snap]").length; await box.querySelector("[data-undo]").onclick();
+  T("T35 （版本清單停用，F130）上一步回到 AI 改之前；按鈕列沒有「版本」", () => { assert.equal(vers, 0); assert.ok(!/版本（/.test(box.h)); assert.deepEqual(plain(w.R.positionState().patch), before); assert.ok(box.querySelector("[data-undo]")); });
   const { hashOf } = await import("../api/_agent/position.js"), stNow = plain(w.R.positionState());
   T("T36 R.positionState 給伺服器要的格式，瀏覽器與伺服器的草稿指紋一樣", () => {
     assert.deepEqual(Object.keys(stNow).sort(), ["base_id", "patch", "scenario", "type"]); assert.deepEqual(Object.keys(stNow.scenario).sort(), ["age", "currency", "hold", "premium", "r", "sum_insured"]);
@@ -351,16 +351,74 @@ T("網頁的 API 跟核心算出同一份數字；草稿轉成 JSON 再傳回來
   });
   await put("r", "0"); await put("hold", "10");
   const store = {}; ctx.localStorage = { getItem: (k) => store[k] ?? null, setItem: (k, v) => { store[k] = String(v); } };
-  await w.R.positionEdit({ maint_fee: 80 }); const saved0 = plain(w.R.positionState());
-  box.querySelector("[data-dname]").value = "方案甲"; box.querySelector("[data-dsave]").onclick();
-  const list1 = JSON.parse(store["radar-position-drafts-v1"] || "[]");
-  await put("maint_fee", "120"); const id1 = list1[0] && list1[0].id; await box.querySelector(`[data-dopen="${id1}"]`).onclick(); const reopened = plain(w.R.positionState());
-  for (let i = 0; i < 35; i++) { box.querySelector("[data-dname]").value = "方案" + i; box.querySelector("[data-dsave]").onclick(); }
-  const many = JSON.parse(store["radar-position-drafts-v1"]).length; box.querySelector(`[data-ddel="${id1}"]`).onclick(); const afterDel = JSON.parse(store["radar-position-drafts-v1"]);
-  T("T37 草稿存檔：存起點、修改與試算條件；打開還原；沒有上限；可以刪", () => {
-    assert.equal(list1.length, 1); assert.equal(list1[0].name, "方案甲"); assert.deepEqual({ type: list1[0].type, base_id: list1[0].base_id, patch: list1[0].patch, scenario: list1[0].scenario }, saved0);
-    assert.deepEqual(reopened, saved0); assert.equal(many, 36); assert.equal(afterDel.length, 35); assert.ok(!afterDel.some((d) => d.id === id1));
+  const libNow = () => JSON.parse(store["radar-position-drafts-v1"] || "null") || { drafts: [] };
+  // ---------- F125–F130 規格定位草案比較表 ----------
+  const bar = (h) => plainText((h.match(/<div class="cx-pick-r cx-bar-l">([\s\S]*?)<\/div><\/div>/) || [, ""])[1]).trim();
+  await w.R.positionEdit({ maint_fee: 80 }); const saved0 = plain(w.R.positionState()), bar0 = bar(box.h);
+  toasts.length = 0; box.querySelector("[data-dsave]").onclick(); const list1 = libNow().drafts, t1 = toasts.slice();
+  await put("maint_fee", "120"); const id1 = list1[0] && list1[0].id;
+  box.querySelector("[data-dsave]").onclick(); box.querySelector("[data-dsave]").onclick(); const t2 = toasts.slice(1), lib2 = libNow();
+  T("T37 儲存當前草稿（F125）：存起點、修改與試算條件，名稱草案A；再改再存是草案B；沒改又按提示「未檢測到更動」、不新增", () => {
+    assert.equal(list1.length, 1); assert.equal(list1[0].name, "草案A"); assert.equal(list1[0].letter, "A"); assert.deepEqual({ type: list1[0].type, base_id: list1[0].base_id, patch: list1[0].patch, scenario: list1[0].scenario }, saved0);
+    assert.deepEqual(t1, ["已儲存：草案A"]); assert.deepEqual(t2, ["已儲存：草案B", "未檢測到更動"]); assert.deepEqual(lib2.drafts.map((d) => d.letter), ["A", "B"]); assert.equal(lib2.next_letter[saved0.base_id], 2);
   });
+  T("T62 按鈕列（F130）：回到原版｜↶ 上一步｜↷ 下一步｜儲存當前草稿｜管理草稿（n）；沒有看影響、版本、草稿存檔", () => {
+    assert.equal(bar0, "回到原版 ↶ 上一步 ↷ 下一步 儲存當前草稿 管理草稿（0）"); assert.ok(/管理草稿（2）/.test(box.h)); assert.ok(!/看影響|版本（|草稿存檔|放進比較表|>還原</.test(box.h));
+    assert.ok(/<button class="btn" type="button" data-redo disabled>/.test(box.h), "沒有下一步時變灰、不隱藏");
+  });
+  // 上一步／下一步（F128）
+  const p0 = plain(w.R.positionState().patch); await put("maint_fee", "90"); await put("loan_ratio", "50"); const p2 = plain(w.R.positionState().patch);
+  await box.querySelector("[data-undo]").onclick(); await box.querySelector("[data-undo]").onclick(); const back2 = plain(w.R.positionState().patch), redoOn = /data-redo >|data-redo>/.test(box.h);
+  await box.querySelector("[data-redo]").onclick(); const fwd1 = plain(w.R.positionState().patch); await box.querySelector("[data-redo]").onclick(); const fwd2 = plain(w.R.positionState().patch);
+  await box.querySelector("[data-undo]").onclick(); await put("maint_fee", "70"); const cut = w.R.positionAI().redo.length;
+  T("T63 上一步／下一步（F128）：退兩步回到原本，再下一步一步一步回來；做了新改動，下一步清空；上限 50 步", () => {
+    assert.deepEqual(back2, p0); assert.ok(redoOn, "退了之後下一步可以按"); assert.equal(fwd1.maint_fee, 90); assert.equal(fwd1.loan_ratio, undefined); assert.deepEqual(fwd2, p2); assert.equal(cut, 0);
+    const src = readFileSync(new URL("../js/position.js", import.meta.url), "utf8"); assert.match(src, /SNAPS = 50/); assert.match(src, /type: "redo"/);
+  });
+  // 快捷鍵：Cmd/Ctrl+Z、Cmd/Ctrl+Shift+Z、Ctrl+Y；游標在輸入格裡時不攔截
+  const keys = ctx.document.keys, press = async (o) => { let n = 0; const e = Object.assign({ metaKey: false, ctrlKey: false, shiftKey: false, altKey: false, target: { tagName: "BODY" }, preventDefault() { n++; } }, o); for (const f of keys) f(e); await wait(); return n; };
+  const k0 = plain(w.R.positionState().patch), u1 = await press({ key: "z", metaKey: true }), k1 = plain(w.R.positionState().patch), r1 = await press({ key: "Z", metaKey: true, shiftKey: true }), k2 = plain(w.R.positionState().patch);
+  const inInput = await press({ key: "z", ctrlKey: true, target: { tagName: "INPUT", type: "text" } }), k3 = plain(w.R.positionState().patch), y1 = await press({ key: "y", ctrlKey: true }), k4 = plain(w.R.positionState().patch);
+  T("T64 快捷鍵：Cmd+Z 上一步、Cmd+Shift+Z 下一步；游標在輸入格裡時交給輸入格（不攔截）", () => {
+    assert.equal(u1, 1); assert.notDeepEqual(k1, k0); assert.equal(r1, 1); assert.deepEqual(k2, k0); assert.equal(inInput, 0); assert.deepEqual(k3, k0); assert.equal(y1, 1); assert.deepEqual(k4, k0, "Ctrl+Y 在最新一步：沒有下一步");
+  });
+  // 管理草稿視窗（F126）＋匯出入（F129）：用一個小的假 DOM 跑視窗
+  const fakeEl = () => { const el = { isConnected: true, h: "", parse() { return [...this.h.matchAll(/<(button|input|span|section)\b([^>]*)>/g)].map(([, tag, at]) => { const e = { tag, dataset: {}, at, value: (at.match(/ value="([^"]*)"/) || [])[1] || "", checked: / checked/.test(at), disabled: / disabled/.test(at), focus() {}, select() {}, click() { el.clicked = true; } };
+      for (const m of at.matchAll(/data-([a-z-]+)(?:="([^"]*)")?/g)) e.dataset[m[1].replace(/-([a-z])/g, (_, c) => c.toUpperCase())] = m[2] ?? ""; return e; }); },
+    querySelector(q) { if (q === ".pt-mg-b") { const me = this; return { set innerHTML(h) { me.h = h; me.els = me.parse(); } }; } return this.querySelectorAll(q)[0] || null; },
+    querySelectorAll(q) { const m = q.match(/^\[data-([a-z-]+)(?:="([^"]*)")?\]$/); if (!m) return []; const k = m[1].replace(/-([a-z])/g, (_, c) => c.toUpperCase()); return (this.els || []).filter((e) => k in e.dataset && (m[2] === undefined || e.dataset[k] === m[2])); } }; return el; };
+  const opened = []; w.R.closeLayer = () => {}; w.R.saveFile = (name, blob, text) => opened.push(["file", name, text]); w.CompareCore = ctx.window.CompareCore;
+  let mg = null; w.R.openSheet = (o) => { sheets.push(o); if (o.cls === "pt-mg") { mg = fakeEl(); o.mount(mg); } };
+  box.querySelector("[data-dmanage]").onclick(); const mgText = plainText(mg.h), mgTitle = sheets.at(-1).title;
+  const ck = (i) => mg.querySelectorAll("[data-mg-ck]")[i], idA = ck(0).dataset.mgCk, idB = ck(1).dataset.mgCk;
+  mg.querySelector(`[data-mg-ren="${idB}"]`).onclick(); const ren = mg.querySelector("[data-mg-name]"); ren.value = "低費用版"; ren.onkeydown({ key: "Enter", preventDefault() {}, stopPropagation() {} }); const afterRen = libNow().drafts.find((d) => d.id === idB).name;
+  mg.querySelector(`[data-mg-del="${idA}"]`).onclick(); const afterDel = libNow().drafts.map((d) => d.letter), delMsg = plainText(mg.h); mg.querySelector("[data-mg-undo]").onclick(); const undone = libNow().drafts.map((d) => d.letter);
+  await put("loan_ratio", "40"); box.querySelector("[data-dsave]").onclick(); const third = libNow().drafts.at(-1).letter;
+  mg.querySelector(`[data-mg-del="${idA}"]`).onclick(); await put("loan_ratio", "45"); box.querySelector("[data-dsave]").onclick(); const fourth = libNow().drafts.at(-1).letter;
+  T("T65 管理草稿視窗（F126）：依原版分組；改名、刪除後可以復原；刪掉的字母不再用（刪 A 之後新存的是 D）", () => {
+    assert.equal(mgTitle, "管理草稿"); assert.ok(/草案A/.test(mgText) && /草案B/.test(mgText), mgText); assert.ok(/\d+ 格/.test(mgText)); assert.equal((mg.h.match(/<section class="pt-mg-g">/g) || []).length, 1);
+    assert.equal(afterRen, "低費用版"); assert.deepEqual(afterDel, ["B"]); assert.ok(/已刪除草案A/.test(delMsg) && /復原/.test(delMsg)); assert.deepEqual(undone, ["A", "B"]); assert.equal(third, "C"); assert.equal(fourth, "D");
+  });
+  // 勾選：只能勾同一個原版；建立比較表的網址
+  const other = { id: "dz", name: "草案A", letter: "A", at: "2026-12-15T01:00:00.000Z", type: "VA", base_id: null, patch: { maint_fee: 1 }, scenario: {} }, L0 = libNow(); L0.drafts.push(other); store["radar-position-drafts-v1"] = JSON.stringify(L0);
+  box.querySelector("[data-dmanage]").onclick(); const firstB = mg.querySelectorAll("[data-mg-ck]").find((e) => e.dataset.mgCk !== "dz"); firstB.checked = true; firstB.onchange();
+  const blankBox = mg.querySelector('[data-mg-ck="dz"]'), cmpBtn = mg.querySelector("[data-mg-cmp]"), cmpText = plainText(mg.h);
+  T("T66 一次只能勾同一個原版：勾了一組，另一組變灰；建立比較表（n）可以按", () => { assert.ok(blankBox.disabled, "空白草稿那一組要變灰"); assert.ok(!cmpBtn.disabled); assert.ok(/建立比較表（1）/.test(cmpText)); assert.ok(/空白草稿/.test(cmpText)); });
+  // 匯出、匯入（F129）
+  firstB.checked = false; firstB.onchange(); mg.querySelector("[data-mg-exp]").onclick(); const file = opened.find((x) => x[0] === "file"), payload = JSON.parse(file[2]);
+  const before2 = libNow().drafts.length; ctx.FileReader = function () { this.readAsText = (f) => { this.result = f.text; this.onload(); }; }; const fin = mg.querySelector("[data-mg-file]");
+  fin.files = [{ text: file[2] }]; fin.onchange(); const after2 = libNow(), msgOk = plainText(mg.h);
+  fin.files = [{ text: '{"format":"nope"}' }]; fin.onchange(); const msgBad = plainText(mg.h), after3 = libNow().drafts.length;
+  T("T67 匯出（F129）：檔名 規格定位草稿_YYYYMMDD-HHmm.json，全部草案；匯入：新的 id、字母接在後面、提示「已匯入 n 份草稿」；格式不對提示「檔案格式不符」、不改任何東西", () => {
+    assert.match(file[1], /^規格定位草稿_\d{8}-\d{4}\.json$/); assert.equal(payload.format, "radar-position-drafts"); assert.equal(payload.version, 1); assert.equal(payload.drafts.length, before2);
+    assert.equal(after2.drafts.length, before2 * 2); const ids = new Set(after2.drafts.map((d) => d.id)); assert.equal(ids.size, after2.drafts.length, "id 不重複");
+    const g = after2.drafts.filter((d) => d.base_id === saved0.base_id).map((d) => d.letter); assert.equal(new Set(g).size, g.length, "同一組字母不重複"); assert.ok(g.includes("E"), g.join());
+    assert.ok(after2.drafts.some((d) => d.name === "低費用版(2)"), "同組同名加 (2)"); assert.ok(/已匯入 \d+ 份草稿/.test(msgOk)); assert.ok(/檔案格式不符/.test(msgBad)); assert.equal(after3, after2.drafts.length);
+  });
+  // 開啟：載入那份草案、算一步
+  const nSnaps = w.R.positionAI().snaps.length, target = libNow().drafts.find((d) => d.name === "低費用版"); box.querySelector("[data-dmanage]").onclick(); await mg.querySelector(`[data-mg-open="${target.id}"]`).onclick(); await wait();
+  const reopened = plain(w.R.positionState());
+  T("T68 管理視窗的「開啟」：回規格定位載入那份草案，算一步（可以上一步回去）", () => { assert.deepEqual(reopened.patch, target.patch); assert.equal(w.R.positionAI().snaps.length, nSnaps + 1); });
   // 側欄（js/position-agent.js）：只測不用真的 DOM 的部分
   vm.runInContext(readFileSync(new URL("../js/position-agent.js", import.meta.url), "utf8"), ctx);
   const PA = w.R.positionAgent, edits = [], realEdit = w.R.positionEdit; w.R.positionEdit = (p, m) => { edits.push(plain([p, m])); return realEdit(p, m); };
@@ -422,5 +480,42 @@ T("T61 試算條件（F124）：預設 0%、10 年是標準化試算；改成 3%
   const im = P.impact(M, base, P.applyPatch(base, { premium_load_pct: 0 }), Object.assign({}, SC, { hold: 7 }));
   assert.equal(im.cost.hold, 7); assert.ok(im.cost.riy[7].to < im.cost.riy[7].from);
 });
+
+// ---------- F125–F129 存檔庫與原版＋草案比較表（js/position-drafts.js） ----------
+{
+  const PD = globalThis.PositionDrafts || (await import("../js/position-drafts.js"), globalThis.PositionDrafts), st = (patch, base = "P402", sc = SC) => ({ type: "VA", base_id: base, patch, scenario: sc });
+  T("T69 字母：每個原版各自從 A 開始、刪掉的不再用、超過 Z 接 AA；空白起點另成一組；舊的 F108 草稿依時間補字母、保留原名", () => {
+    assert.deepEqual([0, 25, 26, 27, 51, 52].map(PD.letterOf), ["A", "Z", "AA", "AB", "AZ", "BA"]); assert.equal(PD.indexOf("AA"), 26);
+    let L = PD.parse(null), r; const ids = ["a", "b", "c", "d"]; let k = 0, mk = () => ids[k++];
+    r = PD.save(L, st({ maint_fee: 1 }), { id: mk() }); L = r.lib; r = PD.save(L, st({ maint_fee: 2 }), { id: mk() }); L = r.lib; r = PD.save(L, st({ maint_fee: 1 }, null), { id: mk() }); L = r.lib;
+    assert.deepEqual(L.drafts.map((d) => [d.letter, d.name, PD.groupOf(d)]), [["A", "草案A", "P402"], ["B", "草案B", "P402"], ["A", "草案A", "_blank"]]);
+    assert.equal(PD.save(L, st({ maint_fee: 2 })).unchanged, "same"); assert.equal(PD.save(L, st({})).unchanged, "empty"); assert.equal(PD.save(L, st({ maint_fee: 2 }, "P402", Object.assign({}, SC, { hold: 5 }))).unchanged, undefined, "試算條件不同算有更動");
+    L = PD.remove(L, "b").lib; L = PD.remove(L, "a").lib; assert.equal(PD.save(L, st({ maint_fee: 3 }), { id: "e" }).draft.letter, "C", "刪光了也不歸零");
+    assert.equal(PD.rename(L, "c", "  ").drafts.find((d) => d.id === "c").name, "草案A", "空白恢復草案X");
+    const old = PD.parse(JSON.stringify([{ id: "x2", name: "方案乙", at: "2026-12-15T02:00:00Z", type: "VA", base_id: "P402", patch: {} }, { id: "x1", name: "方案甲", at: "2026-12-15T01:00:00Z", type: "VA", base_id: "P402", patch: {} }]));
+    assert.deepEqual(old.drafts.map((d) => [d.id, d.letter, d.name]), [["x2", "B", "方案乙"], ["x1", "A", "方案甲"]]); assert.equal(old.next_letter.P402, 2);
+    assert.throws(() => PD.importFile(L, { format: "radar-position-drafts", version: 1, drafts: [{ type: "XX", patch: {} }] }), (e) => e.code === "bad_format");
+  });
+  const recA = { id: "a1", name: "草案A", letter: "A", at: "2026-12-15T01:00:00.000Z", type: "VA", base_id: "P402", patch: { premium_load_pct: 0.5 }, scenario: SC };
+  const recB = { id: "b1", name: "低費用版", letter: "B", at: "2026-12-15T02:00:00.000Z", type: "VA", base_id: "P402", patch: { premium_load_pct: 0.5, maint_fee: null }, scenario: SC };
+  const dt = plain((await API.compareDraftTable(["P402", "draft:b1", "draft:a1", "draft:zz"], { a1: recA, b1: recB })).data), cell = (k, id) => dt.groups.flatMap((g) => g.rows).find((r) => r.key === k).cells[id];
+  T("T70 原版＋草案比較表（F127）：原版最左、草案依字母排；改過的寫草案的值、沒改的沿用原版、草稿空白寫「未填」；讀不到的草案寫「此草案未儲存於本機」；有標準化每年費用率列", () => {
+    assert.deepEqual(dt.products.map((p) => p.id), ["P402", "draft:a1", "draft:b1", "draft:zz"]); assert.equal(dt.base_id, "P402"); assert.ok(dt.products[1].is_draft && dt.products[1].base_name);
+    const f = cell("front_fee", "draft:a1"); assert.equal(f.draft, "changed"); assert.equal(f.display, "0.5%"); assert.equal(f.source.kind, "draft"); assert.equal(f.from, cell("front_fee", "P402").display);
+    assert.equal(cell("loan_ratio", "draft:a1").draft, "same"); assert.equal(cell("loan_ratio", "draft:a1").display, cell("loan_ratio", "P402").display);
+    assert.equal(cell("maint_fee", "draft:b1").display, "未填"); assert.equal(cell("maint_fee", "draft:b1").draft, "blank");
+    assert.equal(cell("front_fee", "draft:zz").display, "此草案未儲存於本機，請匯入草稿檔"); assert.ok(dt.products[3].lost);
+    const fees = dt.groups.find((g) => g.id === "fees"); assert.equal(fees.rows[0].key, "draft_riy"); assert.equal(fees.rows[0].label, "標準化每年費用率（持有 1／3／5／10 年）");
+    const ca = fees.rows[0].cells["draft:a1"], c0 = fees.rows[0].cells.P402; assert.ok(!ca.missing && !c0.missing, JSON.stringify([ca, c0])); assert.equal(ca.draft, "changed"); assert.ok(ca.value[3] < c0.value[3], "前收降到 0.5%，10 年的費用率要變低");
+    const own = P.costOf({ fees: base.fees, surrender: P.val(base.cells.surrender_by_year), currencies: P.val(base.cells.currencies), hold: base.hold, as_of: base.as_of, product_type: base.product_type }, Object.assign({}, SC, { fx: M.fx }));
+    assert.ok(Math.abs(c0.value[3] - own.riy[10]) < 1e-12, "原版用規格定位同一套 costOf");
+    assert.ok(dt.groups.flatMap((g) => g.rows).some((r) => r.key === "front_fee" && r.differs));
+  });
+  const m71 = plain((await API.positionMarket()).data), cat71 = plain((await API.compareCatalog()).data);
+  T("T71 草案不進市場：規格定位的市場、商品資料庫的清單都沒有草案", () => {
+    const m = m71, cat = cat71;
+    assert.ok(!JSON.stringify(m).includes("draft:")); assert.ok(!cat.products.some((p) => /^draft:/.test(p.id)));
+  });
+}
 
 console.log(`\n${n - fails.length}/${n} 通過`); if (fails.length) process.exit(1);

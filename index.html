@@ -28,6 +28,7 @@
   --mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
   --r: 8px;
   --side: 232px;
+  --cx-draft-bg: #fffbea; --cx-draft-diff-bg: #fdefb2;   /* 比較表的草案欄（F127）：整欄淺黃、改過的格子深一階 */
 }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
   --bg: #0d110f; --surface: #161b18; --surface-2: #1f2522; --ink: #eef2ef; --ink-2: #bcc4bf; --muted: #8a928d; --line: #2a312d; --line-strong: #3a423e;
@@ -35,6 +36,7 @@
   --s1: #3987e5; --s2: #d95926; --s3: #199e70; --s4: #c98500; --s5: #d55181; --s6: #008300; --s7: #9085e9; --s8: #e66767;
   --good-ink: #3cc63c; --warn-ink: #fab219; --crit-ink: #f07a7a; --good-soft: #15301a; --warn-soft: #362a0d; --crit-soft: #3a1818;
   --grid: #262c29; --axis: #3a423e; --shadow: 0 1px 2px rgba(0,0,0,.4), 0 8px 24px rgba(0,0,0,.35); --scrim: rgba(0,0,0,.55);
+  --cx-draft-bg: #262212; --cx-draft-diff-bg: #4a3c10;
   color-scheme: dark; } }
 :root[data-theme="dark"] {
   --bg: #0d110f; --surface: #161b18; --surface-2: #1f2522; --ink: #eef2ef; --ink-2: #bcc4bf; --muted: #8a928d; --line: #2a312d; --line-strong: #3a423e;
@@ -42,6 +44,7 @@
   --s1: #3987e5; --s2: #d95926; --s3: #199e70; --s4: #c98500; --s5: #d55181; --s6: #008300; --s7: #9085e9; --s8: #e66767;
   --good-ink: #3cc63c; --warn-ink: #fab219; --crit-ink: #f07a7a; --good-soft: #15301a; --warn-soft: #362a0d; --crit-soft: #3a1818;
   --grid: #262c29; --axis: #3a423e; --shadow: 0 1px 2px rgba(0,0,0,.4), 0 8px 24px rgba(0,0,0,.35); --scrim: rgba(0,0,0,.55);
+  --cx-draft-bg: #262212; --cx-draft-diff-bg: #4a3c10;
   color-scheme: dark; }
 
 * { box-sizing: border-box; }
@@ -1208,6 +1211,14 @@ html[data-fs="l"] .cx { --cx-fs: 16px; }
 .cx-t .self { background: color-mix(in srgb, var(--accent-soft) 70%, var(--surface)); }
 .cx-t thead th.self { box-shadow: inset 0 3px 0 var(--accent), inset -1px 0 0 var(--line-strong), 6px 0 10px -8px rgba(19,26,23,.25); }
 .cx-t thead th.self .cx-co { color: var(--accent); }
+/* 草案欄（F127）：淺黃底；改過的格子深一階黃＋粗體；沿用原版的值旁邊一個標籤 */
+.cx-t .draft { background: var(--cx-draft-bg); }
+.cx-t td.draft.dd { background: var(--cx-draft-diff-bg); font-weight: 700; }
+.cx-t thead th.draft { box-shadow: inset 0 3px 0 var(--warn), inset -1px 0 0 var(--line-strong); }
+.cx-t thead th.draft .cx-co { color: var(--warn-ink); font-weight: 700; }
+.cx-t td.draft .cx-keep { font-weight: 400; }
+.cx-chip.draft { background: var(--cx-draft-bg); border-color: color-mix(in srgb, var(--warn) 55%, transparent); }
+.cx-add-h { padding: 8px 10px 2px; font-size: 13px; font-weight: 700; color: var(--ink-2); }
 .cx-corner { vertical-align: bottom; }
 .cx-g th { width: auto !important; background: var(--surface-2) !important; padding: 9px 14px; border-bottom: 1px solid var(--line); text-align: left; }
 .cx-g th span { position: sticky; left: 14px; font-size: .9em; font-weight: 700; letter-spacing: .06em; color: var(--ink-2); }
@@ -1393,6 +1404,24 @@ body:has(#cxFx:not(:empty)) { overflow: hidden; }
 .pt-save input { flex: 1; min-width: 0; padding: 6px 10px; border: 1px solid var(--line-strong); border-radius: 7px; }
 .pt-dr { display: flex; align-items: center; }
 .pt-del { border: 0; background: none; color: var(--muted); font-size: 18px; width: 32px; height: 32px; border-radius: 6px; cursor: pointer; flex: none; }
+/* 管理草稿視窗（F126）：依原版分組，一列一份草案；底部是提示、匯入、匯出、建立比較表 */
+.modal.pt-mg { width: min(780px, calc(100% - 48px)); }
+.pt-mg .sheet-b { padding: 0; display: flex; flex-direction: column; min-height: 0; }
+.pt-mg-b { display: flex; flex-direction: column; min-height: 0; flex: 1; }
+.pt-mg-l { flex: 1; min-height: 120px; max-height: 60vh; overflow: auto; padding: 4px 28px 16px; }
+.pt-mg-g h3 { margin: 16px 0 6px; font-size: 15px; font-weight: 700; color: var(--ink-2); }
+.pt-mg-r { display: grid; grid-template-columns: 20px minmax(0, 1fr) auto auto auto auto auto; align-items: center; gap: 12px; padding: 6px 10px; border-radius: 8px; }
+.pt-mg-r:hover, .pt-mg-r.on { background: var(--surface-2); }
+.pt-mg-r input[type=checkbox] { width: 18px; height: 18px; margin: 0; accent-color: var(--accent); }
+.pt-mg-r input[type=checkbox]:disabled { opacity: .35; }
+.pt-mg-n { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+.pt-mg-n input { width: 100%; padding: 4px 8px; border: 1px solid var(--line-strong); border-radius: 6px; background: var(--surface); }
+.pt-mg-t, .pt-mg-c { color: var(--ink-2); font-size: 14px; white-space: nowrap; }
+.pt-mg .btn.sm { font-size: 13px; padding: 4px 10px; }
+.pt-mg-ft { align-items: center; }
+.pt-mg-ft .btn { min-width: 0; }
+.pt-mg-msg { margin-right: auto; color: var(--ink-2); }
+@media (max-width: 760px) { .pt-mg-r { grid-template-columns: 20px minmax(0, 1fr) auto auto; } .pt-mg-t, .pt-mg-c { display: none; } }
 .pt-del:hover { color: var(--crit); background: var(--surface-2); }
 /* ---------- 商品開發 AI 助手側欄（js/position-agent.js，F95–F107） ---------- */
 .pa-lay { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 16px; align-items: start; }
@@ -1560,6 +1589,8 @@ html.projecting .cx-tag { font-size: 18px; }
   html.print-cx .cx-src li { break-inside: avoid; margin-bottom: 2mm; padding-left: 1mm; overflow-wrap: anywhere; }
   html.print-cx .cx-src a { color: inherit; text-decoration: none; }
   html.print-cx .cx-t .self { background: #eef5f2 !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  html.print-cx .cx-t .draft { background: #fffbea !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  html.print-cx .cx-t td.draft.dd { background: #fdefb2 !important; }
 }
 @media (max-width: 760px) {
   .cx { --rh: 132px; --cw: 132px; }
@@ -1669,6 +1700,7 @@ html.projecting .asst.big { height: calc(100vh - 40px); }
 <script src="js/position-cost.js"></script>
 <script src="js/position-rules.js"></script>
 <script src="js/position-core.js"></script>
+<script src="js/position-drafts.js"></script>
 <script src="real-merge.js"></script>
 <script src="real-db.js"></script>
 <script src="js/mock-summaries.js"></script>

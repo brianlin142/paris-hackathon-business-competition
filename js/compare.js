@@ -8,6 +8,8 @@
  *   投資型比較表最下面的「投資標的」組（F111），「建立此產品投資標的比較表」開標的比較視窗（F112，openFunds，#cxFx）
  *   法巴欄固定在欄位名稱右邊；點格子開側邊面板（來源、頁碼、計算公式、原文）；字體四段與投影；匯出先勾欄位，再選 Excel／PDF（A3 橫式列印）（F92）；Excel 先預覽再下載（R.previewXLSX）
  *   介面不放說明文字（使用者 2026-12-11）：來源、取位、公式都在點了才開的面板與匯出檔裡。
+ * 原版＋草案（F127）：ids 有 draft:<草案 id> 時用 API.compareDraftTable，草案從這台瀏覽器讀（js/position.js 的 R.positionDrafts）；原版最左、草案欄淺黃、改過的格子深黃粗體；
+ *   草案欄沒有條款原文，欄頭是「在規格定位開啟」；「加入」選單另有「我的草案」一區（只列同一個原版的）。草案不進商品資料庫與任何市場計算。
  * 小助手（js/assistant.js）經 R.compareCtl 操作這一頁。 */
 (function () {
   const R = window.R, API = window.API, esc = R.esc;
@@ -51,6 +53,12 @@
   const replaceUrl = () => { try { history.replaceState(null, "", hashOf()); } catch (e) { /* 舊瀏覽器 */ } };
 
   const catalog = async () => st.catalog || (st.catalog = (await API.compareCatalog()).data);
+  // ---------- 草案欄（F127） ----------
+  const PD = () => window.PositionDrafts, DKEY = "radar-position-drafts-v1";
+  const isDraftId = (id) => String(id).startsWith("draft:");
+  const draftLib = () => { if (R.positionDrafts) return R.positionDrafts(); let raw = null; try { raw = localStorage.getItem(DKEY); } catch (e) { /* 無痕模式 */ } return PD().parse(raw); };
+  const draftName = (d) => (!d ? t("草案") : PD().isDefault(d) ? t("草案{x}", { x: d.letter }) : d.name);
+  const draftOf = (id) => draftLib().drafts.find((d) => PD().DRAFT_ID + d.id === id) || null;
   // 格子裡的資料文字：英文模式查資料字典（I18N.d），但「全球」「台灣」這類短字在字典裡是公司名，先用這裡的意思；
   // 畫面上包 data-i18n-skip，避免全站自動翻譯又換一次
   const VALUE_EN = { 全球: "Global", 台灣: "Taiwan", 美國: "US", 歐洲: "Europe", 亞洲: "Asia", 股票: "Equity", 債券: "Bond", 平衡: "Balanced", 貨幣: "Money market",
@@ -191,12 +199,16 @@
     let cat; try { cat = await catalog(); } catch (e) { box.innerHTML = ""; return; }
     const list = st.tab === "funds" ? cat.funds.map((f) => ({ id: f.id, name: f.name, company_name: f.type_name, is_self: false })) : cat.products;
     const byId = new Map(list.map((x) => [x.id, x]));
+    // 草案（F127）：chip 寫草案名稱；「加入」選單的「我的草案」只列跟表上原版同一個原版、還沒放上表的
+    const hasDraft = st.ids.some(isDraftId), origin = hasDraft ? (st.table && st.table.drafts && st.table.drafts.base_id) || st.ids.find((id) => !isDraftId(id)) : null;
+    for (const id of st.ids.filter(isDraftId)) { const d = draftOf(id); byId.set(id, { id, name: "", company_name: draftName(d), is_draft: true }); }
+    const mine = hasDraft ? draftLib().drafts.filter((d) => d.base_id === origin && !st.ids.includes(PD().DRAFT_ID + d.id)).sort((a, b) => PD().indexOf(a.letter) - PD().indexOf(b.letter)).map((d) => ({ id: PD().DRAFT_ID + d.id, name: draftName(d) })) : null;
     const canRm = st.blank || st.ids.length > CC.MIN, canAdd = !st.blank && st.ids.length < CC.MAX;
     const more = st.ids.length - CHIPS_MAX;   // 超過 3 張就收起來，按「⋯」展開
     if (more <= 0) st.chipsOpen = false;
-    const own = (id) => (byId.get(id) || {}).is_self, shown = st.ids.filter(own).concat(st.ids.filter((id) => !own(id)));   // 法巴排最前面，跟表格的欄一樣
+    const own = (id) => (byId.get(id) || {}).is_self, shown = hasDraft ? [origin].concat(st.ids.filter(isDraftId), st.ids.filter((id) => id !== origin && !isDraftId(id))).filter(Boolean) : st.ids.filter(own).concat(st.ids.filter((id) => !own(id)));   // 法巴排最前面，跟表格的欄一樣；有草案時原版最前面
     box.innerHTML = `<div class="cx-chips ${st.chipsOpen ? "" : "fold"}">${shown.map((id) => { const p = byId.get(id) || { id, name: id, company_name: "" };
-      return `<span class="cx-chip ${p.is_self ? "self" : ""}"><b>${esc(t(p.company_name))}</b><span class="cx-chip-n" title="${esc(p.name)}">${esc(p.name)}</span>${canRm ? `<button type="button" data-rm="${esc(id)}" aria-label="${t("移除")} ${esc(p.name)}">${ICON.x}</button>` : ""}</span>`; }).join("")}
+      return `<span class="cx-chip ${p.is_self ? "self" : ""} ${p.is_draft ? "draft" : ""}"><b>${esc(t(p.company_name))}</b><span class="cx-chip-n" title="${esc(p.name)}">${esc(p.name)}</span>${canRm ? `<button type="button" data-rm="${esc(id)}" aria-label="${t("移除")} ${esc(p.name)}">${ICON.x}</button>` : ""}</span>`; }).join("")}
       ${more > 0 ? `<button class="btn cx-more" type="button" aria-expanded="${st.chipsOpen}"></button>` : ""}
       ${canAdd ? `<div class="cx-add"><button class="btn cx-add-b" type="button" aria-expanded="false">${ICON.plus}${t("加入")}</button>
         <div class="cx-add-pop" hidden><input type="search" placeholder="${t(st.tab === "funds" ? "搜尋標的名稱" : "搜尋公司、商品名稱或代碼")}" aria-label="${t("搜尋")}"><div class="cx-add-list" role="listbox"></div></div></div>` : ""}</div>
@@ -215,7 +227,7 @@
     box.querySelectorAll("[data-rm]").forEach((b) => (b.onclick = () => go({ ids: st.ids.filter((x) => x !== b.dataset.rm) })));
     const add = box.querySelector(".cx-add"); if (!add) return;
     const ab = add.querySelector(".cx-add-b"), pop = add.querySelector(".cx-add-pop"), inp = pop.querySelector("input"), lst = pop.querySelector(".cx-add-list");
-    const draw = bindSearch(inp, lst, list);
+    const draw = bindSearch(inp, lst, list, mine);
     ab.onclick = (e) => {
       e.stopPropagation(); pop.hidden = !pop.hidden; ab.setAttribute("aria-expanded", String(!pop.hidden));
       if (pop.hidden) return;
@@ -226,13 +238,15 @@
     inp.onkeydown = (e) => { if (e.key === "Escape") { e.stopPropagation(); pop.hidden = true; ab.focus(); } };
   }
   // 搜尋框＋結果清單（「加入」選單與清空後的畫面共用）：點一下就加進比較表；回傳重畫清單的函式
-  function bindSearch(inp, lst, list) {
+  function bindSearch(inp, lst, list, mine) {
     const base = list.find((x) => x.id === st.ids[0]) || {};
     const draw = () => {
       const k = inp.value.trim(), m = (s) => (k ? SEARCH.mark(s, k) : esc(s));   // 搜尋規則跟商品資料庫同一套（F87）；同分的，跟基準同險種的排前面
       const left = list.filter((x) => !st.ids.includes(x.id)).sort((a, b) => ((b.line === base.line) - (a.line === base.line)) || ((b.sub === base.sub) - (a.sub === base.sub)));
       const rows = SEARCH.rank(left, k, (x) => ({ id: x.id, name: x.name, co: x.company || x.company_name, co_name: x.company_name, line: x.line, cur: x.cur })).slice(0, 40);
-      lst.innerHTML = rows.length ? rows.map((x) => `<button type="button" role="option" data-add="${esc(x.id)}"><b>${m(x.company_name)}</b><span>${m(x.name)}</span></button>`).join("") : `<div class="cx-add-none">${t("沒有符合的項目")}</div>`;
+      const ds = (mine || []).filter((x) => !k || x.name.toLowerCase().includes(k.toLowerCase()));   // 我的草案（F127）：跟真實商品分開一區
+      lst.innerHTML = (ds.length ? `<div class="cx-add-h">${t("我的草案")}</div>${ds.map((x) => `<button type="button" role="option" data-add="${esc(x.id)}"><b>${m(x.name)}</b></button>`).join("")}<div class="cx-add-h">${t("商品")}</div>` : "")
+        + (rows.length ? rows.map((x) => `<button type="button" role="option" data-add="${esc(x.id)}"><b>${m(x.company_name)}</b><span>${m(x.name)}</span></button>`).join("") : `<div class="cx-add-none">${t("沒有符合的項目")}</div>`);
       lst.querySelectorAll("[data-add]").forEach((b) => (b.onclick = () => go({ ids: st.ids.concat(b.dataset.add) })));
     };
     inp.oninput = () => { draw(); SEARCH.load(draw); };   // 商品代碼第一次用到才讀，讀好再畫一次（F86）
@@ -252,13 +266,16 @@
     st.loading = true;
     try {
       const w = st.wb && R.workbenchSaved ? R.workbenchSaved(st.wb) : null, rule = w ? { id: "wb", name: "相似條件", text: w.text } : null;   // 別人的連結或清掉瀏覽器資料時沒有紀錄：照樣開表，只是沒有 AI 讀條款那一組
+      const extra = w && w.rows && w.rows.length ? { rows: w.rows } : null;
       const r = st.tab === "funds"
         ? await API.fundsTable(st.ids, { rule, roundingMode: st.roundingMode })
-        : await API.compareTable(st.ids, { rule, extra: w && w.rows && w.rows.length ? { rows: w.rows } : null, roundingMode: st.roundingMode });
+        : st.ids.some(isDraftId) ? await API.compareDraftTable(st.ids, Object.fromEntries(draftLib().drafts.map((d) => [d.id, d])), { rule, extra, roundingMode: st.roundingMode })
+        : await API.compareTable(st.ids, { rule, extra, roundingMode: st.roundingMode });
       st.table = r.data;
       if (!v.isConnected) return;
       drawTable(v);
       if (st.tab === "ins") {
+        if (st.ids.some(isDraftId)) drawPick(v);   // 「加入」選單的「我的草案」要等表上的原版確定
         quotes();   // 先把原文段落資料讀進來，點格子時不用等
         r.data.products.slice(0, 6).filter((p) => p.docs && p.docs.clause).forEach((p) => pdfHead(p.id, "clause", "low").catch(() => {}));   // 條款先在背後讀好（F78）
       }
@@ -296,7 +313,7 @@
     const was = sel && old && old.querySelector(sel), wasY = was ? was.getBoundingClientRect().top : null;
     const ps = T.products, base = T.base_id;
     const pinned = base && ps[0].id === base;
-    const cls = (p) => `${p.is_self ? "self" : ""} ${pinned && p.id === base ? "pin" : ""}`;
+    const cls = (p) => `${p.is_self ? "self" : ""} ${p.is_draft ? "draft" : ""} ${pinned && p.id === base ? "pin" : ""}`;
     // 模擬／假設標示（R20）：整列同一種就標在列名，整張表都是就標在左上角，不在每格重複
     const weak = (k) => k === "mock" || k === "assumption";
     const rowKind = (r) => { const ks = [...new Set(ps.map((p) => r.cells[p.id]).filter((c) => !c.missing && !c.na).map((c) => c.source.kind))]; return ks.length === 1 && weak(ks[0]) ? ks[0] : null; };
@@ -312,17 +329,22 @@
     };
     const acts = (p) => `<div class="cx-hact">${T.kind === "funds" ? "" : clauseBtn(p)}
         <button type="button" class="cx-hb" data-similar="${esc(p.id)}">${ICON.find}${t(T.kind === "funds" ? "尋找相似標的" : "尋找相似商品")}</button></div>`;
-    const head = `<tr><th class="cx-corner" scope="col">${tableKind ? fmtTag(tableKind) : ""}</th>${ps.map((p) => `<th scope="col" class="cx-h ${cls(p)}">
+    // 草案欄（F127）：欄頭寫草案名稱與原版；沒有條款原文，改成「在規格定位開啟」
+    const dhead = (p) => `<th scope="col" class="cx-h ${cls(p)}"><span class="cx-co" data-i18n-skip>${esc(p.lost ? t("草案") : PD().isDefault(p) ? t("草案{x}", { x: p.letter }) : p.name)}</span><span class="cx-name" tabindex="0">${t("原版")}：<span data-i18n-skip>${esc(p.base_name)}</span></span>${p.lost ? "" : `<div class="cx-hact"><button type="button" class="cx-hb" data-dopen="${esc(p.id)}">${ICON.doc}${t("在規格定位開啟")}</button></div>`}</th>`;
+    const head = `<tr><th class="cx-corner" scope="col">${tableKind ? fmtTag(tableKind) : ""}</th>${ps.map((p) => p.is_draft ? dhead(p) : `<th scope="col" class="cx-h ${cls(p)}">
         <span class="cx-co">${esc(t(p.company_name))}</span><span class="cx-name" tabindex="0">${esc(p.name)}</span>${acts(p)}</th>`).join("")}</tr>`;
     const text = (c) => (c.missing || c.na ? `<span class="cx-miss">${esc(t(c.display))}</span>` : val(c.display));
     const cell = (r, p) => {
       const c = r.cells[p.id], k = c.source.kind;
       if (c.link === "funds") return `<td class="cx-c ${cls(p)} cx-lk" data-fx="${esc(p.id)}" tabindex="0"><span class="cx-fl">${esc(t(c.display))}</span></td>`;   // 開這張保單的標的比較（F112）
-      return `<td class="cx-c ${cls(p)} ${r.unit ? "num" : ""} k-${k}" data-cell="${esc(r.key)}|${esc(p.id)}" tabindex="0">${text(c)}${c.tag && !c.missing ? `<span class="cx-tag cx-sc">${esc(c.tag)}</span>` : ""}${c.missing || c.na || rk[r.key] ? "" : fmtTag(k)}</td>`;
+      return `<td class="cx-c ${cls(p)} ${r.unit ? "num" : ""} k-${k}${dd(c)}" data-cell="${esc(r.key)}|${esc(p.id)}" tabindex="0"${dinfo(c)}>${text(c)}${c.tag && !c.missing ? `<span class="cx-tag cx-sc">${esc(c.tag)}</span>` : ""}${c.missing || c.na || rk[r.key] ? "" : fmtTag(k)}${c.draft === "same" ? `<span class="cx-tag cx-sc cx-keep">${t("沿用原版")}</span>` : ""}${c.missing && c.note ? window.UI.info(t(c.note)) : ""}</td>`;
     };
+    // 草案改過的格子：深一階黃＋粗體，滑過看原版 → 草案（F127）
+    const dd = (c) => (c.draft === "changed" || c.draft === "blank" ? " dd" : "");
+    const dinfo = (c) => (dd(c) ? ` data-info="${esc(`${t("原版")}：${tv(c.from == null ? "" : c.from)} → ${t("草案")}：${c.missing ? t(c.display) : tv(c.display)}`)}"` : "");
     const subRows = (r) => r.subs.map((x) => `<tr class="cx-yr"><th scope="row" class="cx-rh"><span>${x.scenario ? `<b class="cx-scn tnum">${esc(x.scenario)}</b>` : ""}${t("第 {n} 年", { n: x.year })}</span></th>${ps.map((p) => {
       const c = CC.subCell(r.cells[p.id], x);
-      return `<td class="cx-c num ${cls(p)} k-${c.source.kind}" data-cell="${esc(r.key)}|${esc(p.id)}|${esc(x.id)}" tabindex="0">${text(c)}</td>`; }).join("")}</tr>`).join("");
+      return `<td class="cx-c num ${cls(p)} k-${c.source.kind}${dd(c)}" data-cell="${esc(r.key)}|${esc(p.id)}|${esc(x.id)}" tabindex="0">${text(c)}</td>`; }).join("")}</tr>`).join("");
     const rowHTML = (r) => {
       const open = !!st.open[r.key];
       const label = `${esc(t(r.label))}${rk[r.key] && !tableKind ? fmtTag(rk[r.key]) : ""}`;
@@ -356,6 +378,7 @@
       now.focus({ preventScroll: true });
     }
     wrap.querySelectorAll("[data-similar]").forEach((b) => (b.onclick = () => R.openWorkbench({ kind: T.kind, base: b.dataset.similar })));
+    wrap.querySelectorAll("[data-dopen]").forEach((b) => (b.onclick = () => { const p = ps.find((x) => x.id === b.dataset.dopen); if (!p || !R.positionOpen) return; R.positionOpen(p.id.slice(PD().DRAFT_ID.length)); go({ tab: "dev", ids: [p.draft_of] }); }));
     wrap.querySelectorAll("[data-clause]").forEach((b) => (b.onclick = () => { const p = ps.find((x) => x.id === b.dataset.clause), d = p.docs || {}; openPdf({ pid: p.id, doc: "clause", page: 1, url: d.registry || d.clause, name: `${t("條款")}｜${p.name}` }); }));
     wrap.querySelectorAll("[data-open]").forEach((b) => (b.onclick = () => toggleRows(v, b)));
     wrap.querySelectorAll("[data-cell]").forEach((td) => {
@@ -476,6 +499,7 @@
   async function openCell(key, pid, subId, T = st.table, doc = null) {
     const row = T.groups.flatMap((g) => g.rows).find((r) => r.key === key), p = T.products.find((x) => x.id === pid);
     if (!row || !p) return;
+    if (p.is_draft && row.cells[pid] && row.cells[pid].draft === "same" && T.base_id) return openCell(key, T.base_id, subId, T, doc);   // 沿用原版的格子：看原版的來源
     const sub = subId == null ? null : (row.subs || []).find((x) => x.id === subId), c = sub ? CC.subCell(row.cells[pid], sub) : row.cells[pid];
     let s = c.source; const k = s.kind, seq = (openSeq += 1), has = !c.missing && !c.na, lang = curLang();
     // 沒有自帶段落的條款欄位（解約、後收費用以外）讀原文段落資料（F71）；段落在條款還是說明書、第幾頁，以它為準
@@ -515,7 +539,8 @@
       ruleRows.push([t("取位"), `<span data-i18n-skip>${scope ? `${esc(scope)}${sep}` : ""}${esc(rTxt)}</span>`]);
     }
     const dl = [
-      [t("商品"), `${esc(t(p.company_name))}｜${esc(p.name)}`],
+      [t("商品"), p.is_draft ? `${esc(draftName(p.lost ? null : p))}｜${t("原版")}：<span data-i18n-skip>${esc(p.base_name)}</span>` : `${esc(t(p.company_name))}｜${esc(p.name)}`],
+      ...(p.is_draft && c.from != null ? [[t("原版"), val(c.from)]] : []),
       ...(num ? [[t("原始數值"), Array.isArray(c.value) ? c.value.map((x) => esc(String(x))).join("、") : esc(String(c.value))]] : []),
       ...(num && c.unit ? [[t("單位"), esc(t({ "%": "%", "年": "年", TWD: "新台幣（元）" }[c.unit] || c.unit))]] : []),
       ...ruleRows,
@@ -548,7 +573,7 @@
         if (link && (reg || s.web)) { box.firstElementChild.onclick = () => window.open(s.url, "_blank", "noopener"); return; }   // 要 noopener：瀏覽器才會捲到網址指定的字
         if (link) loadPdf(pdfArgs.pid, pdfArgs.doc, s.url).then((d) => d.getPage(Math.min(s.page || 1, d.numPages))).catch(() => {});   // 面板一開就先讀，點連結時多半已經好了（F78）
         if (link) box.firstElementChild.onclick = () => openPdf(Object.assign({}, pdfArgs, { hl: (sub && s.sub && s.sub[sub.id]) || s.hl, find: k === "ai" ? s.excerpt : null, want: k === "ai" && has ? c.display : "" }));
-        else if (!none && !doc) kbLink(box, p, row);   // 「未提供」是全文都沒有：沒有哪一句可以給
+        else if (!none && !doc && k !== "draft") kbLink(box, p, row);   // 「未提供」是全文都沒有：沒有哪一句可以給
       } });
   }
 

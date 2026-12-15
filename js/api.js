@@ -477,6 +477,19 @@
   async function mockPositionImpact(draft, patch, scenario) { const m = await posMarket(); return ok(wrapCore(() => { const after = pos().applyPatch(draft, patch); return Object.assign(pos().impact(m, draft, after, scenario), { after_draft: after }); })); }
   // extra：工作台的 agent 讀條款得到的欄位（F72），放在第一組
   async function mockCompareTable(ids = [], o = {}) { const docs = await compareDocs(); return ok(wrapCore(() => core().withExtra(core().build(realProducts(), ids, { meta: (window.REAL_DATA || {}).meta, rule: o.rule, base: o.base, docs, roundingMode: o.roundingMode }), o.extra))); }
+  // compareDraftTable(ids, drafts, { rule, roundingMode }) → 原版＋草案的比較表（F127）。ids 是網址上的編號（含 draft:<草案 id>）；drafts 是這台瀏覽器存的草案 { 草案 id: 草案 }
+  //   （js/position-drafts.js 的格式）。原版＝草案的 base_id，排最左；讀不到的草案那一欄寫「此草案未儲存於本機，請匯入草稿檔」。草案只在這張表上，不進市場計算
+  async function mockCompareDraftTable(ids = [], drafts = {}, o = {}) {
+    const D = window.PositionDrafts || fail("core_missing", "找不到 PositionDrafts，請確認已載入 js/position-drafts.js"), { real, drafts: dids } = D.splitIds(ids), [docs, m] = await Promise.all([compareDocs(), posMarket()]);
+    const recs = dids.map((id) => drafts[id]).filter(Boolean), baseId = (recs.find((d) => d.base_id && real.includes(d.base_id)) || recs.find((d) => d.base_id) || {}).base_id || real[0];
+    if (!baseId) throw { code: "bad_request", message: "比較表要有原版商品" };
+    const list = [baseId].concat(real.filter((x) => x !== baseId));
+    const t = wrapCore(() => core().withExtra(core().build(realProducts(), list, { meta: (window.REAL_DATA || {}).meta, rule: o.rule, base: baseId, docs, roundingMode: o.roundingMode, min: 1, keepSame: true }), o.extra));
+    const cols = dids.map((id) => { const rec = drafts[id]; if (!rec) return { id: D.DRAFT_ID + id, lost: true }; if (rec.base_id !== baseId) return { id: D.DRAFT_ID + id, rec, lost: true };
+      try { const base = pos().draftFrom(m, rec.base_id); return { id: D.DRAFT_ID + id, rec, base, after: pos().applyPatch(base, rec.patch) }; } catch (e) { return { id: D.DRAFT_ID + id, rec, lost: true }; } });
+    const own = Object.fromEntries(list.filter((id) => m.byId.has(id)).map((id) => [id, pos().draftFrom(m, id)]));
+    return ok(D.addColumns(t, baseId, cols, { PC: pos(), fx: m.fx, drafts: own }));
+  }
   // fundsTable(ids, { policy, base, roundingMode }) → 一張保單的標的比較表（F112）：只回這張保單的標的；ids 省略＝全部（≤ 10 檔時）。
   // 不帶 policy 的舊用法（模擬標的 T01–T16）停用（F113）
   async function mockFundsTable(ids, o = {}) {
@@ -518,6 +531,7 @@
       (id, from, to) => http("GET", `/products/${id}/diff?from=${from || ""}&to=${to || ""}`)),
     compare: route("compare", mockCompare, (ids) => http("POST", "/compare", { product_ids: ids })),
     compareTable: route("compareTable", mockCompareTable, null),
+    compareDraftTable: route("compareDraftTable", mockCompareDraftTable, null),
     positionMarket: route("positionMarket", mockPositionMarket, null),
     positionDraft: route("positionDraft", mockPositionDraft, null),
     positionEvaluate: route("positionEvaluate", mockPositionEvaluate, null),

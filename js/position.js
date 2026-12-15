@@ -4,8 +4,12 @@
  *   市場位置是從草稿看出去：「高於 32」＝草稿比 32 個系列高。空白＝還沒決定，不會當成「無」或 0。
  *   改過的列跟「只顯示差異」一樣左邊有線，舊值畫刪除線。補充說明一律收在圓框 i（UI.info），不直接印在畫面上。
  * 草稿只存在這個分頁的記憶體：起點 base＋累積的修改 patch，每次都從起點重算（API.positionImpact）。
- * 2026-12-15 商品開發 AI agent（F97、F98、F108）：edit(p, meta) 寫入前推快照（上一步、版本）；meta.by "ai" 時那一列標成 AI 改的（S.ai.marks，圓框 i 寫原值、理由、時間）。
- *   側欄在 js/position-agent.js，只經 R.positionState()、R.positionHash()、R.positionEdit() 讀寫草稿。草稿可以存檔（localStorage radar-position-drafts-v1，F108）。 */
+ * 2026-12-15 商品開發 AI agent（F97、F98、F108）：edit(p, meta) 寫入前推快照（上一步）；meta.by "ai" 時那一列標成 AI 改的（S.ai.marks，圓框 i 寫原值、理由、時間）。
+ *   側欄在 js/position-agent.js，只經 R.positionState()、R.positionHash()、R.positionEdit() 讀寫草稿。
+ * 2026-12-15 規格定位草案比較表（F125–F130）：按鈕列「回到原版｜↶ 上一步｜↷ 下一步｜儲存當前草稿｜管理草稿（n）｜加入比較表（n）」。
+ *   上一步／下一步（F128）：S.ai.snaps 是上一步、S.ai.redo 是下一步，最多 50 步；Cmd/Ctrl+Z、Cmd/Ctrl+Shift+Z（Ctrl+Y），游標在輸入格裡時交給輸入格。
+ *   儲存當前草稿（F125）存成草案A、B、C…；管理草稿視窗（F126）勾選、開啟、改名、刪除（可復原）、建立比較表（#compare?ids=原版,draft:<id>）、匯出匯入（F129）。
+ *   存檔庫的格式與規則在 js/position-drafts.js（localStorage radar-position-drafts-v1，鍵名不改）。停用：「看影響」openImpact、「版本（n）」snapsMenu／jump、「草稿存檔」draftsMenu（F130）。 */
 (function () {
   const R = window.R, API = window.API, esc = R.esc;
   const t = (s, v) => window.I18N.t(s, v), name = (s) => `<span data-i18n-skip>${esc(s)}</span>`, info = (...l) => { const x = l.flat().filter(Boolean); return x.length ? window.UI.info(x.join("\n")) : ""; };
@@ -13,9 +17,9 @@
   const TYPES = [["VA", "變額年金"], ["VUL", "變額萬能"], ["VL", "變額壽險"]], CURS = ["TWD", "USD", "EUR", "AUD", "CNY", "JPY", "GBP", "HKD", "NZD", "CAD", "CHF", "SGD", "ZAR"], DB = ["甲型", "乙型", "丙型", "丁型", "戊型", "單一型"];
   const GROUPS = [["費用", ["riy10", "front_load_max", "acct_fee_total", "surrender_y1", "surrender_years", "maint_fee"]], ["保證與給付", ["bonus", "gmdb_va", "vul_paid_minus_withdrawn_floor", "db_types"]], ["幣別與投保", ["currencies", "premium_mode", "min_premium", "issue_age_max"]], ["其他", ["loan_ratio", "free_switches", "annuity_start_year", "coverage_end_age", "load_structure"]]];
   const LABEL = { riy10: "每年費用率（10 年）", riy1: "每年費用率（1 年）", front_load_max: "保費費用率", acct_fee_total: "帳戶管理費（10 年合計）", surrender_y1: "解約費用（第 1 年）", surrender_years: "解約費用收取年數", maint_fee: "保單維護費（每月）", vul_paid_minus_withdrawn_floor: "身故給付不低於已繳保費", annuity_start_year: "最早開始領年金", issue_age_max: "最高投保年齡", free_switches: "每年免費轉換" };
-  const S = { type: null, baseId: null, base: null, patch: {}, premium: 1500000, currency: "TWD", r: 0, hold: 10, age: null, sum_insured: null, similar: false, open: {}, asked: {}, seq: 0, ai: { marks: {}, snaps: [], log: [] } };   // 換頁回來時保留草稿；ai：AI 改過的列、快照（最多 30 個）、使用者的決定（下載紀錄用）
-  let box = null, openCompare = null, res = null, cat = null;
-  const PC = () => window.PositionCore, clone = (x) => JSON.parse(JSON.stringify(x == null ? {} : x)), DRAFTS = "radar-position-drafts-v1", SNAPS = 30;
+  const S = { type: null, baseId: null, base: null, patch: {}, premium: 1500000, currency: "TWD", r: 0, hold: 10, age: null, sum_insured: null, similar: false, open: {}, asked: {}, seq: 0, ai: { marks: {}, snaps: [], redo: [], log: [] } };   // 換頁回來時保留草稿；ai：AI 改過的列、上一步與下一步的快照（各最多 50 個，F128）、使用者的決定（下載紀錄用）
+  let box = null, openCompare = null, res = null, cat = null, pending = null;
+  const PC = () => window.PositionCore, PD = () => window.PositionDrafts, clone = (x) => JSON.parse(JSON.stringify(x == null ? {} : x)), DRAFTS = "radar-position-drafts-v1", SNAPS = 50;
   const scenario = () => ({ premium: S.premium, currency: S.currency, r: S.r, hold: S.hold, age: S.age, sum_insured: S.sum_insured });   // r、hold：試算條件（F124）
   const stateNow = () => ({ type: S.type, base_id: S.baseId, patch: clone(S.patch), scenario: scenario() });
   const rowOf = (k) => (k.startsWith("rules.") ? null : PC().PATCH_ROW[k] || k);
@@ -81,17 +85,6 @@
     const hl = q && q.hl && q.page === page && (q.doc || "clause") === doc ? q.hl : null;
     R.openClausePdf({ pid: s.id, doc, page, url: doc === "clause" ? s.src : null, name: `${t(doc === "prospectus" ? "說明書" : "條款")}｜${s.name}`, hl });
   }
-  function openImpact() {
-    const x = res, arrow = (a, b) => `${esc(a)} → <b>${esc(b)}</b>`, f = (k) => x.after.fields.find((q) => q.key === k), none = t("空白"), sec = (h, inner) => (inner ? `<section class="cx-info"><h3>${t(h)}</h3>${inner}</section>` : "");
-    const dl = (l) => (l.length ? `<dl class="cx-dl cx-rules-dl">${l.map(([a, b]) => `<dt>${a}</dt><dd data-i18n-skip>${b}</dd>`).join("")}</dl>` : ""), pos = (p) => (p ? `${p.below}／${p.equal}／${p.above}` : "—"), list = (l, g) => (l.length ? `<dl class="cx-dl cx-rules-dl">${l.map(g).join("")}</dl>` : "");
-    const ch = x.fields.filter((q) => !/^riy/.test(q.key)), same = (a, b) => a && b && pos(a) === pos(b), moved = x.fields.filter((q) => (q.counts_to || q.counts_from) && !same(q.counts_from, q.counts_to));
-    R.openSheet({ title: t("影響"), cls: "cx-sheet", body: sec("改了什麼", dl(ch.map((q) => [label(f(q.key)), arrow(text(f(q.key), x.before.side) || none, text(f(q.key), x.after.side) || none)])))
-      + sec("每年費用率", x.cost.riy ? dl(Object.entries(x.cost.riy).map(([y, c]) => [t("持有 {n} 年", { n: y }), arrow(pct(c.from), pct(c.to))])) : `<p>${esc(why(x.after.side) || why(x.before.side) || t("無法試算"))}</p>`)
-      + sec("市場位置（高於／相同／低於）", dl(moved.map((q) => [label(f(q.key)), arrow(pos(q.counts_from), pos(q.counts_to))])))
-      + sec("新觸發的法規", list(x.rules.new, (q) => `<dt>${esc(q.article)}</dt><dd>${esc(q.message)}</dd>`)) + sec("不再觸發的法規", list(x.rules.cleared, (q) => `<dt>${esc(q.article)}</dt><dd>${esc(q.message)}</dd>`))
-      + (!S.similar ? "" : sec("新進前 3 名的競品", list(x.similar.added, (q) => `<dt>${esc(t(CO(q.company)))}</dt><dd>${name(q.name)}</dd>`)) + sec("掉出前 3 名的競品", list(x.similar.removed, (q) => `<dt>${esc(t(CO(q.company)))}</dt><dd>${name(q.name)}</dd>`))) });
-  }
-
   // ================= 草稿的輸入格 =================
   const input = (k, v, u) => `<div class="pt-in"><input type="text" inputmode="decimal" autocomplete="off" data-k="${k}" value="${v == null ? "" : num(v, 4)}">${u ? `<span>${esc(u)}</span>` : ""}</div>`;
   const select = (k, l, v) => `<div class="pt-in"><select data-k="${k}"><option value="" aria-label="${t("沒填")}"></option>${l.map(([a, b]) => `<option value="${esc(a)}" ${String(a) === String(v) ? "selected" : ""}>${esc(t(b))}</option>`).join("")}</select></div>`;
@@ -171,8 +164,8 @@
   /** 試算條件（F124）：投資報酬率 -50%～50%（空白當 0），持有 1～10 年（條款的費用表只到第 10 年）；填錯就回到原本的值 */
   function setCond(k, raw) {
     const x = String(raw).normalize("NFKC").replace(/[%％\s,]/g, ""), n = x === "" ? (k === "r" ? 0 : NaN) : +x;
-    if (k === "r" && Number.isFinite(n) && n >= -50 && n <= 50) S.r = +(n / 100).toFixed(6);
-    else if (k === "hold" && Number.isInteger(n) && n >= 1 && n <= 10) S.hold = n;
+    if (k === "r" && Number.isFinite(n) && n >= -50 && n <= 50) { snap("user", ["r"]); S.r = +(n / 100).toFixed(6); }
+    else if (k === "hold" && Number.isInteger(n) && n >= 1 && n <= 10) { snap("user", ["hold"]); S.hold = n; }
     else { R.toast(t(k === "r" ? "投資報酬率請填 -50 到 50" : "持有年數請填 1 到 10")); return draw(); }
     run();
   }
@@ -197,7 +190,7 @@
         <label class="pt-money pt-cond"><span>${t("投資報酬率")}</span><input type="text" inputmode="decimal" data-k="r" value="${num(+(S.r * 100).toFixed(4), 2)}"><em>%</em></label>
         <label class="pt-money pt-cond"><span>${t("持有")}</span><input type="number" min="1" max="10" step="1" data-k="hold" value="${S.hold}"><em>${t("年後解約")}</em></label>
         <label class="switch cx-sw"><input type="checkbox" data-sim data-k="similar" ${S.similar ? "checked" : ""}><span class="switch-ui"></span>${t("顯示相似商品")}</label>${S.similar && !near.length ? info(t("草稿填的規格還太少，找不到相似商品。多填幾項就會出現。")) : ""}</div>
-        <div class="cx-pick-r cx-bar-l">${edited() ? `<button class="btn primary" type="button" id="ptImpact">${t("看影響")}</button><button class="btn" type="button" id="ptReset">${t("還原")}</button>` : ""}${S.ai.snaps.length ? `<button class="btn" type="button" data-undo>${t("上一步")}</button>${snapsMenu()}` : ""}${draftsMenu()}${sides.length ? `<button class="btn" type="button" id="ptCmp">${t("放進比較表（{n}）", { n: sides.length + (S.baseId ? 1 : 0) })}</button>` : ""}</div></div>
+        <div class="cx-pick-r cx-bar-l">${edited() ? `<button class="btn" type="button" id="ptReset">${t("回到原版")}</button>` : ""}<button class="btn" type="button" data-undo ${S.ai.snaps.length ? "" : "disabled"}>↶ ${t("上一步")}</button><button class="btn" type="button" data-redo ${S.ai.redo.length ? "" : "disabled"}>↷ ${t("下一步")}</button><button class="btn" type="button" data-dsave>${t("儲存當前草稿")}</button><button class="btn" type="button" data-dmanage>${t("管理草稿（{n}）", { n: lib().drafts.length })}</button>${sides.length ? `<button class="btn" type="button" id="ptCmp">${t("加入比較表（{n}）", { n: sides.length + (S.baseId ? 1 : 0) })}</button>` : ""}</div></div>
       <div class="cx-wrap"><div class="cx" style="--n:${sides.length + 2};--lab:15"><table class="cx-t pt-t ${sides.length ? "" : "solo"}"><thead>${head}</thead><tbody>${body}${rules()}</tbody></table></div></div>`;
     const tb = box.querySelector(".cx"); tb.scrollTop = keep[0]; tb.scrollLeft = keep[1];
     bind(by, sides);
@@ -215,28 +208,98 @@
       else delete S.ai.marks[row]; }
     const { rules: r, ...o } = p; if ("premium_load_pct" in o) delete S.patch.premium_load_tiers; if ("premium_load_tiers" in o) delete S.patch.premium_load_pct; Object.assign(S.patch, clone(o)); if (r) S.patch.rules = Object.assign({}, S.patch.rules, r); return run();
   }
-  // ---------- 快照：上一步、版本 ----------
-  function snap(by, keys) { S.ai.snaps.push({ at: Date.now(), by, keys, patch: clone(S.patch), scenario: scenario(), marks: clone(S.ai.marks) }); if (S.ai.snaps.length > SNAPS) S.ai.snaps.shift(); }
-  function restore(x) { S.patch = clone(x.patch); Object.assign(S, x.scenario); S.ai.marks = clone(x.marks); return run(); }
-  function undo() { const x = S.ai.snaps.pop(); if (!x) return; S.ai.log.push({ at: Date.now(), type: "undo", keys: x.keys }); return restore(x); }
-  function jump(i) { const x = S.ai.snaps[i]; if (!x) return; snap("user", ["版本"]); S.ai.log.push({ at: Date.now(), type: "jump", to: x.at }); return restore(x); }
-  const keyLabel = (k) => { const row = rowOf(k), f = row && res && res.after.fields.find((x) => x.key === row); return f ? label(f) : k.startsWith("rules.") ? t(window.PositionRules.INPUTS[k.slice(6)] || k) : t(k); };
-  function snapsMenu() {
-    const l = S.ai.snaps.map((x, i) => [x, i]).reverse();
-    return `<span class="pt-pop"><button class="btn" type="button" data-pop="snaps" aria-expanded="false">${t("版本（{n}）", { n: S.ai.snaps.length })}${CARET}</button><div class="pt-menu" hidden>${l.map(([x, i]) => `<button type="button" data-snap="${i}"><b>${hhmm(x.at)}</b><span>${x.by === "ai" ? t("AI 助手改之前") : t("改之前")}：${esc([...new Set(x.keys.map(keyLabel))].join("、"))}</span></button>`).join("")}</div></span>`;
+  // ---------- 快照：上一步、下一步（F128） ----------
+  // 一步＝改格子、AI 改的、回到原版、開啟草案、改試算條件；存檔、改名、刪除、匯入不算。做了新改動，下一步清空
+  const now = (by, keys) => ({ at: Date.now(), by, keys, type: S.type, baseId: S.baseId, patch: clone(S.patch), scenario: scenario(), marks: clone(S.ai.marks) });
+  const push = (l, x) => { l.push(x); if (l.length > SNAPS) l.shift(); };
+  function snap(by, keys) { push(S.ai.snaps, now(by, keys)); S.ai.redo = []; }
+  async function restore(x) {
+    const moved = x.type !== S.type || x.baseId !== S.baseId;
+    Object.assign(S, { type: x.type || S.type, baseId: x.baseId === undefined ? S.baseId : x.baseId, patch: clone(x.patch), bfrom: undefined, brate: undefined }, x.scenario); S.ai.marks = clone(x.marks);
+    if (moved) { S.asked = {}; S.base = (await API.positionDraft(S.baseId ? { id: S.baseId } : { type: S.type })).data; }
+    return run();
   }
+  function undo() { const x = S.ai.snaps.pop(); if (!x) return; push(S.ai.redo, now("user", x.keys)); S.ai.log.push({ at: Date.now(), type: "undo", keys: x.keys }); return restore(x); }
+  function redo() { const x = S.ai.redo.pop(); if (!x) return; push(S.ai.snaps, now("user", x.keys)); S.ai.log.push({ at: Date.now(), type: "redo", keys: x.keys }); return restore(x); }
+  // 快捷鍵：游標在輸入格裡打字時交給輸入格自己的復原；有視窗開著時不動
+  const typing = (el) => !!el && (el.isContentEditable || el.tagName === "TEXTAREA" || el.tagName === "SELECT" || (el.tagName === "INPUT" && !/^(checkbox|radio|button|submit)$/.test(el.type)));
+  document.addEventListener("keydown", (e) => {
+    if (!box || !box.isConnected || !(e.metaKey || e.ctrlKey) || e.altKey) return;
+    const k = String(e.key).toLowerCase(), fwd = (k === "z" && e.shiftKey) || (k === "y" && e.ctrlKey && !e.metaKey && !e.shiftKey), back = k === "z" && !e.shiftKey;
+    if ((!fwd && !back) || typing(e.target)) return;
+    if (["layer", "layer2", "cxFx"].some((id) => { const x = document.getElementById(id); return x && x.innerHTML; })) return;
+    e.preventDefault(); return fwd ? redo() : undo();
+  });
   function aiNote(k) { const m = S.ai.marks[k]; return m ? info(t("原本：{x}", { x: m.from == null ? t("空白") : m.from }), m.reason, t("{time} AI 助手改的", { time: hhmm(m.at) })) : ""; }
-  // ---------- 存檔（F108）：只存起點、修改與試算條件；沒有上限 ----------
-  const drafts = () => { try { const l = JSON.parse(localStorage.getItem(DRAFTS) || "[]"); return Array.isArray(l) ? l : []; } catch (e) { return []; } };
-  const putDrafts = (l) => { try { localStorage.setItem(DRAFTS, JSON.stringify(l)); return true; } catch (e) { return false; } };
-  const defaultName = () => { const b = cat && cat.find((p) => p.id === S.baseId); return `${b ? b.name : t("空白草稿")} ${new Date().toISOString().slice(5, 10).replace("-", "/")}`; };
-  function saveDraft(name) { const n = String(name || "").trim() || defaultName(), l = drafts().filter((d) => d.name !== n), d = Object.assign({ id: "d" + Date.now().toString(36), name: n, at: new Date().toISOString() }, stateNow()); l.unshift(d); return putDrafts(l) ? d : null; }
-  async function openDraft(id) { const d = drafts().find((x) => x.id === id); if (!d) return;
-    Object.assign(S, { type: d.type, baseId: d.base_id, patch: clone(d.patch), asked: {}, bfrom: undefined, brate: undefined, ai: { marks: {}, snaps: [], log: S.ai.log }, r: 0, hold: 10 }, d.scenario || {});   // 舊草稿沒存試算條件：用預設
-    S.base = (await API.positionDraft(d.base_id ? { id: d.base_id } : { type: d.type })).data; return run(); }
-  function draftsMenu() {
-    const l = drafts();
-    return `<span class="pt-pop"><button class="btn" type="button" data-pop="drafts" aria-expanded="false">${t("草稿存檔")}${CARET}</button><div class="pt-menu pt-drafts" hidden><div class="pt-save"><input type="text" data-dname placeholder="${esc(defaultName())}" aria-label="${t("草稿名稱")}"><button class="btn primary" type="button" data-dsave>${t("存檔")}</button></div>${l.map((d) => `<div class="pt-dr"><button type="button" data-dopen="${esc(d.id)}"><b data-i18n-skip>${esc(d.name)}</b><span>${esc(d.at.slice(0, 16).replace("T", " "))}</span></button><button type="button" class="pt-del" data-ddel="${esc(d.id)}" aria-label="${t("刪除")}">×</button></div>`).join("")}</div></span>`;
+
+  // ---------- 存檔（F125、F126、F129）：只存起點、修改與試算條件；格式與字母規則在 js/position-drafts.js ----------
+  const lib = () => { let raw = null; try { raw = localStorage.getItem(DRAFTS); } catch (e) { /* 無痕模式 */ } return PD().parse(raw); };
+  const putLib = (l) => { try { localStorage.setItem(DRAFTS, JSON.stringify(l)); return true; } catch (e) { return false; } };
+  const dname = (d) => (PD().isDefault(d) ? t("草案{x}", { x: d.letter }) : d.name);
+  const stamp = (iso) => { const d = new Date(iso), p = (n) => String(n).padStart(2, "0"); return isNaN(d) ? "" : `${p(d.getMonth() + 1)}/${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`; };
+  const cells = (d) => new Set(keysOf(d.patch || {}).map((k) => rowOf(k) || k)).size;
+  /** 儲存當前草稿（F125）：存成下一個字母；畫面不變、上一步／下一步不清空 */
+  function saveDraft() {
+    const r = PD().save(lib(), stateNow());
+    if (r.unchanged) { R.toast(t("未檢測到更動")); return null; }
+    if (!putLib(r.lib)) { R.toast(t("無法儲存：瀏覽器的儲存空間已滿或已停用")); return null; }
+    R.toast(t("已儲存：{x}", { x: dname(r.draft) }), { label: t("管理草稿"), fn: manage }); draw(); return r.draft;
+  }
+  /** 開啟一份草案：算一步（可以上一步回去）；原版不收錄了就提示，不當機 */
+  async function openDraft(id) {
+    const d = lib().drafts.find((x) => x.id === id); if (!d) return;
+    let base; try { base = (await API.positionDraft(d.base_id ? { id: d.base_id } : { type: d.type })).data; } catch (e) { R.toast(t("原版已不收錄，無法開啟此草案")); return; }
+    if (S.type) snap("user", ["草案"]);
+    Object.assign(S, { type: d.type, baseId: d.base_id, patch: clone(d.patch), asked: {}, bfrom: undefined, brate: undefined, r: 0, hold: 10 }, d.scenario || {});   // 舊草稿沒存試算條件：用預設
+    S.ai.marks = {}; S.base = base; return run();
+  }
+  // ---------- 管理草稿視窗（F126）：依原版分組；一次只能勾同一個原版；視窗裡不放說明文字 ----------
+  const MG = { on: new Set(), edit: null, undo: null, msg: "", timer: 0 };
+  function groupTitle(g) {
+    if (g === PD().BLANK) return t("空白草稿");
+    const b = cat && cat.find((p) => p.id === g); return b ? `${esc(t(b.company_name))}｜${name(b.name)}` : t("原版已不收錄");
+  }
+  function manage() {
+    Object.assign(MG, { on: new Set(), edit: null, undo: null, msg: "" });
+    R.openSheet({ title: t("管理草稿"), modal: true, cls: "pt-mg", body: `<div class="pt-mg-b"></div>`, mount: (el) => { MG.el = el; paintMg(); } });
+  }
+  function note(msg, undoFn) {
+    clearTimeout(MG.timer); MG.msg = msg; MG.undo = undoFn || null; paintMg();
+    MG.timer = setTimeout(() => { MG.msg = ""; MG.undo = null; if (MG.el && MG.el.isConnected) paintMg(); }, undoFn ? 5000 : 3000);
+  }
+  function paintMg() {
+    const el = MG.el; if (!el || !el.isConnected) return;
+    const L = lib(), ids = new Set(L.drafts.map((d) => d.id)); for (const id of [...MG.on]) if (!ids.has(id)) MG.on.delete(id);
+    const picked = L.drafts.filter((d) => MG.on.has(d.id)), g0 = picked.length ? PD().groupOf(picked[0]) : null, n = picked.length;
+    const groups = [...new Set(L.drafts.slice().sort((a, b) => String(b.at).localeCompare(String(a.at))).map(PD().groupOf))];
+    const row = (d) => `<div class="pt-mg-r${MG.on.has(d.id) ? " on" : ""}"><input type="checkbox" data-mg-ck="${esc(d.id)}" aria-label="${esc(dname(d))}" ${MG.on.has(d.id) ? "checked" : ""} ${g0 && PD().groupOf(d) !== g0 ? "disabled" : ""}>
+        <span class="pt-mg-n">${MG.edit === d.id ? `<input type="text" data-mg-name value="${esc(d.name)}" maxlength="40" aria-label="${t("草案名稱")}">` : `<span data-i18n-skip>${esc(dname(d))}</span>`}</span>
+        <span class="pt-mg-t tnum">${stamp(d.at)}</span><span class="pt-mg-c">${t("{n} 格", { n: cells(d) })}</span>
+        <button type="button" class="btn sm" data-mg-open="${esc(d.id)}">${t("開啟")}</button><button type="button" class="btn sm ghost" data-mg-ren="${esc(d.id)}">${t("改名")}</button><button type="button" class="btn sm ghost" data-mg-del="${esc(d.id)}">${t("刪除")}</button></div>`;
+    const cmpOk = n && g0 !== PD().BLANK && n + 1 <= window.CompareCore.MAX && cat && cat.some((p) => p.id === g0);
+    el.querySelector(".pt-mg-b").innerHTML = `<div class="pt-mg-l">${groups.length ? groups.map((g) => `<section class="pt-mg-g"><h3>${groupTitle(g)}</h3>${PD().inGroup(L, g).map(row).join("")}</section>`).join("") : `<div class="empty">${t("尚無草稿")}</div>`}</div>
+      <div class="cx-exp-ft pt-mg-ft"><span class="pt-mg-msg" aria-live="polite">${esc(MG.msg)}${MG.undo ? ` <button type="button" class="linklike" data-mg-undo>${t("復原")}</button>` : ""}</span>
+        <button class="btn" type="button" data-mg-imp>${t("匯入")}</button><input type="file" accept=".json,application/json" data-mg-file hidden><button class="btn" type="button" data-mg-exp ${L.drafts.length ? "" : "disabled"}>${t("匯出")}</button>
+        <button class="btn primary" type="button" data-mg-cmp ${cmpOk ? "" : "disabled"}>${t("建立比較表（{n}）", { n })}</button></div>`;
+    const on = (sel, f) => el.querySelectorAll(sel).forEach(f);
+    on("[data-mg-ck]", (c) => (c.onchange = () => { if (c.checked) MG.on.add(c.dataset.mgCk); else MG.on.delete(c.dataset.mgCk); paintMg(); }));
+    on("[data-mg-open]", (b) => (b.onclick = () => { R.closeLayer(); openDraft(b.dataset.mgOpen); }));
+    on("[data-mg-ren]", (b) => (b.onclick = () => { MG.edit = b.dataset.mgRen; paintMg(); const i = el.querySelector("[data-mg-name]"); if (i) { i.focus(); i.select(); } }));
+    on("[data-mg-name]", (i) => { const done = (ok) => { if (MG.edit == null) return; const id = MG.edit; MG.edit = null; if (ok) putLib(PD().rename(lib(), id, i.value)); paintMg(); };
+      i.onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); done(true); } else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); done(false); } }; i.onblur = () => done(true); });
+    on("[data-mg-del]", (b) => (b.onclick = () => { const r = PD().remove(lib(), b.dataset.mgDel); if (!r.removed || !putLib(r.lib)) return; MG.on.delete(r.removed.id); draw();
+      note(t("已刪除{x}", { x: dname(r.removed) }), () => { putLib(PD().restore(lib(), r.removed, r.at)); MG.msg = ""; MG.undo = null; draw(); paintMg(); }); }));
+    on("[data-mg-undo]", (b) => (b.onclick = () => MG.undo && MG.undo()));
+    on("[data-mg-exp]", (b) => (b.onclick = () => { const x = PD().exportFile(lib(), [...MG.on]); R.saveFile(PD().fileName(), new Blob([JSON.stringify(x, null, 2)], { type: "application/json" }), JSON.stringify(x, null, 2)); }));
+    const file = el.querySelector("[data-mg-file]");
+    on("[data-mg-imp]", (b) => (b.onclick = () => file.click()));
+    file.onchange = () => { const f = file.files && file.files[0]; if (!f) return; const rd = new FileReader(); rd.onload = () => importText(String(rd.result || "")); rd.onerror = () => note(t("檔案格式不符")); rd.readAsText(f); file.value = ""; };
+    on("[data-mg-cmp]", (b) => (b.onclick = () => { if (!cmpOk) return; const ids = [g0].concat(PD().inGroup(lib(), g0).filter((d) => MG.on.has(d.id)).map((d) => PD().DRAFT_ID + d.id)); R.closeLayer(); openCompare(ids); }));
+  }
+  function importText(text) {
+    let r; try { r = PD().importFile(lib(), text); } catch (e) { return note(t("檔案格式不符")); }
+    if (!putLib(r.lib)) return note(t("無法儲存：瀏覽器的儲存空間已滿或已停用"));
+    draw(); note(t("已匯入 {n} 份草稿", { n: r.added.length }));
   }
   function bind(by, sides) {
     q("[data-type]", (b) => (b.onclick = () => { if (b.dataset.type !== S.type) start(b.dataset.type); }));
@@ -247,13 +310,13 @@
     q("[data-from]", (b) => (b.onclick = () => start(S.type, b.dataset.from)));
     q("[data-pop]", (b) => (b.onclick = () => toggle(b, b.nextElementSibling.hidden)));
     q("[data-multi]", (c) => (c.onchange = () => { const k = c.dataset.multi, l = [...box.querySelectorAll(`[data-multi="${k}"]:checked`)].map((x) => x.value); edit({ [k]: l.length ? l : null }); }));
-    q("[data-sc]", (el) => (el.onchange = () => { S[el.dataset.sc] = el.value === "" ? null : +el.value; run(); })); q("[data-rule]", (el) => (el.onchange = () => edit({ rules: readRule(el) })));
-    q("[data-k]", (el) => { if (el.onchange) return; const k = el.dataset.k; el.onchange = () => { if (k === "premium") { S.premium = +el.value.replace(/[^\d.]/g, "") || null; run(); } else if (k === "currency") { S.currency = el.value; run(); } else if (k === "r" || k === "hold") { setCond(k, el.value); } else edit(patchOf(k, el.value.trim())); }; });
+    q("[data-sc]", (el) => (el.onchange = () => { snap("user", [el.dataset.sc]); S[el.dataset.sc] = el.value === "" ? null : +el.value; run(); })); q("[data-rule]", (el) => (el.onchange = () => edit({ rules: readRule(el) })));
+    q("[data-k]", (el) => { if (el.onchange) return; const k = el.dataset.k; el.onchange = () => { if (k === "premium") { snap("user", ["premium"]); S.premium = +el.value.replace(/[^\d.]/g, "") || null; run(); } else if (k === "currency") { snap("user", ["currency"]); S.currency = el.value; run(); } else if (k === "r" || k === "hold") { setCond(k, el.value); } else edit(patchOf(k, el.value.trim())); }; });
     const on = (id, f) => { const b = box.querySelector(id); if (b) b.onclick = f; };
-    on("#ptImpact", openImpact); on("#ptReset", () => { snap("user", keysOf(S.patch)); S.patch = {}; S.ai.marks = {}; S.bfrom = S.brate = undefined; run(); });
-    q("[data-undo]", (b) => (b.onclick = () => undo())); q("[data-snap]", (b) => (b.onclick = () => jump(+b.dataset.snap)));
-    q("[data-dsave]", (b) => (b.onclick = () => { const i = box.querySelector("[data-dname]"); if (saveDraft(i && i.value)) draw(); }));
-    q("[data-dopen]", (b) => (b.onclick = () => openDraft(b.dataset.dopen))); q("[data-ddel]", (b) => (b.onclick = () => { putDrafts(drafts().filter((d) => d.id !== b.dataset.ddel)); draw(); })); on("#ptCmp", () => openCompare([S.baseId].concat(sides.map((x) => x.id)).filter(Boolean)));
+    on("#ptReset", () => { snap("user", keysOf(S.patch)); S.patch = {}; S.ai.marks = {}; S.bfrom = S.brate = undefined; run(); });   // 回到原版：算一步
+    q("[data-undo]", (b) => (b.onclick = () => undo())); q("[data-redo]", (b) => (b.onclick = () => redo()));
+    q("[data-dsave]", (b) => (b.onclick = () => saveDraft())); q("[data-dmanage]", (b) => (b.onclick = () => manage()));
+    on("#ptCmp", () => openCompare([S.baseId].concat(sides.map((x) => x.id)).filter(Boolean)));
     const add = box.querySelector("#ptBase"), ab = add.querySelector("button"), pop = add.querySelector(".cx-add-pop"), inp = pop.querySelector("input"), lst = pop.querySelector(".cx-add-list");
     const list = () => { const k = inp.value.trim(), mk = (s) => (k ? window.SEARCH.mark(s, k) : esc(s)), l = window.SEARCH.rank(cat.filter((p) => p.ptype === S.type), k, (x) => ({ id: x.id, name: x.name, co: x.company, co_name: x.company_name, line: "inv", cur: x.cur })).slice(0, 60);
       lst.innerHTML = (k ? "" : `<button type="button" role="option" data-pick="">${t("空白草稿")}</button>`) + l.map((x) => `<button type="button" role="option" data-pick="${esc(x.id)}"><b>${mk(x.company_name)}</b><span data-i18n-skip>${mk(x.name)}</span></button>`).join(""); lst.querySelectorAll("[data-pick]").forEach((b) => (b.onclick = () => start(S.type, b.dataset.pick || null))); };
@@ -273,7 +336,7 @@
   async function start(type, id) {
     if (id === undefined) { const l = cat.filter((p) => p.ptype === type && p.is_self); id = l.length ? l[0].id : null;
       for (const p of l.slice(0, 8)) { const d = (await API.positionDraft({ id: p.id })).data, e = (await API.positionEvaluate(d, { premium: S.premium, currency: S.currency })).data; if (e.cost.computable) { id = p.id; break; } } }
-    Object.assign(S, { type, baseId: id, patch: {}, asked: {}, bfrom: undefined, brate: undefined, ai: { marks: {}, snaps: [], log: S.ai.log } });
+    Object.assign(S, { type, baseId: id, patch: {}, asked: {}, bfrom: undefined, brate: undefined, ai: { marks: {}, snaps: [], redo: [], log: S.ai.log } });   // 換險種或起點：上一步、下一步清空
     try { S.base = (await API.positionDraft(id ? { id } : { type })).data; await run(); } catch (e) { box.innerHTML = window.UI.errorHTML(e); }
   }
   // 給側欄（js/position-agent.js）用：讀目前的草稿、寫入（只能經 edit）、AI 改過的紀錄
@@ -282,11 +345,14 @@
   R.positionEdit = (p, meta) => edit(p, meta);
   R.positionAI = () => S.ai;
   R.positionRules = () => (res ? res.after.rules : null);   // 側欄的規則清單（G-lite）用目前畫面的檢核結果
+  R.positionOpen = (id) => { pending = id; };   // 比較表草案欄的「在規格定位開啟」（F127）：下次畫商品開發分頁時載入這份草案
+  R.positionDrafts = () => lib();   // 比較表讀這台瀏覽器存的草案（F127）
   R.positionView = async (el, ids, go) => {
     openCompare = go; el.innerHTML = window.UI.loadingHTML();
     box = R.positionAgent ? await R.positionAgent.wrap(el) : el;   // 側欄開著時，表格畫在左邊
     try {
       if (!cat) { const [m, c] = await Promise.all([API.positionMarket(), API.compareCatalog()]), ty = new Map(m.data.series.flatMap((s) => s.record_ids.map((id) => [id, s.product_type]))); cat = c.data.products.filter((p) => ty.has(p.id)).map((p) => Object.assign({}, p, { ptype: ty.get(p.id) })); }
+      if (pending) { const id = pending; pending = null; if (lib().drafts.some((d) => d.id === id)) return await openDraft(id); }
       if (S.base) return await run();
       const inCmp = ids.map((id) => cat.find((p) => p.id === id)).filter(Boolean), first = cat.find((p) => p.ptype === "VA" && p.is_self), b = inCmp.find((p) => p.is_self) || inCmp[0];   // 起點：比較中的法巴商品；是比較表自己帶出來的預設（第一張變額年金）時，改用算得出費用的
       await (b && b !== first ? start(b.ptype, b.id) : start("VA"));

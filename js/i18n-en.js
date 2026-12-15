@@ -1572,4 +1572,13 @@ Object.assign(window.I18N_EN, {
   "外幣保單有任何款項用新臺幣收付": "Any payment of the foreign-currency policy made in NT$", "累積期滿轉即期年金、以新臺幣給付": "Converts to an immediate annuity paid in NT$ at the end of accumulation", "類全委投資非投資等級債占六成以上的基金（金額占比 %）": "Managed account: funds with 60%+ in non-investment-grade bonds (% of amount)", "連結非投資等級債或新興市場債基金": "Links non-investment-grade or emerging market bond funds", "觸發": "Triggered",
   // ---------- 投資標的比較（F110–F113） ----------
   "共同基金": "Mutual funds", "全委帳戶": "Discretionary accounts", "貨幣帳戶": "Money market accounts", "通路報酬": "Distribution fees", "標的比較": "Compare options", "建立此產品投資標的比較表": "Build an investment options comparison for this product", "連結投資標的比較": "Investment options comparison", "搜尋標的名稱或管理機構": "Search fund or manager", "比較（{n}）": "Compare ({n})", "沒有符合的標的": "No matching options", "這幾檔的欄位都一樣": "These options are identical", "管理機構": "Manager", "經理費": "Management fee", "委託報酬": "Discretionary mandate fee", "保管費": "Custody fee", "申購費": "Subscription fee", "贖回費": "Redemption fee", "總費用率": "Total expense ratio", "近 3 年報酬": "3-year return", "年化標準差": "Annualized std. dev.", "撥回率": "Payout rate", "撥回頻率": "Payout frequency", "ETF": "ETF", "投資標的在比較表最下面：點開「投資標的」，再點「建立此產品投資標的比較表」": "Investment options are at the bottom of the comparison table: open “Investments”, then click “Build an investment options comparison for this product”",
+  // ---------- 規格定位草案比較表（F125–F130） ----------
+  "回到原版": "Back to original", "下一步": "Redo", "儲存當前草稿": "Save current draft", "管理草稿（{n}）": "Manage drafts ({n})", "管理草稿": "Manage drafts", "加入比較表（{n}）": "Add to comparison ({n})",
+  "未檢測到更動": "No changes detected", "已儲存：{x}": "Saved: {x}", "草案{x}": "Draft {x}", "草案": "Draft", "草案名稱": "Draft name", "尚無草稿": "No saved drafts",
+  "{n} 格": "{n} fields", "改名": "Rename", "匯入": "Import", "建立比較表（{n}）": "Build comparison ({n})", "已刪除{x}": "Deleted {x}",
+  "檔案格式不符": "The file format does not match", "已匯入 {n} 份草稿": "Imported {n} drafts", "無法儲存：瀏覽器的儲存空間已滿或已停用": "Unable to save: browser storage is full or disabled",
+  "原版已不收錄": "Original no longer listed", "原版已不收錄，無法開啟此草案": "The original is no longer listed; this draft cannot be opened", "原版": "Original",
+  "在規格定位開啟": "Open in Specs", "沿用原版": "Same as original", "我的草案": "My drafts", "未填": "Not filled", "草案自填": "Entered in draft",
+  "此草案未儲存於本機，請匯入草稿檔": "This draft is not saved on this device. Please import the draft file.", "標準化每年費用率（持有 1／3／5／10 年）": "Standardized annual cost (held 1/3/5/10 years)",
+  "依條款費用表試算": "Calculated from the policy fee tables", "（草案）": " (draft)",
 });

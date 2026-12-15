@@ -4,7 +4,7 @@
  *   complex(text, names)：一句話有兩個以上的動作、有挑選條件（不收費用的、成數最高的）、問上市時間或有哪幾張（今年新出的）、點名特定商品 → 規則只會做對一部分，改交給 agent。
  *   解析不了或 complex 才問 agent（skill operate，api/agent.js）：final.actions 由 run() 照做，final.result.reply 顯示在對話框。
  *   useRules(text, it, names)：先讀完整句再分工——整句就是一個簡單指令才由規則做；問問題、一句話有兩段以上的要求、規則只做得對一部分的，交給 agent。純函式，CP11 測。
- *   pageNow(ask)：帶給 agent 的畫面（分頁、表上的商品、表格最下面「條款未載明（n）」收起來的欄位 none、商品開發草稿的起點）。
+ *   pageNow(ask)：帶給 agent 的畫面（分頁、表上的商品、表格最下面「條款未載明（n）」收起來的欄位 none、商品開發草稿的起點、表上的草案欄 drafts（F127））。
  *   isQuestion(text)：問問題（解釋、是什麼、多少、哪張、為什麼、差在哪）→ 交給 agent 回答，順便帶上眼前這張表（page：分頁與表上的商品），回答留在對話框；
  *                     在商品開發分頁、側欄開著時改問側欄（skill product_dev）。純函式，CP11 測。
  *   exportKeys(text, groups, extra)：「只要比較利率就好」「只要客戶結果」→ 對到比較表的分組或欄位，匯出只放這些（預覽直接看到）；純函式，CP11 測。
@@ -463,7 +463,10 @@
     if (st.blank || !(st.ids || []).length) return null;
     // 表格最下面收起來的「條款未載明（n）」是哪幾個欄位（跟 js/compare.js 的 noValue 同一個判斷）：使用者會問「那是什麼意思」
     const T = ctl().table && ctl().table(), none = T ? T.groups.flatMap((g) => g.rows.filter((r) => Object.values(r.cells || {}).every((c) => c.missing || c.na))).map((r) => String(r.label)) : [];
-    return Object.assign({ tab: st.tab, ids: st.ids.slice(0, 10), ask }, none.length ? { none: none.slice(0, 40) } : {});
+    // 表上的草案欄（F127）：名稱、原版、改了哪幾格（原版 → 草案）。伺服器送模型前去識別化、只走白名單供應商（R24），而且告訴模型草案不是市場商品
+    const rows = T ? T.groups.flatMap((g) => g.rows) : [], drafts = T && T.drafts ? T.products.filter((p) => p.is_draft && !p.lost).slice(0, 9).map((p) => ({ name: String(p.name).slice(0, 40), base: T.drafts.base_id,
+      changes: rows.filter((r) => ["changed", "blank"].includes((r.cells[p.id] || {}).draft)).slice(0, 30).map((r) => ({ field: String(r.label).slice(0, 40), from: String(r.cells[p.id].from ?? "").slice(0, 80), to: String(r.cells[p.id].display).slice(0, 80) })) })) : [];
+    return Object.assign({ tab: st.tab, ids: st.ids.filter((x) => !/^draft:/.test(x)).slice(0, 10), ask }, none.length ? { none: none.slice(0, 40) } : {}, drafts.length ? { drafts } : {});
   }
 
   async function apply(a, q) {

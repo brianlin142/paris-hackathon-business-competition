@@ -1118,5 +1118,27 @@ else {
   check("CP40 iFund 變額年金（DM）的保單維護費只畫一處", ((W2.hl.P781 || {}).maint_fee || []).reduce((n, h) => n + h.rects.length, 0) === 1);
 }
 
+// ---------- CP41–CP43 原版＋草案比較表（F127，js/position-drafts.js 的 addColumns） ----------
+{
+  await import("../js/position-cost.js"); await import("../js/position-rules.js"); await import("../js/position-core.js"); await import("../js/position-drafts.js");
+  const PD = globalThis.PositionDrafts, PC = globalThis.PositionCore;
+  const one = throws(() => CC.build(P, ["A1"])), t1 = CC.build(P, ["A1"], { min: 1, keepSame: true }), t2 = CC.build(P, ["A1", "A6"]), t2k = CC.build(P, ["A1", "A6"], { keepSame: true });
+  check("CP41 原版＋草案的表只有 1 張真實商品：min 1 才建得出來；keepSame 時每張都一樣的列也留著（草案改了才看得到）", one && one.code === "bad_request" && t1.products.length === 1 && (t2k.hidden_same || []).length === 0 && (t2.hidden_same || []).length >= (t2k.hidden_same || []).length, JSON.stringify((t2.hidden_same || []).map((r) => r.key)));
+  const cellv = (v) => ({ state: "value", value: v, verified: true, source: null, note: null }), base = { product_type: "VA", cells: { front_load_max: cellv(2), loan_ratio: cellv(60), maint_fee: cellv({ "*": 100 }) }, fees: {}, hold: {}, rules: {} };
+  const after = PC.applyPatch(base, { premium_load_pct: 1, maint_fee: null }), rec = { id: "x", name: "草案A", letter: "A", at: "2026-12-15T00:00:00Z", type: "VA", base_id: "A1", patch: { premium_load_pct: 1, maint_fee: null }, scenario: { premium: 1e6, currency: "TWD" } };
+  const dt = PD.addColumns(t1, "A1", [{ id: "draft:x", rec, base, after }, { id: "draft:y", lost: true }], { PC });
+  const r = (k) => dt.groups.flatMap((g) => g.rows).find((x) => x.key === k), c = (k, id) => r(k).cells[id];
+  check("CP42 草案欄：原版最左、草案在右；改過的寫草案的值（來源「草案自填」）、沒改的沿用原版、空白寫「未填」、讀不到的寫「此草案未儲存於本機」",
+    dt.products.map((p) => p.id).join() === "A1,draft:x,draft:y" && c("front_fee", "draft:x").display === "1%" && c("front_fee", "draft:x").draft === "changed" && c("front_fee", "draft:x").source.kind_label === "草案自填"
+    && c("currency", "draft:x").draft === "same" && c("currency", "draft:x").display === c("currency", "A1").display && c("maint_fee", "draft:x").display === "未填"
+    && c("front_fee", "draft:y").display === "此草案未儲存於本機，請匯入草稿檔" && r("draft_riy") && dt.groups.find((g) => g.id === "fees").rows[0].key === "draft_riy" && dt.source_kinds.some((k) => k.kind === "draft"), JSON.stringify(c("front_fee", "draft:x")));
+  const sh = CC.exportSheets(dt, { title: "t" })[0], head = sh.rows.find((x) => x.includes("草案A（草案）")), fills = sh.rows.flatMap((x) => x.filter((y) => y && typeof y === "object" && y.fill).map((y) => y.fill));
+  check("CP42 匯出 Excel：草案欄名加「（草案）」，改過的格子深黃、其他淺黃", !!head && fills.includes("FDEFB2") && fills.includes("FFFBEA") && !CC.exportSheets(t2)[0].rows.flat().some((y) => y && typeof y === "object" && y.fill), JSON.stringify(head));
+  const cjs = readFileSync(resolve(ROOT, "js/compare.js"), "utf8"), html = readFileSync(resolve(ROOT, "index.html"), "utf8"), core = readFileSync(resolve(ROOT, "core.js"), "utf8");
+  check("CP43 畫面：草案欄淺黃（--cx-draft-bg）、改過的深黃粗體（--cx-draft-diff-bg）、滑過看原版 → 草案；欄頭「在規格定位開啟」；「加入」選單有「我的草案」一區；js/position-drafts.js 在 position-core.js 之後載入",
+    /--cx-draft-bg: #fffbea; --cx-draft-diff-bg: #fdefb2;/.test(html) && /\.cx-t td\.draft\.dd \{ background: var\(--cx-draft-diff-bg\); font-weight: 700; \}/.test(html) && /t\("在規格定位開啟"\)/.test(cjs) && /t\("我的草案"\)/.test(cjs) && /t\("沿用原版"\)/.test(cjs)
+    && /API\.compareDraftTable\(/.test(cjs) && html.indexOf("js/position-drafts.js") > html.indexOf("js/position-core.js") && /o\.fill\) x\.fill = fill\(o\.fill\)/.test(core));
+}
+
 console.log(`\n${pass} 通過，${bad} 失敗`);
 process.exit(bad ? 1 : 0);

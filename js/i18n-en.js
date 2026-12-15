@@ -1491,4 +1491,5 @@ Object.assign(window.I18N_EN, {
   "標準化試算：投資報酬當 0%，持有 10 年後解約，只算條款寫的費用。": "Standardised illustration: 0% investment return, surrendered after 10 years, only charges stated in the policy terms.",
   "程式查證有疑問：": "The automatic check flagged:", "讀草稿": "Reading draft", "試算版本": "Calculating versions", "準備修改": "Preparing changes", "整理說明": "Writing answer", "查條款": "Searching terms", "讀條款": "Reading terms", "找商品": "Finding products",
   "草稿算不出來，請先檢查草稿": "The draft can't be calculated. Please check it first.", "請先在 AI 設定輸入團隊密碼": "Enter the team code in AI settings first", "請拿掉身分證字號、手機號碼或 Email 再送出": "Remove ID numbers, phone numbers or emails before sending",
+  "外幣保單有任何款項用新臺幣收付": "Any payment of the foreign-currency policy made in NT$", "累積期滿轉即期年金、以新臺幣給付": "Converts to an immediate annuity paid in NT$ at the end of accumulation",
 });

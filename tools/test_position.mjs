@@ -157,6 +157,12 @@ T("T41 R22：年數只算費率大於 0 的年；尾端補 0 不影響", () => {
   assert.equal(r22([60, 30, 30, 15, 15]), "not_triggered"); assert.equal(r22([60, 30, 30, 15, 15, 0, 0, 0]), "not_triggered"); assert.equal(r22([60, 90]), "triggered"); assert.equal(r22([60, 90, 0, 0, 0, 0]), "triggered");
   assert.equal(r22([70, 30, 20, 15, 15]), "triggered", "70 > 平均 30 的 2 倍"); assert.equal(r22([40, 40, 30, 30, 20, 0]), "triggered", "合計 160 超過 150");
 });
+T("T42 R43 看「有任何款項用新臺幣收付」，累積期滿轉新臺幣即期年金除外；R40 照舊看台外幣互換", () => {
+  const usd = P.applyPatch(P.blankDraft("VA"), { currencies: ["USD"] }), r43 = (rules) => rule(P.applyPatch(usd, { rules }), {}, "R43");
+  assert.deepEqual(r43({}).need, ["外幣保單有任何款項用新臺幣收付"]); assert.equal(r43({ twd_payment_any: true }).result, "triggered"); assert.equal(r43({ twd_payment_any: false }).result, "not_triggered");
+  assert.equal(r43({ twd_payment_any: true, va_twd_annuity_exception: true }).result, "not_triggered"); assert.equal(r43({ twd_fx_exchange: true }).result, "no_data", "台外幣互換只給 R40");
+  assert.equal(rule(P.applyPatch(usd, { rules: { twd_fx_exchange: true } }), {}, "R40").result, "triggered");
+});
 T("T22 只賣財管客戶：不檢查最低比率，改提醒", () => { const d = P.applyPatch(vul, { rules: { wm_only: true } }); assert.equal(rule(d, ratioSc, "R1"), undefined); assert.equal(rule(d, ratioSc, "R2").result, "triggered"); });
 T("空白草稿：沒填幣別時照保費的幣別算，只說缺哪些費用；填好就算得出來", () => {
   for (const currency of ["TWD", "USD"]) {

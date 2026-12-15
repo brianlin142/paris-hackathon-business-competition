@@ -102,7 +102,8 @@ const J = (rel, d = {}) => { try { return JSON.parse(readFileSync(resolve(ROOT, 
 const walk = (rel) => (existsSync(resolve(ROOT, rel)) ? readdirSync(resolve(ROOT, rel), { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? (e.name === "slim" ? [] : walk(rel + "/" + e.name)) : [rel + "/" + e.name])) : []).sort();
 /** → [{ type:"clause"|"prospectus"|"filing", ids:[商品編號], title, file, pages?（Word 檔已抽好的文字） }]；每一個 PDF 都在裡面。 */
 export async function listDocs() {
-  const byFile = new Map(), add = (file, type, id, title) => { const d = byFile.get(file) || { type, ids: [], title, file }; if (id && !d.ids.includes(id)) d.ids.push(id); byFile.set(file, d); };
+  const gone = new Set((site().retired || []).map((r) => r.id));   // 已下架移出的商品（F109）：檔案還在本機，但不進檢索
+  const byFile = new Map(), add = (file, type, id, title) => { if (gone.has(id)) return; const d = byFile.get(file) || { type, ids: [], title, file }; if (id && !d.ids.includes(id)) d.ids.push(id); byFile.set(file, d); };
   for (const f of walk("data/clauses/pdf").filter((x) => x.endsWith(".pdf"))) add(f, "clause", f.match(/(P\d+)\.pdf$/)[1], "保單條款");
   for (const [id, f] of Object.entries(J("data/clauses/insinfo.json"))) if (id !== "_meta" && existsSync(resolve(ROOT, f))) add(f, "clause", id, "保單條款");
   const pros = J("data/prospectus/prospectus.json");
@@ -114,11 +115,11 @@ export async function listDocs() {
     for (const r of db.prepare("SELECT product_id, label, local_path, sha256 FROM insinfo_files WHERE status='ok' AND local_path IS NOT NULL ORDER BY local_path, product_id").all()) {
       if (/\.jpe?g$/i.test(r.local_path)) continue;
       const label = r.label.replace(/\s+/g, ""); add(r.local_path, label === "契約條款" ? "clause" : "filing", r.product_id, label === "契約條款" ? "契約條款（觀測站）" : label);
-      if (!/\.pdf$/i.test(r.local_path) && !byFile.get(r.local_path).pages) byFile.get(r.local_path).pages = pg.all(r.sha256).map((x) => norm(x.text));
+      if (!/\.pdf$/i.test(r.local_path) && byFile.has(r.local_path) && !byFile.get(r.local_path).pages) byFile.get(r.local_path).pages = pg.all(r.sha256).map((x) => norm(x.text));
     }
     db.close();
   }
-  for (const dir of ["data/clauses/insinfo", "data/prospectus/pdf", "data/prospectus/insinfo"]) for (const f of walk(dir).filter((x) => x.endsWith(".pdf"))) if (!byFile.has(f)) add(f, dir.endsWith("/pdf") ? "prospectus" : "filing", null, dir.endsWith("/pdf") ? "商品說明書" : "觀測站附件");
+  for (const dir of ["data/clauses/insinfo", "data/prospectus/pdf", "data/prospectus/insinfo"]) for (const f of walk(dir).filter((x) => x.endsWith(".pdf"))) if (!byFile.has(f) && !gone.has((f.match(/\/(P\d+)[^/]*$/) || [])[1])) add(f, dir.endsWith("/pdf") ? "prospectus" : "filing", null, dir.endsWith("/pdf") ? "商品說明書" : "觀測站附件");
   return [...byFile.values()].sort((a, b) => (a.file < b.file ? -1 : 1));
 }
 

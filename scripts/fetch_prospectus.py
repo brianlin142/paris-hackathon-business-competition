@@ -6,6 +6,7 @@
 用法：
   python3 scripts/fetch_prospectus.py               # 全部公司（可重跑、增量：抓過的網頁與 PDF 不重抓）
   python3 scripts/fetch_prospectus.py --co cardif   # 只跑一家
+  python3 scripts/fetch_prospectus.py --only P777,P778 --no-find  # 只跑這幾張、只用 manual_sources.json 的網址（官網頁卡住時，F109）
   python3 scripts/fetch_prospectus.py --refresh     # 網頁快取過期重抓（PDF 仍用 sha256 去重）
   python3 scripts/fetch_prospectus.py --build-only  # 不連網，只用已下載的 PDF 重建 db／json
 
@@ -67,16 +68,12 @@ def now():
 
 # ---------------------------------------------------------------- 讀商品
 def load_products():
-    s = open(REAL_DATA, encoding="utf-8").read()
-    i = s.index("window.REAL_DATA")
-    s = s[s.index("=", i) + 1:].strip().rstrip(";")
-    d = json.loads(s)
-    # 爬蟲沒抓到的條款網址（js/data-fixes.js 的 SRC），用來推說明書的商品代碼
-    fixes = dict(re.findall(r'^\s*"([^"]+)": "(https://[^"]+_Provision\.pdf)",$', open(os.path.join(ROOT, "js", "data-fixes.js"), encoding="utf-8").read(), re.M))
-    for p in d["products"]:
-        if not p.get("src") and p["name"] in fixes:
-            p["src"] = fixes[p["name"]]
-    return d["products"]
+    """real-data.js 套上 js/data-fixes.js 之後的商品（跟網頁看到的一樣：含補的條款網址、F109 新收錄的商品，不含已下架的）。需要 node。"""
+    js = ("const vm=require('vm'),fs=require('fs'),c={window:{}};vm.createContext(c);"
+          "for(const f of process.argv.slice(1))vm.runInContext(fs.readFileSync(f,'utf8'),c);"
+          "process.stdout.write(JSON.stringify(c.window.REAL_DATA.products))")
+    out = subprocess.run(["node", "-e", js, REAL_DATA, os.path.join(ROOT, "js", "data-fixes.js")], capture_output=True, text=True, check=True).stdout
+    return json.loads(out)
 
 
 # ---------------------------------------------------------------- HTTP（禮貌抓取）
@@ -669,6 +666,9 @@ def run(args):
         todo = [p for p in products if p["co"] in wanted]
     else:
         todo = products
+    if args.only:
+        only = set(args.only.split(","))
+        todo = [p for p in todo if p["id"] in only]
     fx = Fetcher(offline=args.build_only, refresh=args.refresh)
     db = open_db()
     manual = json.load(open(MANUAL_PATH, encoding="utf-8")) if os.path.exists(MANUAL_PATH) else {}
@@ -690,7 +690,7 @@ def run(args):
         log(f"== {co}：{len(prods)} 個商品")
         finder = FINDERS.get(co, find_none(NO_SRC_REASON))
         try:
-            per, pool, notes = finder(prods, fx) if not fx.offline else ({}, [], {})
+            per, pool, notes = finder(prods, fx) if not (fx.offline or args.no_find) else ({}, [], {})
         except Exception as e:  # noqa: BLE001
             log(f"   {co} 找連結時出錯：{e}")
             per, pool, notes = {}, [], {p["id"]: f"error：找連結時出錯 {type(e).__name__}" for p in prods}
@@ -793,6 +793,8 @@ def report(db, products):
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--co", help="只跑這幾家（逗號分隔公司代碼）")
+    ap.add_argument("--only", help="只跑這幾張（逗號分隔商品編號，例如 P777,P778）")
+    ap.add_argument("--no-find", action="store_true", help="不爬官網頁，只用 manual_sources.json 的網址（官網頁很慢或卡住時）")
     ap.add_argument("--refresh", action="store_true", help="網頁快取超過 7 天就重抓")
     ap.add_argument("--reindex", action="store_true", help="重新抽取已下載 PDF 的文字與發行年月、文號")
     ap.add_argument("--build-only", action="store_true", help="不連網，只用已下載的 PDF 重建")

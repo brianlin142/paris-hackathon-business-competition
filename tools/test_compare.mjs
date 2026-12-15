@@ -383,7 +383,7 @@ else {
   check("CP17 投資標的也能勾屬性", JSON.stringify(fs.ids) === JSON.stringify(["T08", "T09", "T11"]) && CC.attrList(null, { kind: "funds", base: "T06" }).every((a) => a.available));
 
   const cl = await import("../api/_agent/clauses.js"), sim = await import("../api/_agent/similar.js"), { REGISTRY } = tools;
-  check("CP17 條款全文：沒有官網條款的用觀測站的條款 PDF，只剩 8 張沒有", X.products.filter((p) => !cl.hasText(p.id)).length === 8 && cl.hasText("P576") && cl.hasText("P709"), X.products.filter((p) => !cl.hasText(p.id)).map((p) => p.id).join());
+  check("CP17 條款全文：沒有官網條款的用觀測站的條款 PDF，只剩 P583 與 P797 沒有", X.products.filter((p) => !cl.hasText(p.id)).map((p) => p.id).join() === "P583,P797" && cl.hasText("P576") && cl.hasText("P709"), X.products.filter((p) => !cl.hasText(p.id)).map((p) => p.id).join());
   check("CP17 條款全文：每張解析得出條款的商品都有，頁數跟 clauses.json 一樣", Object.entries(CL).filter(([k, v]) => k !== "_meta" && v.status === "ok").every(([id, v]) => cl.hasText(id) && cl.doc(id).starts.length === v.pages));
   const art = REGISTRY.get("read_clause").run({ id: "P528", article: "部分提領" });
   check("CP17 read_clause：條文目錄、用標題關鍵字讀一條、讀一頁", REGISTRY.get("read_clause").run({ id: "P400" }).articles.length === 38 && /申請部分提領/.test(art.text) && art.article.startsWith("第二十一條") && REGISTRY.get("read_clause").run({ id: "P400", page: 6 }).total_pages === 7 && !!REGISTRY.get("read_clause").run({ id: "P400", page: 99 }).error);
@@ -626,7 +626,7 @@ else {
   const J = JSON.stringify, raw = Object.fromEntries(RAW.products.map((p) => [p.id, p])), now = Object.fromEntries(X.products.map((p) => [p.id, p])), AP = globalThis.DATA_FIXES.apply;
   const di = FIXED.filter((f) => f.field === "distribution"), other = X.products.filter((p) => J(p) !== J(raw[p.id]) && !FIXED.some((f) => f.id === p.id));
   check("CP18 只動到更正名單上的商品；再套一次不會再改", !other.length && AP(X).length === 0, other.map((p) => p.id).join(","));
-  check("CP18 爬蟲自己修好、或值變成別的，就不再改", (() => { const d = JSON.parse(J(RAW)); d.products.forEach((p) => { if (p.premCharge != null) p.premCharge = 20; if (p.feat) p.feat.dist = true; if (!p.src) p.src = "https://example.com/x.pdf"; p.name = p.name.replace("利率變動型美元終身壽險(定額給付型)", "利率變動型終身壽險(定額給付型)"); }); return AP(d).length === 0 && d.products.every((p) => p.premCharge == null || p.premCharge === 20); })());
+  check("CP18 爬蟲自己修好、或值變成別的，就不再改", (() => { const d = JSON.parse(J(RAW)); d.products.forEach((p) => { if (p.premCharge != null) p.premCharge = 20; if (p.feat) p.feat.dist = true; if (!p.src) p.src = "https://example.com/x.pdf"; p.name = p.name.replace("利率變動型美元終身壽險(定額給付型)", "利率變動型終身壽險(定額給付型)"); }); return AP(d).filter((x) => !["added", "retired", "banks"].includes(x.field)).length === 0 && d.products.filter((p) => !p.added).every((p) => p.premCharge == null || p.premCharge === 20); })());
   check("CP18 沒有資料、欄位缺的不會壞掉", AP(null).length === 0 && AP({}).length === 0 && AP({ products: [{ name: "x" }] }).length === 0);
   if (di.length) {
     check("CP18 提解／撥回改成「有」的，條款原文都寫到提減或撥回", CL ? (() => { const q = JSON.parse(readFileSync(new URL("../data/clauses/quotes.json", import.meta.url), "utf8")); return di.every(({ id }) => q[id] && q[id].distribution && /提減|撥回|提解/.test(q[id].distribution.excerpt.split("\n").slice(1).join(""))); })() : true);
@@ -647,7 +647,7 @@ else {
 {
   const PDF = await import("../api/pdf.js"), H = await import("./host_pdfs.mjs"), { mkdtempSync, writeFileSync: wf, rmSync } = await import("node:fs"), { tmpdir } = await import("node:os");
   const w = H.wanted(X.products), by = (d) => w.filter((x) => x.doc === d).length;
-  check("CP19 要放的是台灣人壽條款與富邦說明書，都在清單上", by("clause") >= 40 && by("prospectus") === 18 && w.every((x) => PDF.target(x.id, x.doc)), `${by("clause")} ${by("prospectus")}`);
+  check("CP19 要放的是台灣人壽條款與富邦說明書，都在清單上", by("clause") >= 40 && by("prospectus") === 24 && w.every((x) => PDF.target(x.id, x.doc)), `${by("clause")} ${by("prospectus")}`);
   const dir = mkdtempSync(resolve(tmpdir(), "cp19-")), file = resolve(dir, "a.pdf"), bad1 = resolve(dir, "b.pdf"), body = Buffer.concat([Buffer.from("%PDF-1.4\n"), Buffer.alloc(2000, 32)]);
   wf(file, body); wf(bad1, "<html>異常行為阻擋</html>");
   const calls = [], put = async (path, b, o) => { calls.push([path, o]); return { url: "https://x1.public.blob.vercel-storage.com/" + path }; };
@@ -671,7 +671,9 @@ else {
     check("CP19 /api/pdf：有放的從檔案空間讀；不是檔案空間的網址不用；沒放的照舊向保險公司抓", a.status === 200 && /blob\.vercel-storage\.com/.test(seen[0]) && seen[1] === "https://insurer.example/a.pdf" && seen[2] === "https://insurer.example/a.pdf", seen.join(" "));
   } finally { globalThis.fetch = real; delete clauses.P9999; PDF.setHosted(null); }
   const hj = JSON.parse(readFileSync(resolve(ROOT, "data/pdf-hosted.json"), "utf8")), ks = Object.keys(hj);
-  check("CP19 data/pdf-hosted.json：空的（還沒上傳）或每一份都有網址，而且都在清單上", !ks.length || (w.every((x) => hj[x.key]) && ks.every((k) => PDF.target(...k.split("|")) && /^https:\/\/[a-z0-9.-]+\.blob\.vercel-storage\.com\/insurer-pdf\//.test(hj[k]))), String(ks.length));
+  // F109 新收的商品與 P578、P586 新補的說明書：要 Brian 用 .env 跑 node --env-file=.env tools/host_pdfs.mjs 才會上傳；上傳後從這裡拿掉
+  const PENDING = ["P788|clause", "P789|clause", "P790|clause", "P791|clause", "P578|prospectus", "P586|prospectus", "P784|prospectus", "P785|prospectus", "P786|prospectus", "P787|prospectus"];
+  check("CP19 data/pdf-hosted.json：空的（還沒上傳）或每一份都有網址，而且都在清單上（等上傳的只有 PENDING）", !ks.length || (w.every((x) => hj[x.key] || PENDING.includes(x.key)) && ks.every((k) => PDF.target(...k.split("|")) && /^https:\/\/[a-z0-9.-]+\.blob\.vercel-storage\.com\/insurer-pdf\//.test(hj[k]))), String(ks.length));
   const mg = H.merge({ "P1|clause": "a", "P2|prospectus": "x/slim/2" }, { "P2|prospectus": "x/2", "P3|prospectus": "x/slim/3", "P1|clause": "b" });
   check("CP19 重新上傳原檔不會蓋掉壓小的版本，其他的照樣更新", mg["P1|clause"] === "b" && mg["P2|prospectus"] === "x/slim/2" && mg["P3|prospectus"] === "x/slim/3");
 }
@@ -765,7 +767,7 @@ else {
   const J = (f) => JSON.parse(readFileSync(resolve(ROOT, f), "utf8")), FD = J("data/compare-fields.json"), PDFS = J("data/clauses/insinfo.json"), docs = { clauses: CL, prospectus: J("data/prospectus/prospectus.json"), fields: FD, registry: J("data/prospectus/insinfo-links.json"), registryPdf: PDFS };
   const { TRAD, costTables, pct } = await import("./fields_trad.mjs"), { Doc } = await import("./fields_fees.mjs"), real = (ids) => CC.build(X.products, ids, { meta: X.meta, docs });
   const non = X.products.filter((p) => p.line !== "inv"), have = non.filter((p) => FD[p.id]).map((p) => p.id);
-  check("CP25 100 張非投資型都有值；沒有條款 PDF 的兩張（P688、P707，觀測站附件壞了）只有觀測站網頁與 DM 的值", have.length === 100 && have.filter((id) => !PDFS[id]).join() === "P688,P707" && ["P688", "P707"].every((id) => Object.values(FD[id]).every((f) => ["registry", "web"].includes(f.doc))));
+  check("CP25 105 張非投資型都有值；沒有條款 PDF 的（P797，F109 新收、觀測站還沒有附件）只有觀測站網頁與 DM 的值", have.length === 105 && have.filter((id) => !PDFS[id]).join() === "P797" && ["P797"].every((id) => Object.values(FD[id]).every((f) => ["registry", "web"].includes(f.doc))));
   const ABSENT = ["survival_benefit", "installment_option", "extra_benefits", "reduced_paidup", "decrease_rule", "decreasing_floor"];
   check("CP25 「未提供」只用在給付與選擇權，費用、限制、利率不用", have.every((id) => Object.entries(FD[id]).every(([k, f]) => !f.basis || ABSENT.includes(k))) && have.some((id) => Object.values(FD[id]).some((f) => f.basis)));
   const tt = real(["P679", "P711", "P682"]), c1 = row(tt, "par_dividend_option").cells.P682, c2 = row(tt, "par_surrender_ratio").cells.P711, c3 = row(tt, "launch").cells.P679;
@@ -775,8 +777,11 @@ else {
   const c4 = row(tt, "loading_rate").cells.P711, all = have.flatMap((id) => Object.entries(FD[id]).map(([k, f]) => [id, k, f]));
   check("CP28 成本分析的值開成本分析 PDF、日期開條款 PDF 那一頁", c2.source.doc === "cost" && c2.source.url === "data/clauses/insinfo/P711-cost.pdf#page=1" && c3.source.doc === "clause" && c3.source.url === `${PDFS.P679}#page=1`);
   check("CP28 只印在觀測站網頁上的值：連到那一個分頁、帶要標亮的字", !c4.missing && c4.source.doc === "registry" && c4.source.label === "保險業公開資訊觀測站" && /^https:\/\/ins-info\.ib\.gov\.tw\/customer\/life5-1-7\.aspx\?UID=\d+&proc=\w+#:~:text=/.test(c4.source.url) && decodeURIComponent(c4.source.url).includes("附加費用率最低及最高值"), c4.source.url);
-  check("CP28 每一格觀測站的值都有要標亮的字，其他來源沒有", all.every(([, , f]) => (f.doc === "registry") === !!(f.find && f.find.length)));
-  check("CP28 記 cost 的商品都有那份 PDF；有 PDF 的成本分析值不留在觀測站", all.filter(([, , f]) => f.doc === "cost").length > 200 && !all.some(([, k, f]) => f.doc === "registry" && ["cv_ratio", "par_surrender_ratio", "payback_year", "loss_y1"].includes(k)) && all.every(([id, k, f]) => existsSync(resolve(ROOT, `data/clauses/insinfo/${id}-cost.pdf`)) ? !(f.doc === "registry" && ["cv_ratio", "par_surrender_ratio", "payback_year", "loss_y1"].includes(k)) : f.doc !== "cost"));
+  // 成本分析附件是 Word、還沒轉成 PDF 的（F109 新收的 P792、P794–P796，與 F109 才有條款的 P688、P707）：值照觀測站網頁，標不出字。
+  // 用 LibreOffice 轉好、fetch_insinfo.py --publish-costs --converted 放進來、重跑 extract_fields 後，從這裡拿掉
+  const WORD_COST = ["P688", "P707", "P792", "P794", "P795", "P796"], ok = ([id]) => !WORD_COST.includes(id);
+  check("CP28 每一格觀測站的值都有要標亮的字，其他來源沒有（成本分析還是 Word 的除外）", all.filter(ok).every(([, , f]) => (f.doc === "registry") === !!(f.find && f.find.length)) && all.every(([, , f]) => f.doc === "registry" || !(f.find && f.find.length)));
+  check("CP28 記 cost 的商品都有那份 PDF；有 PDF 的成本分析值不留在觀測站", all.filter(([, , f]) => f.doc === "cost").length > 200 && !all.filter(ok).some(([, k, f]) => f.doc === "registry" && ["cv_ratio", "par_surrender_ratio", "payback_year", "loss_y1"].includes(k)) && all.every(([id, k, f]) => existsSync(resolve(ROOT, `data/clauses/insinfo/${id}-cost.pdf`)) ? !(f.doc === "registry" && ["cv_ratio", "par_surrender_ratio", "payback_year", "loss_y1"].includes(k)) : f.doc !== "cost"));
   check("CP28 連到觀測站網頁的只有 PDF 上沒有的值", real(have.slice(0, 10)).groups.flatMap((g) => g.rows).flatMap((r) => Object.values(r.cells)).every((c) => !/ins-info/.test((c.source && c.source.url) || "") || c.source.doc === "registry"));
   {
     const { registryFind } = await import("./registry_pdf.mjs"), td = (...l) => l.map((x) => `<td class="tb3"> ${x} </td>`).join(""), d = (l) => l && l.map(decodeURIComponent);
@@ -864,7 +869,7 @@ else {
 {
   const FD = JSON.parse(readFileSync(resolve(ROOT, "data/compare-fields.json"), "utf8")), T = await import("./fields_terms.mjs"), R = await import("./fields_trad.mjs"), { Doc } = await import("./fields_fees.mjs"), d = (id, k) => (FD[id] && FD[id][k] || {}).display;
   const inv = X.products.filter((p) => p.line === "inv" && FD[p.id]), KIND = ["共同基金", "ETF", "全委帳戶", "債券", "結構型商品", "其他（詳見批註條款）"];
-  check("CP29 連結投資標的：每張有文件的投資型都有值，只用這幾種寫法", inv.filter((p) => !d(p.id, "funds")).map((p) => p.id).join() === "P578,P586" && inv.every((p) => !d(p.id, "funds") || d(p.id, "funds").split("・").every((x) => KIND.includes(x))), inv.filter((p) => !d(p.id, "funds")).map((p) => p.id).join());
+  check("CP29 連結投資標的：每張有文件的投資型都有值（P578、P586 補上說明書後也有了），只用這幾種寫法", inv.filter((p) => !d(p.id, "funds")).map((p) => p.id).join() === "" && inv.every((p) => !d(p.id, "funds") || d(p.id, "funds").split("・").every((x) => KIND.includes(x))), inv.filter((p) => !d(p.id, "funds")).map((p) => p.id).join());
   check("CP29 連結投資標的：條款後面附好幾張表時全部都算（P533、P571），停泊標的不算（P534）", d("P533", "funds") === "共同基金・全委帳戶" && d("P571", "funds") === "共同基金・全委帳戶" && d("P534", "funds") === "全委帳戶");
   check("CP29 類全委撥回：凱基的「累積單位數」是再投入，富邦的再投入在批註條款", d("P606", "payout") === "現金／再投入／停泊帳戶" && d("P604", "payout") === "現金／再投入／貨幣帳戶" && d("P580", "payout") === "現金／再投入／停泊帳戶");
   check("CP29 更正：配息頻率不是年金給付頻率、年金下限 3.2 萬日圓、免費提領次數、甲乙戊型分開寫", /JPY 3\.2萬/.test(JSON.stringify(FD.P581.annuity_cap.detail)) && !d("P404", "annuity_freq") && d("P581", "min_amount") === "USD 1萬" && /每年 4 次免費/.test(d("P551", "withdrawal")) && /乙型.*戊型/.test(d("P596", "sa_rule")) && /乙型.*戊型/.test(d("P596", "withdrawal_sa")), [d("P404", "annuity_freq"), d("P581", "min_amount"), d("P551", "withdrawal"), d("P596", "sa_rule"), d("P596", "withdrawal_sa")].join(" | "));
@@ -925,12 +930,27 @@ else {
   check("CP32 條款、說明書已經有的不蓋掉；情境報酬率跟條款不一樣時不換", !h.issue_age && !h.min_amount && !h.par_scenario_rates && h.par_surrender_ratio.display === "2 年 104%");
   check("CP32 條款只寫「依公司網站公告」的，換成官網的金額", webFields(p, M, { min_amount: { display: "依公司網站公告" } }, "par").min_amount.display === "USD 1萬");
   check("CP32 沒有貨幣帳戶的寫「無（無貨幣帳戶）」，有值的不動", noAccount({ id: "N" }, M, {}).declared_rate.value === 0 && !noAccount({ id: "N" }, M, { declared_rate: {} }).declared_rate && !noAccount(p, M, {}).declared_rate);
-  const ids = new Set(X.products.map((x) => x.id)), web = Object.entries(FD).filter(([k]) => k !== "_meta").flatMap(([id, o]) => Object.entries(o).filter(([, f]) => f.doc === "web").map(([k, f]) => [id, k, f]));
-  check("CP32 真資料：商品固定 376 張，補的值都在這些商品上、來源都查得到", X.products.length === 376 && web.length > 800 && web.every(([id]) => ids.has(id)) && Object.entries(W.facts).every(([id, o]) => ids.has(id) && Object.values(o).every((f) => W.sources[f.src])) && Object.values(W.examples).every((e) => W.sources[e.src]));
+  const ids = new Set(X.products.concat(X.retired || []).map((x) => x.id)), web = Object.entries(FD).filter(([k]) => k !== "_meta").flatMap(([id, o]) => Object.entries(o).filter(([, f]) => f.doc === "web").map(([k, f]) => [id, k, f]));
+  check("CP32 真資料：補的值都在收錄過的商品上、來源都查得到", web.length > 800 && web.every(([id]) => ids.has(id)) && Object.entries(W.facts).every(([id, o]) => ids.has(id) && Object.values(o).every((f) => W.sources[f.src])) && Object.values(W.examples).every((e) => W.sources[e.src]));
   check("CP32 真資料：投保年齡下限小於上限、宣告利率與槓桿在合理範圍", web.every(([, k, f]) => (k !== "issue_age" || (() => { const [x, y] = f.display.match(/\d+/g).map(Number); return x < y && y === f.value && y <= 90; })()) && (k !== "declared_rate" || f.value == null || f.value < 5) && (k !== "leverage" || (f.value >= 1 && f.value < 400) || f.display === "813.0 倍" && /1 年期/.test(JSON.stringify(f.detail)))));
   check("CP32 同一份核准文件的兩張：條款讀到的值一樣", Object.entries(TWINS).every(([x, y]) => Object.entries(FD[y]).every(([k, f]) => f.doc === "web" || k === "code" || FD[x][k].display === f.display) && Object.keys(QD[x]).length === Object.keys(QD[y]).length));
   const docs = { clauses: CL, prospectus: J("data/prospectus/prospectus.json"), fields: FD }, c = row(CC.build(X.products, ["P405", "P431"], { meta: X.meta, docs }), "declared_rate").cells, b = row(CC.build(X.products, ["P405", "P431"], { meta: X.meta, docs }), "issue_age").cells.P405;
   check("CP32 畫面：官網宣告利率有出處；DM 連到那一頁；沒有帳戶的是「無」不是缺資料", c.P405.source.web && c.P405.source.label === "法巴人壽官網宣告利率" && !c.P431.missing && /\.pdf.*#page=6$/.test(b.source.url) && b.source.kind === "clause" && b.source.as_of);
+}
+
+// ---------- CP33 商品上下架（F109：js/data-fixes.js 的 INV、SHELF_NEW、OFF、BANK_OFF、SHELF_ADD、SHELF_OFF） ----------
+{
+  const by = Object.fromEntries(X.products.map((p) => [p.id, p])), R = X.retired || [], FD = JSON.parse(readFileSync(resolve(ROOT, "data/compare-fields.json"), "utf8"));
+  const added = X.products.filter((p) => p.added), inv = added.filter((p) => p.line === "inv");
+  check("CP33 商品 397 張：加 23 張（P776–P798）、移出 2 張；meta 的張數跟著改", X.products.length === 397 && X.meta.counts.products === 397 && added.length === 23 && added.every((p, i) => p.id === "P" + (776 + i)) && new Set(X.products.map((p) => p.id)).size === 397);
+  check("CP33 新的投資型都有條款網址、核准日與清單出處，條款抽得到欄位", inv.length === 16 && inv.every((p) => p.auto && p.src && p.versions.length === 1 && p.launch === p.versions[0].d.slice(0, 7) && p.added.url && p.added.as_of && FD[p.id] && Object.keys(FD[p.id]).length > 10));
+  check("CP33 新的上架清單商品：一家銀行、戰場在收錄範圍", added.filter((p) => p.shelf).every((p) => p.banks.length === 1 && ["par", "usd", "mort"].includes(p.line) && p.added.list));
+  check("CP33 下架的移到 retired，編號不再用、狀態「已下架」附依據", R.map((p) => p.id).join() === "P681,P729" && R.every((p) => p.status === "已下架" && p.retired.date === "2026-12-14" && p.retired.url) && !by.P681 && !by.P729);
+  check("CP33 別家還在賣的只拿掉永豐", by.P697.banks.join() === "華南銀行" && by.P739.banks.join() === "兆豐銀行" && by.P739.pros[0] === "1 家銀行上架（兆豐銀行）");
+  const sb = Object.fromEntries(X.shelf.banks.map((b) => [b.id, b])), live = (b) => b.items.filter((i) => !i.removed);
+  check("CP33 上架清單：兆豐 108、永豐 19（4 列下架、4 列新上架），張數與各公司數重算", sb.b_mega.count === 108 && live(sb.b_mega).length === 108 && sb.b_sinopac.count === 19 && sb.b_sinopac.items.filter((i) => i.removed === "2026-12-14").length === 4 && X.meta.counts.shelf === 246 && Object.values(sb.b_sinopac.by_company).reduce((a, b) => a + b, 0) === 19);
+  const Y = JSON.parse(JSON.stringify(RAW)); globalThis.DATA_FIXES.apply(Y); const again = globalThis.DATA_FIXES.apply(Y);
+  check("CP33 重複套用不會重複加、重複移出", again.length === 0 && Y.products.length === 397 && Y.retired.length === 2 && Y.shelf.banks.find((b) => b.id === "b_mega").items.length === 108);
 }
 
 console.log(`\n${pass} 通過，${bad} 失敗`);

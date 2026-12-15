@@ -3625,14 +3625,24 @@
   "url": "https://www.fubon.com/life/api/v1/files/13686/open/%E5%AF%8C%E9%82%A6%E4%BA%BA%E5%A3%BD%E5%A4%96%E5%B9%A3%E8%A8%88%E5%83%B9%E7%9C%9F%E5%90%89%E5%88%A9%E8%AE%8A%E9%A1%8D%E5%B9%B4%E9%87%91%E4%BF%9D%E9%9A%AA.pdf"
  },
  "P578": {
-  "file": null,
-  "filing": null,
+  "file": "data/prospectus/pdf/fubon/富邦人壽外幣計價真福利變額年金保險.pdf",
+  "filing": "富壽商精字第1140000319號",
   "issue": null,
-  "note": "找到商品代號 VCDF，但官網找不到這個代號的商品頁（可能已停賣或只在通路銷售）",
-  "pageOf": {},
-  "pages": null,
-  "status": "not_found",
-  "url": null
+  "pageOf": {
+   "back_fee": 5,
+   "coverage": 5,
+   "currency": 18,
+   "declared_rate": 18,
+   "distribution": 7,
+   "front_fee": 5,
+   "surrender_free_from": 6,
+   "surrender_schedule": 6,
+   "surrender_years": 6,
+   "withdrawal": 4
+  },
+  "pages": 155,
+  "status": "ok",
+  "url": "https://www.fubon.com/life/api/v1/files/13696/open/%E5%AF%8C%E9%82%A6%E4%BA%BA%E5%A3%BD%E5%A4%96%E5%B9%A3%E8%A8%88%E5%83%B9%E7%9C%9F%E7%A6%8F%E5%88%A9%E8%AE%8A%E9%A1%8D%E5%B9%B4%E9%87%91%E4%BF%9D%E9%9A%AA.pdf"
  },
  "P579": {
   "file": "data/prospectus/pdf/fubon/富邦人壽外幣計價真豐利變額年金保險.pdf",
@@ -3779,14 +3789,24 @@
   "url": "https://www.fubon.com/life/api/v1/files/13692/open/%E5%AF%8C%E9%82%A6%E4%BA%BA%E5%A3%BD%E7%9C%9F%E5%A5%BD%E5%88%A9%E8%AE%8A%E9%A1%8D%E5%B9%B4%E9%87%91%E4%BF%9D%E9%9A%AA.pdf"
  },
  "P586": {
-  "file": null,
-  "filing": null,
+  "file": "data/prospectus/pdf/fubon/富邦人壽真福利變額年金保險.pdf",
+  "filing": "富壽商精字第1140000295號",
   "issue": null,
-  "note": "找到商品代號 VCDT，但官網找不到這個代號的商品頁（可能已停賣或只在通路銷售）",
-  "pageOf": {},
-  "pages": null,
-  "status": "not_found",
-  "url": null
+  "pageOf": {
+   "back_fee": 5,
+   "coverage": 5,
+   "currency": 18,
+   "declared_rate": 18,
+   "distribution": 7,
+   "front_fee": 5,
+   "surrender_free_from": 6,
+   "surrender_schedule": 6,
+   "surrender_years": 6,
+   "withdrawal": 4
+  },
+  "pages": 191,
+  "status": "ok",
+  "url": "https://www.fubon.com/life/api/v1/files/13695/open/%E5%AF%8C%E9%82%A6%E4%BA%BA%E5%A3%BD%E7%9C%9F%E7%A6%8F%E5%88%A9%E8%AE%8A%E9%A1%8D%E5%B9%B4%E9%87%91%E4%BF%9D%E9%9A%AA.pdf"
  },
  "P587": {
   "file": "data/prospectus/pdf/fubon/富邦人壽真豐利變額年金保險.pdf",
@@ -5524,16 +5544,6 @@
   "status": "not_found",
   "url": null
  },
- "P681": {
-  "file": null,
-  "filing": null,
-  "issue": null,
-  "note": "沒有條款網址；官網只列投資型與保障型商品，這張（多為銀行通路的傳統型）沒有公開說明書",
-  "pageOf": {},
-  "pages": null,
-  "status": "not_found",
-  "url": null
- },
  "P682": {
   "file": null,
   "filing": null,
@@ -6004,16 +6014,6 @@
   "status": "not_found",
   "url": null
  },
- "P729": {
-  "file": null,
-  "filing": null,
-  "issue": null,
-  "note": "傳統型商品沒有保險商品說明書",
-  "pageOf": {},
-  "pages": null,
-  "status": "not_found",
-  "url": null
- },
  "P730": {
   "file": null,
   "filing": null,
@@ -6472,6 +6472,359 @@
   "pageOf": {},
   "pages": null,
   "status": "not_found",
+  "url": null
+ },
+ "P776": {
+  "file": "data/prospectus/pdf/kgi/abdtsil.pdf",
+  "filing": "凱壽商二字第1153000191號",
+  "issue": null,
+  "pageOf": {
+   "back_fee": 6,
+   "coverage": 2,
+   "currency": 6,
+   "death_type": 41,
+   "declared_rate": 8,
+   "distribution": 28,
+   "front_fee": 6,
+   "pay": 45,
+   "surrender_free_from": 8,
+   "surrender_schedule": 8,
+   "surrender_years": 8,
+   "withdrawal": 7
+  },
+  "pages": 837,
+  "status": "ok",
+  "url": "https://www.kgilife.com.tw/zh-tw/-/media/files/kgil/product-overview/personal/investment/copy-of-copy-of-clause/ilpl/abdtsil.pdf"
+ },
+ "P777": {
+  "file": "data/prospectus/pdf/cathay/EQA_instruction.pdf",
+  "filing": "國壽字第1150110004號",
+  "issue": "115-11",
+  "pageOf": {
+   "back_fee": 120,
+   "bonus": 2,
+   "coverage": 3,
+   "currency": 3,
+   "death_type": 3,
+   "distribution": 33,
+   "front_fee": 4,
+   "pay": 7,
+   "surrender_free_from": 5,
+   "surrender_schedule": 5,
+   "surrender_years": 5,
+   "withdrawal": 5
+  },
+  "pages": 131,
+  "status": "ok",
+  "url": "https://www.cathaylife.com.tw/official/content/dam/cathaylife-official/files/products/investment-vl/EQA_instruction.pdf"
+ },
+ "P778": {
+  "file": "data/prospectus/pdf/cathay/EQB_instruction.pdf",
+  "filing": "國壽字第1150110005號",
+  "issue": "115-11",
+  "pageOf": {
+   "back_fee": 4,
+   "bonus": 2,
+   "coverage": 3,
+   "currency": 18,
+   "distribution": 27,
+   "front_fee": 4,
+   "pay": 6,
+   "surrender_free_from": 4,
+   "surrender_schedule": 4,
+   "surrender_years": 4,
+   "withdrawal": 4
+  },
+  "pages": 125,
+  "status": "ok",
+  "url": "https://www.cathaylife.com.tw/official/content/dam/cathaylife-official/files/products/investment-va/EQB_instruction.pdf"
+ },
+ "P779": {
+  "file": "data/prospectus/pdf/cathay/FQA_instruction.pdf",
+  "filing": "國壽字第1150110007號",
+  "issue": "115-11",
+  "pageOf": {
+   "back_fee": 83,
+   "bonus": 2,
+   "coverage": 3,
+   "currency": 3,
+   "death_type": 3,
+   "distribution": 7,
+   "pay": 7,
+   "surrender_free_from": 4,
+   "surrender_schedule": 4,
+   "surrender_years": 4,
+   "withdrawal": 4
+  },
+  "pages": 93,
+  "status": "ok",
+  "url": "https://www.cathaylife.com.tw/official/content/dam/cathaylife-official/files/products/investment-vl/FQA_instruction.pdf"
+ },
+ "P780": {
+  "file": "data/prospectus/pdf/cathay/FQB_instruction.pdf",
+  "filing": "國壽字第1150110006號",
+  "issue": "115-11",
+  "pageOf": {
+   "back_fee": 4,
+   "bonus": 2,
+   "coverage": 3,
+   "currency": 19,
+   "distribution": 6,
+   "pay": 6,
+   "surrender_free_from": 4,
+   "surrender_schedule": 4,
+   "surrender_years": 4,
+   "withdrawal": 4
+  },
+  "pages": 89,
+  "status": "ok",
+  "url": "https://www.cathaylife.com.tw/official/content/dam/cathaylife-official/files/products/investment-va/FQB_instruction.pdf"
+ },
+ "P781": {
+  "file": "data/prospectus/pdf/cathay/SAA_instruction.pdf",
+  "filing": "國壽字第1100090002號",
+  "issue": "115-07",
+  "pageOf": {
+   "back_fee": 24,
+   "coverage": 3,
+   "currency": 14,
+   "distribution": 12,
+   "front_fee": 4,
+   "pay": 5,
+   "surrender_free_from": 4,
+   "surrender_schedule": 4,
+   "surrender_years": 4,
+   "withdrawal": 4
+  },
+  "pages": 26,
+  "status": "ok",
+  "url": "https://www.cathaylife.com.tw/official/content/dam/cathaylife-official/files/products/investment-va/SAA_instruction.pdf"
+ },
+ "P782": {
+  "file": "data/prospectus/pdf/cathay/WC2_instruction.pdf",
+  "filing": "國壽字第1120020002號",
+  "issue": "115-07",
+  "pageOf": {
+   "back_fee": 31,
+   "bonus": 2,
+   "coverage": 3,
+   "currency": 17,
+   "distribution": 6,
+   "pay": 6,
+   "surrender_free_from": 4,
+   "surrender_schedule": 4,
+   "surrender_years": 4,
+   "withdrawal": 4
+  },
+  "pages": 34,
+  "status": "ok",
+  "url": "https://www.cathaylife.com.tw/official/content/dam/cathaylife-official/files/products/investment-va/WC2_instruction.pdf"
+ },
+ "P783": {
+  "file": "data/prospectus/pdf/cathay/ESD_instruction.pdf",
+  "filing": "國壽字第1140030002號",
+  "issue": "115-07",
+  "pageOf": {
+   "back_fee": 4,
+   "bonus": 2,
+   "coverage": 3,
+   "currency": 21,
+   "distribution": 33,
+   "pay": 6,
+   "surrender_free_from": 5,
+   "surrender_schedule": 5,
+   "surrender_years": 5,
+   "withdrawal": 5
+  },
+  "pages": 116,
+  "status": "ok",
+  "url": "https://www.cathaylife.com.tw/official/content/dam/cathaylife-official/files/products/investment-va/ESD_instruction.pdf"
+ },
+ "P784": {
+  "file": "data/prospectus/pdf/fubon/20261211_f1bc9125ebd14e6284ffb0d2bd2a5453.pdf",
+  "filing": "富壽商精字第1150003570號",
+  "issue": null,
+  "pageOf": {
+   "back_fee": 20,
+   "coverage": 6,
+   "currency": 6,
+   "death_type": 6,
+   "declared_rate": 20,
+   "distribution": 9,
+   "front_fee": 5,
+   "surrender_free_from": 8,
+   "surrender_schedule": 8,
+   "surrender_years": 8,
+   "withdrawal": 4
+  },
+  "pages": 198,
+  "status": "ok",
+  "url": "https://www.fubon.com/life/cms/publish/407/20261211/template/20261211_f1bc9125ebd14e6284ffb0d2bd2a5453.pdf"
+ },
+ "P785": {
+  "file": "data/prospectus/pdf/fubon/20261211_d02560e9adf54ed3bf290eb581536510.pdf",
+  "filing": "富壽商精字第1150003684號",
+  "issue": null,
+  "pageOf": {
+   "back_fee": 21,
+   "coverage": 6,
+   "currency": 6,
+   "death_type": 6,
+   "declared_rate": 21,
+   "distribution": 10,
+   "front_fee": 5,
+   "surrender_free_from": 8,
+   "surrender_schedule": 8,
+   "surrender_years": 8,
+   "withdrawal": 5
+  },
+  "pages": 163,
+  "status": "ok",
+  "url": "https://www.fubon.com/life/cms/publish/407/20261211/template/20261211_d02560e9adf54ed3bf290eb581536510.pdf"
+ },
+ "P786": {
+  "file": "data/prospectus/pdf/fubon/20261211_1ec3f3bd4a7c4eb192fa78cb522b91d8.pdf",
+  "filing": "富壽商精字第1150003558號",
+  "issue": null,
+  "pageOf": {
+   "back_fee": 6,
+   "coverage": 6,
+   "currency": 6,
+   "death_type": 6,
+   "declared_rate": 20,
+   "distribution": 9,
+   "front_fee": 5,
+   "surrender_free_from": 8,
+   "surrender_schedule": 8,
+   "surrender_years": 8,
+   "withdrawal": 4
+  },
+  "pages": 198,
+  "status": "ok",
+  "url": "https://www.fubon.com/life/cms/publish/407/20261211/template/20261211_1ec3f3bd4a7c4eb192fa78cb522b91d8.pdf"
+ },
+ "P787": {
+  "file": "data/prospectus/pdf/fubon/20261211_418b9c91e7db45e6a9c786be6360fcd1.pdf",
+  "filing": "富壽商精字第1150001735號",
+  "issue": null,
+  "pageOf": {
+   "back_fee": 6,
+   "coverage": 6,
+   "currency": 6,
+   "death_type": 6,
+   "declared_rate": 21,
+   "distribution": 10,
+   "front_fee": 6,
+   "surrender_free_from": 8,
+   "surrender_schedule": 8,
+   "surrender_years": 8,
+   "withdrawal": 5
+  },
+  "pages": 163,
+  "status": "ok",
+  "url": "https://www.fubon.com/life/cms/publish/407/20261211/template/20261211_418b9c91e7db45e6a9c786be6360fcd1.pdf"
+ },
+ "P788": {
+  "file": null,
+  "filing": null,
+  "issue": null,
+  "note": "官網沒有這張的商品頁（2026-12-14 查：已下架，轉到 Not Found），說明書連結拿不到",
+  "pageOf": {},
+  "pages": null,
+  "status": "not_found",
+  "url": null
+ },
+ "P789": {
+  "file": null,
+  "filing": null,
+  "issue": null,
+  "note": "官網沒有這張的商品頁（2026-12-14 查：已下架，轉到 Not Found），說明書連結拿不到",
+  "pageOf": {},
+  "pages": null,
+  "status": "not_found",
+  "url": null
+ },
+ "P790": {
+  "file": null,
+  "filing": null,
+  "issue": null,
+  "note": "官網沒有這張的商品頁（2026-12-14 查：已下架，轉到 Not Found），說明書連結拿不到",
+  "pageOf": {},
+  "pages": null,
+  "status": "not_found",
+  "url": null
+ },
+ "P791": {
+  "file": null,
+  "filing": null,
+  "issue": null,
+  "note": "官網沒有這張的商品頁（2026-12-14 查：已下架，轉到 Not Found），說明書連結拿不到",
+  "pageOf": {},
+  "pages": null,
+  "status": "not_found",
+  "url": null
+ },
+ "P792": {
+  "file": null,
+  "filing": null,
+  "issue": null,
+  "pageOf": {},
+  "pages": null,
+  "status": "not_checked",
+  "url": null
+ },
+ "P793": {
+  "file": null,
+  "filing": null,
+  "issue": null,
+  "pageOf": {},
+  "pages": null,
+  "status": "not_checked",
+  "url": null
+ },
+ "P794": {
+  "file": null,
+  "filing": null,
+  "issue": null,
+  "pageOf": {},
+  "pages": null,
+  "status": "not_checked",
+  "url": null
+ },
+ "P795": {
+  "file": null,
+  "filing": null,
+  "issue": null,
+  "pageOf": {},
+  "pages": null,
+  "status": "not_checked",
+  "url": null
+ },
+ "P796": {
+  "file": null,
+  "filing": null,
+  "issue": null,
+  "pageOf": {},
+  "pages": null,
+  "status": "not_checked",
+  "url": null
+ },
+ "P797": {
+  "file": null,
+  "filing": null,
+  "issue": null,
+  "pageOf": {},
+  "pages": null,
+  "status": "not_checked",
+  "url": null
+ },
+ "P798": {
+  "file": null,
+  "filing": null,
+  "issue": null,
+  "pageOf": {},
+  "pages": null,
+  "status": "not_checked",
   "url": null
  }
 }

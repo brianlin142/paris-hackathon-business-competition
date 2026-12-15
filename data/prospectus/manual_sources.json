@@ -1,5 +1,5 @@
 {
- "_說明": "人工查到的說明書網址；scripts/fetch_prospectus.py 會優先用這裡的 urls。台灣人壽的商品頁 https://www.taiwanlife.com/product/{類別}/{商品代碼} 可以直接讀，頁面上有說明書與條款的檔案連結（2026-12-14 查到 19 張；其餘 22 張投資型的商品頁當天已下架）。法巴 8 張（P436 等）在投資型商品專區沒有連結，網址由商品代碼推得（F76）。",
+ "_說明": "人工查到的說明書網址；scripts/fetch_prospectus.py 會優先用這裡的 urls。台灣人壽的商品頁 https://www.taiwanlife.com/product/{類別}/{商品代碼} 可以直接讀，頁面上有說明書與條款的檔案連結（2026-12-14 查到 19 張；其餘 22 張投資型的商品頁當天已下架）。法巴 8 張（P436 等）在投資型商品專區沒有連結，網址由商品代碼推得（F76）。 F109 新收錄的國泰 7 張（P777–P783，官網固定路徑 {代碼}_instruction.pdf）與富邦 4 張（P784–P787，公開資訊「保險商品說明書」）也記在這裡，配合 --no-find 使用（2026-12-15 國泰官網的商品頁讀不完）。",
  "P635": {
   "urls": [
    "https://www.taiwanlife.com/portal-api/File/22998"
@@ -180,5 +180,82 @@
    "https://life.cardif.com.tw/documents/418719/461863/Vie_SPM_UL0073.pdf"
   ],
   "source_page": "https://life.cardif.com.tw/a211"
+ },
+ "P777": {
+  "urls": [
+   "https://www.cathaylife.com.tw/official/content/dam/cathaylife-official/files/products/investment-vl/EQA_instruction.pdf"
+  ],
+  "source_page": "https://www.cathaylife.com.tw/official/content/dam/cathaylife-official/files/products/investment-vl/EQA.pdf",
+  "code": "EQA"
+ },
+ "P778": {
+  "urls": [
+   "https://www.cathaylife.com.tw/official/content/dam/cathaylife-official/files/products/investment-va/EQB_instruction.pdf"
+  ],
+  "source_page": "https://www.cathaylife.com.tw/official/content/dam/cathaylife-official/files/products/investment-va/EQB.pdf",
+  "code": "EQB"
+ },
+ "P779": {
+  "urls": [
+   "https://www.cathaylife.com.tw/official/content/dam/cathaylife-official/files/products/investment-vl/FQA_instruction.pdf"
+  ],
+  "source_page": "https://www.cathaylife.com.tw/official/content/dam/cathaylife-official/files/products/investment-vl/FQA.pdf",
+  "code": "FQA"
+ },
+ "P780": {
+  "urls": [
+   "https://www.cathaylife.com.tw/official/content/dam/cathaylife-official/files/products/investment-va/FQB_instruction.pdf"
+  ],
+  "source_page": "https://www.cathaylife.com.tw/official/content/dam/cathaylife-official/files/products/investment-va/FQB.pdf",
+  "code": "FQB"
+ },
+ "P781": {
+  "urls": [
+   "https://www.cathaylife.com.tw/official/content/dam/cathaylife-official/files/products/investment-va/SAA_instruction.pdf"
+  ],
+  "source_page": "https://www.cathaylife.com.tw/official/content/dam/cathaylife-official/files/products/investment-va/SAA.pdf",
+  "code": "SAA"
+ },
+ "P782": {
+  "urls": [
+   "https://www.cathaylife.com.tw/official/content/dam/cathaylife-official/files/products/investment-va/WC2_instruction.pdf"
+  ],
+  "source_page": "https://www.cathaylife.com.tw/official/content/dam/cathaylife-official/files/products/investment-va/WC2.pdf",
+  "code": "WC2"
+ },
+ "P783": {
+  "urls": [
+   "https://www.cathaylife.com.tw/official/content/dam/cathaylife-official/files/products/investment-va/ESD_instruction.pdf"
+  ],
+  "source_page": "https://www.cathaylife.com.tw/official/content/dam/cathaylife-official/files/products/investment-va/ESD.pdf",
+  "code": "ESD"
+ },
+ "P784": {
+  "urls": [
+   "https://www.fubon.com/life/cms/publish/407/20261211/template/20261211_f1bc9125ebd14e6284ffb0d2bd2a5453.pdf"
+  ],
+  "source_page": "https://www.fubon.com/life/investor/public-info1?c=commodity",
+  "code": "UOS"
+ },
+ "P785": {
+  "urls": [
+   "https://www.fubon.com/life/cms/publish/407/20261211/template/20261211_d02560e9adf54ed3bf290eb581536510.pdf"
+  ],
+  "source_page": "https://www.fubon.com/life/investor/public-info1?c=commodity",
+  "code": "UOT"
+ },
+ "P786": {
+  "urls": [
+   "https://www.fubon.com/life/cms/publish/407/20261211/template/20261211_1ec3f3bd4a7c4eb192fa78cb522b91d8.pdf"
+  ],
+  "source_page": "https://www.fubon.com/life/investor/public-info1?c=commodity",
+  "code": "UOU"
+ },
+ "P787": {
+  "urls": [
+   "https://www.fubon.com/life/cms/publish/407/20261211/template/20261211_418b9c91e7db45e6a9c786be6360fcd1.pdf"
+  ],
+  "source_page": "https://www.fubon.com/life/investor/public-info1?c=commodity",
+  "code": "UOV"
  }
 }

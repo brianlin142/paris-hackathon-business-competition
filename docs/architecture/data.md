@@ -45,18 +45,19 @@
 
 ### 3.2 `real-data.js`：`window.REAL_DATA`
 
-抽錯的值由 `js/data-fixes.js` 在載入後更正（F73）：`feat.dist`（連同 `dividend`、`pros`）、`premCharge`（連同 `feat.front`、`fees.front`、`cons`）、`src`（爬蟲沒抓到條款網址的法巴 8 張）、`cur`（P769 記成台幣，改成美元）。直接讀檔的程式要自己呼叫 `DATA_FIXES.apply(data)`；`kb/`、`tools/translate-data.mjs` 沒有用到這些欄位，不套用。
+抽錯的值由 `js/data-fixes.js` 在載入後更正（F73）：`feat.dist`（連同 `dividend`、`pros`）、`premCharge`（連同 `feat.front`、`fees.front`、`cons`）、`src`（爬蟲沒抓到條款網址的法巴 8 張）、`cur`（P769 記成台幣，改成美元）。商品上下架（F109）也在這裡：新收錄的商品加進 `products`（帶 `added` {`list`、`title`、`url`、`as_of`}：在哪份清單看到；投資型的 `coverage`、`pay`、`age`、`min`、`fees`、`premCharge`、`surrMax`、`dividend`、`deathType`、`minGuar`、`feat`、`pros`、`cons` 是從條款全文、`clauses.json`、`compare-fields.json` 推出來的，爬蟲沒跑過這幾張），只在一家銀行上架、那家下架的移到新的區塊 `retired`（同商品欄位，`status` 改「已下架」，加 `retired` {`date`、`why`、`list`、`title`、`url`、`as_of`}；編號不再用），`banks` 拿掉下架的銀行，`shelf` 加新上架的列、下架的列寫 `removed`，並重算 `shelf.banks[].count`、`by_company` 與 `meta.counts.products`、`shelf`。直接讀檔的程式要自己呼叫 `DATA_FIXES.apply(data)`；`kb/`、`tools/translate-data.mjs` 沒有用到這些欄位，不套用。
 
 寫入：爬蟲 repo `scripts/export_radar.py`。讀取：`real-merge.js`、`real-db.js`、`views-market.js`、`js/chartlab.js`、`tools/translate-data.mjs`（經 `R.REAL`、`D.REAL`）。
 
 | 區塊 | 欄位與型別 |
 |---|---|
 | `meta` | `snapshot_at` str、`today` str、`self_company` str、`counts` {`products` int、`news` int、`regs` int、`shelf` int} |
-| `products`（376 筆） | `id` str、`co` str（公司代碼）、`name` str、`short` str、`line` str（`inv`／`par`／`mort`／`usd`）、`sub` str（險種細類）、`cur` str、`launch` str、`status` str、`channel` str[]、`min` str、`minTwd` num?、`age` str、`pay` str、`term` str、`coverage` str、`fees` {}、`premCharge` num、`surrMax` num、`feeIdx` num?、`guarantee` num?、`declared` num、`predetermined` num?、`riders` str、`funds` num?、`dividend` str、`deathType` str、`minGuar` str、`segment` str、`pros` str[]、`cons` str[]、`conf` {}（欄位信心）、`reviewed` bool、`real` bool、`auto` bool（規則抽取）、`src` str、`versions` []、`articles` int、`missing` str[]、`feat` {}、`banks` str[]、`declaredMonth` str、`rateSrc` str、`rateHist` [{}] |
+| `products`（檔案 376 筆；套用 data-fixes 後 397 筆） | `id` str、`co` str（公司代碼）、`name` str、`short` str、`line` str（`inv`／`par`／`mort`／`usd`）、`sub` str（險種細類）、`cur` str、`launch` str、`status` str、`channel` str[]、`min` str、`minTwd` num?、`age` str、`pay` str、`term` str、`coverage` str、`fees` {}、`premCharge` num、`surrMax` num、`feeIdx` num?、`guarantee` num?、`declared` num、`predetermined` num?、`riders` str、`funds` num?、`dividend` str、`deathType` str、`minGuar` str、`segment` str、`pros` str[]、`cons` str[]、`conf` {}（欄位信心）、`reviewed` bool、`real` bool、`auto` bool（規則抽取）、`src` str、`versions` []、`articles` int、`missing` str[]、`feat` {}、`banks` str[]、`declaredMonth` str、`rateSrc` str、`rateHist` [{}] |
 | `news`（31 筆） | `id` str、`d` str（日期）、`t` str（標題）、`src` str、`real` bool、`auto` bool、`url` str、`gist` str（一行主旨）、`lines` str[]、`imp` int（1–5）、`why` str、`prods` str[]、`prodCount` int、`srcId` str、`cat` str、`co` str[]、`ch` str、`cur` str、`seg` str、`ev` str?、`en` {}?、`sum` str[]（重點摘要）、`impact` {}（`dir`、說明）、`ai` {}（AI 判讀） |
 | `regs`（67 筆） | `id` str、`d` str、`t` str、`src` str、`real` bool、`auto` bool、`url` str、`gist` str、`lines` str[]、`imp` int、`why` str、`prods` str[]、`prodCount` int、`srcId` str、`topic` str、`status` str、`analysis` str、`design` str[]（商品設計建議）、`affected` str[]（受影響險種）、`ai` {} |
 | `market` | `supply` {`as_of`、`from_12m`、`conclusions`、`companies`、`quarters`、`recent`}；`demand` {`as_of`、`lines`、`conclusions`、`ytd_label`、`ytd_last_label`、`ytd`、`monthly`、`annual`、`investment_ref`、`source`}；`companies` {`period`、`n_companies`、`conclusions`、`indicators`、`growth_trend`、`source`}；`fx_share` {`title`、`press`、`date`、`url`、`pdf`、`points`}；`macro` {`series`、`cbc`、`curve`、`assets`、`spread`、`conclusions`}；`audience` {`mortgage_age`、`mortgage_terms`、`mortgage_stock`、`population`、`conclusions`} |
-| `shelf` | `as_of` str、`banks` [{銀行、上架商品}] |
+| `shelf` | `as_of` str、`banks` [{`id`、`name`、`count`、`by_company`、`items` [{`co`、`insurer`、`product`、`line`、`category`、`currency`、`first_seen`、`removed`、`baseline`}]}] |
+| `retired`（只在套用 data-fixes 後有，F109） | 已下架、移出的商品（欄位同 `products`，另有 `retired` {}） |
 | `rates` | `months` str[]、`latest` str、`prev` str、`market` {}、`dist` [{`co`、`n`、`min`、`p25`、`med`、`p75`、`max`}]、`moves` {}、`history` [{}]、`last_change` str、`movers` [{}]、`series` [{}]、`companies` [{}]、`market_trend` [{}] |
 | `sources`（14 筆） | `id` str、`name` str、`type` str、`freq` str、`status` str、`last` str、`items` int |
 

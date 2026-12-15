@@ -8,7 +8,7 @@
 |---|---|---|
 | `prospectus.json` | 給前端讀的索引（格式見下） | 是 |
 | `field_keywords.json` | 比較表欄位 → 在說明書裡找頁碼用的關鍵字 | 是 |
-| `manual_sources.json` | 人工找到的說明書網址 `{編號: {urls, source_page, code}}`（F93）：台灣人壽 19 張、法巴 8 張；`fetch_prospectus.py` 先試這裡 | 是 |
+| `manual_sources.json` | 人工找到的說明書網址 `{編號: {urls, source_page, code}}`（F93）：台灣人壽 19 張、法巴 8 張；F109 新收錄的國泰 7 張、富邦 4 張；`fetch_prospectus.py` 先試這裡 | 是 |
 | `README.md` | 本檔 | 是 |
 | `pdf/{公司代碼}/{檔名}.pdf` | 說明書原檔；同一份對多個商品只存一份（sha256 去重） | 否 |
 | `prospectus.db` | SQLite：`docs`、`product_docs`、`pages`＋`pages_fts`、`fetches`（欄位見 `docs/architecture/data.md` 3.9） | 否 |
@@ -44,6 +44,7 @@
 ```bash
 python3 scripts/fetch_prospectus.py                 # 全部公司；可重跑、增量（抓過的網頁 7 天內、PDF 以網址記錄，都不重抓）
 python3 scripts/fetch_prospectus.py --co cardif     # 只跑一家（可逗號分隔）
+python3 scripts/fetch_prospectus.py --only P777,P778 --no-find   # 只跑這幾張，不爬官網頁、只用 manual_sources.json（F109）
 python3 scripts/fetch_prospectus.py --reindex       # 重新抽已下載 PDF 的文字、發行年月、文號
 python3 scripts/fetch_prospectus.py --build-only    # 不連網：改了 field_keywords.json 後重算 pageOf
 ```

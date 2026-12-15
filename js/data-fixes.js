@@ -206,6 +206,161 @@
   };
   const WORD = "提解／撥回";
 
+  // ---------- 商品上下架（F109）：2026-12-15 對過各公司官網法定揭露的商品清單、兆豐與永豐的上架清單（清單與證據見 docs/plan-商品上下架.md） ----------
+  // 清單出處：key 用在下面每一張的 list
+  const LISTS = {
+    kgi: { title: "凱基人壽 保險商品之文號及日期（投資型保險）", url: "https://www.kgilife.com.tw/zh-tw/-/media/files/kgil/footer/corp/publicinfo/piinsurance-products/date_ilp.pdf", as_of: "2026-11-01" },
+    cathay: { title: "國泰人壽 資訊公開 保險商品之文號及日期（投資型商品）", url: "https://www.cathaylife.com.tw/official/content/dam/cathaylife-official/files/laws-policies/public-info/insurance/product/Investment.pdf", as_of: "2026-12-03" },
+    fubon: { title: "富邦人壽 公開資訊 保險商品（契約條款）", url: "https://www.fubon.com/life/investor/public-info1?c=commodity", as_of: "2026-12-11" },
+    taiwanlife: { title: "台灣人壽 保險商品之文號及日期", url: "https://www.taiwanlife.com/portal-api/File/10904", as_of: "2026-11-17" },
+    mega: { title: "兆豐銀行 保險商品", url: "https://www.megabank.com.tw/personal/wealth/insurance/product-type", as_of: "2026-12-14" },
+    sinopac: { title: "永豐銀行 人身保險商品", url: "https://bank.sinopac.com/sinopacBT/personal/insurance/product/life.html", as_of: "2026-12-14" },
+  };
+  // 已在賣、還沒收錄：[編號, 公司（也是清單的 key）, 全名, 險種, 幣別, 條款網址, 核准或備查日, 文號]。投資型的費用與機制由條款抽取（tools/extract_fields.mjs）
+  const INV = [
+    ["P776", "kgi", "凱基人壽一生致富變額壽險", "變額壽險", "TWD", "https://www.kgilife.com.tw/zh-tw/-/media/files/kgil/product-overview/personal/investment/clause/ilpl/abdtsil.pdf", "2026-11-01", "凱壽商二字第1153000191號"],
+    ["P777", "cathay", "國泰人壽月月享溢變額壽險", "變額壽險", "TWD", "https://www.cathaylife.com.tw/official/content/dam/cathaylife-official/files/products/investment-vl/EQA.pdf", "2026-11-16", "國壽字第1150110004號"],
+    ["P778", "cathay", "國泰人壽月月享溢變額年金保險", "變額年金保險", "TWD", "https://www.cathaylife.com.tw/official/content/dam/cathaylife-official/files/products/investment-va/EQB.pdf", "2026-11-16", "國壽字第1150110005號"],
+    ["P779", "cathay", "國泰人壽月月泰富變額壽險", "變額壽險", "TWD", "https://www.cathaylife.com.tw/official/content/dam/cathaylife-official/files/products/investment-vl/FQA.pdf", "2026-11-16", "國壽字第1150110007號"],
+    ["P780", "cathay", "國泰人壽月月泰富變額年金保險", "變額年金保險", "TWD", "https://www.cathaylife.com.tw/official/content/dam/cathaylife-official/files/products/investment-va/FQB.pdf", "2026-11-16", "國壽字第1150110006號"],
+    ["P781", "cathay", "國泰人壽iFund變額年金保險", "變額年金保險", "TWD", "https://www.cathaylife.com.tw/official/content/dam/cathaylife-official/files/products/investment-va/SAA.pdf", "2021-09-02", "國壽字第1100090002號"],
+    ["P782", "cathay", "國泰人壽新好基利外幣變額年金保險", "變額年金保險", "FX", "https://www.cathaylife.com.tw/official/content/dam/cathaylife-official/files/products/investment-va/WC2.pdf", "2023-02-20", "國壽字第1120020002號"],
+    ["P783", "cathay", "國泰人壽月月永溢外幣變額年金保險", "變額年金保險", "FX", "https://www.cathaylife.com.tw/official/content/dam/cathaylife-official/files/products/investment-va/ESD.pdf", "2025-03-27", "國壽字第1140030002號"],
+    ["P784", "fubon", "富邦人壽真鑫富變額壽險", "變額壽險", "TWD", "https://www.fubon.com/life/cms/publish/407/20261211/template/20261211_529fbdaa3bf143c9bd05d5b50cb2cd34.pdf", "2026-12-11", "富壽商精字第1150003570號"],
+    ["P785", "fubon", "富邦人壽外幣計價真鑫富變額壽險", "變額壽險", "FX", "https://www.fubon.com/life/cms/publish/407/20261211/template/20261211_39c60547b99b47af9c325200541a8b20.pdf", "2026-12-11", "富壽商精字第1150003684號"],
+    ["P786", "fubon", "富邦人壽真吉富變額壽險", "變額壽險", "TWD", "https://www.fubon.com/life/cms/publish/407/20261211/template/20261211_2b877d2750104327a35334018edf3ff2.pdf", "2026-12-11", "富壽商精字第1150003558號"],
+    ["P787", "fubon", "富邦人壽外幣計價真吉富變額壽險", "變額壽險", "FX", "https://www.fubon.com/life/cms/publish/407/20261211/template/20261211_4ff1504db03346b9b45e36991b828d9d.pdf", "2026-12-11", "富壽商精字第1150001735號"],
+    ["P788", "taiwanlife", "台灣人壽臻鑽滿滿變額年金保險", "變額年金保險", "TWD", "https://www.taiwanlife.com/portal-api/File/26418", "2026-09-30", "台壽字第1152330131號"],
+    ["P789", "taiwanlife", "台灣人壽臻鑽滿滿外幣變額年金保險", "變額年金保險", "USD", "https://www.taiwanlife.com/portal-api/File/26419", "2026-09-30", "台壽字第1152330132號"],
+    ["P790", "taiwanlife", "台灣人壽臻鑽滿滿變額萬能壽險", "變額萬能壽險", "TWD", "https://www.taiwanlife.com/portal-api/File/26420", "2026-09-30", "台壽字第1152330133號"],
+    ["P791", "taiwanlife", "台灣人壽臻鑽滿滿外幣變額萬能壽險", "變額萬能壽險", "USD", "https://www.taiwanlife.com/portal-api/File/26421", "2026-09-30", "台壽字第1152330134號"],
+  ];
+  // 銀行新上架、在收錄範圍（分紅、美元利變、房貸壽險）：[編號, 公司, 名稱（照銀行清單，不含公司名）, 戰場, 險種, 幣別, 銀行, 清單]
+  // 新收投資型商品的給付項目、費用與機制（F109）：爬蟲沒跑過這幾張，從條款全文（data/clauses/text.json.br）、
+  // clauses.json 的解約費用表、compare-fields.json 的值推出來，寫法跟爬蟲一樣。提解／撥回用「條款寫到提解、撥回或提減」（跟更正後的 275 張比，265 張一樣）；
+  // 富邦 P784–P787 的解約費用是附表一「第 1 年:2%…」這種寫法，extract_clauses 解析不到，看條款第 14–15 頁寫的；國泰費用一覽表沒有保費費用這一項的當作免收。
+  // [給付項目, 繳費方式, 投保年齡, 最低保費, 前置費用 %, 解約費用最高 %, 提解／撥回, 加值給付, 最低身故保證, 部分提領, 身故給付, 最低保證, 年金保證期間]
+  const DETAIL = {
+    P776: ["祝壽保險金、身故保險金、喪葬費用保險金、完全失能保險金、返還保單帳戶價值", "躉繳目標＋超額", "15–80 歲", "目標 NT$30萬", 0, 15, true, false, true, true, "乙型（保額＋帳戶）／戊型（保額・帳戶・已繳−提領取大，扣撥回）", "有", null],
+    P777: ["祝壽保險金、身故保險金、喪葬費用保險金、完全失能保險金、加值給付、返還保單帳戶價值", "躉繳", "18–80 歲", "NT$30萬", 2.8, 5, true, true, false, true, "單一型（保額＋帳戶）", "無", null],
+    P778: ["加值給付、年金給付、返還保單帳戶價值", "躉繳", "0–74 歲", "NT$30萬", 2.8, 5, true, true, false, true, "返還保單帳戶價值（年金型）", "無", "5、10、15、20"],
+    P779: ["祝壽保險金、身故保險金、喪葬費用保險金、完全失能保險金、加值給付、返還保單帳戶價值", "躉繳", "15–80 歲", "NT$30萬", 0, 6, true, true, false, true, "單一型（保額・帳戶取大）", "無", null],
+    P780: ["加值給付、年金給付、返還保單帳戶價值", "躉繳", "0–74 歲", "NT$30萬", 0, 6, true, true, false, true, "返還保單帳戶價值（年金型）", "無", "5、10、15、20"],
+    P781: ["年金給付、返還保單帳戶價值", "—", "—", "—", 1, 0, true, false, false, true, "返還保單帳戶價值（年金型）", "無", "5、10、15、20"],
+    P782: ["年金給付、加值給付、返還保單帳戶價值", "定期 2 年（年繳）", "0–74 歲", "USD 5,000", 0, 9, true, true, false, true, "返還保單帳戶價值（年金型）", "無", "5、10、15、20"],
+    P783: ["加值給付、年金給付、返還保單帳戶價值", "躉繳", "0–74 歲", "USD 1萬", 0, 5, true, true, false, true, "返還保單帳戶價值（年金型）", "無", "5、10、15、20"],
+    P784: ["祝壽保險金、身故保險金、喪葬費用保險金、完全失能保險金、返還保單帳戶價值", "躉繳", "≤ 80 歲", "—", 5, 2, true, false, false, true, "甲型（保額・帳戶取大）／乙型（保額＋帳戶）", "無", null],
+    P785: ["祝壽保險金、身故保險金、喪葬費用保險金、完全失能保險金、返還保單帳戶價值", "躉繳", "≤ 80 歲", "—", 5, 2, true, false, false, true, "甲型（保額・帳戶取大）／乙型（保額＋帳戶）", "無", null],
+    P786: ["祝壽保險金、身故保險金、喪葬費用保險金、完全失能保險金、返還保單帳戶價值", "躉繳", "≤ 80 歲", "—", 1.5, 1, true, false, false, true, "甲型（保額・帳戶取大）／乙型（保額＋帳戶）", "無", null],
+    P787: ["祝壽保險金、身故保險金、喪葬費用保險金、完全失能保險金、返還保單帳戶價值", "躉繳", "≤ 80 歲", "—", 1.5, 1, true, false, false, true, "甲型（保額・帳戶取大）／乙型（保額＋帳戶）", "無", null],
+    P788: ["年金給付、返還保單帳戶價值", "彈性繳", "—", "—", 0, 13, true, false, false, true, "返還保單帳戶價值（年金型）", "—", "20"],
+    P789: ["年金給付、返還保單帳戶價值", "彈性繳", "—", "—", 0, 13, true, false, false, true, "返還保單帳戶價值（年金型）", "—", "20"],
+    P790: ["身故保險金、喪葬費用保險金、完全失能保險金、祝壽保險金、返還保單帳戶價值", "彈性繳", "—", "—", 0, 13, true, false, true, true, "甲型（保額・帳戶取大）／戊型（保額・帳戶×最低比率・已繳−提領取大）", "有", null],
+    P791: ["身故保險金、喪葬費用保險金、完全失能保險金、祝壽保險金、返還保單帳戶價值", "彈性繳", "—", "—", 0, 13, true, false, true, true, "甲型（保額・帳戶取大）／戊型（保額・帳戶×最低比率・已繳−提領取大）", "有", null]
+  };
+  const SHELF_NEW = [
+    ["P792", "tcblife", "美保堅利美元利率變動型終身壽險", "usd", "終身型保險", "USD", "兆豐銀行", "mega"],
+    ["P793", "kgi", "紅利幸福美元分紅終身壽險-定期給付型", "par", "終身型保險", "USD", "兆豐銀行", "mega"],
+    ["P794", "fubon", "金享優退外幣分紅終身保險", "par", "終身型保險", "USD", "兆豐銀行", "mega"],
+    ["P795", "cardif", "鴻運滿滿分紅終身保險(定期給付型)", "par", "分紅", "TWD", "永豐銀行", "sinopac"],
+    ["P796", "fubon", "永富紅運外幣分紅終身壽險", "par", "終身壽險", "USD", "永豐銀行", "sinopac"],
+    ["P797", "taiwanlife", "威豐傳世美元分紅終身壽險", "par", "終身壽險", "USD", "永豐銀行", "sinopac"],
+    ["P798", "nanshan", "鑫福保美元利率變動型終身壽險（定期給付型）", "usd", "終身壽險", "USD", "永豐銀行", "sinopac"],
+  ];
+  // 已下架：只在這家銀行上架，銀行清單已經沒有 → 移出商品清單、改放 data.retired（編號不再使用）
+  const OFF = [
+    { name: "豐收雙享終身保險(定期給付型)", bank: "永豐銀行", list: "sinopac" },
+    { name: "臻威豐美元分紅終身壽險", bank: "永豐銀行", list: "sinopac" },
+  ];
+  // 其中一家銀行下架、別家還在：上架銀行拿掉那一家
+  const BANK_OFF = [
+    { name: "美富紅運外幣分紅終身壽險", bank: "永豐銀行", list: "sinopac" },
+    { name: "滿福保美元利率變動型終身壽險（定期給付型）", bank: "永豐銀行", list: "sinopac" },
+  ];
+  // 上架清單本身（REAL_DATA.shelf）：新上架的列加進去、下架的列寫 removed（日期是我們看到清單的那天）
+  const SHELF_ADD = {
+    b_mega: [
+      ["tcblife", "合作金庫人壽", "美保堅利美元利率變動型終身壽險", "usd", "終身型保險", "美元"],
+      ["tcblife", "合作金庫人壽", "日利鑫旺日圓利率變動型終身壽險-定期給付型", null, "終身型保險", "日圓"],
+      ["nanshan", "南山人壽", "御利臻鑫美元養老保險(定期給付型)", null, "養老保險", "美元"],
+      ["kgi", "凱基人壽", "紅利幸福美元分紅終身壽險-定期給付型", "par", "終身型保險", "美元"],
+      ["fubon", "富邦人壽", "金享優退外幣分紅終身保險", "par", "終身型保險", "美元"],
+      ["pru", "保誠人壽", "美好相傳外幣終身壽險(定期給付型)", null, "終身型保險", "美元"],
+      ["pru", "保誠人壽", "新美保相傳外幣終身壽險(定期給付型)", null, "終身型保險", "美元"],
+      ["pru", "保誠人壽", "新榮世一生外幣終身壽險(定期給付型)", null, "終身型保險", "美元"],
+      ["farglory", "遠雄人壽", "美滿優固利美元養老保險", null, "養老保險", "美元"],
+    ],
+    b_sinopac: [
+      ["cardif", "法國巴黎人壽", "鴻運滿滿分紅終身保險(定期給付型)", "par", "分紅", null],
+      ["fubon", "富邦人壽", "永富紅運外幣分紅終身壽險", "par", "終身壽險", null],
+      ["taiwanlife", "台灣人壽", "威豐傳世美元分紅終身壽險", "par", "終身壽險", null],
+      ["nanshan", "南山人壽", "鑫福保美元利率變動型終身壽險（定期給付型）", "usd", "終身壽險", null],
+    ],
+  };
+  const SHELF_OFF = { b_sinopac: ["滿福保美元利率變動型終身壽險（定期給付型）", "臻威豐美元分紅終身壽險", "美富紅運外幣分紅終身壽險", "豐收雙享終身保險(定期給付型)"] };
+  const SEEN = "2026-12-14";
+  const ver = (d, no) => [{ d, c: (/金管/.test(no) ? "核准" : "備查") + "（" + no + "）" }];
+  const listed = (k) => Object.assign({ list: k }, LISTS[k]);
+  function invRecord([id, co, name, sub, cur, src, d, no]) {
+    const short = name.replace(/^(凱基人壽|國泰人壽|富邦人壽|台灣人壽)/, "");
+    return { id, co, name, short, line: "inv", sub, cur, launch: d.slice(0, 7), status: d >= "2026-09-01" ? "新上市" : "銷售中", channel: [],
+      min: "—", minTwd: null, age: "—", pay: "—", term: "—", coverage: "—", fees: { front: "—", admin: "—", surrender: "—" }, premCharge: null, surrMax: null, feeIdx: null,
+      guarantee: null, declared: null, predetermined: null, riders: "—", funds: null, dividend: "—", deathType: "—", minGuar: "—", segment: "—", pros: [], cons: [], conf: {},
+      reviewed: false, real: true, auto: true, src, versions: ver(d, no), articles: null, missing: [], added: listed(co), ...detail(id) };
+  }
+  function detail(id) {
+    const x = DETAIL[id]; if (!x) return {};
+    const [coverage, pay, age, min, front, surr, dist, bonus, minG, wd, deathType, minGuar, guar] = x;
+    const pros = [front === 0 && "條款載明免收前置費用", wd && "可部分提領", dist && "有" + WORD, bonus && "有加值給付", minG && "有最低身故保證", guar && `年金保證期間 ${guar} 年`].filter(Boolean);
+    const cons = [surr > 0 && `解約費用最高 ${surr}%`, front > 0 && `前置費用 ${front}%`].filter(Boolean);
+    return { coverage, pay, age, min, premCharge: front, surrMax: surr, deathType, minGuar, pros, cons,
+      fees: { front: front == null ? "—" : front === 0 ? "0%（免收）" : front + "%", admin: "—", surrender: surr == null ? "—" : surr > 0 ? `最高 ${surr}%` : "無" },
+      dividend: [dist && WORD, bonus && "加值給付"].filter(Boolean).join("、") || "—", feat: { front, surr, dist, stop: false, bonus, minG, wd } };
+  }
+  function shelfRecord([id, co, name, line, sub, cur, bank, list]) {
+    return { id, co, name, short: name, line, sub, cur, launch: "—", status: "銷售中", channel: ["銀行"], banks: [bank], min: "—", minTwd: null, age: "—", pay: "—", term: "終身",
+      coverage: "—", fees: { front: "—", admin: "—", surrender: "—" }, premCharge: null, surrMax: null, feeIdx: null, guarantee: null, declared: null, declaredMonth: null, rateSrc: null,
+      rateHist: null, predetermined: null, riders: "—", funds: null, dividend: "—", segment: "—", pros: [`1 家銀行上架（${bank}）`],
+      cons: ["銀行上架清單只有商品名稱與險種，費用、保費門檻、投保年齡請看條款"], conf: {}, reviewed: true, real: true, auto: false, shelf: true, src: null, versions: [], missing: [], added: listed(list) };
+  }
+  function lineup(data, done) {
+    const ps = data.products, ids = new Set(ps.map((p) => p.id)), names = new Set(ps.map((p) => p.name));
+    for (const r of INV.map(invRecord).concat(SHELF_NEW.map(shelfRecord))) {
+      if (ids.has(r.id) || names.has(r.name)) continue;
+      ps.push(r); ids.add(r.id); names.add(r.name); done.push({ id: r.id, field: "added", was: null, now: r.name });
+    }
+    for (const o of OFF) {
+      const i = ps.findIndex((p) => p.name === o.name && (p.banks || []).join() === o.bank);
+      if (i < 0) continue;
+      const [p] = ps.splice(i, 1);
+      p.status = "已下架"; p.retired = Object.assign({ date: SEEN, why: `${o.bank}的上架清單已經沒有這張，它也只在${o.bank}上架` }, listed(o.list));
+      (data.retired = data.retired || []).push(p); done.push({ id: p.id, field: "retired", was: "銷售中", now: "已下架" });
+    }
+    for (const o of BANK_OFF) {
+      const p = ps.find((x) => x.name === o.name);
+      if (!p || !(p.banks || []).includes(o.bank)) continue;
+      const was = p.banks.join("、"); p.banks = p.banks.filter((b) => b !== o.bank);
+      p.pros = (p.pros || []).map((x) => (/家銀行上架/.test(x) ? `${p.banks.length} 家銀行上架（${p.banks.join("、")}）` : x));
+      done.push({ id: p.id, field: "banks", was, now: p.banks.join("、") });
+    }
+    const sh = data.shelf;
+    if (sh && sh.banks) {
+      for (const b of sh.banks) {
+        const off = new Set(SHELF_OFF[b.id] || []), have = new Set(b.items.map((it) => it.product));
+        for (const it of b.items) if (off.has(it.product) && !it.removed) it.removed = SEEN;
+        for (const [co, insurer, product, line, category, currency] of SHELF_ADD[b.id] || []) {
+          if (have.has(product)) continue;
+          b.items.push({ co, insurer, product, line, category, currency, first_seen: SEEN, removed: null, baseline: false });
+        }
+        const live = b.items.filter((it) => !it.removed);
+        b.count = live.length; b.by_company = {};
+        for (const it of live) { const k = it.co || it.insurer; b.by_company[k] = (b.by_company[k] || 0) + 1; }
+      }
+      if (data.meta && data.meta.counts) data.meta.counts.shelf = sh.banks.reduce((n, b) => n + b.count, 0);
+    }
+    if (data.meta && data.meta.counts) data.meta.counts.products = ps.length;
+  }
+
   /** 直接改 data.products，回傳改了哪些 [{ id, field, was, now }]；重複呼叫不會再改。 */
   function apply(data) {
     const done = [], ps = (data && data.products) || [], byName = new Map(ps.map((p) => [p.name, p]));
@@ -238,6 +393,7 @@
       if (!p || p.src) continue;
       p.src = url; done.push({ id: p.id, field: "src", was: null, now: url });
     }
+    if (data && data.products && data.shelf) lineup(data, done);   // 上下架只對完整的爬蟲資料（有銀行貨架）做，測試用的假資料不動
     return done;
   }
   root.DATA_FIXES = { apply };

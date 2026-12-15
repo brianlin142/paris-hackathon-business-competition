@@ -256,4 +256,13 @@ CSV（全部有 `is_mock` bool 欄）：
 ```
 
 - `"*"` 是不分幣別。沒有某個 key＝條款沒寫或讀不準，試算時列為缺資料，不當 0。例外是 `example_zero`：說明書 0% 報酬的範例證明沒有收的項目（README R22），目前 10 張；`doc`、`page` 是範例的出處。使用者在草稿改了那一項，就不再用這個。
-- 草稿不存檔，沒有新的資料表或 localStorage 鍵。
+- 草稿不存檔，沒有新的資料表或 localStorage 鍵（2026-12-15 起可以存草稿，見 F108）。
+
+### 3.14 規則條文原文 `data/position-rule-texts.json`（進 git；F101）
+
+```
+{ "_說明": "…", "R26": { "text": "條文原文", "source_url": "…", "checked_by": "姓名", "checked_at": "YYYY-MM-DD" } }
+```
+
+- 只放人工逐字對照官方頁面核對過的條文；Claude Code 不填、不設 `verified:true`。沒有的規則，畫面只放條文連結。
+- 商品開發 agent 的 `dev_explain`（`focus:"rule"`）讀；伺服器不存草稿，紀錄只寫遮罩後的內容到 log（`[dev-agent]`）。

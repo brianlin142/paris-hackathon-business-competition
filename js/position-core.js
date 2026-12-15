@@ -18,6 +18,33 @@
     riy: { r: 0, N: 10, curve: [1, 3, 5, 10], enable_r2_sensitivity: false },
     status_scope: ["S1", "S2"],        // 寬口徑；嚴口徑用 ["S1"]
     nearest: 3,
+    // 商品開發 agent（F95–F107）：步距、範圍、改動成本分級、連動提示、使用者常說的詞。依據研究報告 Q8（22 張樣本，不是全市場），工程預設
+    dev: {
+      steps: { premium_load_pct: 0.5, surrender_by_year: 0.5, acct_fee_by_year: 0.01, bonus_rate: 0.1, target_load_by_year: 5, maint_fee: 1, issue_age_max: 1, loan_ratio: 10, free_switches: 6 },
+      ranges: { premium_load_pct: [0, 100], surrender_by_year: [0, 100], acct_fee_by_year: [0, 1], excess_load_pct: [0, 100], age: [0, 110], target_load_sum_max: 150, excess_load_pct_max: 5, annuity_start_year_min: 6 },
+      warn: { premium_load_pct: 10, acct_fee_by_year: 0.3 },   // 超過就提醒確認單位：保費費用率是不是百分比數字、帳管是不是每月
+      cost_tier: {
+        high: ["gmdb_va", "db_types", "coi_table", "rules.target_load_by_year", "issue_age_max", "currencies", "rules.has_managed_account"],
+        mid: ["premium_load_pct", "premium_load_tiers", "acct_fee_by_year", "surrender_by_year", "bonus"],
+        low: ["free_switches", "loan_ratio", "maint_fee", "withdrawal_min", "withdrawal_remain"],
+        never: ["annuity_start_year", "rules.cooling_off_days"],
+      },
+      links: [
+        { when: "premium_load_pct", look: ["surrender_by_year", "acct_fee_by_year", "bonus"], note: "樣本裡保費費用 0% 的 10 張全部有解約費與帳管；每年費用率不一定降" },
+        { when: "bonus", look: ["rules.bonus_source"], note: "R26：每年給的要第 5 年起，並寫明給付來源" },
+        { when: "rules.target_load_by_year", look: ["R22", "R36"], note: "重算一五七三條上限；第 1 年 ≥50% 要舉例" },
+        { when: "gmdb_va", look: ["rules.gmdb_fee_by_sex_age", "rules.gmdb_reduces", "rules.approval_method"], note: "R16、R17、R46：保證費表、依比例降低、走核准" },
+        { when: "issue_age_max", look: ["保險成本表", "保證費率表"], note: "表要延伸" },
+        { when: "min_premium", look: ["premium_load_tiers", "maint_fee_waiver"], note: "級距與免收門檻跟著變" },
+      ],
+      // 使用者常說的詞 → 欄位（側欄判斷、小助手轉側欄共用這一份）
+      words: [
+        [["前收", "保費費用", "前置"], "premium_load_pct"], [["帳管", "帳戶管理費"], "acct_fee_by_year"], [["月費", "維護費", "行政費"], "maint_fee"], [["後收", "解約費"], "surrender_by_year"],
+        [["加值", "回饋金", "獎勵金"], "bonus"], [["身故保本", "保證拿回保費", "身故保證", "GMDB"], "gmdb_va"], [["甲型", "乙型"], "db_types"], [["美元", "澳幣", "雙幣", "台幣", "幣別"], "currencies"],
+        [["躉繳", "彈性繳", "定期繳", "目標＋超額"], "premium_mode"], [["最低保費", "門檻"], "min_premium"], [["借款成數", "借幾成"], "loan_ratio"], [["免費轉換"], "free_switches"],
+        [["領年金"], "annuity_start_year"], [["保到幾歲"], "coverage_end_age"], [["投保年齡"], "issue_age_max"], [["提領下限"], "withdrawal_min"],
+      ],
+    },
   };
   const TYPES = { VA: "變額年金保險", VUL: "變額萬能壽險", VL: "變額壽險" };
   const ALL = "*", FX_UNSPECIFIED = "FX_UNSPECIFIED", SELF = "cardif";
@@ -167,6 +194,15 @@
 
   // 待核對、不能拿來算的欄位（規格 3.1、5.6 案例 D）：用商品全名找
   const HOLDS = { "法商法國巴黎人壽享富足外幣變額年金保險(乙型)": { premium_load_tiers: "費用表與說明書範例用的級距不一致，等商品端確認" } };
+  /** createMarket() 的參數：瀏覽器（js/api.js）與伺服器（api/_agent/position.js）共用，兩邊的市場才會一樣。d：REAL_DATA；fields：data/compare-fields.json；fees：data/positioning-fees.json */
+  const marketInputs = (d, fields, fees) => ({ products: (d && d.products) || [], fields, fees, meta: d && d.meta, shelf: d && d.shelf, fx: fxFrom((((d && d.market) || {}).macro || {}).series) });
+  /** 草稿狀態的指紋（不是加密用）：{ type, base_id, patch, scenario } 的鍵排序後算兩組 FNV-1a，共 12 碼。提議卡用它判斷提議之後草稿有沒有被改過（F97） */
+  const stable = (x) => (Array.isArray(x) ? `[${x.map(stable).join(",")}]` : x && typeof x === "object" ? `{${Object.keys(x).filter((k) => x[k] !== undefined).sort().map((k) => JSON.stringify(k) + ":" + stable(x[k])).join(",")}}` : JSON.stringify(x === undefined ? null : x));
+  function stateHash(st) {
+    const s = stable({ type: st.type || null, base_id: st.base_id || null, patch: st.patch || {}, scenario: st.scenario || {} }); let a = 0x811c9dc5, b = 0x01000193 ^ s.length;
+    for (let i = 0; i < s.length; i++) { const c = s.charCodeAt(i); a = Math.imul(a ^ c, 0x01000193) >>> 0; b = Math.imul(b ^ c, 0x5bd1e995) >>> 0; }
+    return (a.toString(16).padStart(8, "0") + b.toString(16).padStart(8, "0")).slice(0, 12);
+  }
   function createMarket(o) {
     const meta = o.meta || {}, ctx = { fields: o.fields || {}, fees: o.fees || {}, shelf: (o.shelf && o.shelf.banks) || [], shelfAsOf: o.shelf && o.shelf.as_of, today: meta.today || new Date().toISOString().slice(0, 10), holds: {} };
     const inv = (o.products || []).filter((p) => p.line === "inv"); for (const p of inv) if (HOLDS[p.name]) ctx.holds[p.id] = HOLDS[p.name];
@@ -299,6 +335,8 @@
     return { base_id: id, product_type: r.product_type, cells: clone(r.cells), fees: clone(r.fees), hold: clone(r.hold), as_of: r.as_of, rules: clone(r.rules) };
   }
   const blankDraft = (type) => ({ base_id: null, product_type: type, cells: Object.fromEntries([...fieldsFor(type).filter((f) => !/^riy/.test(f.key)).map((f) => [f.key, unstated("草稿沒填")]), ["surrender_by_year", unstated("草稿沒填")]]), fees: {}, hold: {}, as_of: null, rules: {} });
+  /** patch 的鍵 → 畫面上的哪一列（AI 改過的格子要標記在那一列，F98） */
+  const PATCH_ROW = { premium_load_pct: "front_load_max", premium_load_tiers: "front_load_max", acct_fee_by_year: "acct_fee_total", surrender_by_year: "surrender_y1", maint_fee_waiver: "maint_fee" };
   const DERIVED = ["riy1", "riy10", "load_structure", "front_load_max", "acct_fee_total", "surrender_y1", "surrender_years", "surrender_sum"];
   /** 改草稿的規格，回傳新的草稿（不動原本的）。patch 的鍵：
    *   premium_load_pct 數字、premium_load_tiers {幣別:[[保費下限, %]]}、acct_fee_by_year [10 年]、surrender_by_year [10 年]、maint_fee 數字或 {幣別: 金額}、maint_fee_waiver {幣別: 門檻}、
@@ -394,7 +432,10 @@
   }
 
   // ---------- 給 AI 的介面 ----------
-  const BANNED = [/建議(?:費率|調(?:高|降|整)|將.{0,12}(?:調|降|提高))/, /(?:對齊|比照).{0,8}(?:人壽|國泰|富邦|凱基|台灣人壽)/, /符合.{0,8}(?:規定|法規|規範)|合規/, /保證(?:收益|獲利)/, /市場最便宜|全市場第一|業界第一/, /具競爭力|適合主打|主力商品/, /(?:預計|預期|未來)(?:會|將).{0,8}(?:調|降|漲)/, /適合.{0,8}客群|風險等級/, /未載明.{0,10}(?:不收|免費|為 ?0|是 ?0|等於 ?0)/, /明顯(?:高於|低於|優於)市場/];
+  const BANNED = [/建議(?:費率|調(?:高|降|整)|將.{0,12}(?:調|降|提高))/, /(?:對齊|比照).{0,8}(?:人壽|國泰|富邦|凱基|台灣人壽)/, /符合.{0,8}(?:規定|法規|規範)|合規/, /保證(?:收益|獲利)/, /市場最便宜|全市場第一|業界第一/, /具競爭力|適合主打|主力商品/, /(?:預計|預期|未來)(?:會|將).{0,8}(?:調|降|漲)/, /適合.{0,8}客群|風險等級/, /未載明.{0,10}(?:不收|免費|為 ?0|是 ?0|等於 ?0)/, /明顯(?:高於|低於|優於)市場/,
+    // 2026-12-15 商品開發 agent 加的 6 條（README 變更第 6.3 節；只加不刪，順序跟 api/_agent/dev.js 的 NAMES 一樣）
+    /建議採用|應訂為|最佳(?:費率|組合|方案)|就訂/, /(?:業界|市場|全市場)(?:最低|最便宜|第一)|最具競爭力|保戶報酬(?:更好|較高)/, /跟.{1,8}(?:一樣|對齊)|低一點就好|照抄/,
+    /(?<![不能])合法|可以送審|主管機關會(?:接受|核准|同意)|會通過審查|不會退件/, /(?<!並非屬?)保本|穩賺|報酬優於存款/, /(?:下季|明年|之後)(?:會|將|可能)(?:調|降|漲)/];
   const pct = (x) => (x * 100).toFixed(1) + "%";
   /** AI 只拿得到這些：程式算好的數字、件數、缺值、資料日期 */
   function explainPayload(r) {
@@ -417,5 +458,5 @@
       p ? `可以試算的 ${f.peers.n_known} 個競品系列裡，${p.below} 個比草稿便宜、${p.equal} 個相同、${p.above} 個比草稿貴（另有 ${f.peers.n - f.peers.n_known} 個資料不足）。` : "", `資料日期 ${r.as_of}。`].filter(Boolean).join("");
   }
 
-  root.PositionCore = { CONFIG, TYPES, FIELDS, MODE_NAMES, LOAD_NAMES, FX_UNSPECIFIED, createMarket, fxFrom, convert, stemOf, typeOf, shelfKey, draftFrom, blankDraft, applyPatch, evaluate, impact, costOf, recordCost, recordUnit, unitOf, scopeOf, quantile, threeWay, effectiveCompanies, bounds, numericStat, binaryStat, jaccard, gower, nearest, known, val, explainPayload, verifyNarrative, templateText, pct };
+  root.PositionCore = { CONFIG, TYPES, FIELDS, MODE_NAMES, LOAD_NAMES, FX_UNSPECIFIED, DERIVED, PATCH_ROW, createMarket, marketInputs, stateHash, fxFrom, convert, stemOf, typeOf, shelfKey, draftFrom, blankDraft, applyPatch, evaluate, impact, costOf, feeInput, tierAt, recordCost, recordUnit, unitOf, scopeOf, quantile, threeWay, effectiveCompanies, bounds, numericStat, binaryStat, jaccard, gower, nearest, known, val, explainPayload, verifyNarrative, templateText, BANNED, pct };
 })(typeof window !== "undefined" ? window : globalThis);

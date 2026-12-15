@@ -40,6 +40,17 @@ export const OUTPUTS = {
         cells: { type: "array", items: { type: "object", required: ["id"], properties: { id: str, value: { type: ["string", "null"] }, quote: { type: ["string", "null"] } } } } } } },
     },
   },
+  product_dev: { // F95 商品開發分頁的側欄：版本表、提議卡由工具結果畫（final.versions、final.proposals），AI 只寫一句話、追問或引用
+    type: "object", required: ["mode", "reply"],
+    properties: {
+      mode: { type: "string", enum: ["answer", "versions", "propose", "ask", "refuse"] },
+      reply: { type: "string", minLength: 1, maxLength: 400 },
+      ask: { type: ["object", "null"], properties: { question: str, options: { type: "array", maxItems: 4, items: str } } },
+      proposal_id: { type: ["string", "null"] }, version_ids: { type: ["array", "null"], items: str },
+      quotes: { type: ["array", "null"], maxItems: 6, items: { type: "object", required: ["ref", "text"], properties: { ref: str, page: { type: ["integer", "null"] }, text: str } } },
+      not_found: { type: "boolean" },
+    },
+  },
   reg_impact: { // F48 法規影響評估（受影響商品由 reg_impact_products 程式比對）
     type: "object", required: ["reg_id", "summary", "impact", "review", "owner", "actions"],
     properties: { reg_id: str, summary: str, impact: str, review: strs, owner: str, actions: strs },

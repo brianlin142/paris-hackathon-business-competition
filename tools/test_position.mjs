@@ -222,4 +222,35 @@ T("網頁的 API 跟核心算出同一份數字；草稿轉成 JSON 再傳回來
   const go = box.querySelector("[data-go]"); go.onclick(); const at = box.focused; T("畫面：按「尚缺 n 欄」跳到缺的那一格", () => assert.ok(["premium_load_pct", "tier|0", "maint_fee", "acct|0", "surr|0"].includes(at), String(at)));
 }
 
+// ---------- 商品開發 AI agent（F95–F108）----------
+T("T26 premium_load_pct 是百分比數字：5 代表 5%", () => {
+  const d = P.applyPatch(P.blankDraft("VA"), { premium_load_pct: 5, acct_fee_by_year: ten(), maint_fee: 0, surrender_by_year: ten(), currencies: ["TWD"] });
+  const inp = P.feeInput(d.fees, P.val(d.cells.surrender_by_year), 100, "TWD", d.hold); assert.equal(inp.input.load_pct, 5); near(PC.simulate(inp.input).av[1], 95, 1e-9, "第 1 年帳戶價值");
+});
+{
+  const SV = await import("../api/_agent/position.js"), { setSite } = await import("../api/_agent/data.js"); setSite(DATA); SV.setMarket(null);
+  T("T27 伺服器的影子草稿跟瀏覽器路徑算出一樣的費用率與新觸發的規則", () => {
+    const state = { type: "VA", base_id: "P402", patch: {}, scenario: SC }, x = SV.shadow(state, { premium_load_pct: 3 });
+    const browser = P.impact(M, P.draftFrom(M, "P402"), P.applyPatch(P.draftFrom(M, "P402"), { premium_load_pct: 3 }), SC);
+    assert.deepEqual(x.cost.riy, browser.cost.riy); assert.deepEqual(x.rules.new.map((r) => r.id), browser.rules.new.map((r) => r.id)); assert.ok(x.cost.riy, "要算得出來");
+    assert.deepEqual(x.patch, { premium_load_pct: 3 });
+  });
+  T("T27b 影子草稿的合併規則跟畫面的 edit() 一樣，指紋只看狀態不看鍵的順序", () => {
+    assert.deepEqual(SV.merge({ premium_load_tiers: { "*": [[0, 2]] }, rules: { a: 1 } }, { premium_load_pct: 3, rules: { b: 2 } }), { premium_load_pct: 3, rules: { a: 1, b: 2 } });
+    const h = (patch, sc) => SV.hashOf({ type: "VA", base_id: "P400", patch, scenario: sc });
+    assert.equal(h({ maint_fee: 100, premium_load_pct: 3 }, { premium: 1, currency: "TWD" }), h({ premium_load_pct: 3, maint_fee: 100 }, { currency: "TWD", premium: 1 }));
+    assert.notEqual(h({ maint_fee: 100 }, SC), h({ maint_fee: 50 }, SC)); assert.equal(h({}, SC).length, 12);
+    assert.equal(P.stateHash({ type: "VA", base_id: "P400", patch: {}, scenario: SV.scenarioOf({ scenario: SC }) }), h({}, SC), "瀏覽器用 PositionCore.stateHash 算得到同一個指紋");
+  });
+}
+
+T("T46 商品開發 agent 加的 6 類禁語各擋一句", () => {
+  const bad = ["這張建議採用 1.5% 的前收", "就是業界最低的費用", "跟國泰那張一樣就好", "這樣的設計是合法的", "這張商品保本又穩賺", "富邦下季會調降費用"];
+  for (const t of bad) assert.ok(P.BANNED.some((re) => re.test(t)), "要擋：" + t);
+});
+T("T47 欄位名稱與固定說法不會被禁語擋", () => {
+  const ok = ["最低保費 30 萬", "最低身故保證是已繳保費", "本商品並非屬保本型商品", "並非保本", "我不能判斷合不合法，也沒辦法預測審查結果", "市場的最低比率要求"];
+  for (const t of ok) assert.ok(!P.BANNED.some((re) => re.test(t)), "不該擋：" + t + "（" + (P.BANNED.find((re) => re.test(t)) || "") + "）");
+});
+
 console.log(`\n${n - fails.length}/${n} 通過`); if (fails.length) process.exit(1);

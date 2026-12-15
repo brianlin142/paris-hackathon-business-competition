@@ -2,6 +2,9 @@
  *   GET  /api/agent → { ok, skills:[{name, description, output}], tools:[名稱], budget, errors }
  *   POST /api/agent { request, skill?, model? }（skill "similar" 改給 input：{ kind, base, same:[屬性], text }，F72） → NDJSON 串流，一行一個事件：
  *        {type:"skill",name,by} {type:"step",step,tool,args,summary,ms,error?} {type:"final",skill,result,…} {type:"verify",ok,flagged,…} 或 {type:"error",error}
+ *   POST { request, skill:"product_dev", draft:{ type, base_id, patch, scenario, terms } }（商品開發分頁的側欄，F95–F102）：
+ *        DEV_AGENT_ENABLED 不是 1 → 503 dev_agent_off；白名單裡沒有可用的供應商 → 503 no_allowed_provider；草稿不對 → 400 bad_draft；請求有個資 → 400 pii。
+ *        final 多帶 proposals（提議卡）、versions／versions_base（版本表），都是程式算的；伺服器寫一行 [dev-agent] 紀錄（遮罩後）。
  * 團隊密碼照 api/ai.js 的檢查。模型呼叫經 api/_ai/providers.js（F42）。 */
 import { authorized } from "./ai.js";
 import { order } from "./_ai/providers.js";
@@ -11,6 +14,7 @@ import { prepare } from "./_agent/similar.js";
 import { prepareOperate } from "./_agent/operate.js";
 import { plan } from "./_rag/plan.js";
 import { TOOLS } from "../agent/tools/index.js";
+import { enabled as devEnabled, routeFor, checkDraft, prepareDev, pii, logLine } from "./_agent/dev.js";
 
 const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
 const NDJSON = { "content-type": "application/x-ndjson; charset=utf-8", "cache-control": "no-store", "x-accel-buffering": "no" };
@@ -22,10 +26,12 @@ export function GET(req) {
 }
 
 export async function POST(req) {
+  let body;
+  try { body = await req.clone().json(); } catch (e) { body = null; }
+  if (body && body.skill === "product_dev") return devPost(req, body);
   if (!order().length) return json({ error: "no_key" }, 503);
   if (!authorized(req)) return json({ error: "unauthorized" }, 401);
-  let body;
-  try { body = await req.json(); } catch (e) { return json({ error: "bad_request" }, 400); }
+  if (!body) return json({ error: "bad_request" }, 400);
   let similar = null;
   if (body && body.skill === "similar") {
     try { similar = prepare(body.input); } catch (e) { return json({ error: "bad_request", message: e.message }, 400); }
@@ -41,6 +47,37 @@ export async function POST(req) {
         await runAgent({ ...(similar || {}), request, skill: body.skill || undefined, ...fast, picked: body.model, signal: ac.signal, emit: (ev) => send(ev) });
       } catch (e) {
         if (e.code !== "cancelled") send({ type: "error", error: e.code || "upstream_error", message: e.code === "bad_skill" ? e.message : undefined });
+      }
+      try { controller.close(); } catch (e) {}
+    },
+    cancel() { ac.abort(); },
+  });
+  return new Response(out, { headers: NDJSON });
+}
+
+// ---------- 商品開發分頁（F95–F102） ----------
+const who = async (req) => { try { const a = await import("./acct.js"); return a.enabled() ? (await a.authed(req)).id || "unknown" : "local"; } catch (e) { return "unknown"; } };
+async function devPost(req, body) {
+  if (!devEnabled()) return json({ error: "dev_agent_off" }, 503);
+  if (!authorized(req)) return json({ error: "unauthorized" }, 401);
+  const t0 = Date.now(), { route, blocked } = routeFor();
+  if (!route.length) { logLine({ blocked: { why: "no_allowed_provider", providers: blocked }, t0 }); return json({ error: "no_allowed_provider", blocked }, 503); }
+  const request = typeof body.request === "string" ? body.request.trim() : "";
+  if (!request || request.length > 2000) return json({ error: "bad_request", message: "request 要 1–2000 字" }, 400);
+  const bad = checkDraft(body.draft); if (bad) return json({ error: "bad_draft", message: bad }, 400);
+  const hit = pii(request); if (hit) { logLine({ blocked: { why: "pii", kind: hit }, t0 }); return json({ error: "pii", message: hit }, 400); }
+  let prep; try { prep = prepareDev(body.draft, request); } catch (e) { return json({ error: "bad_draft", message: e.message }, 400); }
+  const user = await who(req), ac = new AbortController(), enc = new TextEncoder();
+  const out = new ReadableStream({
+    async start(controller) {
+      let firstMs = null;
+      const send = (o) => { if (firstMs == null) firstMs = Date.now() - t0; try { controller.enqueue(enc.encode(JSON.stringify(o) + "\n")); } catch (e) {} };
+      try {
+        const done = await runAgent({ ...prep, request, signal: ac.signal, emit: send });
+        logLine({ prep, user, request, steps: done.steps, final: done, t0, firstMs });
+      } catch (e) {
+        if (e.code !== "cancelled") send({ type: "error", error: e.code || "upstream_error" });
+        logLine({ prep, user, request, t0, firstMs, blocked: { why: e.code || "upstream_error" } });
       }
       try { controller.close(); } catch (e) {}
     },

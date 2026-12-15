@@ -70,13 +70,20 @@ const parseFinal = (t) => {
 
 /** 跑一次 agent。opts：{ request, skill（使用者指定的 skill 名稱）, complete, registry, skills, budget, emit, signal, picked,
  *  presetBy（誰挑的 skill："user"｜"auto"）, prefetch（[{ tool, args }]：第一次問模型之前先執行的唯讀工具，結果附在問題後面，省一到兩輪來回，F83；prefetchNote 是給模型的說明）,
- *  backup（主要模型忙碌時用同一家的短任務模型接著跑，F72）, ctx（傳給每個工具的範圍，F72）, finish（(result, evidence) → { result, check }：這種產出自己的查證，取代 verify） } */
-export async function runAgent({ request, skill, complete = defaultComplete, registry = DEFAULT_REGISTRY, skills, budget = BUDGET, emit = () => {}, signal, picked, ctx = {}, finish, backup, prefetch = [], prefetchNote = "夠回答就直接寫答案，不夠再呼叫工具", presetBy = "user" } = {}) {
+ *  backup（主要模型忙碌時用同一家的短任務模型接著跑，F72）, ctx（傳給每個工具的範圍，F72）, finish（(result, evidence) → { result, check }：這種產出自己的查證，取代 verify）,
+ *  商品開發 agent（F95）另外用：mask（api/_agent/mask.js：送模型前每則訊息去識別化，模型回的文字與工具參數換回原文）, route（[{provider, model}]：只用這些模型，忽略 PREFER）,
+ *  system（取代 systemPrompt()）, tier（"quick"：用各家的短任務設定，Claude 是 effort low） } */
+export async function runAgent({ request, skill, complete = defaultComplete, registry = DEFAULT_REGISTRY, skills, budget = BUDGET, emit = () => {}, signal, picked, ctx = {}, finish, backup, prefetch = [], prefetchNote = "夠回答就直接寫答案，不夠再呼叫工具", presetBy = "user", mask, route, system, tier } = {}) {
   const t0 = Date.now();
   const avoid = new Set();   // 這次執行裡逾時過的模型不再試，不然每一步都要再等一次
   const ask = async (o) => {
     const note = (list) => { for (const a of list || []) if (a.code === "timeout") avoid.add(`${a.provider}:${a.model}`); };
-    try { const r = await complete({ ...o, signal, picked, prefer, ...(backup ? { backup, avoid, totalMs: CALL_MS } : {}) }); if (backup) note(r.attempts); return r; }
+    try {
+      const r = await complete({ ...o, ...(mask ? { messages: mask.deep(o.messages) } : {}), signal, picked, ...(route ? { route } : { prefer }), ...(tier ? { tier } : {}), ...(backup && !route ? { backup, avoid, totalMs: CALL_MS } : {}) });
+      if (backup) note(r.attempts);
+      if (mask) { r.text = mask.unmask(r.text || ""); for (const c of r.toolCalls || []) c.args = mask.undeep(c.args); }   // 模型看到的是代號；程式與畫面用原文
+      return r;
+    }
     catch (e) { if (backup) note(e.attempts); throw e; }
   };
   const sk = skills || loadAll().skills;
@@ -85,8 +92,14 @@ export async function runAgent({ request, skill, complete = defaultComplete, reg
   let active = preset || null;
   const allowed = () => (active ? active.tools.filter((n) => registry.has(n)) : [...registry.keys()].filter((n) => n !== "use_skill")).concat(active ? [] : ["use_skill"]);
   const defs = () => allowed().map((n) => registry.get(n)).filter(Boolean).map((t) => ({ name: t.name, description: t.description, schema: t.schema }));
-  const messages = [{ role: "system", content: systemPrompt(sk, preset) }, { role: "user", content: request }];
-  const refs = new Set(), evidence = [], steps = [], drafts = [], refInfo = {}, lastResult = {}, actions = [];
+  const messages = [{ role: "system", content: system || systemPrompt(sk, preset) }, { role: "user", content: request }];
+  const refs = new Set(), evidence = [], steps = [], drafts = [], refInfo = {}, lastResult = {}, actions = [], proposals = [], versions = [];
+  let versionsBase = null;
+  const collect = (name, result) => {   // F95 商品開發：提議卡、版本表由前端照工具結果（程式算的）畫，不用模型寫的數字
+    if (!result || result.error) return;
+    if (result.proposal) proposals.push(result.proposal);
+    if (name === "dev_try_versions" && Array.isArray(result.versions)) { versions.push(...result.versions); versionsBase = result.base || null; }
+  };
   let calls = 0, tokens = 0, stop = null, last = null, rounds = 0, prefer = (preset && !(picked && picked !== "auto") && PREFER[preset.name]) || null, roundErrors = [];
   if (preset) emit({ type: "skill", name: preset.name, by: presetBy });
 
@@ -95,7 +108,7 @@ export async function runAgent({ request, skill, complete = defaultComplete, reg
     let result; try { result = await tool.run(args, { ...ctx, signal }); } catch (e) { continue; }
     if (!result || result.error || !(result.refs || []).length) continue;
     calls++; for (const x of result.refs) refs.add(x);
-    evidence.push(JSON.stringify(result)); lastResult[name] = result;
+    evidence.push(JSON.stringify(result)); lastResult[name] = result; collect(name, result);
     const step = { type: "step", step: calls, tool: name, args, summary: summarize(name, result), ms: Date.now() - t1 }; steps.push(step); emit(step);
     messages[1].content += `\n\n（系統已先用 ${name} 查了這個問題，${prefetchNote}）\n${wrap(name, result, tool.maxChars, tool.hideRefs)}`;
   }
@@ -137,6 +150,7 @@ export async function runAgent({ request, skill, complete = defaultComplete, reg
         }
       }
       for (const x of (result && result.refs) || []) refs.add(x);
+      collect(call.name, result);
       if (result && result.ui_action && !result.error) actions.push(result.ui_action); // F67：操作網站的動作交給前端照做（只改畫面，不改資料）
       for (const x of (result && Array.isArray(result.results) && result.results) || []) if (x.ref && /^K/.test(x.ref)) refInfo[x.ref] = { path: x.path, url: x.url || null, date: x.date || null }; // 知識庫段落：前端點了開原文
       if (call.name !== "use_skill") { evidence.push(JSON.stringify(result)); if (result && !result.error) lastResult[call.name] = result; }
@@ -174,14 +188,14 @@ export async function runAgent({ request, skill, complete = defaultComplete, reg
     try {
       const again = await ask({ messages: fix }); rounds++; tokens += (again.usage && (again.usage.in + again.usage.out)) || 0;
       const x = parseFinal(again.text);
-      if (x && !validate(OUTPUTS[outName], x).length) { normalizeAll(x); const d2 = finish(x, evidence.join("\n")); if (d2.check.flagged.length < done.check.flagged.length && d2.result.picks.length >= done.result.picks.length) { done = d2; last = again; } }
+      if (x && !validate(OUTPUTS[outName], x).length) { normalizeAll(x); const d2 = finish(x, evidence.join("\n")); if (d2.check.flagged.length < done.check.flagged.length && (d2.result.picks || []).length >= (done.result.picks || []).length) { done = d2; last = again; } }
     } catch (e) { if (e.code === "cancelled") throw e; }
   }
   if (done) result = done.result;
   const check = done ? done.check : verify(outName === "research" ? result.answer || "" : textOf(result), refs, evidence.join("\n"));
   const table = TABLE_FROM[outName] && lastResult[TABLE_FROM[outName]]; // 程式算的表（比較表、受影響商品），前端直接畫
   const final = { type: "final", skill: active ? active.name : DEFAULT_SKILL, output: outName, result, ...(formatErrors.length ? { format_errors: formatErrors } : {}),
-    ...(table ? { data: table } : {}), ...(drafts.length ? { drafts } : {}), ...(actions.length ? { actions } : {}), ...(Object.keys(refInfo).length ? { ref_info: refInfo } : {}), tool_calls: calls, rounds, tokens, ms: Date.now() - t0, provider: last && last.provider, model: last && last.model, refs: [...refs] };
+    ...(table ? { data: table } : {}), ...(drafts.length ? { drafts } : {}), ...(actions.length ? { actions } : {}), ...(proposals.length ? { proposals } : {}), ...(versions.length ? { versions, versions_base: versionsBase } : {}), ...(Object.keys(refInfo).length ? { ref_info: refInfo } : {}), tool_calls: calls, rounds, tokens, ms: Date.now() - t0, provider: last && last.provider, model: last && last.model, refs: [...refs] };
   emit(final);
   emit({ type: "verify", ...check });
   return { ...final, verify: check, steps, messages };

@@ -72,7 +72,8 @@
 | `data/clauses/quotes.json` | 比較表其他條款欄位的原文段落與螢光筆位置 `{商品編號: {欄位 key: {doc?, page, excerpt, hl?}}}`（F71） | 格式見 `data.md` 3.10；只有網頁（`js/api.js` `compareQuotes`）讀 |
 | `data/compare-fields.json` | 比較表的值（條款、說明書、觀測站抓的，每個值帶文件與頁碼或分頁；F76、F79） | 格式見 `data.md` 3.11；`tools/extract_fields.mjs` 產生，不手改；網頁（`js/api.js`）與 agent（`api/_agent/data.js`）都讀 |
 | `data/web-facts.json` | 商品 DM 與保險公司官網補的值（F93） | 格式見 `data.md` 3.11；人工整理、對過原文才寫進來；只有 `tools/extract_fields.mjs` 讀 |
-| `data/positioning-fees.json` | 投資型的完整費用級距（保費費用、帳戶管理費、維護費、加值給付；F90） | 格式見 `data.md` 3.13；`tools/build_positioning.mjs` 產生，不手改；網頁（`js/api.js` `position*`）讀 |
+| `data/positioning-fees.json` | 投資型的完整費用級距（保費費用、帳戶管理費、維護費、加值給付；F90） | 格式見 `data.md` 3.13；`tools/build_positioning.mjs` 產生，不手改；網頁（`js/api.js` `position*`）與商品開發 agent（`api/_agent/position.js`）讀 |
+| `data/position-rule-texts.json` | 規格定位規則的條文原文（F101） | 格式見 `data.md` 3.14；只放人工逐字核對過的條文，Claude Code 不填；目前只有格式說明；`agent/tools/dev.js` 的 `dev_explain` 讀 |
 | `data/compare-quotes.json` | 上面每個值的原文段落與螢光筆位置（F76、F80） | 格式見 `data.md` 3.11；只有網頁（`js/api.js` `compareQuotes`）讀，優先於 `data/clauses/quotes.json` |
 | `data/clauses/text.json.br` | 條款全文（F72；`tools/clause_text.mjs` 產生） | 格式見 `data.md` 3.10；只有 agent（`api/_agent/clauses.js`）讀 |
 | `data/pdf-hosted.json` | 放在網站檔案空間的保險公司 PDF `{"商品編號\|clause或prospectus": 網址}`（F74） | `tools/host_pdfs.mjs` 寫；`api/pdf.js` 讀 |

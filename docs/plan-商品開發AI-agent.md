@@ -22,17 +22,20 @@
 | 步 | 內容 | 狀態 |
 |---|---|---|
 | P1-0 | 跑一次全部測試當基準；確認 `complete()` 收 `route` | 完成（`route` 已支援；基準見 PROGRESS） |
-| P1-1 | 伺服器端規格定位引擎 `api/_agent/position.js`（與瀏覽器共用 `PositionCore.marketInputs()`）；T26、T27 | |
-| P1-2 | Claude 工具呼叫；去識別化 `api/_agent/mask.js`；`runAgent` 加 `mask`、`route`、`system`；修 `picks` 寫死；`routeFor()`；AG06–AG08 | |
-| P1-3 | 工具 `agent/tools/dev.js`：`dev_draft_state`、`dev_try_versions`、`dev_propose_patch`、`dev_explain`；AT01–AT06 | |
-| P1-4 | skill `product_dev`、輸出格式、`api/_agent/dev.js`（`prepareDev`、`finish`）、`api/agent.js`；AG09–AG12、SK03 | |
+| P1-1 | 伺服器端規格定位引擎 `api/_agent/position.js`（與瀏覽器共用 `PositionCore.marketInputs()`）；T26、T27 | 完成（加 T27b：合併規則、指紋跟瀏覽器一樣） |
+| P1-2 | Claude 工具呼叫；去識別化 `api/_agent/mask.js`；`runAgent` 加 `mask`、`route`、`system`；修 `picks` 寫死；`routeFor()`；AG06–AG08 | 完成 |
+| P1-3 | 工具 `agent/tools/dev.js`：`dev_draft_state`、`dev_try_versions`、`dev_propose_patch`、`dev_explain`；AT01–AT06 | 完成 |
+| P1-4 | skill `product_dev`、輸出格式、`api/_agent/dev.js`（`prepareDev`、`finish`）、`api/agent.js`；AG09–AG12、SK03 | 完成（禁語 T46、T47 一起做；`data/position-rule-texts.json` 空檔提前在這步建；紀錄 `[dev-agent]` 已寫） |
 | P1-5 | 側欄 `js/position-agent.js`、提議卡（逐項勾選＋確認）、AI 標記、快照與上一步、草稿存檔（F108）；T34–T38 | |
 | P1-6 | E 與 G-lite 接上側欄；`data/position-rule-texts.json`（空檔）；Q9 必修規則 R1、R16、R17、R22、R43、R45、R47；AG13、T39–T45 | |
 | P1-7 | 考卷 20 題、`gradeDev()`、紀錄與開關、`docs/demo-商品開發AI-agent.md` | |
 
 ## 4. 工程預設（之後跟 Brian 討論）
 
-- 預算：工具 6 次、2 萬 token、30 秒（變更文件 P1-4）。
+- 預算：工具 6 次、4 萬 token、30 秒。變更文件寫 2 萬，但每一輪都重送整段對話（系統提示＋skill 約 3 千 token、先讀的草稿約 4 千），2 萬只夠兩輪，改 4 萬。
+- 有禁語時立刻換成模板句，不等修正：預算或時間用完時 `runAgent` 不會再請模型修，禁語就會留在畫面上。模型修好了（修正那一輪沒有禁語），才換回模型的回話。
+- 先讀草稿（`prefetch` `dev_draft_state`）：省一輪模型呼叫；算在 6 次工具裡。
+- `product_dev` 不列在自動選 skill 的清單（`catalog: no`），只有商品開發分頁指定時才用。
 - 白名單：`DEV_AGENT_PROVIDERS` 沒設時是 `anthropic`；Claude 用 `claude-opus-5-5`、effort `low`（側欄要快；考卷跑過再調）。
 - 步距、範圍、改動成本分級、連動提示：照變更文件第 7 節，放 `PositionCore.CONFIG.dev`。
 - 存檔：不設上限（每份只存起點、修改與試算條件，幾 KB）。

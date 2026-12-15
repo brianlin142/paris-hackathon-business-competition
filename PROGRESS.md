@@ -15,6 +15,16 @@
 
 ## 紀錄（新的在上）
 
+### 2026-12-15 商品開發 AI agent 第一階段後端（F95–F102，P1-1～P1-4）
+- 伺服器端規格定位引擎 `api/_agent/position.js`，跟網頁同一份 `js/position-core.js`（建市場的參數抽成 `PositionCore.marketInputs()`，兩邊共用）；草稿指紋 `stateHash()`。
+- Claude 補上工具呼叫（只在指定 `route` 時用，不進其他功能的自動輪替）；去識別化 `api/_agent/mask.js`；`runAgent` 加 `mask`、`route`、`system`、`tier`，工具結果的提議與版本收進 `final.proposals`、`final.versions`。
+- 4 個唯讀工具 `agent/tools/dev.js`、skill `product_dev`、輸出格式、`api/_agent/dev.js`（白名單、查證、系統提示、`[dev-agent]` 紀錄）、`api/agent.js` 的 `product_dev` 分支；禁語加 6 類。新的環境變數名稱已加進 `.env.example`：`DEV_AGENT_ENABLED`、`DEV_AGENT_PROVIDERS`、`DEV_AGENT_DEMO_DATA`、`GROQ_ZDR`、`GEMINI_PAID`。
+- 測試：agent 149（新增 AT01–AT06、AG06–AG12、SK03）、position 59（T26、T27、T27b、T46、T47）。
+- 整合時的判斷：
+  - 示範從 **P402 享富足** 開始，不是變更文件寫的 P400：P400 的費用表還在待查清單（HOLDS），算不出標準化費用。
+  - 預算的 token 改 4 萬（每輪重送整段對話，2 萬只夠兩輪）；有禁語立刻換模板句，模型修好才換回。理由寫在計畫第 4 節。
+  - 沒有「直接改」：工具結果沒有 `direct` 欄位，所有修改都要使用者逐項勾選（使用者 2026-12-15 決定）。
+
 ### 2026-12-15 商品開發 AI agent：整合 README 變更、開始第一階段（F95–F108）
 - 收到 `README變更_20261215_商品開發AI-agent.md` 與研究報告，兩份都放在 `docs/changes/`；功能整合進 README 第 3 節（F95–F108）、規則第 5 節（R23–R25）、明確不做第 7 節、待決定第 8 節。計畫在 `docs/plan-商品開發AI-agent.md`。
 - 基準（P1-0，改程式前）：`check_architecture.py` OK；test_api、acct 62、sync 29、files 45、deploy 20、env 18、agent 122、kb 18、server 31、compare 335、position 54 全過；kb unittest OK。`complete()` 已經收 `route`。

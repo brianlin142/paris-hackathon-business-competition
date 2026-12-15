@@ -464,7 +464,7 @@
   let marketP = null;
   const posMarket = () => (marketP = marketP || Promise.all([compareFields(), getJSON("data/positioning-fees.json")]).then(([fields, fees]) => {
     if (!fields || !fees) { marketP = null; fail("data_missing", "讀不到規格定位的資料"); }
-    const d = window.REAL_DATA || {}; return pos().createMarket({ products: realProducts(), fields, fees, meta: d.meta, shelf: d.shelf, fx: pos().fxFrom(((d.market || {}).macro || {}).series) });
+    realProducts(); return pos().createMarket(pos().marketInputs(window.REAL_DATA, fields, fees));   // 參數跟伺服器（api/_agent/position.js）同一個函式組
   }));
   // positionMarket() → 市場概況：系列清單、狀態不明清單、可能要合併的系列、排除的商品
   async function mockPositionMarket() { const m = await posMarket(); return ok({ as_of: m.as_of, companies: m.companies, not_collected: m.unlisted, excluded: m.excluded, unknown_status: m.unknown_status, merge_candidates: m.merge_candidates, series: m.series.map(({ records, ...s }) => s) }); }

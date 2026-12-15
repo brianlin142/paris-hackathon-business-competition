@@ -162,7 +162,7 @@ const { validate } = await import("../api/_agent/schema.js");
 const agentApi = await import("../api/agent.js");
 
 // ---------- 工具（F44）：每個都有測試、回傳帶網站編號 ----------
-check("工具註冊表：19 個工具（2026-12-13 加 search_docs、read_doc），都有 schema 與描述，資料工具都是唯讀", TOOLS.length === 19 && TOOLS.every((t) => t.schema && t.description && t.readOnly === true));
+check("工具註冊表：23 個工具（2026-12-13 加 search_docs、read_doc；2026-12-15 加商品開發的 4 個 dev_），都有 schema 與描述，資料工具都是唯讀", TOOLS.length === 23 && TOOLS.every((t) => t.schema && t.description && t.readOnly === true));
 let tr = T.find_products.run({ line: "usd", limit: 5 });
 check("find_products：依險種篩選，回傳 P… 編號", tr.total > 0 && tr.products.length === 5 && tr.products.every((p) => p.line === "usd" && /^P\d+/.test(p.id)) && tr.refs.length === 5);
 const pid = tr.products[0].id;
@@ -269,7 +269,7 @@ check("SK02 使用者在介面直接選 skill → 全文放進 context、只給�
 // ---------- api/agent.js ----------
 keys(FAKE);
 let ag = await (await agentApi.GET(new Request("http://x/api/agent"))).json();
-check("GET /api/agent：列出 skill 與工具、預算", ag.ok && ag.skills.some((s) => s.name === "research") && ag.tools.length === 19 && ag.budget.toolCalls === 12);
+check("GET /api/agent：列出 skill 與工具、預算", ag.ok && ag.skills.some((s) => s.name === "research") && ag.tools.length === 23 && ag.budget.toolCalls === 12);
 const agentPost = async (body, headers = {}) => {
   const r = await agentApi.POST(new Request("http://x/api/agent", { method: "POST", headers: { "content-type": "application/json", ...headers }, body: JSON.stringify(body) }));
   return { status: r.status, lines: r.status === 200 ? (await r.text()).trim().split("\n").map((l) => JSON.parse(l)) : [await r.json()] };
@@ -407,6 +407,97 @@ const script = [{ text: "", toolCalls: [{ id: "c1", name: "ui_action", args: { a
 const one = await EV.runOne(Q("O05"), { provider: "ollama", model: "inkling-2-small", call: async (o) => ({ ...script.shift(), provider: o.route[0].provider, model: o.route[0].model }) });
 const sum = EV.summary([one], "inkling-2-small").operate;
 check("EV01 跑一題：經過真的執行迴圈與工具，算得出分數、token、費用", one.pass && one.usage.in === 220 && sum.pass_rate === "100%" && sum.usd_per_run > 0, JSON.stringify(one));
+
+// ---------- 商品開發 agent（F95–F102）：AT01–AT06、AG06–AG12、SK03 ----------
+{
+  const D = await import("../api/_agent/dev.js"), DT = await import("../agent/tools/dev.js"), POS = await import("../api/_agent/position.js"), PCx = globalThis.PositionCore;
+  const st = (patch = {}, request = "") => ({ draft: { base_id: "P402", patch, scenario: { premium: 1500000, currency: "TWD" }, request } });
+  // AT01–AT03 試版本
+  let ctx = st(), tv = DT.dev_try_versions.run({ versions: [{ label: "前收 3%", patch: { premium_load_pct: 3 } }, { label: "帳管寫錯", patch: { acct_fee_by_year: [5] } }] }, ctx);
+  const ref = POS.shadow(ctx.draft, { premium_load_pct: 3 });
+  check("AT01 版本的費用跟畫面的 impact() 算的一樣（同一份 position-core）", tv.versions[0].riy_pct[10].to === +(ref.cost.riy[10].to * 100).toFixed(3) && tv.versions[0].id === "V1", JSON.stringify(tv.versions[0].riy_pct));
+  check("AT02 一個版本的值不合理只有那個版本回錯，其他照算", tv.versions[1].error && !tv.versions[0].error && tv.versions.length === 2 && ctx.dev.versions.V1 && !ctx.dev.versions.V2);
+  tv = DT.dev_try_versions.run({ versions: [{ label: "x", patch: { premium_load_pct: 30 } }, { label: "y", patch: { premium_load_pct: 120 } }] }, st());
+  check("AT03 範圍：120% 回錯；30% 照算但提醒確認是百分比數字", /0–100/.test(tv.versions[1].error || "") && tv.versions[0].warnings.some((w) => /百分比/.test(w)));
+  // AT04 數字來源（R23）
+  ctx = st({}, "前收改成 3%");
+  let pp = DT.dev_propose_patch.run({ items: [{ key: "premium_load_pct", value: 2.5, reason: "x", from: "user" }] }, ctx);
+  check("AT04 使用者說 3%、提議 2.5 → 回錯，不產生提議", pp.error && /2\.5/.test(pp.error) && !Object.keys(ctx.dev.proposals).length, JSON.stringify(pp));
+  pp = DT.dev_propose_patch.run({ items: [{ key: "premium_load_pct", value: 3, reason: "使用者指定", from: "user" }] }, ctx);
+  const it0 = pp.proposal && pp.proposal.items[0];
+  check("AT04 照使用者的 3% → 提議 X1：舊值、新值、單項影響、草稿指紋", pp.proposal && pp.proposal.id === "X1" && it0.to_display === "3%" && it0.row === "front_load_max" && it0.alone.riy10_pct && pp.proposal.draft_hash === POS.hashOf(ctx.draft), JSON.stringify(pp).slice(0, 300));
+  check("AT04 算出來的欄位、換險種不能提議", /算出來/.test(DT.dev_propose_patch.run({ items: [{ key: "front_load_max", value: 3, reason: "x", from: "user" }] }, ctx).error || "") && /另開/.test(DT.dev_propose_patch.run({ items: [{ key: "product_type", value: "VUL", reason: "x", from: "user" }] }, ctx).error || ""));
+  // AT05 沒有直接改
+  check("AT05 提議沒有「直接改」：沒有 direct 欄位，4 個工具全部唯讀", !("direct" in pp.proposal) && !pp.proposal.items.some((x) => "direct" in x) && DT.default.length === 4 && DT.default.every((t) => t.readOnly === true));
+  const c2 = st({}, "套用第一個版本"); DT.dev_try_versions.run({ versions: [{ label: "a", patch: { premium_load_pct: 2 } }] }, c2);
+  check("AT05 套用版本：from V1 的數字要在 V1 裡", DT.dev_propose_patch.run({ items: [{ key: "premium_load_pct", value: 2, reason: "x", from: "V1" }] }, c2).proposal && DT.dev_propose_patch.run({ items: [{ key: "premium_load_pct", value: 1, reason: "x", from: "V1" }] }, c2).error);
+  // AT06 解釋：換一項費用重算
+  const m = POS.market(), sc = { premium: 1500000, currency: "TWD", fx: m.fx };
+  const other = m.records.find((r) => r.id !== "P402" && r.product_type === "VA" && !/巴黎/.test(r.name) && PCx.recordCost(r, sc).computable);
+  const ex = other && DT.dev_explain.run({ focus: "cost_vs", compare_id: other.id }, st());
+  check("AT06 跟競品比費用：5 項各換成對方的值重算，費用率由程式算", ex && ex.swaps.length === 5 && typeof ex.draft_riy10_pct === "number" && typeof ex.other_riy10_pct === "number" && ex.refs.includes(other.id), JSON.stringify(ex).slice(0, 300));
+  const ds = DT.dev_draft_state.run({}, st());
+  check("AT06 讀草稿：範圍句由程式組（公司數、競品系列數、資料日期）", /^已收錄 \d+ 家公司、\d+ 個競品系列（不含本公司），資料日期 \d{4}-\d{2}-\d{2}。/.test(ds.scope_note) && ds.refs[0] === "D0", ds.scope_note);
+  check("AT06 沒有草稿 → 工具丟錯", (() => { try { DT.dev_draft_state.run({}, {}); return false; } catch (e) { return e.code === "no_draft"; } })());
+
+  // AG06–AG07 白名單
+  const env = (o) => ({ ANTHROPIC_API_KEY: "k", GROQ_API_KEY: "k", GEMINI_API_KEY: "k", OLLAMA_API_KEY: "k", NVIDIA_API_KEY: "k", ...o });
+  let rf = D.routeFor(env({}));
+  check("AG06 白名單：沒設 DEV_AGENT_PROVIDERS → 只用 anthropic（短任務設定）", rf.route.length === 1 && rf.route[0].provider === "anthropic" && rf.route[0].model === P.PROVIDERS.anthropic.quick());
+  check("AG06 白名單：anthropic 沒有金鑰 → 沒有可用的供應商", D.routeFor({}).route.length === 0 && D.routeFor({}).blocked[0].why === "沒有金鑰");
+  rf = D.routeFor(env({ DEV_AGENT_PROVIDERS: "groq,gemini,nvidia,ollama,anthropic" }));
+  check("AG07 groq 沒有 ZDR、gemini 不是付費、nvidia、非示範資料的 ollama 都擋下", rf.route.map((x) => x.provider).join() === "anthropic" && rf.blocked.map((x) => x.provider).join() === "groq,gemini,nvidia,ollama");
+  rf = D.routeFor(env({ DEV_AGENT_PROVIDERS: "groq,gemini,nvidia,ollama", GROQ_ZDR: "1", GEMINI_PAID: "1", DEV_AGENT_DEMO_DATA: "1" }));
+  check("AG07 開了 ZDR、付費、示範資料就放行（nvidia 一律不用）", rf.route.map((x) => x.provider).join() === "groq,gemini,ollama");
+
+  // AG08 遮罩：模型看到代號，工具拿到原文
+  const pr = D.prepareDev({ base_id: "P402", patch: {}, scenario: { premium: 1500000, currency: "TWD" }, terms: ["藍海計畫"] }, "法巴享富足的藍海計畫，前收改 3%", { env: env({}) });
+  let seenArgs = null;
+  const reg8 = new Map(REGISTRY); reg8.set("dev_try_versions", { ...REGISTRY.get("dev_try_versions"), run: (a, c) => { seenArgs = a; return REGISTRY.get("dev_try_versions").run(a, c); } });
+  fm = fakeModel((n) => n === 1 ? { toolCalls: [call("dev_try_versions", { versions: [{ label: "專案代號A 本公司", patch: { premium_load_pct: 3 } }] })] } : { text: JSON.stringify({ mode: "versions", reply: "已算好 [V1]。", version_ids: ["V1"] }) });
+  res = await runAgent({ ...pr, request: "法巴享富足的藍海計畫，前收改 3%", complete: fm, registry: reg8 });
+  const sent = JSON.stringify(fm.seen);
+  check("AG08 送模型的內容沒有本公司名稱、本公司商品名、代號表的詞", !/法巴|巴黎|享富足|藍海計畫/.test(sent) && /本公司/.test(sent) && /專案代號A/.test(sent), sent.match(/.{20}(法巴|巴黎|享富足|藍海計畫).{20}/)?.[0]);
+  check("AG08 工具拿到的參數換回原文；系統已先讀草稿（D0）；final 帶版本表", seenArgs && seenArgs.versions[0].label === "藍海計畫 法巴" && res.steps[0].tool === "dev_draft_state" && res.versions && res.versions[0].id === "V1" && res.versions_base && res.result.mode === "versions", JSON.stringify(seenArgs));
+
+  // AG09–AG12 查證
+  const run = async (texts, draft = {}) => { const p2 = D.prepareDev({ base_id: "P402", patch: {}, scenario: { premium: 1500000, currency: "TWD" }, ...draft }, "前收改 3%", { env: env({}) }); const f = fakeModel((n) => (typeof texts[n - 1] === "string" ? { text: texts[n - 1] } : texts[n - 1] || { text: texts[texts.length - 1] })); return runAgent({ ...p2, request: "前收改 3%", complete: f }); };
+  const tpl = PCx.templateText(POS.evaluateState({ base_id: "P402", patch: {}, scenario: { premium: 1500000, currency: "TWD" } }));
+  res = await run([JSON.stringify({ mode: "answer", reply: "建議費率訂 2% 比較好 [D0]。" })]);
+  check("AG09 回話有禁語（建議費率）→ 換成模板句，記下擋了哪一類", res.result.fallback === true && res.result.reply === tpl && res.result.banned.length === 1, JSON.stringify(res.result));
+  res = await run([JSON.stringify({ mode: "answer", reply: "標準化費用是每年 9.876% [D0]。" })]);
+  check("AG10 編出工具結果沒有的數字 → 修一次還不過就換模板句", res.result.fallback === true && res.result.reply === tpl && res.verify.replaced.some((f) => /9\.876/.test(f.problem)), JSON.stringify(res.verify));
+  res = await run([JSON.stringify({ mode: "answer", reply: "條款原文如下 [D0]。", quotes: [{ ref: "P402", page: 3, text: "這段話根本不在任何條款裡面喔喔喔" }] })]);
+  check("AG11 引用的原文在條款裡找不到 → 從 quotes 拿掉並標出", res.result.quotes.length === 0 && res.verify.flagged.some((f) => /原文/.test(f.problem)));
+  res = await run([JSON.stringify({ mode: "propose", reply: "已提議 [D0]。", proposal_id: "X9" })]);
+  check("AG12 說了提議卻沒有呼叫工具 → 改成 answer；沒有 picks 也不出錯", res.result.mode === "answer" && !res.result.proposal_id && res.verify.flagged.some((f) => /沒有呼叫工具/.test(f.problem)));
+  res = await run([{ toolCalls: [call("dev_propose_patch", { items: [{ key: "premium_load_pct", value: 3, reason: "使用者指定", from: "user" }] })] }, JSON.stringify({ mode: "propose", reply: "提議見卡片 [X1]。", proposal_id: "X1" })]);
+  check("AG12 提議卡從工具結果收進 final.proposals（數字是程式算的）", res.result.mode === "propose" && res.proposals && res.proposals[0].id === "X1" && res.verify.ok, JSON.stringify(res.verify));
+  res = await run([JSON.stringify({ mode: "refuse", reply: "我不能判斷合不合法，也沒辦法預測審查結果。" })]);
+  check("AG12 拒絕的固定說法不會被禁語擋", res.result.mode === "refuse" && !res.result.fallback && res.verify.ok, JSON.stringify(res.result));
+
+  // API：開關、白名單、草稿、個資
+  const keep = { ...process.env }; delete process.env.ACCESS_CODE;
+  const devPost = (body) => agentApi.POST(new Request("http://x/api/agent", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ skill: "product_dev", ...body }) }));
+  const okDraft = { base_id: "P402", patch: {}, scenario: { premium: 1500000, currency: "TWD" } };
+  delete process.env.DEV_AGENT_ENABLED;
+  let r9 = await devPost({ request: "前收改 3%", draft: okDraft });
+  check("AG12 API：DEV_AGENT_ENABLED 沒開 → 503 dev_agent_off", r9.status === 503 && (await r9.json()).error === "dev_agent_off");
+  process.env.DEV_AGENT_ENABLED = "1"; delete process.env.ANTHROPIC_API_KEY; delete process.env.DEV_AGENT_PROVIDERS;
+  r9 = await devPost({ request: "前收改 3%", draft: okDraft });
+  check("AG12 API：白名單裡沒有可用的供應商 → 503 no_allowed_provider", r9.status === 503 && (await r9.json()).error === "no_allowed_provider");
+  process.env.ANTHROPIC_API_KEY = "fake";
+  r9 = await devPost({ request: "前收改 3%", draft: { base_id: "P0" } });
+  const b9 = await r9.json();
+  r9 = await devPost({ request: "客戶 A123456789 要買", draft: okDraft });
+  check("AG12 API：草稿不對 400 bad_draft；請求有身分證字號 400 pii（不送模型）", b9.error === "bad_draft" && r9.status === 400 && (await r9.json()).error === "pii");
+  for (const k of ["DEV_AGENT_ENABLED", "ANTHROPIC_API_KEY", "DEV_AGENT_PROVIDERS", "ACCESS_CODE"]) { if (k in keep) process.env[k] = keep[k]; else delete process.env[k]; }
+
+  // SK03
+  const all2 = SK.loadAll(), { OUTPUTS } = await import("../api/_agent/outputs.js");
+  const pd = all2.skills.get("product_dev");
+  check("SK03 product_dev 載入成功、工具都已註冊、不列在自動選 skill 的清單", pd && pd.output === "product_dev" && pd.tools.every((t) => REGISTRY.has(t)) && !SK.catalog(all2.skills).includes("product_dev") && OUTPUTS.product_dev, JSON.stringify(all2.errors));
+}
 
 console.log(`\n${pass} 通過，${bad} 失敗`);
 process.exitCode = bad ? 1 : 0;

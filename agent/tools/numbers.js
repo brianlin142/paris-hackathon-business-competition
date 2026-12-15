@@ -172,11 +172,11 @@ export const market_position = {
     field: { type: "string", maxLength: 40 }, type: { type: "string", enum: ["VA", "VUL", "VL"] }, base: { type: "string" }, premium: { type: "number", minimum: 1000 }, currency: { type: "string", enum: ["TWD", "USD", "EUR", "AUD", "JPY", "CNY"] } } },
   run(a, ctx) {
     try {
-      const dr = ctx && ctx.draft, pg = (ctx && ctx.page) || (dr ? { base: dr.base_id, type: dr.type, premium: (dr.scenario || {}).premium, currency: (dr.scenario || {}).currency, edited: Object.keys(dr.patch || {}).length > 0 } : {}), m = market(), P = PC(), f = fieldOf(a.field);
+      const dr = ctx && ctx.draft, pg = (ctx && ctx.page) || (dr ? { base: dr.base_id, type: dr.type, premium: (dr.scenario || {}).premium, currency: (dr.scenario || {}).currency, r: (dr.scenario || {}).r, hold: (dr.scenario || {}).hold, edited: Object.keys(dr.patch || {}).length > 0 } : {}), m = market(), P = PC(), f = fieldOf(a.field);
       if (!f) return { error: "商品開發分頁沒有這一列", fields: P.FIELDS.map(labelOf), refs: [] };
       const baseId = a.base || pg.base || null, base = baseId && m.byId.get(baseId);
       if (baseId && !base) return { error: "起點不是投資型商品", refs: [] };
-      const type = base ? base.product_type : a.type || pg.type || "VA", sc = { premium: a.premium || pg.premium || 1500000, currency: a.currency || pg.currency || "TWD" };
+      const type = base ? base.product_type : a.type || pg.type || "VA", sc = { premium: a.premium || pg.premium || 1500000, currency: a.currency || pg.currency || "TWD", r: P.rateOf(pg), hold: P.holdOf(pg) };
       const draft = base ? P.draftFrom(m, base.id) : P.blankDraft(type), r = P.evaluate(m, draft, sc), x = r.fields.find((q) => q.key === f.key);
       if (!x) return { error: `${P.TYPES[type]}沒有「${labelOf(f)}」這一列`, refs: [] };
       const s = x.peers, fx = Object.assign({ fx: m.fx }, sc), cur = r.side.currency, val = (v) => show(f, v, cur);
@@ -187,7 +187,7 @@ export const market_position = {
       const one = (q) => ({ id: q.u.cost_id && /^riy/.test(f.key) ? q.u.cost_id : q.u.id, company: CC.coName(q.u.s.company), name: q.u.s.name, value: val(q.v) });
       const ends = (v) => rows.filter((q) => Math.abs(q.v - v) <= 1e-9);
       const out = {
-        field: labelOf(f), type: P.TYPES[type], as_of: r.as_of, trial: /^riy/.test(f.key) ? `躉繳 ${sc.currency} ${fmt(sc.premium)}、帳戶 0% 報酬、第 N 年末解約` : undefined,
+        field: f.key === "riy10" ? `每年費用率（${sc.hold} 年）` : labelOf(f), type: P.TYPES[type], as_of: r.as_of, trial: /^riy/.test(f.key) ? `躉繳 ${sc.currency} ${fmt(sc.premium)}、帳戶 ${+(sc.r * 100).toFixed(4)}% 報酬、第 ${f.key === "riy1" ? 1 : sc.hold} 年末解約` : undefined,
         scope: `${P.TYPES[type]}的競品系列 ${s.n} 個（法巴以外；同公司、同險種、名稱只差幣別或甲乙型的算一個系列；銀行上架或近 ${P.CONFIG.recent_years} 年有核備；不含起點那個系列${f.cur ? `；金額只跟 ${cur || "同幣別"} 的比` : ""}）`,
         known: s.n_known, [f.key.startsWith("riy") ? "cannot_compute" : "not_stated"]: s.n - s.n_known, ...(s.n > s.n_known ? { missing_by_company: Object.fromEntries(Object.entries(s.missing_by_company).map(([c, n]) => [CC.coName(c), n])) } : {}),
         range: rows.length ? `${val(rows[0].v)} – ${val(rows[rows.length - 1].v)}` : null,

@@ -13,10 +13,10 @@
   const TYPES = [["VA", "變額年金"], ["VUL", "變額萬能"], ["VL", "變額壽險"]], CURS = ["TWD", "USD", "EUR", "AUD", "CNY", "JPY", "GBP", "HKD", "NZD", "CAD", "CHF", "SGD", "ZAR"], DB = ["甲型", "乙型", "丙型", "丁型", "戊型", "單一型"];
   const GROUPS = [["費用", ["riy10", "front_load_max", "acct_fee_total", "surrender_y1", "surrender_years", "maint_fee"]], ["保證與給付", ["bonus", "gmdb_va", "vul_paid_minus_withdrawn_floor", "db_types"]], ["幣別與投保", ["currencies", "premium_mode", "min_premium", "issue_age_max"]], ["其他", ["loan_ratio", "free_switches", "annuity_start_year", "coverage_end_age", "load_structure"]]];
   const LABEL = { riy10: "每年費用率（10 年）", riy1: "每年費用率（1 年）", front_load_max: "保費費用率", acct_fee_total: "帳戶管理費（10 年合計）", surrender_y1: "解約費用（第 1 年）", surrender_years: "解約費用收取年數", maint_fee: "保單維護費（每月）", vul_paid_minus_withdrawn_floor: "身故給付不低於已繳保費", annuity_start_year: "最早開始領年金", issue_age_max: "最高投保年齡", free_switches: "每年免費轉換" };
-  const S = { type: null, baseId: null, base: null, patch: {}, premium: 1500000, currency: "TWD", age: null, sum_insured: null, similar: false, open: {}, asked: {}, seq: 0, ai: { marks: {}, snaps: [], log: [] } };   // 換頁回來時保留草稿；ai：AI 改過的列、快照（最多 30 個）、使用者的決定（下載紀錄用）
+  const S = { type: null, baseId: null, base: null, patch: {}, premium: 1500000, currency: "TWD", r: 0, hold: 10, age: null, sum_insured: null, similar: false, open: {}, asked: {}, seq: 0, ai: { marks: {}, snaps: [], log: [] } };   // 換頁回來時保留草稿；ai：AI 改過的列、快照（最多 30 個）、使用者的決定（下載紀錄用）
   let box = null, openCompare = null, res = null, cat = null;
   const PC = () => window.PositionCore, clone = (x) => JSON.parse(JSON.stringify(x == null ? {} : x)), DRAFTS = "radar-position-drafts-v1", SNAPS = 30;
-  const scenario = () => ({ premium: S.premium, currency: S.currency, age: S.age, sum_insured: S.sum_insured });
+  const scenario = () => ({ premium: S.premium, currency: S.currency, r: S.r, hold: S.hold, age: S.age, sum_insured: S.sum_insured });   // r、hold：試算條件（F124）
   const stateNow = () => ({ type: S.type, base_id: S.baseId, patch: clone(S.patch), scenario: scenario() });
   const rowOf = (k) => (k.startsWith("rules.") ? null : PC().PATCH_ROW[k] || k);
   const keysOf = (p) => Object.keys(p).flatMap((k) => (k === "rules" ? Object.keys(p.rules || {}).map((r) => "rules." + r) : [k]));
@@ -25,10 +25,10 @@
   // ================= 顯示 =================
   const num = (x, d = 3) => (+(+x).toFixed(d)).toLocaleString("en-US", { maximumFractionDigits: d }), pct = (x, d = 2) => (x * 100).toFixed(d) + "%", miss = (k = "條款未載明") => `<span class="cx-miss">${t(k)}</span>`;
   const unit = (f, v) => (f.unit === "%" ? num(v) + "%" : f.unit === "ratio" ? pct(v) : f.unit === "年" ? (f.key === "annuity_start_year" ? t("第 {n} 週年", { n: num(v) }) : t("{n} 年", { n: num(v) })) : f.unit === "歲" ? t("{n} 歲", { n: num(v) }) : f.unit === "次" ? t("{n} 次", { n: num(v) }) : num(v));
-  const label = (f) => t(LABEL[f.key] || f.label);
+  const label = (f) => (f.key === "riy10" ? t("每年費用率（{n} 年）", { n: S.hold }) : t(LABEL[f.key] || f.label));
   /** 一格的值（純文字）；沒有值回 null */
   function text(f, s) {
-    if (f.key === "riy10") return s.cost.computable && s.cost.riy ? pct(s.cost.riy[10]) : null;
+    if (f.key === "riy10") return s.cost.computable && s.cost.riy ? pct(s.cost.riy[s.cost.hold || 10]) : null;
     const c = s.cells[f.key]; if (!c || c.state === "unstated") return null;
     if (f.kind === "binary") return c.state === "none" ? t("無") : c.text ? R.cellText(c.text) : t("有");
     if (f.unit && f.better && c.money !== undefined) { if (c.state === "none") return t("無"); const k = c.money[s.currency] !== undefined ? s.currency : Object.keys(c.money)[0]; return (k === "*" ? s.currency || "" : k) + " " + num(c.money[k]); }
@@ -69,7 +69,7 @@
   }
   function openCell(f, s) {
     const c = s.cells[f.key] || {}, src = c.source, rows = [[t("商品"), name(s.name)], ...(f.key === "riy10" ? [] : [[t("來源"), src ? t({ prospectus: "商品說明書", registry: "保險業公開資訊觀測站" }[src.kind] || "保單條款") : "—"], [t("頁碼"), src && src.page ? t("第 {n} 頁", { n: src.page }) : "—"]])];
-    if (f.key === "riy10" && s.cost.computable && s.cost.riy) for (const y of [1, 3, 5, 10]) rows.push([t("持有 {n} 年", { n: y }), pct(s.cost.riy[y])]);
+    if (f.key === "riy10" && s.cost.computable && s.cost.riy) for (const y of Object.keys(s.cost.riy).map(Number).sort((a, b) => a - b)) rows.push([t("持有 {n} 年", { n: y }), pct(s.cost.riy[y])]);
     R.openSheet({ title: label(f), cls: "cx-sheet", body: `<div class="cx-big long">${show(f, s)}</div><dl class="cx-dl">${rows.map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join("")}</dl>${s.src && f.key !== "riy10" ? `<div class="cx-src"><button type="button" class="linklike cx-src-a" id="ptSrc">${t(src && src.kind === "prospectus" ? "說明書原文" : "條款原文")}</button></div>` : ""}`,
       mount: (el) => { const b = el.querySelector("#ptSrc"); if (b) b.onclick = () => openSrc(f, s, src); } });
   }
@@ -121,7 +121,7 @@
   /** 可以展開的列：[列標題, 草稿格, 競品格(side)] */
   function subs(f) {
     const s = res.after.side, dash = "", year = (k, arr, u) => Array.from({ length: 10 }, (_, i) => [t("第 {n} 年", { n: i + 1 }), input(`${k}|${i}`, arr ? arr[i] : null, u), (x) => { const a = k === "acct" ? x.acct_by_year : x.surrender_by_year; return a ? (a[i] ? `<span data-i18n-skip>${num(a[i])}%</span>` : t("無")) : miss(); }]);
-    if (f.key === "riy10") return [1, 3, 5].map((y) => { const g = (x) => (x.cost.computable && x.cost.riy ? pct(x.cost.riy[y]) : "—"); return [t("持有 {n} 年", { n: y }), g(s), g]; });
+    if (f.key === "riy10") return [1, 3, 5, 10].filter((y) => y !== S.hold).map((y) => { const g = (x) => (x.cost.computable && x.cost.riy ? pct(x.cost.riy[y]) : "—"); return [t("持有 {n} 年", { n: y }), g(s), g]; });
     if (f.key === "acct_fee_total") return year("acct", s.acct_by_year, t("%／月")); if (f.key === "surrender_y1") return year("surr", s.surrender_by_year, "%");
     if (f.key === "front_load_max") { const T = tiersOf(); return T && T[1].length > 1 ? T[1].map(([min, r], i) => [min ? t("{n} 起", { n: num(min) }) : t("最低一級"), input(`tier|${i}`, r, "%"), () => dash]) : null; }
     if (f.key === "bonus" && s.cells.bonus.state === "value") { const it = ((draft().fees.bonus || {}).items || []).filter((b) => b.type !== "fixed"); return it.length > 1 ? null : [[t("從第幾年開始"), input("bfrom", it[0] ? it[0].from : S.bfrom), () => dash], [t("每年給"), input("brate", it[0] ? (it[0].type === "month_av" ? it[0].rate * 12 : it[0].rate) : S.brate, "%"), () => dash]]; }
@@ -158,7 +158,6 @@
   }
 
   // ================= 整頁 =================
-  const costNote = (A) => { const c = A.cost, conv = c.computable && c.currency !== S.currency; return [t("標準化試算：投資報酬當 0%，持有 10 年後解約，只算條款寫的費用。不是保險公司提供的數字。"), c.computable && t("用躉繳 {c} {p} 計算。", { c: c.currency, p: num(c.premium, 0) }) + (conv ? t("依資料庫最近一天的匯率換算。") : ""), t("沒有算進去：投資標的本身的費用、匯率變動、身故保證費用") + (A.product_type === "VA" ? "" : t("、保險成本")) + t("。")]; };
   /** 「相似 n%」怎麼算的（滑鼠移上去看）：每一項扣幾分，加起來剛好是 100% 減掉相似度 */
   function simNote(x, by) {
     const A = res.after, w = A.similar.weights, f = (k) => by.get(k), val = (k, s) => (k === "riy1" ? pct(s.cost.riy[1]) : text(f(k), s)) ?? "—", diff = x.parts.filter((p) => p.contribution > 0), same = x.parts.filter((p) => !(p.contribution > 0)), names = (l) => l.map((k) => label(f(k))).join("、");
@@ -169,6 +168,14 @@
       t("占比：費用 {a}%、保證與給付 {b}%、計價幣別 {c}%、其他 {d}%。不比的項目，占比分給其他項目。", { a: w.cost * 100, b: w.guarantee * 100, c: w.currency * 100, d: w.other * 100 }), t("數字看的是在市場上的排名差多少，差越遠扣越多；選項不同就把那一項扣完。")].filter(Boolean).join("\n");
   }
   const edited = () => Object.keys(S.patch).length > 0;
+  /** 試算條件（F124）：投資報酬率 -50%～50%（空白當 0），持有 1～10 年（條款的費用表只到第 10 年）；填錯就回到原本的值 */
+  function setCond(k, raw) {
+    const x = String(raw).normalize("NFKC").replace(/[%％\s,]/g, ""), n = x === "" ? (k === "r" ? 0 : NaN) : +x;
+    if (k === "r" && Number.isFinite(n) && n >= -50 && n <= 50) S.r = +(n / 100).toFixed(6);
+    else if (k === "hold" && Number.isInteger(n) && n >= 1 && n <= 10) S.hold = n;
+    else { R.toast(t(k === "r" ? "投資報酬率請填 -50 到 50" : "持有年數請填 1 到 10")); return draw(); }
+    run();
+  }
   function draw() {
     const A = res.after, near = A.similar.list, sides = S.similar ? near : [], by = new Map(A.fields.map((f) => [f.key, f])), diff = new Set(S.baseId ? res.fields.map((f) => f.key) : []), m = A.market, b = cat.find((p) => p.id === S.baseId);
     const tip = document.querySelector("#tip .tip-i"); if (tip) R.tip.hide();
@@ -179,7 +186,7 @@
     for (const [g, keys] of GROUPS) {
       body += `<tr class="cx-g"><th colspan="${sides.length + 3}" scope="rowgroup"><span>${t(g)}</span></th></tr>`;
       for (const k of keys) { const f = by.get(k); if (!f) continue; const sub = subs(f), on = !!S.open[k], ch = diff.has(k), was = ch && res.before ? text(f, res.before.side) : null, now = text(f, A.side);
-        const note = k === "riy10" ? info(costNote(A)) : k === "front_load_max" ? info(t("分級收費的，用最高的一級跟市場比。")) : "";
+        const note = k === "front_load_max" ? info(t("分級收費的，用最高的一級跟市場比。")) : "";
         body += `<tr class="cx-r ${ch ? "diff" : ""}"><th scope="row" class="cx-rh">${sub ? `<button type="button" class="cx-x" data-open="${k}" aria-expanded="${on}">${CARET}<span>${label(f)}</span></button>` : label(f)}${note}</th><td class="cx-c self pin pt-d${S.ai.marks[k] ? " pt-ai" : ""}">${was != null && was !== now ? `<span class="pt-was" data-i18n-skip>${esc(was)}</span>` : ""}${editor(f)}${aiNote(k)}</td><td class="cx-c pt-m" data-mk="${k}" tabindex="0">${market(f)}</td>${sides.map((x, i) => `<td class="cx-c" data-cell="${k}|${i}" tabindex="0">${show(f, x.side)}</td>`).join("")}</tr>`;
         if (sub && on) body += sub.map(([l, d, c]) => `<tr class="cx-yr"><th scope="row" class="cx-rh">${esc(l)}</th><td class="cx-c self pin pt-d">${d}</td><td class="cx-c pt-ro"></td>${sides.map((x) => `<td class="cx-c pt-ro">${c(x.side)}</td>`).join("")}</tr>`).join(""); }
     }
@@ -187,6 +194,8 @@
         <div class="seg" role="group" aria-label="${t("險種")}">${TYPES.map(([k, l]) => `<button type="button" data-type="${k}" aria-pressed="${S.type === k}">${t(l)}</button>`).join("")}</div>
         <div class="cx-add" id="ptBase"><button class="btn cx-add-b ${b && b.is_self ? "self" : ""}" type="button" aria-expanded="false">${b ? `<b>${t(b.company_name)}</b><span class="cx-chip-n">${name(b.name)}</span>` : t("空白草稿")}${CARET}</button><div class="cx-add-pop" hidden><input type="search" placeholder="${t("搜尋公司、商品名稱或代碼")}" aria-label="${t("搜尋")}"><div class="cx-add-list" role="listbox"></div></div></div>
         <label class="pt-money"><span>${t("躉繳保費")}</span><input type="text" inputmode="numeric" data-k="premium" value="${S.premium ? S.premium.toLocaleString("en-US") : ""}"><select data-k="currency" aria-label="${t("幣別")}">${["TWD", "USD"].map((c) => `<option ${S.currency === c ? "selected" : ""}>${c}</option>`).join("")}</select></label>
+        <label class="pt-money pt-cond"><span>${t("投資報酬率")}</span><input type="text" inputmode="decimal" data-k="r" value="${num(+(S.r * 100).toFixed(4), 2)}"><em>%</em></label>
+        <label class="pt-money pt-cond"><span>${t("持有")}</span><input type="number" min="1" max="10" step="1" data-k="hold" value="${S.hold}"><em>${t("年後解約")}</em></label>
         <label class="switch cx-sw"><input type="checkbox" data-sim data-k="similar" ${S.similar ? "checked" : ""}><span class="switch-ui"></span>${t("顯示相似商品")}</label>${S.similar && !near.length ? info(t("草稿填的規格還太少，找不到相似商品。多填幾項就會出現。")) : ""}</div>
         <div class="cx-pick-r cx-bar-l">${edited() ? `<button class="btn primary" type="button" id="ptImpact">${t("看影響")}</button><button class="btn" type="button" id="ptReset">${t("還原")}</button>` : ""}${S.ai.snaps.length ? `<button class="btn" type="button" data-undo>${t("上一步")}</button>${snapsMenu()}` : ""}${draftsMenu()}${sides.length ? `<button class="btn" type="button" id="ptCmp">${t("放進比較表（{n}）", { n: sides.length + (S.baseId ? 1 : 0) })}</button>` : ""}</div></div>
       <div class="cx-wrap"><div class="cx" style="--n:${sides.length + 2};--lab:15"><table class="cx-t pt-t ${sides.length ? "" : "solo"}"><thead>${head}</thead><tbody>${body}${rules()}</tbody></table></div></div>`;
@@ -223,7 +232,7 @@
   const defaultName = () => { const b = cat && cat.find((p) => p.id === S.baseId); return `${b ? b.name : t("空白草稿")} ${new Date().toISOString().slice(5, 10).replace("-", "/")}`; };
   function saveDraft(name) { const n = String(name || "").trim() || defaultName(), l = drafts().filter((d) => d.name !== n), d = Object.assign({ id: "d" + Date.now().toString(36), name: n, at: new Date().toISOString() }, stateNow()); l.unshift(d); return putDrafts(l) ? d : null; }
   async function openDraft(id) { const d = drafts().find((x) => x.id === id); if (!d) return;
-    Object.assign(S, { type: d.type, baseId: d.base_id, patch: clone(d.patch), asked: {}, bfrom: undefined, brate: undefined, ai: { marks: {}, snaps: [], log: S.ai.log } }, d.scenario || {});
+    Object.assign(S, { type: d.type, baseId: d.base_id, patch: clone(d.patch), asked: {}, bfrom: undefined, brate: undefined, ai: { marks: {}, snaps: [], log: S.ai.log }, r: 0, hold: 10 }, d.scenario || {});   // 舊草稿沒存試算條件：用預設
     S.base = (await API.positionDraft(d.base_id ? { id: d.base_id } : { type: d.type })).data; return run(); }
   function draftsMenu() {
     const l = drafts();
@@ -239,7 +248,7 @@
     q("[data-pop]", (b) => (b.onclick = () => toggle(b, b.nextElementSibling.hidden)));
     q("[data-multi]", (c) => (c.onchange = () => { const k = c.dataset.multi, l = [...box.querySelectorAll(`[data-multi="${k}"]:checked`)].map((x) => x.value); edit({ [k]: l.length ? l : null }); }));
     q("[data-sc]", (el) => (el.onchange = () => { S[el.dataset.sc] = el.value === "" ? null : +el.value; run(); })); q("[data-rule]", (el) => (el.onchange = () => edit({ rules: readRule(el) })));
-    q("[data-k]", (el) => { if (el.onchange) return; const k = el.dataset.k; el.onchange = () => { if (k === "premium") { S.premium = +el.value.replace(/[^\d.]/g, "") || null; run(); } else if (k === "currency") { S.currency = el.value; run(); } else edit(patchOf(k, el.value.trim())); }; });
+    q("[data-k]", (el) => { if (el.onchange) return; const k = el.dataset.k; el.onchange = () => { if (k === "premium") { S.premium = +el.value.replace(/[^\d.]/g, "") || null; run(); } else if (k === "currency") { S.currency = el.value; run(); } else if (k === "r" || k === "hold") { setCond(k, el.value); } else edit(patchOf(k, el.value.trim())); }; });
     const on = (id, f) => { const b = box.querySelector(id); if (b) b.onclick = f; };
     on("#ptImpact", openImpact); on("#ptReset", () => { snap("user", keysOf(S.patch)); S.patch = {}; S.ai.marks = {}; S.bfrom = S.brate = undefined; run(); });
     q("[data-undo]", (b) => (b.onclick = () => undo())); q("[data-snap]", (b) => (b.onclick = () => jump(+b.dataset.snap)));
@@ -256,7 +265,7 @@
   async function run() {
     const n = ++S.seq;
     try {
-      const sc = { premium: S.premium, currency: S.currency, age: S.age, sum_insured: S.sum_insured }, r = (await API.positionImpact(S.base, S.patch, sc)).data;
+      const sc = scenario(), r = (await API.positionImpact(S.base, S.patch, sc)).data;
       if (n !== S.seq || !box.isConnected) return; res = r; draw();
     } catch (e) { if (n === S.seq) box.innerHTML = window.UI.errorHTML(e); }
   }

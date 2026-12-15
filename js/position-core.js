@@ -231,20 +231,23 @@
       bonus: items.filter((b) => b.type !== "fixed" || byCur(b.tiers, cur)).map((b) => (b.type === "fixed" ? Object.assign({}, b, { tiers: byCur(b.tiers, cur) }) : b)) } };
   }
   const fmt = (n) => Math.round(n).toLocaleString("en-US");
-  /** 一張商品或草稿的標準化試算。x：{ fees, surrender, currencies, hold, page 出處 }；scenario：{ premium, currency, fx } */
+  /** 試算條件（F124，使用者在商品開發分頁自己填）：r 帳戶年毛報酬（0.03 是 3%，-50%～50%）、hold 持有幾年後解約（1～10）；沒給用 CONFIG.riy */
+  const rateOf = (sc) => { const r = sc && sc.r != null && sc.r !== "" ? +sc.r : NaN; return Number.isFinite(r) && r >= -0.5 && r <= 0.5 ? r : CONFIG.riy.r; };
+  const holdOf = (sc) => { const n = sc && sc.hold != null && sc.hold !== "" ? +sc.hold : NaN; return Number.isInteger(n) && n >= 1 && n <= 10 ? n : CONFIG.riy.N; };
+  /** 一張商品或草稿的試算。x：{ fees, surrender, currencies, hold, page 出處 }；scenario：{ premium, currency, fx, r, hold } */
   function costOf(x, scenario) {
     const sc = scenario || {}, from = sc.currency || "TWD", no = (keys) => ({ computable: false, missing: keys, missing_labels: keys.map((k) => FEE_NAMES[k]) });
     if (!(sc.premium > 0)) return no(["premium"]);
     const curs = (x.currencies || []).filter((c) => c !== FX_UNSPECIFIED), cur = curs.includes(from) ? from : curs.includes("USD") ? "USD" : curs[0]; if (!cur) return no(["fx"]);
     const premium = convert(sc.premium, from, cur, sc.fx); if (premium == null) return no(["fx"]);
     const inp = feeInput(x.fees || {}, x.surrender, premium, cur, x.hold); if (inp.missing) return no(inp.missing);
-    const c = CONFIG.riy, res = COST().cost(inp.input, { r: c.r, N: c.N, curve: c.curve }), conv = cur === from ? "" : `（${from} ${fmt(sc.premium)} 依 ${sc.fx.as_of} 匯率換算，${sc.fx.source}）`;
-    const out = { computable: true, currency: cur, premium: round(premium, 2), riy: res.riy, cost_amount: res.cost_amount, cost_ratio: res.cost_ratio, lapsed: res.lapsed, protection_riy: null, notes: inp.notes,
-      label: `標準化試算：躉繳 ${cur} ${fmt(premium)}${conv}、帳戶毛報酬 ${c.r * 100}%、持有 ${c.N} 年於第 ${c.N} 保單年度末解約；依${x.as_of ? " " + x.as_of + " " : ""}條款費用表；不含投資標的淨值內含費用（含類全委帳戶管理費）、保險成本、身故保證費用、匯率變動；非保險公司提供之試算數據。`,
+    const c = CONFIG.riy, r = rateOf(sc), N = holdOf(sc), res = COST().cost(inp.input, { r, N: c.N, curve: [...c.curve, N] }), conv = cur === from ? "" : `（${from} ${fmt(sc.premium)} 依 ${sc.fx.as_of} 匯率換算，${sc.fx.source}）`;
+    const out = { computable: true, currency: cur, premium: round(premium, 2), r, hold: N, riy: res.riy, cost_amount: res.cost_amount, cost_ratio: res.cost_ratio, lapsed: res.lapsed, protection_riy: null, notes: inp.notes,
+      label: `${r === CONFIG.riy.r && N === CONFIG.riy.N ? "標準化試算" : "試算"}：躉繳 ${cur} ${fmt(premium)}${conv}、帳戶毛報酬 ${round(r * 100, 4)}%、持有 ${N} 年於第 ${N} 保單年度末解約；依${x.as_of ? " " + x.as_of + " " : ""}條款費用表；不含投資標的淨值內含費用（含類全委帳戶管理費）、保險成本、身故保證費用、匯率變動；非保險公司提供之試算數據。`,
       inputs_used: ["load", "acct", "maint", "bonus"].filter((k) => (x.fees || {})[k]).map((k) => ({ key: k, doc: x.fees[k].doc || null, page: x.fees[k].page || null })) };
     if (res.lapsed) out.notes = out.notes.concat(`於第 ${res.lapsed.month} 月因費用扣抵失效`);
     if (x.product_type && x.product_type !== "VA") out.protection_riy_missing = "保險成本表只收了部分年齡，不能逐年計算";
-    if (c.enable_r2_sensitivity) out.sensitivity_r2 = COST().cost(inp.input, { r: 0.02, N: c.N, curve: c.curve }).riy;
+    if (c.enable_r2_sensitivity) out.sensitivity_r2 = COST().cost(inp.input, { r: 0.02, N: c.N, curve: [...c.curve, N] }).riy;
     return out;
   }
   const recordCost = (r, sc) => costOf({ fees: r.fees, surrender: val(r.cells.surrender_by_year), currencies: val(r.cells.currencies), hold: r.hold, as_of: r.as_of, product_type: r.product_type }, sc);
@@ -293,9 +296,9 @@
   // ---------- 欄位 ----------
   // get(side)：草稿或一個系列的代表 → 數字／true｜false／文字／陣列；不知道回 undefined。only：只適用的險種；cur：金額，只跟同幣別比
   const num = (k) => (u) => { const v = amount(u.cells[k]); return v == null ? undefined : v; }, has = (k) => (u) => (!known(u.cells[k]) ? undefined : u.cells[k].state === "value"), cat = (k) => (u) => val(u.cells[k]) ?? undefined, money = (k) => (u) => { const c = u.cells[k]; if (!known(c)) return undefined; if (c.state === "none") return 0; const v = byCur(c.value, u.currency); return v == null ? undefined : v; };
-  const riy = (N) => (u) => (u.cost && u.cost.computable && u.cost.riy ? round(u.cost.riy[N], 12) : undefined);
+  const riy = (N) => (u) => (u.cost && u.cost.computable && u.cost.riy ? round(u.cost.riy[N === "hold" ? u.cost.hold || CONFIG.riy.N : N], 12) : undefined);
   const FIELDS = [
-    { key: "riy10", label: "標準化費用（持有 10 年，每年）", kind: "number", unit: "ratio", better: "lower_is_better", group: "cost", get: riy(10) },
+    { key: "riy10", label: "標準化費用（持有 10 年，每年）", kind: "number", unit: "ratio", better: "lower_is_better", group: "cost", get: riy("hold") },   // 鍵名不改（R4）：值是使用者填的持有年數那一年（F124，預設 10）
     { key: "riy1", label: "標準化費用（第 1 年就解約）", kind: "number", unit: "ratio", better: "lower_is_better", group: "cost", get: riy(1) },
     { key: "front_load_max", label: "保費費用率（最高一級）", kind: "number", unit: "%", better: "lower_is_better", group: "cost", get: num("front_load_max") },
     { key: "acct_fee_total", label: "帳戶管理費（10 年合計）", kind: "number", unit: "%", better: "lower_is_better", group: "cost", get: num("acct_fee_total") },
@@ -416,7 +419,7 @@
     const sc = Object.assign({ currency: "TWD", fx: market.fx }, scenario), me = draftUnit(draft, sc), base = draft.base_id && market.byId.get(draft.base_id), baseKey = base && [base.company, base.product_type, base.stem].join("|");
     const units = scopeOf(market, draft.product_type, sc.filters).filter((s) => s.series_id !== baseKey).map((s) => unitOf(s, sc, me.currency)), peers = units.filter((u) => !u.s.is_own);
     const similar = nearest(me, sc.include_own ? units : peers, draft.product_type), byU = new Map(units.map((u) => [u.id, u])); for (const x of similar.list) { const u = byU.get(x.id); x.side = sideOf(u, u.src); }
-    const fields = fieldsFor(draft.product_type).map((f) => { const x = f.get(me), c = draft.cells[f.key]; return { key: f.key, label: f.label, kind: f.kind, unit: f.unit === "money" ? me.currency : f.unit || null, better: f.better || null, names: f.names || null, draft: x === undefined ? null : x, draft_state: x === undefined ? "unstated" : c ? c.state : "value", note: (c && c.note) || null, peers: statOf(f, peers, me), all: statOf(f, units, me) }; });
+    const N = holdOf(sc), fields = fieldsFor(draft.product_type).map((f) => { const x = f.get(me), c = draft.cells[f.key]; return { key: f.key, label: f.key === "riy10" ? `標準化費用（持有 ${N} 年，每年）` : f.label, kind: f.kind, unit: f.unit === "money" ? me.currency : f.unit || null, better: f.better || null, names: f.names || null, draft: x === undefined ? null : x, draft_state: x === undefined ? "unstated" : c ? c.state : "value", note: (c && c.note) || null, peers: statOf(f, peers, me), all: statOf(f, units, me) }; });
     return {
       product_type: draft.product_type, type_name: TYPES[draft.product_type], base_id: draft.base_id, as_of: market.as_of, main_scope: "peers",
       market: { all: units.length, peers: peers.length, companies: uniq(units.map((u) => u.s.company)), records: sum(units.map((u) => u.s.record_ids.length)), status: countBy(units, (u) => u.s.status), coverage_note: `已收錄 ${market.companies.length} 家公司`, not_collected: market.unlisted, cost_computable: { all: units.filter((u) => u.cost.computable).length, peers: peers.filter((u) => u.cost.computable).length } },
@@ -427,8 +430,8 @@
   function impact(market, before, after, scenario) {
     const a = evaluate(market, before, scenario), b = evaluate(market, after, scenario), same = (x, y) => JSON.stringify(x) === JSON.stringify(y), pos = (f) => (f.peers.position ? f.peers.position.pr : null);
     const fields = b.fields.map((y, i) => [a.fields[i], y]).filter(([x, y]) => !same(x.draft, y.draft)).map(([x, y]) => ({ key: y.key, label: y.label, unit: y.unit, from: x.draft, to: y.draft, pr_from: pos(x), pr_to: pos(y), counts_from: x.peers.position || null, counts_to: y.peers.position || null }));
-    const hit = (r) => new Map((r.rules ? r.rules.results : []).filter((x) => x.result === "triggered").map((x) => [x.id, x])), ha = hit(a), hb = hit(b), ids = (r) => r.similar.list.map((x) => x.series_id), [sa, sb] = [ids(a), ids(b)], ok = a.cost.computable && b.cost.computable && a.cost.riy && b.cost.riy;
-    return { fields, cost: ok ? { riy: Object.fromEntries(CONFIG.riy.curve.map((y) => [y, { from: a.cost.riy[y], to: b.cost.riy[y], change: b.cost.riy[y] - a.cost.riy[y] }])), amount: Object.fromEntries(CONFIG.riy.curve.map((y) => [y, { from: a.cost.cost_amount[y], to: b.cost.cost_amount[y] }])), currency: b.cost.currency } : { computable: false, before: a.cost.missing || null, after: b.cost.missing || null },
+    const hit = (r) => new Map((r.rules ? r.rules.results : []).filter((x) => x.result === "triggered").map((x) => [x.id, x])), ha = hit(a), hb = hit(b), ids = (r) => r.similar.list.map((x) => x.series_id), [sa, sb] = [ids(a), ids(b)], ok = a.cost.computable && b.cost.computable && a.cost.riy && b.cost.riy, ys = ok ? Object.keys(b.cost.riy).map(Number).filter((y) => a.cost.riy[y] != null) : [];
+    return { fields, cost: ok ? { riy: Object.fromEntries(ys.map((y) => [y, { from: a.cost.riy[y], to: b.cost.riy[y], change: b.cost.riy[y] - a.cost.riy[y] }])), amount: Object.fromEntries(ys.map((y) => [y, { from: a.cost.cost_amount[y], to: b.cost.cost_amount[y] }])), currency: b.cost.currency, hold: b.cost.hold, r: b.cost.r } : { computable: false, before: a.cost.missing || null, after: b.cost.missing || null },
       rules: { new: [...hb.values()].filter((x) => !ha.has(x.id)), cleared: [...ha.values()].filter((x) => !hb.has(x.id)) }, similar: { added: b.similar.list.filter((x) => !sa.includes(x.series_id)), removed: a.similar.list.filter((x) => !sb.includes(x.series_id)) }, before: a, after: b };
   }
 
@@ -456,9 +459,9 @@
   /** AI 的文字不能用時的替代句 */
   function templateText(r) {
     const f = r.fields.find((x) => x.key === "riy10"), p = f && f.peers.position;
-    return [r.cost.computable && r.cost.riy ? `標準化費用是每年 ${(r.cost.riy[10] * 100).toFixed(2)}%。` : `無法試算：缺${(r.cost.missing_labels || ["資料"]).join("、")}。`,
+    return [r.cost.computable && r.cost.riy ? `持有 ${r.cost.hold || 10} 年的費用是每年 ${(r.cost.riy[r.cost.hold || 10] * 100).toFixed(2)}%。` : `無法試算：缺${(r.cost.missing_labels || ["資料"]).join("、")}。`,
       p ? `可以試算的 ${f.peers.n_known} 個競品系列裡，${p.below} 個比草稿便宜、${p.equal} 個相同、${p.above} 個比草稿貴（另有 ${f.peers.n - f.peers.n_known} 個資料不足）。` : "", `資料日期 ${r.as_of}。`].filter(Boolean).join("");
   }
 
-  root.PositionCore = { CONFIG, TYPES, FIELDS, MODE_NAMES, LOAD_NAMES, FX_UNSPECIFIED, DERIVED, PATCH_ROW, createMarket, marketInputs, stateHash, fxFrom, convert, stemOf, typeOf, shelfKey, draftFrom, blankDraft, applyPatch, evaluate, impact, costOf, feeInput, tierAt, recordCost, recordUnit, unitOf, scopeOf, quantile, threeWay, effectiveCompanies, bounds, numericStat, binaryStat, jaccard, gower, nearest, known, val, explainPayload, verifyNarrative, templateText, BANNED, pct };
+  root.PositionCore = { CONFIG, TYPES, FIELDS, MODE_NAMES, LOAD_NAMES, FX_UNSPECIFIED, DERIVED, PATCH_ROW, createMarket, marketInputs, stateHash, fxFrom, convert, stemOf, typeOf, shelfKey, draftFrom, blankDraft, applyPatch, evaluate, impact, costOf, feeInput, tierAt, recordCost, recordUnit, unitOf, scopeOf, quantile, threeWay, effectiveCompanies, bounds, numericStat, binaryStat, jaccard, gower, nearest, known, val, explainPayload, verifyNarrative, templateText, BANNED, pct, rateOf, holdOf };
 })(typeof window !== "undefined" ? window : globalThis);

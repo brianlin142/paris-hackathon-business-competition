@@ -337,9 +337,19 @@ T("網頁的 API 跟核心算出同一份數字；草稿轉成 JSON 再傳回來
   T("T35 版本清單點了跳回那份（跳回也可以再上一步）", () => { assert.ok(vers >= 1); assert.deepEqual(plain(w.R.positionState().patch), before); assert.ok(box.querySelector("[data-undo]")); });
   const { hashOf } = await import("../api/_agent/position.js"), stNow = plain(w.R.positionState());
   T("T36 R.positionState 給伺服器要的格式，瀏覽器與伺服器的草稿指紋一樣", () => {
-    assert.deepEqual(Object.keys(stNow).sort(), ["base_id", "patch", "scenario", "type"]); assert.deepEqual(Object.keys(stNow.scenario).sort(), ["age", "currency", "premium", "sum_insured"]);
+    assert.deepEqual(Object.keys(stNow).sort(), ["base_id", "patch", "scenario", "type"]); assert.deepEqual(Object.keys(stNow.scenario).sort(), ["age", "currency", "hold", "premium", "r", "sum_insured"]);
     assert.equal(w.R.positionHash(), hashOf(stNow)); assert.match(w.R.positionHash(), /^[0-9a-f]{12}$/);
   });
+  // F124 試算條件：使用者自己填投資報酬率、持有年數；「每年費用率」那列的 ⓘ 拿掉
+  const toasts = []; w.R.toast = (m) => toasts.push(m);
+  await put("r", "3"); await put("hold", "5"); const sc5 = plain(w.R.positionState()).scenario, h5 = box.h;
+  const bad = box.querySelector('[data-k="hold"]'); bad.value = "11"; bad.onchange(); const after11 = plain(w.R.positionState()).scenario.hold;
+  T("T60 畫面上方填投資報酬率、持有年數：存進試算條件、列名跟著變、沒有「標準化試算」的 ⓘ；填錯（持有 11 年）不改、跳提示；瀏覽器與伺服器的指紋一樣", () => {
+    assert.equal(sc5.r, 0.03); assert.equal(sc5.hold, 5); assert.ok(h5.includes("每年費用率（5 年）")); assert.ok(!h5.includes("標準化試算"));
+    assert.ok(/data-k="r" value="3"/.test(h5) && /data-k="hold" value="5"/.test(h5)); assert.equal(after11, 5); assert.equal(toasts.length, 1);
+    assert.equal(w.R.positionHash(), hashOf(plain(w.R.positionState())));
+  });
+  await put("r", "0"); await put("hold", "10");
   const store = {}; ctx.localStorage = { getItem: (k) => store[k] ?? null, setItem: (k, v) => { store[k] = String(v); } };
   await w.R.positionEdit({ maint_fee: 80 }); const saved0 = plain(w.R.positionState());
   box.querySelector("[data-dname]").value = "方案甲"; box.querySelector("[data-dsave]").onclick();
@@ -399,6 +409,18 @@ T("T46 商品開發 agent 加的 6 類禁語各擋一句", () => {
 T("T47 欄位名稱與固定說法不會被禁語擋", () => {
   const ok = ["最低保費 30 萬", "最低身故保證是已繳保費", "本商品並非屬保本型商品", "並非保本", "我不能判斷合不合法，也沒辦法預測審查結果", "市場的最低比率要求"];
   for (const t of ok) assert.ok(!P.BANNED.some((re) => re.test(t)), "不該擋：" + t + "（" + (P.BANNED.find((re) => re.test(t)) || "") + "）");
+});
+
+T("T61 試算條件（F124）：預設 0%、10 年是標準化試算；改成 3%、5 年時草稿與競品都用同一組條件，市場位置比的是第 5 年；超出範圍用預設", () => {
+  const e0 = P.evaluate(M, base, SC), e5 = P.evaluate(M, base, Object.assign({}, SC, { r: 0.03, hold: 5 })), f = (e) => e.fields.find((x) => x.key === "riy10");
+  assert.equal(e0.cost.hold, 10); assert.equal(e0.cost.r, 0); assert.match(e0.cost.label, /^標準化試算：/);
+  assert.equal(e5.cost.hold, 5); assert.equal(e5.cost.r, 0.03); assert.match(e5.cost.label, /^試算：.*帳戶毛報酬 3%、持有 5 年/);
+  assert.equal(f(e5).draft, +e5.cost.riy[5].toFixed(12)); assert.equal(f(e0).draft, +e0.cost.riy[10].toFixed(12)); assert.match(f(e5).label, /持有 5 年/);
+  assert.ok(e5.cost.riy[1] != null && e5.cost.riy[10] != null, "1、3、5、10 年照樣算");
+  assert.notDeepEqual(f(e5).peers, f(e0).peers, "競品也用同一組條件重算");
+  assert.equal(P.holdOf({ hold: 11 }), 10); assert.equal(P.holdOf({ hold: 2.5 }), 10); assert.equal(P.rateOf({ r: 0.9 }), 0); assert.equal(P.rateOf({ r: -0.02 }), -0.02);
+  const im = P.impact(M, base, P.applyPatch(base, { premium_load_pct: 0 }), Object.assign({}, SC, { hold: 7 }));
+  assert.equal(im.cost.hold, 7); assert.ok(im.cost.riy[7].to < im.cost.riy[7].from);
 });
 
 console.log(`\n${n - fails.length}/${n} 通過`); if (fails.length) process.exit(1);

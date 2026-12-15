@@ -11,6 +11,7 @@
   const STEP = { dev_draft_state: "讀草稿", dev_try_versions: "試算版本", dev_propose_patch: "準備修改", dev_explain: "整理說明", dev_enumerate: "列舉組合", dev_review: "整理提問", search_docs: "查條款", read_doc: "讀條款", search_clauses: "查條款", read_clause: "讀條款", find_products: "找商品" };
   const ERR = { dev_agent_off: "AI 助手沒有開啟", no_allowed_provider: "AI 助手未設定可用的模型", pii: "請拿掉身分證字號、手機號碼或 Email 再送出", bad_draft: "草稿算不出來，請先檢查草稿", unauthorized: "請先在 AI 設定輸入團隊密碼", cancelled: "已取消" };
   const A = { ready: null, on: true, msgs: [], terms: [], busy: null, side: null, seq: 0 };
+  const HOLD = () => ((((R.positionState && R.positionState()) || {}).scenario || {}).hold) || 10;   // 試算條件的持有年數（F124）
   const code = () => (R.AI && R.AI.code ? R.AI.code() : "");
   const pctTxt = (x) => (x == null ? "—" : `${x}%`);
 
@@ -49,16 +50,16 @@
     const c = m.card, p = c.proposal, old = c.done || c.stale || stale(p), sel = c.sel || (c.sel = new Set(p.items.map((x) => x.key)));
     const rows = p.items.map((x) => { const a = x.alone || {}, r10 = a.riy10_pct, news = (a.rules_new || []).map((r) => r.id);
       return `<label class="pa-it"><input type="checkbox" data-pick="${i}|${esc(x.key)}" ${sel.has(x.key) ? "checked" : ""} ${old ? "disabled" : ""}><span class="pa-it-b"><b>${esc(t(x.label))}</b><span class="pa-chg"><s data-i18n-skip>${esc(x.from_display || t("空白"))}</s>→<em data-i18n-skip>${esc(x.to_display)}</em>${info(R.refText(x.reason), x.source && x.source !== "user" ? t("出處：{x}", { x: R.refName(x.source) || x.source }) : "", r10 ? t("只改這一項：每年費用率 {a} → {b}", { a: pctTxt(r10.from), b: pctTxt(r10.to) }) : "", news.length ? t("新觸發的規則：{x}", { x: news.join("、") }) : "", x.high_cost ? t("後期改動成本高") : "")}</span></span></label>`; }).join("");
-    const all = p.combined && p.combined.riy_pct && p.combined.riy_pct[10], look = (p.links || []).map((l) => l.look.join("、")).filter(Boolean);
+    const all = p.combined && p.combined.riy_pct && p.combined.riy_pct[HOLD()], look = (p.links || []).map((l) => l.look.join("、")).filter(Boolean);
     const foot = c.done === "accepted" ? `<div class="pa-done">${t("已套用（{n}）", { n: sel.size })}</div>` : c.done === "rejected" ? `<div class="pa-done">${t("已放棄")}</div>` : old ? `<div class="pa-done">${t("草稿已變更，請重算")}</div>`
       : `<div class="pa-act"><button class="btn primary" type="button" data-ok="${i}" ${sel.size ? "" : "disabled"}>${t("確認修改（{n}）", { n: sel.size })}</button><button class="btn" type="button" data-no="${i}">${t("全部放棄")}</button></div>`;
     return `<div class="pa-card ${old ? "old" : ""}"><div class="pa-card-h"><b>${p.from_version ? t("套用版本 {id}", { id: p.id }) : t("修改提議")}</b>${all ? `<span class="pa-riy">${t("每年費用率 {a} → {b}", { a: pctTxt(all.from), b: pctTxt(all.to) })}</span>` : ""}${info((p.warnings || []).map(R.refText).concat(look.length ? [t("要一起看：{x}", { x: look.join("；") })] : []))}</div>${rows}${foot}</div>`;
   }
   function versionsHTML(m, i) {
-    const b = m.final.versions_base || {}, base10 = b.riy_pct && b.riy_pct[10];
-    const rows = m.final.versions.map((v, j) => { const r = v.riy_pct && v.riy_pct[10], n = v.rules ? v.rules.new.map((x) => x.id) : [];
+    const b = m.final.versions_base || {}, h = (b.scenario && b.scenario.hold) || 10, base10 = b.riy_pct && b.riy_pct[h];
+    const rows = m.final.versions.map((v, j) => { const r = v.riy_pct && v.riy_pct[h], n = v.rules ? v.rules.new.map((x) => x.id) : [];
       return `<tr><th scope="row"><b>${esc(v.id)}</b> <span data-i18n-skip>${esc(v.label)}</span></th><td>${v.error ? `<span class="pa-err">${esc(v.error)}</span>` : r ? pctTxt(r.to) : `<span class="cx-miss">${t("無法試算")}</span>`}</td><td>${n.length ? `<span class="pt-hit">${esc(n.join("、"))}</span>` : "—"}</td><td>${v.error ? "" : `<button class="btn" type="button" data-use="${i}|${j}">${t("套用")}</button>`}</td></tr>`; }).join("");
-    return `<table class="pa-vt"><thead><tr><th scope="col">${t("版本")}</th><th scope="col">${t("每年費用率")}${info(t("標準化試算：投資報酬當 0%，持有 10 年後解約，只算條款寫的費用。"))}</th><th scope="col">${t("新觸發的規則")}</th><th scope="col"></th></tr></thead><tbody><tr class="pa-now"><th scope="row">${t("目前的草稿")}</th><td>${pctTxt(base10)}</td><td>—</td><td></td></tr>${rows}</tbody></table>`;
+    return `<table class="pa-vt"><thead><tr><th scope="col">${t("版本")}</th><th scope="col">${t("每年費用率（{n} 年）", { n: h })}</th><th scope="col">${t("新觸發的規則")}</th><th scope="col"></th></tr></thead><tbody><tr class="pa-now"><th scope="row">${t("目前的草稿")}</th><td>${pctTxt(base10)}</td><td>—</td><td></td></tr>${rows}</tbody></table>`;
   }
   function msgHTML(m, i) {
     if (m.who === "me") return `<div class="pa-me" data-i18n-skip>${esc(m.text)}</div>`;

@@ -155,7 +155,7 @@ export const dev_propose_patch = {
     const whole = args.items.reduce((a, it) => merge(a, frag(it.key, it.value)), {}), chk = rangeCheck(whole); if (chk.errs.length) return { error: chk.errs.join("；") };
     const id = "X" + ++W.seq.X, keys = args.items.map((it) => it.key);
     const items = args.items.map((it) => {
-      const one = shadow(st, frag(it.key, it.value)), r10 = one.cost.riy && one.cost.riy[10];
+      const one = shadow(st, frag(it.key, it.value)), r10 = one.cost.riy && one.cost.riy[one.cost.hold || 10];
       return { key: it.key, row: P.PATCH_ROW[it.key] || it.key.replace(/^rules\./, "rule:"), label: labelOf(it.key), from_display: show(it.key, currentOf(draft, it.key)), to_display: show(it.key, it.value), value: it.value, patch: frag(it.key, it.value),
         reason: it.reason, source: it.from, high_cost: tierOf(it.key) === "high", alone: { riy10_pct: r10 ? { from: pct(r10.from), to: pct(r10.to) } : null, rules_new: one.rules.new.map(ruleBrief), rules_cleared: one.rules.cleared.map(ruleBrief) } };
     });
@@ -219,7 +219,7 @@ export const dev_enumerate = {
     for (const c of combos) {
       const patch = Object.fromEntries(c.filter((x) => x.shift > 0).map((x) => [x.key, x.value]));
       if (rangeCheck(patch).errs.length) continue;
-      const x = shadow(st, patch, args.scenario || null), r = x.cost.riy && x.cost.riy[10]; if (!r || r.to == null) continue;
+      const x = shadow(st, patch, args.scenario || null), r = x.cost.riy && x.cost.riy[x.cost.hold || 10]; if (!r || r.to == null) continue;
       const f10 = x.after.fields.find((f) => f.key === "riy10"), pos = f10 && (f10.peers.position || f10.peers.position_few), to = pct(r.to);
       const met = (t.max == null || to <= t.max + 1e-9) && (t.rank_lowest_k == null || (pos && pos.below < t.rank_lowest_k));
       rows.push({ patch, c, x, to, pos, met, fields: Object.keys(patch).length, size: c.reduce((a, y) => a + y.shift / C.steps[y.key], 0) });
@@ -304,7 +304,7 @@ export function swapCost(draft, other, sc) {
       const z = zeroOf(x.fees).filter((k) => k !== part).concat(zeroOf(other.fees).includes(part) ? [part] : []); x.fees.example_zero = { keys: z };
       if (part === "load") x.hold = {};
     }
-    const c = P.costOf(x, sc); return { part: label, riy10_if_swapped_pct: c.computable && c.riy ? pct(c.riy[10]) : null, missing: c.computable ? null : c.missing_labels };
+    const c = P.costOf(x, sc); return { part: label, riy10_if_swapped_pct: c.computable && c.riy ? pct(c.riy[c.hold || 10]) : null, missing: c.computable ? null : c.missing_labels };
   });
 }
 export const dev_explain = {
@@ -318,8 +318,8 @@ export const dev_explain = {
       const o = market().byId.get(args.compare_id || ""); if (!o) return { error: "找不到商品 " + (args.compare_id || "（沒給 compare_id）") };
       const mine = r.cost, theirs = P.recordCost(o, sc);
       if (!mine.computable || !theirs.computable) return { draft_cannot: mine.computable ? null : mine.missing_labels, other_cannot: theirs.computable ? null : theirs.missing_labels, refs: ["D0", o.id] };
-      const d10 = pct(mine.riy[10]), swaps = swapCost(draft, o, sc).map((x) => Object.assign(x, { change_pct: x.riy10_if_swapped_pct == null ? null : +(x.riy10_if_swapped_pct - d10).toFixed(3) }));
-      return { draft_riy10_pct: d10, other: { id: o.id, name: o.name }, other_riy10_pct: pct(theirs.riy[10]), swaps, label: mine.label, refs: ["D0", o.id] };
+      const d10 = pct(mine.riy[mine.hold || 10]), swaps = swapCost(draft, o, sc).map((x) => Object.assign(x, { change_pct: x.riy10_if_swapped_pct == null ? null : +(x.riy10_if_swapped_pct - d10).toFixed(3) }));
+      return { draft_riy10_pct: d10, other: { id: o.id, name: o.name }, other_riy10_pct: pct(theirs.riy[theirs.hold || 10]), swaps, label: mine.label, refs: ["D0", o.id] };
     }
     if (args.focus === "similar") return { list: r.similar.list.map((x) => ({ id: x.id, name: x.name, similarity_pct: Math.round((1 - x.distance) * 100), coverage_pct: Math.round(x.coverage * 100), parts: x.parts.map((p) => ({ label: p.label, minus_pct: +(p.contribution * 100).toFixed(1) })), not_compared: x.not_compared.map(labelOf) })), weights: r.similar.weights, refs: ["D0", ...r.similar.list.map((x) => x.id)] };
     if (args.focus === "cannot") return { computable: r.cost.computable, missing: r.cost.computable ? [] : r.cost.missing_labels, refs: ["D0"] };

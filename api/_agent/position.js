@@ -2,7 +2,7 @@
  *   market()：第一次用到時建一次市場並快取（參數由 PositionCore.marketInputs() 組，跟瀏覽器同一個函式）。
  *   draftOf({ type, base_id, patch })：從起點重建草稿；shadow(state, extra)：在影子草稿上多套一份修改，回傳 impact()，不碰使用者的草稿。
  *   merge(patch, extra)：跟畫面的 edit() 同一套合併規則（保費費用率單一值與分級互斥、rules 合併）。hashOf(state)：草稿的指紋（PositionCore.stateHash）。
- * 草稿狀態 state：{ type, base_id, patch, scenario:{ premium, currency, age, sum_insured } }，由前端每次整份送來；伺服器不存草稿。 */
+ * 草稿狀態 state：{ type, base_id, patch, scenario:{ premium, currency, r 投資報酬率, hold 持有年數（F124）, age, sum_insured } }，由前端每次整份送來；伺服器不存草稿。 */
 import { readFileSync } from "node:fs";
 import { resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -35,7 +35,7 @@ export function merge(patch, extra) {
   if (rules) out.rules = Object.assign({}, out.rules, rules);
   return out;
 }
-export const scenarioOf = (state) => { const s = (state && state.scenario) || {}; return { premium: s.premium || null, currency: s.currency || "TWD", age: s.age ?? null, sum_insured: s.sum_insured ?? null }; };
+export const scenarioOf = (state) => { const s = (state && state.scenario) || {}; return { premium: s.premium || null, currency: s.currency || "TWD", ...(s.r != null && Number.isFinite(+s.r) ? { r: +s.r } : {}), ...(s.hold != null && Number.isFinite(+s.hold) ? { hold: +s.hold } : {}), age: s.age ?? null, sum_insured: s.sum_insured ?? null }; };
 
 /** → { base 起點, draft 目前的草稿 }；patch 不合格丟 { code:"bad_patch" } */
 export function draftOf(state) {

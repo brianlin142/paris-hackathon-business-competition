@@ -35,15 +35,15 @@ export function cleanPage(page) {
   const ids = (Array.isArray(page.ids) ? page.ids : []).filter((x) => typeof x === "string" && ID.test(x) && have.has(x)).slice(0, 10);
   const tab = ["ins", "funds", "dev"].includes(page.tab) ? page.tab : null, base = typeof page.base === "string" && have.has(page.base) ? page.base : null;
   const none = (Array.isArray(page.none) ? page.none : []).filter((x) => typeof x === "string" && x.length <= 40).slice(0, 40);
-  // 商品開發分頁：只收險種、試算保費與幣別、改過沒有（草稿的修改不送：R24 草稿只走白名單供應商）
-  const dev = tab === "dev" ? { ...(["VA", "VUL", "VL"].includes(page.type) ? { type: page.type } : {}), ...(Number.isFinite(page.premium) && page.premium >= 1000 && page.premium <= 1e10 ? { premium: page.premium } : {}), ...(["TWD", "USD", "EUR", "AUD", "JPY", "CNY"].includes(page.currency) ? { currency: page.currency } : {}), ...(page.edited === true ? { edited: true } : {}) } : {};
+  // 商品開發分頁：只收險種、試算保費與幣別、試算條件（投資報酬率 r、持有年數 hold，F124）、改過沒有（草稿的修改不送：R24 草稿只走白名單供應商）
+  const dev = tab === "dev" ? { ...(["VA", "VUL", "VL"].includes(page.type) ? { type: page.type } : {}), ...(Number.isFinite(page.premium) && page.premium >= 1000 && page.premium <= 1e10 ? { premium: page.premium } : {}), ...(["TWD", "USD", "EUR", "AUD", "JPY", "CNY"].includes(page.currency) ? { currency: page.currency } : {}), ...(Number.isFinite(page.r) && page.r >= -0.5 && page.r <= 0.5 ? { r: page.r } : {}), ...(Number.isInteger(page.hold) && page.hold >= 1 && page.hold <= 10 ? { hold: page.hold } : {}), ...(page.edited === true ? { edited: true } : {}) } : {};
   return tab || ids.length || base ? { tab, ids, base, ask: page.ask === true, ...(none.length ? { none } : {}), ...dev } : null;
 }
 const nameOf = (id) => { const p = site().products.find((x) => x.id === id); return p ? `${id} ${globalThis.CompareCore.coName(p.co)} ${p.name}` : id; };
 /** 畫面說明（資料，不是指令） */
 export function pageNote(page) {
   if (!page) return "";
-  if (page.tab === "dev") return `\n\n（畫面）使用者在比較表的「商品開發」分頁${page.base ? `，草稿以 ${nameOf(page.base)} 為起點` : `，草稿是空白的${page.type ? `（${{ VA: "變額年金", VUL: "變額萬能", VL: "變額壽險" }[page.type]}）` : ""}`}${page.premium ? `，試算保費 ${page.currency || "TWD"} ${page.premium.toLocaleString("en-US")}` : ""}${page.edited ? "；草稿改過了（改了什麼不會送來）" : ""}。畫面上「市場位置」那一欄的數字用 market_position 查。`;
+  if (page.tab === "dev") return `\n\n（畫面）使用者在比較表的「商品開發」分頁${page.base ? `，草稿以 ${nameOf(page.base)} 為起點` : `，草稿是空白的${page.type ? `（${{ VA: "變額年金", VUL: "變額萬能", VL: "變額壽險" }[page.type]}）` : ""}`}${page.premium ? `，試算保費 ${page.currency || "TWD"} ${page.premium.toLocaleString("en-US")}` : ""}${page.r != null || page.hold != null ? `，試算條件：投資報酬率 ${+((page.r || 0) * 100).toFixed(4)}%、持有 ${page.hold || 10} 年後解約` : ""}${page.edited ? "；草稿改過了（改了什麼不會送來）" : ""}。畫面上「市場位置」那一欄的數字用 market_position 查。`;
   if (!page.ids.length) return "";
   const none = page.none ? `表格最下面收起來的一列「條款未載明（${page.none.length}）」：表上每一張的文件都沒寫的 ${page.none.length} 個欄位（${page.none.join("、")}），點開才看得到；它不屬於上面任何一組。` : "";
   return `\n\n（畫面）使用者正在看比較表，表上 ${page.ids.length} 張（第一張是基準）：${page.ids.map(nameOf).join("；")}。使用者說「這張表」「表上」「這幾張」「它們」就是指這些；問題沒點名商品時，就回答這幾張。${none}`;

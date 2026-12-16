@@ -162,7 +162,7 @@ const { validate } = await import("../api/_agent/schema.js");
 const agentApi = await import("../api/agent.js");
 
 // ---------- 工具（F44）：每個都有測試、回傳帶網站編號 ----------
-check("工具註冊表：29 個工具（2026-12-13 加 search_docs、read_doc；2026-12-15 加商品開發的 6 個 dev_、小助手的 fee_cost、數字怎麼來的 number_method、table_cell、market_position），都有 schema 與描述，資料工具都是唯讀", TOOLS.length === 29 && TOOLS.every((t) => t.schema && t.description && t.readOnly === true));
+check("工具註冊表：30 個工具（2026-12-13 加 search_docs、read_doc；2026-12-15 加商品開發的 6 個 dev_、小助手的 fee_cost、數字怎麼來的 number_method、table_cell、market_position；2026-12-16 加草稿改動的影響 draft_impact），都有 schema 與描述，資料工具都是唯讀", TOOLS.length === 30 && TOOLS.every((t) => t.schema && t.description && t.readOnly === true));
 let tr = T.find_products.run({ line: "usd", limit: 5 });
 check("find_products：依險種篩選，回傳 P… 編號", tr.total > 0 && tr.products.length === 5 && tr.products.every((p) => p.line === "usd" && /^P\d+/.test(p.id)) && tr.refs.length === 5);
 const pid = tr.products[0].id;
@@ -269,7 +269,7 @@ check("SK02 使用者在介面直接選 skill → 全文放進 context、只給�
 // ---------- api/agent.js ----------
 keys(FAKE);
 let ag = await (await agentApi.GET(new Request("http://x/api/agent"))).json();
-check("GET /api/agent：列出 skill 與工具、預算", ag.ok && ag.skills.some((s) => s.name === "research") && ag.tools.length === 29 && ag.budget.toolCalls === 12);
+check("GET /api/agent：列出 skill 與工具、預算", ag.ok && ag.skills.some((s) => s.name === "research") && ag.tools.length === 30 && ag.budget.toolCalls === 12);
 const agentPost = async (body, headers = {}) => {
   const r = await agentApi.POST(new Request("http://x/api/agent", { method: "POST", headers: { "content-type": "application/json", ...headers }, body: JSON.stringify(body) }));
   return { status: r.status, lines: r.status === 200 ? (await r.text()).trim().split("\n").map((l) => JSON.parse(l)) : [await r.json()] };
@@ -282,6 +282,12 @@ let ap = await agentPost({ request: "各家美元利變商品的宣告利率水�
 const types = ap.lines.map((l) => l.type);
 check("POST /api/agent：NDJSON 依序送出 step → final → verify（經模型出口）", ap.status === 200 && types.join() === "step,final,verify" && ap.lines[0].tool === "get_rates", types.join());
 check("POST /api/agent：final 帶 skill、結果、供應商；查證通過", ap.lines[1].result.answer.includes("[M-rates]") && ap.lines[1].provider === "gemini" && ap.lines[2].ok === true, JSON.stringify(ap.lines[2]));
+{   // 草稿改動的影響（F132）：白名單沒有可用的供應商（只有 Gemini、Groq、Ollama 金鑰）→ 不呼叫模型，程式直接回答
+  let called = 0; route({ gemini: () => { called++; return openaiText("{}"); }, ollama: () => { called++; return openaiText("{}"); }, groq: () => { called++; return openaiText("{}"); } });
+  const d = await agentPost({ request: "我現在這樣做出來的改動會有什麼影響嗎", skill: "operate", page: { tab: "dev", ids: [], base: "P485", type: "VA", premium: 1500000, currency: "TWD", edited: true, patch: { loan_ratio: 50, surrender_by_year: [8, 7, 6, 4] }, ask: true } });
+  const fin = d.lines.find((l) => l.type === "final");
+  check("POST /api/agent：商品開發分頁問改動的影響、白名單沒有模型 → 程式直接回答（不呼叫模型），說得出改了哪幾項、費用與市場位置怎麼變", d.status === 200 && called === 0 && fin && fin.by === "program" && /保單借款成數 20% → 50%/.test(fin.result.reply) && /持有 5 年 0\.4% → 0%/.test(fin.result.reply) && /跟 37 個一樣/.test(fin.result.reply), JSON.stringify(d.lines).slice(0, 300));
+}
 check("POST /api/agent：request 空白 400、不存在的 skill 回 error 事件", (await agentPost({ request: " " })).status === 400 && (await agentPost({ request: "x", skill: "nope" })).lines.at(-1).type === "error");
 keys({ ...FAKE, ACCESS_CODE: "team" });
 check("POST /api/agent：團隊密碼錯 401", (await agentPost({ request: "x" })).status === 401);
@@ -427,13 +433,32 @@ delete process.env.OLLAMA_THINK;
     const N = await import("../agent/tools/numbers.js"), { cleanPage } = await import("../api/_agent/operate.js"), page = { tab: "dev", ids: [], base: "P400", type: "VA", premium: 1500000, currency: "TWD", ask: true, patch: { premium_load_pct: 1 }, edited: false };
     const mp = N.market_position.run({ field: "每年費用率（10 年）" }, { page: cleanPage(page) }), low = mp.why && Object.entries(mp.why).find(([k]) => /^最低/.test(k));
     check("數字：market_position 說出市場全距的最低、最高是哪一張（-0.12% 是國泰新豐利888），拆項看得出是加值給付造成的，用到的費率附頁碼", mp.range === "-0.12% – 1.04%" && /新豐利888/.test(mp.lowest[0].name) && mp.lowest[0].value === "-0.12%" && /臻鑽旺旺/.test(mp.highest[0].name) && low && low[1].parts["加值給付"]["持有10年"] === -0.12 && /0\.3%/.test(low[1].fees_used["加值給付"]) && /第 \d+ 頁/.test(low[1].fees_used["加值給付"]) && mp.known + mp.cannot_compute === 51 && mp.start.value === "無法試算或條款未載明" && mp.refs.includes("P400"), JSON.stringify(mp).slice(0, 300));
-    check("數字：商品開發分頁只收險種、保費、幣別、改過沒有，草稿的修改不收（R24）", !("patch" in cleanPage(page)) && cleanPage(page).premium === 1500000 && cleanPage({ ...page, premium: "x", currency: "BTC", type: "Z" }).premium === undefined && N.market_position.run({ field: "riy10" }, { page: { ...cleanPage(page), edited: true } }).draft && !N.market_position.run({ field: "riy10" }, { page: { ...cleanPage(page), edited: true } }).start);
+    check("數字：商品開發分頁收險種、保費、幣別、改過沒有；沒改過時不收草稿的修改", !("patch" in cleanPage(page)) && cleanPage(page).premium === 1500000 && cleanPage({ ...page, premium: "x", currency: "BTC", type: "Z" }).premium === undefined && N.market_position.run({ field: "riy10" }, { page: { ...cleanPage(page), edited: true } }).draft && !N.market_position.run({ field: "riy10" }, { page: { ...cleanPage(page), edited: true } }).start);
     const nm = N.number_method.run({ name: "每年費用率為什麼是負的" }), tc = N.table_cell.run({ ids: ["P485", "P540", "P663"], field: "帳戶價值 ÷ 已繳保費" }), c540 = tc.cells.find((x) => x.id === "P540");
     check("數字：number_method 回算法（常數由程式組，例如 0% 報酬、持有 1、3、5、10 年），對不到回可查的名稱；table_cell 給算式、範例條件、取位、出處頁碼", nm.methods.some((m) => /1 −（第 N 年末解約金 ÷ 保費）\^\(1\/N\)/.test(m.how) && /0%/.test(m.how)) && nm.methods.some((m) => /加值給付/.test(m.how)) && N.number_method.run({ name: "abc" }).available.length > 20 && /29,253\.01 ÷ 累計已繳保費 30,000/.test(c540.formula) && c540.source.page === 10 && /小數第 1 位/.test(c540.rounding) && /報酬 \+6%・第 1 年/.test(Object.keys(c540.by_year)[0]) && N.table_cell.run({ ids: ["P485", "P540"], field: "不存在的列" }).fields.length > 10);
     const g = (k) => REGISTRY.get("get_market_series").run({ key: k }), fx = g("usdtwd");
     check("數字：市場數據的其他卡片也查得到（歷年最高、外幣占比、供給排名、同業排名、利差、10 年減 2 年、匯率變動 %）", g("annual").peak_since_2014.year > 2013 && g("fx_share").peak.fx >= g("fx_share").latest.fx && g("supply").companies[0].rank === 1 && g("peers").indicators.length >= 2 && "spread" in g("spread").latest && typeof g("curve").spread_10y_2y.now === "number" && typeof fx.pct_change_vs_1y === "number" && REGISTRY.get("get_rates").run({}).last_change_month);
     const p1 = prepareOperate("每年費用率（10 年）的市場全距 -0.12% 是怎麼來的？", page).prefetch.map((x) => x.tool).join(), p2 = prepareOperate("帳戶價值 ÷ 已繳保費 97.5% 是怎麼算的", { tab: "ins", ids: ["P485", "P540"], ask: true }).prefetch.map((x) => x.tool).join();
     check("數字：問怎麼來的先查好（商品開發分頁 market_position＋算法；比較表 table_cell＋算法；說「已繳保費」不算問費用）；只操作不查", p1 === "market_position,number_method" && p2 === "compare_table,table_cell,number_method" && !prepareOperate("只看差異", { tab: "ins", ids: ["P485", "P540"], ask: false }).prefetch, p1 + " | " + p2);
+  }
+  {   // 草稿改動的影響（F132，2026-12-16 使用者問「我現在這樣做出來的改動會有什麼影響嗎」，AI 說網站沒告訴它改了哪一項）
+    const N = await import("../agent/tools/numbers.js"), { cleanPage: cleanPageOf } = await import("../api/_agent/operate.js"), patch = { loan_ratio: 50, surrender_by_year: [8, 7, 6, 4] }, st = { type: "VA", base_id: "P485", patch, scenario: { premium: 1500000, currency: "TWD" } };
+    const r = N.draft_impact.run({}, { draft: st }), loan = r.market.find((x) => x.field === "保單借款成數"), yrs = r.market.find((x) => x.field === "解約費用收取年數"), txt = N.impactText(r);
+    check("影響：draft_impact 列出改了哪幾項（原版 → 草稿）、每一項改前改後的市場位置、持有 1／3／5／10 年費用率的變化、跟這幾項有關的法規檢核與還缺的資料、改動成本",
+      r.changes.map((c) => `${c.label} ${c.from} → ${c.to}`).join("；") === "保單借款成數 20% → 50%；解約費用（逐年 %） 8%、7%、6%、4%、2%、1% → 8%、7%、6%、4%" && loan.before.低於 === 43 && loan.after.相同 === 37 && loan.market.median === "50%" && loan.better === "越高對保戶越好"
+      && yrs.from === "6 年" && yrs.to === "4 年" && r.cost.per_year_pct["持有5年"].原版 === 0.4 && r.cost.per_year_pct["持有5年"].草稿 === 0 && r.cost.per_year_pct["持有10年"].差 === 0 && /USD 46,296（TWD 1,500,000 換算）/.test(r.cost.trial)
+      && r.rules.related.some((x) => x.id === "R12" && x.need && /還款期限/.test(x.need[0])) && r.changes[0].cost_to_change === "低" && r.refs.includes("D0") && /持有 5 年 0\.4% → 0%/.test(txt) && !/R\d+/.test(txt), JSON.stringify(r).slice(0, 300));
+    check("影響：沒改、沒有草稿時說清楚", N.draft_impact.run({}, { draft: { ...st, patch: {} } }).note === "草稿跟原版一樣，沒有改" && /沒有草稿的修改/.test(N.draft_impact.run({}, {}).error));
+    const page = { tab: "dev", ids: [], base: "P485", type: "VA", premium: 1500000, currency: "TWD", edited: true, patch, ask: true }, q = "我現在這樣做出來的改動會有什麼影響嗎";
+    const saved = { k: process.env.ANTHROPIC_API_KEY, p: process.env.DEV_AGENT_PROVIDERS };
+    delete process.env.ANTHROPIC_API_KEY; const off = prepareOperate(q, JSON.parse(JSON.stringify(page))), offOther = prepareOperate("中位數怎麼算的", JSON.parse(JSON.stringify(page)));
+    process.env.ANTHROPIC_API_KEY = "test"; process.env.DEV_AGENT_PROVIDERS = "anthropic"; const on = prepareOperate(q, JSON.parse(JSON.stringify(page)));
+    if (saved.k === undefined) delete process.env.ANTHROPIC_API_KEY; else process.env.ANTHROPIC_API_KEY = saved.k; if (saved.p === undefined) delete process.env.DEV_AGENT_PROVIDERS; else process.env.DEV_AGENT_PROVIDERS = saved.p;
+    const masked = on.mask ? on.mask.mask(on.request) : "";
+    check("影響：有白名單供應商 → 修改去識別化後送模型、畫面說明列出改了哪幾項、先跑 draft_impact；沒有 → 不送修改，問影響由程式直接回答，其他問題照舊",
+      on.route && on.route[0].provider === "anthropic" && on.ctx.draft.patch.loan_ratio === 50 && /改了 2 項：保單借款成數 20% → 50%/.test(on.request) && on.prefetch[0].tool === "draft_impact" && !/豐祿人生|法巴/.test(masked) && !("patch" in on.ctx.page)
+      && !off.route && !off.mask && !(off.ctx && off.ctx.draft) && /保單借款成數 20% → 50%/.test(off.direct) && !/20% → 50%/.test(off.request) && !offOther.direct && /改了什麼不會送來/.test(offOther.request)
+      && !("patch" in cleanPageOf({ ...page, patch: ["x"] })) && !("patch" in cleanPageOf({ ...page, patch: { no_such_field: 1 } })), (on.request || "").slice(-300));
   }
   {   // 條件寫在條款裡（宣告利率保底）：search_clauses 搜過的也算篩過；公司寫名稱也收（2026-12-15 正式網站只開了 2 張，還混進沒寫保底的 P763）
     const s0 = { name: "search_clauses", args: { terms: ["宣告利率", "不得低於|不低於"], match: "all", companies: ["新光人壽"] } };

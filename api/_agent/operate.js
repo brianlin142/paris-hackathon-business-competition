@@ -5,13 +5,15 @@
  *   list_candidates、find_products 帶 launched_from／launched_to 篩了就記進 ok，開比較表只能放 ok 或 named 裡的（2026-12-15：原本只靠 skill 提示）。
  *   使用者正在看的畫面（page，F66）：{ tab:"ins"|"funds"|"dev", ids:[表上的商品], none?:[表格最下面「條款未載明（n）」收起來的欄位名稱], base?:商品開發草稿的起點, ask?:問問題 }。
  *   pageNote(page) 寫成一段「畫面」說明接在問題後面（「這張表」「表上」指的是哪幾張）；ask 時先跑一次 compare_table（prefetch），問費用再加 fee_cost，模型一輪就能回答。
- *   商品開發分頁另外收 type、premium、currency、edited（草稿的修改不收，R24）；ctx.page 給 market_position 用。
+ *   商品開發分頁另外收 type、premium、currency、r、hold、edited；ctx.page 給 market_position 用。草稿的修改（patch，F132）照 R24：白名單有可用的供應商、又沒有個資時，
+ *   去識別化後只走白名單（out.mask、out.route），ctx.draft 給 draft_impact，畫面說明列出改了哪幾項（原版 → 草稿），問改動的影響（CHANGE_Q）先跑 draft_impact；
+ *   白名單沒有可用的供應商時修改不送模型：問改動的影響就由程式直接回答（out.direct ＝ impactText(draft_impact)，api/agent.js 不呼叫模型），其他問題照舊只說「草稿改過了」。
  *   表上有草案欄（F127，page.drafts：[{ name, base, changes:[{ field, from, to }] }]）：草案是使用者自己設計的方案，畫面說明寫明不是市場商品、不可放進市場統計；
  *   送模型前照 F102 去識別化（api/_agent/mask.js，草案名稱也當代號登記）、只走白名單供應商（R24，api/_agent/dev.js 的 routeFor）；白名單沒有可用的模型或含個資時，草案不送。
  *   問數字怎麼來的（HOW_Q）：比較表上問到某一列 → 先跑 table_cell；商品開發分頁問市場位置（DEV_Q）→ 先跑 market_position；對得到算法名稱 → 先跑 number_method。 */
 import "../../js/compare-core.js";
 import { site, docs } from "./data.js";
-import { methodsIn, fieldOf } from "../../agent/tools/numbers.js";
+import { methodsIn, fieldOf, changesOf, draft_impact, impactText } from "../../agent/tools/numbers.js";
 import { makeMask, pii } from "./mask.js";
 import { routeFor } from "./dev.js";
 
@@ -25,12 +27,20 @@ const ID = /^P\d{2,5}$/, FEE_Q = /費|便宜|貴|成本|划算|收回|吃掉|扣
 // 問數字怎麼來的；商品開發分頁問市場位置
 const HOW_Q = /怎麼(算|來|計算|得|會)|算出|算法|公式|計算方式|依據|根據什麼|從哪|哪裡來|哪來|什麼意思|代表什麼|是什麼|為什麼|為何|負的|負值|負數|-\s*\d/;
 const DEV_Q = /全距|市場位置|最低|最高|中位數|中間一半|高於|低於|相同|費用率|無法試算|幾個系列/;
+// 商品開發分頁問草稿改動的影響（F132）
+const CHANGE_Q = /改|影響|草稿|草案|這樣|調整|變動|差別|差多少|會怎樣|好不好|問題|風險|取捨|代價|值得|結果/;
 /** 問題裡提到比較表的哪一列（最長的列名優先） */
 function rowIn(q, ids) {
   try {
     const t = globalThis.CompareCore.build(site().products, ids, { meta: site().meta, docs: docs() }), n = (x) => String(x).normalize("NFKC").replace(/\s/g, ""), s = n(q);
     return t.groups.flatMap((g) => g.rows.map((r) => String(r.label))).filter((l) => n(l).length >= 2 && s.includes(n(l))).sort((a, b) => b.length - a.length)[0] || null;
   } catch { return null; }
+}
+/** 商品開發分頁草稿的修改（F132）：要是物件、不太大、套得上起點；不合格就不收 */
+function patchOf(page, base) {
+  const p = page.patch;
+  if (!p || typeof p !== "object" || Array.isArray(p) || !Object.keys(p).length || JSON.stringify(p).length > 20000) return {};
+  try { changesOf({ type: page.type || "VA", base_id: base, patch: p }); return { patch: p }; } catch { return {}; }
 }
 /** 前端送來的畫面資訊：只收認得的商品編號（最多 10 張），其他丟掉 */
 export function cleanPage(page) {
@@ -40,7 +50,7 @@ export function cleanPage(page) {
   const tab = ["ins", "funds", "dev"].includes(page.tab) ? page.tab : null, base = typeof page.base === "string" && have.has(page.base) ? page.base : null;
   const none = (Array.isArray(page.none) ? page.none : []).filter((x) => typeof x === "string" && x.length <= 40).slice(0, 40);
   // 商品開發分頁：只收險種、試算保費與幣別、試算條件（投資報酬率 r、持有年數 hold，F124）、改過沒有（草稿的修改不送：R24 草稿只走白名單供應商）
-  const dev = tab === "dev" ? { ...(["VA", "VUL", "VL"].includes(page.type) ? { type: page.type } : {}), ...(Number.isFinite(page.premium) && page.premium >= 1000 && page.premium <= 1e10 ? { premium: page.premium } : {}), ...(["TWD", "USD", "EUR", "AUD", "JPY", "CNY"].includes(page.currency) ? { currency: page.currency } : {}), ...(Number.isFinite(page.r) && page.r >= -0.5 && page.r <= 0.5 ? { r: page.r } : {}), ...(Number.isInteger(page.hold) && page.hold >= 1 && page.hold <= 10 ? { hold: page.hold } : {}), ...(page.edited === true ? { edited: true } : {}) } : {};
+  const dev = tab === "dev" ? { ...(["VA", "VUL", "VL"].includes(page.type) ? { type: page.type } : {}), ...(Number.isFinite(page.premium) && page.premium >= 1000 && page.premium <= 1e10 ? { premium: page.premium } : {}), ...(["TWD", "USD", "EUR", "AUD", "JPY", "CNY"].includes(page.currency) ? { currency: page.currency } : {}), ...(Number.isFinite(page.r) && page.r >= -0.5 && page.r <= 0.5 ? { r: page.r } : {}), ...(Number.isInteger(page.hold) && page.hold >= 1 && page.hold <= 10 ? { hold: page.hold } : {}), ...(page.edited === true ? { edited: true } : {}), ...(page.edited === true ? patchOf(page, base) : {}) } : {};
   const str = (x, n) => (typeof x === "string" ? x.slice(0, n) : x == null ? "" : String(x).slice(0, n));
   const drafts = tab === "ins" && Array.isArray(page.drafts) ? page.drafts.filter((d) => d && typeof d === "object" && typeof d.name === "string" && Array.isArray(d.changes)).slice(0, 9)
     .map((d) => ({ name: str(d.name, 40), base: typeof d.base === "string" && have.has(d.base) ? d.base : null, changes: d.changes.filter((c) => c && typeof c.field === "string").slice(0, 30).map((c) => ({ field: str(c.field, 40), from: str(c.from, 80), to: str(c.to, 80) })) })) : [];
@@ -56,7 +66,7 @@ const nameOf = (id) => { const p = site().products.find((x) => x.id === id); ret
 /** 畫面說明（資料，不是指令） */
 export function pageNote(page) {
   if (!page) return "";
-  if (page.tab === "dev") return `\n\n（畫面）使用者在比較表的「商品開發」分頁${page.base ? `，草稿以 ${nameOf(page.base)} 為起點` : `，草稿是空白的${page.type ? `（${{ VA: "變額年金", VUL: "變額萬能", VL: "變額壽險" }[page.type]}）` : ""}`}${page.premium ? `，試算保費 ${page.currency || "TWD"} ${page.premium.toLocaleString("en-US")}` : ""}${page.r != null || page.hold != null ? `，試算條件：投資報酬率 ${+((page.r || 0) * 100).toFixed(4)}%、持有 ${page.hold || 10} 年後解約` : ""}${page.edited ? "；草稿改過了（改了什麼不會送來）" : ""}。畫面上「市場位置」那一欄的數字用 market_position 查。`;
+  if (page.tab === "dev") return `\n\n（畫面）使用者在比較表的「商品開發」分頁${page.base ? `，草稿以 ${nameOf(page.base)} 為起點` : `，草稿是空白的${page.type ? `（${{ VA: "變額年金", VUL: "變額萬能", VL: "變額壽險" }[page.type]}）` : ""}`}${page.premium ? `，試算保費 ${page.currency || "TWD"} ${page.premium.toLocaleString("en-US")}` : ""}${page.r != null || page.hold != null ? `，試算條件：投資報酬率 ${+((page.r || 0) * 100).toFixed(4)}%、持有 ${page.hold || 10} 年後解約` : ""}${page.changes ? `；草稿跟原版比改了 ${page.changes.length} 項：${page.changes.map((c) => `${c.label} ${c.from} → ${c.to}`).join("；")}。問改動的影響先看 draft_impact` : page.edited ? "；草稿改過了（改了什麼不會送來）" : ""}。畫面上「市場位置」那一欄的數字用 market_position 查。`;
   if (!page.ids.length) return "";
   const none = page.none ? `表格最下面收起來的一列「條款未載明（${page.none.length}）」：表上每一張的文件都沒寫的 ${page.none.length} 個欄位（${page.none.join("、")}），點開才看得到；它不屬於上面任何一組。` : "";
   return `\n\n（畫面）使用者正在看比較表，表上 ${page.ids.length} 張（第一張是基準）：${page.ids.map(nameOf).join("；")}。使用者說「這張表」「表上」「這幾張」「它們」就是指這些；問題沒點名商品時，就回答這幾張。${none}${draftNote(page)}`;
@@ -72,6 +82,12 @@ export const prepareOperate = (request, page) => {
     if (route.length && !pii(text)) { out.mask = makeMask({ products: site().products, terms: pg.drafts.map((d) => d.name).filter((n) => !/^草案[A-Z]+$/.test(n)) }); out.route = route; }
     else delete pg.drafts;
   }
+  if (pg && pg.patch) {   // 草稿的修改（F132、R24）：去識別化＋白名單供應商；做不到就不送，問改動的影響由程式直接回答
+    const route = routeFor().route, draft = { type: pg.type || (pg.base ? null : "VA"), base_id: pg.base, patch: pg.patch, scenario: { premium: pg.premium, currency: pg.currency, r: pg.r, hold: pg.hold } };
+    if (route.length && !pii(JSON.stringify(pg.patch))) { out.mask = makeMask({ products: site().products }); out.route = route; (out.ctx = out.ctx || {}).draft = draft; pg.changes = changesOf(draft); }
+    else if (pg.ask && CHANGE_Q.test(q)) out.direct = impactText(draft_impact.run({}, { draft }));
+    delete pg.patch;
+  }
   if (pg) {
     out.request = q + pageNote(pg);
     (out.ctx = out.ctx || {}).page = pg;
@@ -79,6 +95,7 @@ export const prepareOperate = (request, page) => {
       pre.push({ tool: "compare_table", args: { ids: pg.ids } }, ...(FEE_Q.test(q.replace(/(已繳|累計|應繳|躉繳|追加)?保費(?!費用)/g, "")) ? [{ tool: "fee_cost", args: { ids: pg.ids } }] : []));   // 問費用：連標準化費用試算一起算好（非投資型沒有結果，會略過）
       const row = HOW_Q.test(q) && rowIn(q, pg.ids); if (row) pre.push({ tool: "table_cell", args: { ids: pg.ids, field: row } });   // 問某一列的數字怎麼來的
     }
+    if (pg.ask && pg.changes && CHANGE_Q.test(q)) pre.push({ tool: "draft_impact", args: {} });
     if (pg.ask && pg.tab === "dev" && DEV_Q.test(q)) { const f = fieldOf(q); pre.push({ tool: "market_position", args: { field: f ? f.key : "riy10" } }); }
   }
   if ((!pg || pg.ask) && HOW_Q.test(q) && methodsIn(q).length) pre.push({ tool: "number_method", args: { name: q.slice(0, 200) } });   // 問「怎麼算的」：算法先查好

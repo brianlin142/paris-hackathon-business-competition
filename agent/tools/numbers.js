@@ -3,12 +3,15 @@
  *   table_cell：比較表一格的來龍去脈：原始值、顯示值、取位規則、算式（formula）、出處（文件、頁碼、原文）、最好／最差、跟基準比。
  *   market_position：商品開發分頁「市場位置」那一欄：全距（最低、最高是哪幾張）、中位數、中間一半、高於／相同／低於、條款未載明的有幾個、各系列的值；
  *     每年費用率另外拆項（同 fee_cost 的 costParts），說明最低、最高那幾張是哪一項造成的。草稿的修改（patch）不送進來（R24：草稿只走白名單供應商），
- *     只用起點商品、險種、試算保費與幣別重算；草稿改過時不給草稿本身的值。 */
+ *     只用起點商品、險種、試算保費與幣別重算；草稿改過時不給草稿本身的值。
+ *   draft_impact：草稿跟原版（起點）比改了哪幾項、每一項的市場位置怎麼變、費用試算怎麼變、法規檢核、最接近的競品、改動成本與連帶要看的規格（PositionCore.impact）。
+ *     草稿從 ctx.draft 讀（商品開發 agent；小助手只在白名單供應商時放進去，R24）。impactText(結果) 把它寫成給人看的一段話：沒有白名單供應商時小助手直接回這段（不經模型）。 */
 import "../../js/decimal-rules.js";
 import "../../js/compare-core.js";
 import { site, docs } from "../../api/_agent/data.js";
-import { market, PC } from "../../api/_agent/position.js";
+import { market, PC, draftOf, scenarioOf } from "../../api/_agent/position.js";
 import { costParts, shortOf } from "./compare.js";
+import { labelOf as keyLabel, show as keyShow, currentOf, tierOf, linksFor } from "./dev.js";
 
 const CC = globalThis.CompareCore;
 const products = () => site().products;
@@ -150,7 +153,7 @@ export function fieldOf(text) {
   if (/費用率|標準化費用|riy/i.test(t)) return F.find((f) => f.key === (/1年|第1年|一年/.test(t) ? "riy1" : "riy10"));
   return F.map((f) => [f, [labelOf(f), f.label].map(norm).filter((n) => t.includes(n) || n.includes(t)).sort((a, b) => b.length - a.length)[0]]).filter(([, n]) => n).sort((a, b) => b[1].length - a[1].length).map(([f]) => f)[0] || null;
 }
-const show = (f, v, cur) => (v == null ? null : f.unit === "ratio" ? (v * 100).toFixed(2) + "%" : f.unit === "%" ? +(+v).toFixed(3) + "%" : f.unit === "年" ? `${v} 年` : f.unit === "歲" ? `${v} 歲` : f.unit === "次" ? `${v} 次` : f.unit === "money" ? `${cur || ""} ${(+v).toLocaleString("en-US")}`.trim() : String(v));
+const show = (f, v, cur) => (v == null ? null : v === true ? "有" : v === false ? "無" : Array.isArray(v) ? v.join("、") || "無" : f.unit === "ratio" ? (v * 100).toFixed(2) + "%" : f.unit === "%" ? +(+v).toFixed(3) + "%" : f.unit === "年" ? `${v} 年` : f.unit === "歲" ? `${v} 歲` : f.unit === "次" ? `${v} 次` : f.unit === "money" ? `${cur || ""} ${(+v).toLocaleString("en-US")}`.trim() : String(v));
 const years = (a) => { const n = (a || []).map((v) => v > 0).lastIndexOf(true) + 1; return n ? a.slice(0, n).map((v) => +(+v).toFixed(4) + "%").join("、") + `（收 ${n} 年）` : "不收"; };
 const DOC = { clause: "條款", prospectus: "說明書", registry: "公開資訊觀測站" };
 const at = (x) => (x && x.doc ? `${DOC[x.doc] || x.doc}${x.page ? ` 第 ${x.page} 頁` : ""}` : null);
@@ -209,4 +212,100 @@ export const market_position = {
   },
 };
 
-export default [number_method, table_cell, market_position];
+// ---------- 草稿改了什麼、有什麼影響 ----------
+const flatPatch = (p) => Object.entries(p || {}).flatMap(([k, v]) => (k === "rules" && v && typeof v === "object" ? Object.keys(v).map((rk) => "rules." + rk) : [k]));
+const TIER = { low: "低", mid: "中（費用表、說明書範例與試算要重算）", high: "高（說明書、試算與送審方式都要重做）", never: "不主動建議修改" };
+// 改了這一項，要一起看哪些法規檢核（規則的條文名稱或說明裡有這些字）
+const RULE_WORDS = { loan_ratio: /借款/, loan_notice_pct: /借款/, surrender_by_year: /解約/, premium_load_pct: /保費費用|附加費用|五類費用/, premium_load_tiers: /保費費用|附加費用|五類費用/, acct_fee_by_year: /管理費|五類費用/, maint_fee: /維護費|五類費用/, bonus: /加值/, gmdb_va: /保證/, "rules.cooling_off_days": /撤銷/, vul_paid_minus_withdrawn_floor: /身故|最低比率/, annuity_start_year: /年金開始/, annuity_default_age: /年金開始/, currencies: /外幣|新臺幣/, issue_age_max: /年齡/ };
+const RESULT = { triggered: "觸發", no_data: "缺資料、還不能檢核", not_triggered: "檢核過、沒觸發" };
+const BETTER = { higher_is_better: "越高對保戶越好", lower_is_better: "越低對保戶越好" };
+// 改這一項在設計上的取捨（一般的商品設計考量，不含數字）
+const TRADE = {
+  loan_ratio: "借款成數提高，保戶可借的額度變多、資金調度更有彈性；公司的保單放款部位變大，借款本息接近帳戶價值時的通知與停效處理要跟著看。",
+  surrender_by_year: "解約費用收的年數變短或費率變低，早期解約對保戶比較便宜；公司用解約費用回收前期成本（佣金、通路費用）的期間跟著變短。",
+  premium_load_pct: "保費費用率提高，一開始投入帳戶的錢變少，短期與長期持有的費用都增加；降低則相反，前期成本要從其他費用回收。",
+  premium_load_tiers: "保費費用率提高，一開始投入帳戶的錢變少，短期與長期持有的費用都增加；降低則相反，前期成本要從其他費用回收。",
+  acct_fee_by_year: "帳戶管理費每月從帳戶價值扣，持有越久累積越多，對長期持有的費用影響最大。",
+  maint_fee: "保單維護費是固定金額，保費越小占比越高；免收門檻會影響小額保單的費用。",
+  bonus: "加值給付讓長期持有的費用率下降；給付的錢多半來自商品收的其他費用，條款要寫明來源。",
+  gmdb_va: "加最低身故保證，保戶多一層保障；公司要收保證費用、準備保證的成本，送審方式也不同。",
+};
+/** 草稿跟原版比改了哪幾項：[{ key, label, from, to }]（值用商品開發分頁的寫法） */
+export function changesOf(state) {
+  const { base, draft } = draftOf(state);
+  return flatPatch(state.patch).map((k) => ({ key: k, label: keyLabel(k), from: keyShow(k, currentOf(base, k)), to: keyShow(k, currentOf(draft, k)) })).filter((c) => c.from !== c.to);
+}
+const countsOf = (x) => { const p = x && (x.peers.position || x.peers.position_few); return p ? { 高於: p.below, 相同: p.equal, 低於: p.above } : null; };
+const said = (c) => (c ? `比 ${c.高於} 個系列高、跟 ${c.相同} 個一樣、比 ${c.低於} 個低` : null);
+export const draft_impact = {
+  name: "draft_impact", readOnly: true, maxChars: 14000,
+  description: "商品開發分頁：使用者的草稿跟原版（起點商品）比改了哪幾項（原版 → 草稿），以及影響：每一項在競品裡的位置怎麼變（有值幾個、最低／中位數／最高／中間一半、改前改後高於／相同／低於幾個、越高或越低對保戶越好）、費用試算怎麼變（持有 1／3／5／10 年的每年費用率與費用金額，原版 → 草稿）、法規檢核（新觸發、解除、跟這幾項有關的規則與還缺的資料）、最接近的競品怎麼變、改動成本、連帶要看的規格。全部由程式算，跟畫面同一套。問「我改的會有什麼影響」「這樣改好不好」時先呼叫。",
+  schema: { type: "object", additionalProperties: false, properties: {} },
+  run(a, ctx) {
+    try {
+      const st = ctx && ctx.draft;
+      if (!st || (!st.base_id && !st.type)) return { error: "沒有草稿的修改（使用者不在商品開發分頁，或草稿的修改沒有送來）", refs: [] };
+      const m = market(), P = PC(), sc0 = scenarioOf(st), sc = { ...sc0, premium: sc0.premium || 1500000 }, { base, draft } = draftOf(st), baseRec = st.base_id && m.byId.get(st.base_id);
+      const changes = changesOf(st);
+      const start = baseRec ? shortOf(products().find((p) => p.id === baseRec.id) || baseRec) : `空白草稿（${P.TYPES[draft.product_type]}）`;
+      if (!changes.length) return { start, changes: [], note: "草稿跟原版一樣，沒有改", refs: ["D0"] };
+      const im = P.impact(m, base, draft, sc), A = im.after, B = im.before, cur = A.side.currency, F = (k) => P.FIELDS.find((f) => f.key === k);
+      const fieldPos = (k) => {
+        const f = F(k), xa = A.fields.find((x) => x.key === k), xb = B.fields.find((x) => x.key === k); if (!f || !xa) return null;
+        const s = xa.peers, v = (x) => show(f, x, cur), ca = countsOf(xa), cb = countsOf(xb);
+        const mk = f.kind === "number" ? { series: s.n, known: s.n_known, [/^riy/.test(k) ? "cannot_compute" : "not_stated"]: s.n - s.n_known, ...(s.min != null ? { lowest: v(s.min), median: v(s.median), highest: v(s.max) } : {}), ...(s.q1 != null ? { middle_half: `${v(s.q1)} – ${v(s.q3)}` } : {}) }
+          : f.kind === "binary" ? { series: s.n, 有: s.yes, 無: s.no, 未載明: s.unknown } : { series: s.n };
+        return { field: k === "riy10" ? `每年費用率（${A.cost.hold || P.holdOf(sc)} 年）` : labelOf(f), from: xb ? v(xb.draft) ?? "空白" : null, to: v(xa.draft) ?? "空白", ...(BETTER[f.better] ? { better: BETTER[f.better] } : {}), market: mk,
+          ...(cb ? { before: cb } : {}), ...(ca ? { after: ca } : {}), ...(cb || ca ? { meaning: [cb && `原版${said(cb)}`, ca && `草稿${said(ca)}`].filter(Boolean).join("；") } : {}) };
+      };
+      const moved = im.fields.filter((x) => !/^riy/.test(x.key)).map((x) => fieldPos(x.key)).filter(Boolean);
+      const keys = changes.map((c) => c.key), words = keys.map((k) => RULE_WORDS[k]).filter(Boolean);
+      const related = (A.rules ? A.rules.results : []).filter((x) => words.some((re) => re.test(x.article + x.message))).map((x) => ({ id: x.id, article: x.article, result: RESULT[x.result] || x.result, message: x.message, ...(x.need && x.need.length ? { need: x.need } : {}), verified: x.verified === true }));
+      const pct2 = (x) => (x == null ? null : +(x * 100).toFixed(2));
+      const cost = im.cost.riy ? { trial: `躉繳 ${im.cost.currency} ${fmt(A.cost.premium)}${im.cost.currency !== sc.currency ? `（${sc.currency} ${fmt(sc.premium)} 換算）` : ""}、帳戶 ${+((im.cost.r || 0) * 100).toFixed(4)}% 報酬`, label: A.cost.label,
+        per_year_pct: Object.fromEntries(Object.entries(im.cost.riy).map(([y, x]) => [`持有${y}年`, { 原版: pct2(x.from), 草稿: pct2(x.to), 差: +(pct2(x.to) - pct2(x.from)).toFixed(2) }])),
+        amount: Object.fromEntries(Object.entries(im.cost.amount).map(([y, x]) => [`持有${y}年`, { 原版: fmt(x.from), 草稿: fmt(x.to) }])), currency: im.cost.currency, market: fieldPos("riy10") }
+        : { cannot: true, before: B.cost.missing_labels || null, after: A.cost.missing_labels || null };
+      const sim = (r) => r.similar.list.map((x) => ({ name: x.name, similarity_pct: Math.round((1 - x.distance) * 100) }));
+      const out = { start, type: A.type_name, as_of: A.as_of, series: A.market.peers, scope: `${A.type_name}的競品 ${A.market.peers} 個系列（法巴以外；不含起點那個系列；銀行上架或近 ${P.CONFIG.recent_years} 年有核備）`,
+        changes: changes.map((c) => ({ ...c, cost_to_change: TIER[tierOf(c.key)] || null, in_market: Boolean(F(c.key) || ({ surrender_by_year: 1, acct_fee_by_year: 1, premium_load_pct: 1, premium_load_tiers: 1 })[c.key]) })),
+        market: moved, cost,
+        rules: { new: im.rules.new.map((x) => ({ id: x.id, article: x.article, message: x.message })), cleared: im.rules.cleared.map((x) => ({ id: x.id, article: x.article, message: x.message })), related },
+        similar: { before: sim(B), after: sim(A) }, links: linksFor(keys), ...(keys.some((k) => TRADE[k]) ? { trade_offs: Object.fromEntries(keys.filter((k) => TRADE[k]).map((k) => [keyLabel(k), TRADE[k]])) } : {}), not_counted: "試算不含投資標的淨值內含的費用、保險成本與身故保證費用" };
+      const refs = ["D0", ...new Set([...out.rules.new, ...out.rules.cleared, ...related].map((x) => x.id)), ...new Set([...B.similar.list, ...A.similar.list].map((x) => x.id))];
+      return Object.assign(JSON.parse(JSON.stringify(out)), { refs: [...new Set(refs)] });
+    } catch (e) { return err(e); }
+  },
+};
+/** draft_impact 的結果寫成一段話（沒有白名單供應商時小助手直接回這段，不經模型；數字全部照結果抄） */
+export function impactText(r) {
+  if (!r || r.error) return r && r.error ? r.error : "";
+  if (!r.changes.length) return `草稿跟原版（${r.start}）一樣，還沒有改。`;
+  const L = [`草稿跟原版（${r.start}）比，改了 ${r.changes.length} 項：${r.changes.map((c) => `${c.label} ${c.from} → ${c.to}`).join("；")}。`];
+  const c = r.cost;
+  if (c.per_year_pct) {
+    const ys = Object.entries(c.per_year_pct), moved = ys.filter(([, x]) => x.差 !== 0);
+    L.push(`\n費用（${c.trial}，持有 N 年後解約的每年費用率）：${moved.length ? ys.map(([y, x]) => `${y.replace("持有", "持有 ").replace("年", " 年")} ${x.原版}% → ${x.草稿}%`).join("、") : `每年費用率不變（${ys.map(([y, x]) => `${y.replace("持有", "持有 ").replace("年", " 年")} ${x.草稿}%`).join("、")}）`}。`);
+    const cm = c.market, cheap = (x) => `${x.高於} 個比它便宜、${x.相同} 個一樣、${x.低於} 個比它貴`;
+    if (cm && cm.after) L.push(cm.from === cm.to ? `${cm.field}沒變（${cm.to}），在可以試算的 ${cm.market.known} 個競品系列裡位置不變：${cheap(cm.after)}（中位數 ${cm.market.median}）。` : `${cm.field} ${cm.from} → ${cm.to}，在可以試算的 ${cm.market.known} 個競品系列裡，原版 ${cheap(cm.before)}；草稿 ${cheap(cm.after)}（中位數 ${cm.market.median}）。`);
+  } else L.push(`\n費用：草稿無法試算${c.after && c.after.length ? `（缺${c.after.join("、")}）` : ""}。`);
+  if (r.market.length) {
+    L.push(`\n市場位置（${r.type}競品 ${r.series} 個系列，資料日期 ${r.as_of}）：`);
+    for (const x of r.market) {
+      const mk = x.market, rng = mk.lowest != null ? `有值的 ${mk.known} 個裡最低 ${mk.lowest}、中位數 ${mk.median}、最高 ${mk.highest}` : mk.有 != null ? `有 ${mk.有} 個、無 ${mk.無} 個、未載明 ${mk.未載明} 個` : "";
+      L.push(`・${x.field} ${x.from} → ${x.to}：${[rng, x.meaning, x.better].filter(Boolean).join("；")}。`);
+    }
+  }
+  const rl = r.rules, msg = (x) => x.message.replace(/。$/, ""), rs = [...rl.new.map((x) => `新觸發 ${x.article}：${msg(x)}`), ...rl.cleared.map((x) => `不再觸發 ${x.article}：${msg(x)}`), ...rl.related.filter((x) => x.result !== "觸發").map((x) => `${x.article}（${x.result}${x.need ? `，缺${x.need.join("、")}` : ""}）`)];
+  L.push(`\n法規檢核：${rs.length ? rs.join("；") : "這次的修改沒有讓任何規則新觸發或解除"}。`);
+  const nb = r.similar.before.map((x) => x.name), na = r.similar.after.map((x) => x.name), add = na.filter((n) => !nb.includes(n)), gone = nb.filter((n) => !na.includes(n));
+  if (add.length || gone.length) L.push(`\n最接近的競品：${add.length ? `多了${add.join("、")}` : ""}${add.length && gone.length ? "；" : ""}${gone.length ? `少了${gone.join("、")}` : ""}。`);
+  if (r.trade_offs) L.push(`\n設計上的取捨：${Object.values(r.trade_offs).join("")}`);
+  const tiers = r.changes.filter((x) => x.cost_to_change).map((x) => `${x.label} ${x.cost_to_change}`);
+  if (tiers.length) L.push(`\n改動成本（文件、試算要跟著改的程度）：${tiers.join("；")}。`);
+  for (const l of r.links) L.push(`改${keyLabel(l.when)}要一起看${l.look.filter((x) => !/^R\d+$/.test(x)).join("、")}：${l.note.replace(/\bR\d+[：:、，]?\s*/g, "")}。`);
+  L.push(`試算${r.not_counted.replace("試算", "")}。`);
+  return L.join("\n");   // 段落之間空一行（對話框是 white-space: pre-line）
+}
+
+export default [number_method, table_cell, market_position, draft_impact];

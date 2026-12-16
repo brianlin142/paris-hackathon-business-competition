@@ -25,7 +25,7 @@ export function labelOf(key) {
   if (key.startsWith("rules.")) return (RULES().INPUTS[key.slice(6)] || key);
   const f = PC().FIELDS.find((x) => x.key === key); return EXTRA[key] || (f ? f.label : key);
 }
-function currentOf(draft, key) {
+export function currentOf(draft, key) {
   const c = draft.cells, V = PC().val;
   if (key.startsWith("rules.")) return (draft.rules || {})[key.slice(6)] ?? null;
   if (key === "premium_load_pct" || key === "premium_load_tiers") { const l = draft.fees.load; if (!l) return c.front_load_max && c.front_load_max.state === "none" ? 0 : null; const t = Object.values(l.tiers); return key === "premium_load_pct" && t.length === 1 && t[0].length === 1 ? t[0][0][1] : l.tiers; }
@@ -75,8 +75,8 @@ function rangeCheck(patch) {
   for (const [k, v] of Object.entries(patch || {})) each(k, v);
   return { errs, warns };
 }
-const tierOf = (key) => { const t = CFG().cost_tier; return t.never.includes(key) ? "never" : t.high.includes(key) ? "high" : t.mid.includes(key) ? "mid" : t.low.includes(key) ? "low" : null; };
-const linksFor = (keys) => CFG().links.filter((l) => keys.includes(l.when)).map((l) => ({ when: l.when, look: l.look.map((x) => (/^R\d+$/.test(x) ? x : labelOf(x))), note: l.note }));
+export const tierOf = (key) => { const t = CFG().cost_tier; return t.never.includes(key) ? "never" : t.high.includes(key) ? "high" : t.mid.includes(key) ? "mid" : t.low.includes(key) ? "low" : null; };
+export const linksFor = (keys) => CFG().links.filter((l) => keys.includes(l.when)).map((l) => ({ when: l.when, look: l.look.map((x) => (/^R\d+$/.test(x) ? x : labelOf(x))), note: l.note }));
 const ruleBrief = (x) => ({ id: x.id, article: x.article, message: x.message, verified: x.verified });
 
 // ---------- 範圍句（程式組，模型不改寫；F95） ----------

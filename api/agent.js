@@ -2,6 +2,7 @@
  *   GET  /api/agent → { ok, skills:[{name, description, output}], tools:[名稱], budget, dev_agent（商品開發側欄能不能用）, errors }
  *   POST /api/agent { request, skill?, model? }（skill "similar" 改給 input：{ kind, base, same:[屬性], text }，F72；skill "operate" 可帶 page：使用者正在看的比較表，api/_agent/operate.js） → NDJSON 串流，一行一個事件：
  *        {type:"skill",name,by} {type:"step",step,tool,args,summary,ms,error?} {type:"final",skill,result,…} {type:"verify",ok,flagged,…} 或 {type:"error",error}
+ *        operate 在商品開發分頁問草稿改動的影響、白名單又沒有可用的供應商時（F132、R24），prepareOperate 給 direct：不呼叫模型，直接回 final（by:"program"，reply 是程式寫的影響說明）
  *   POST { request, skill:"product_dev", draft:{ type, base_id, patch, scenario, terms } }（商品開發分頁的側欄，F95–F102）：
  *        DEV_AGENT_ENABLED 不是 1 → 503 dev_agent_off；白名單裡沒有可用的供應商 → 503 no_allowed_provider；草稿不對 → 400 bad_draft；請求有個資 → 400 pii。
  *        final 多帶 proposals（提議卡）、versions／versions_base（版本表），都是程式算的；伺服器寫一行 [dev-agent] 紀錄（遮罩後）。
@@ -42,6 +43,10 @@ export async function POST(req) {
   if (!request || (!similar && request.length > 4000)) return json({ error: "bad_request", message: "request 要 1–4000 字" }, 400);
   const fast = similar ? {} : body.skill === "operate" ? prepareOperate(request, body.page) : plan(request, body.skill || undefined);   // 問條款、說明書內容的：先檢索好再問模型（F83）
   const ac = new AbortController(), enc = new TextEncoder();
+  if (fast.direct) {   // 草稿的修改不能送模型（R24）：程式算好的影響說明直接當答案
+    const lines = [{ type: "skill", name: "operate", by: "program" }, { type: "final", skill: "operate", output: "operate", result: { reply: fast.direct }, by: "program", tool_calls: 0, rounds: 0, tokens: 0, refs: [] }, { type: "verify", ok: true, flagged: [] }];
+    return new Response(lines.map((o) => JSON.stringify(o)).join("\n") + "\n", { headers: NDJSON });
+  }
   const out = new ReadableStream({
     async start(controller) {
       const send = (o) => { try { controller.enqueue(enc.encode(JSON.stringify(o) + "\n")); } catch (e) {} };

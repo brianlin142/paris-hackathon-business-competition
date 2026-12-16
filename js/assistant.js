@@ -4,7 +4,7 @@
  *   complex(text, names)：一句話有兩個以上的動作、有挑選條件（不收費用的、成數最高的）、問上市時間或有哪幾張（今年新出的）、點名特定商品 → 規則只會做對一部分，改交給 agent。
  *   解析不了或 complex 才問 agent（skill operate，api/agent.js）：final.actions 由 run() 照做，final.result.reply 顯示在對話框。
  *   useRules(text, it, names)：先讀完整句再分工——整句就是一個簡單指令才由規則做；問問題、一句話有兩段以上的要求、規則只做得對一部分的，交給 agent。純函式，CP11 測。
- *   pageNow(ask)：帶給 agent 的畫面（分頁、表上的商品、表格最下面「條款未載明（n）」收起來的欄位 none、商品開發草稿的起點、表上的草案欄 drafts（F127））。
+ *   pageNow(ask)：帶給 agent 的畫面（分頁、表上的商品、表格最下面「條款未載明（n）」收起來的欄位 none、商品開發草稿的起點與修改 patch（F132）、表上的草案欄 drafts（F127））。
  *   isQuestion(text)：問問題（解釋、是什麼、多少、哪張、為什麼、差在哪）→ 交給 agent 回答，順便帶上眼前這張表（page：分頁與表上的商品），回答留在對話框；
  *                     在商品開發分頁、側欄開著時改問側欄（skill product_dev）。純函式，CP11 測。
  *   exportKeys(text, groups, extra)：「只要比較利率就好」「只要客戶結果」→ 對到比較表的分組或欄位，匯出只放這些（預覽直接看到）；純函式，CP11 測。
@@ -458,8 +458,8 @@
   function pageNow(ask) {
     if (R.current() !== "compare" || !ctl()) return null;
     const st = ctl().state();
-    // 商品開發分頁：起點、險種、試算保費與幣別、改過沒有；草稿改了什麼不送（R24：草稿只走商品開發 agent 的白名單供應商）
-    if (st.tab === "dev") { const d = R.positionState ? R.positionState() || {} : {}, sc = d.scenario || {}; return { tab: "dev", ids: [], base: d.base_id || undefined, type: d.type || undefined, premium: sc.premium || undefined, currency: sc.currency || undefined, r: sc.r ?? undefined, hold: sc.hold ?? undefined, edited: Object.keys(d.patch || {}).length > 0, ask }; }
+    // 商品開發分頁：起點、險種、試算條件、草稿的修改（F132）。修改只有白名單供應商看得到（R24，伺服器 api/_agent/operate.js 決定）；沒有白名單時，問改動的影響由程式直接回答
+    if (st.tab === "dev") { const d = R.positionState ? R.positionState() || {} : {}, sc = d.scenario || {}, edited = Object.keys(d.patch || {}).length > 0; return { tab: "dev", ids: [], base: d.base_id || undefined, type: d.type || undefined, premium: sc.premium || undefined, currency: sc.currency || undefined, r: sc.r ?? undefined, hold: sc.hold ?? undefined, edited, ...(edited ? { patch: d.patch } : {}), ask }; }
     if (st.blank || !(st.ids || []).length) return null;
     // 表格最下面收起來的「條款未載明（n）」是哪幾個欄位（跟 js/compare.js 的 noValue 同一個判斷）：使用者會問「那是什麼意思」
     const T = ctl().table && ctl().table(), none = T ? T.groups.flatMap((g) => g.rows.filter((r) => Object.values(r.cells || {}).every((c) => c.missing || c.na))).map((r) => String(r.label)) : [];

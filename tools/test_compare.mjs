@@ -785,7 +785,7 @@ else {
   const inv = X.products.filter((p) => CC.layerOf(p) === "inv").map((p) => p.id), all = [];
   for (let i = 0; i < inv.length; i += 10) { const g = inv.slice(i, i + 10); if (g.length > 1) all.push(real(g)); }
   const av = all.flatMap((tt) => { const r = row(tt, "av_ratio"); return r ? Object.values(r.cells).filter((c) => !c.missing) : []; });
-  check("CP21 帳戶價值比的情境標籤一律是 0%，展開的情境與年度都是文件印的", av.length > 200 && av.every((c) => c.tag === "0%" && c.cells.length && c.cells.every((x) => [1, 3, 5, 10].includes(x.year) && x.paid > 0)));
+  check("CP21 帳戶價值比不再標灰色的「0%」情境標籤（2026-12-16 使用者要求刪掉），展開的情境與年度都是文件印的", av.length > 200 && av.every((c) => !c.tag && c.cells.length && c.cells.every((x) => [1, 3, 5, 10].includes(x.year) && x.paid > 0)));
   check("CP21 帳戶價值比＝0% 情境第 5 年帳戶價值 ÷ 已繳保費，跟公式、原始金額一致", av.every((c) => { const x = c.cells.find((y) => y.scenario === "0%" && y.year === 5); return x && Math.abs((x.av / x.paid) * 100 - c.value) < 1e-6 && c.formula.includes(c.display); }));
   const ci = row(real(["P529", "P625"]), "coi").cells.P529;
   check("CP21 保險成本換算：國泰 P529 原文每年每萬元 27.796 → 每月 2.32", ci.display === "USD 2.32" && Math.abs(ci.value - 27.796 / 12) < 1e-6 && /27\.796/.test(ci.formula));

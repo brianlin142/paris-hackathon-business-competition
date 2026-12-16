@@ -243,9 +243,9 @@
   function avCell(p, c) {
     const f = fieldOf(c, "av_ratio"), m = fieldCell(c, "av_ratio", { unit: "%", round: RATIO }); if (!f) return m;
     const cells = (f.cells || []).flatMap((s) => s.values.map((v) => ({ id: `${s.label}|${v.year}`, scenario: s.label, year: v.year, av: v.av, cv: v.cv, paid: v.paid, value: +((v.av / v.paid) * 100).toPrecision(12), display: `帳戶 ${grp(v.av)}／解約 ${grp(v.cv)}`, unit: null, rounding: null, source: m.source, missing: false })));
-    return Object.assign(m, { tag: "0%", cells, detail: f.cond ? [["範例條件", f.cond]] : [] });
+    return Object.assign(m, { cells, detail: f.cond ? [["範例條件", f.cond]] : [] });
   }
-  const lossCell = (p, c) => { if (p.line !== "inv") return fieldCell(c, "loss_y1", { unit: "%" }); const f = fieldOf(c, "loss_y1"), m = fieldCell(c, "loss_y1", { unit: "%", round: RATIO }); return f ? Object.assign(m, { tag: "0%", detail: f.cond ? [["範例條件", f.cond]] : [] }) : m; };
+  const lossCell = (p, c) => { if (p.line !== "inv") return fieldCell(c, "loss_y1", { unit: "%" }); const f = fieldOf(c, "loss_y1"), m = fieldCell(c, "loss_y1", { unit: "%", round: RATIO }); return f ? Object.assign(m, { detail: f.cond ? [["範例條件", f.cond]] : [] }) : m; };
   function currencyCell(p, c) {
     if (p.cur === "FX" && fieldOf(c, "currency")) { const m = fieldCell(c, "currency"), l = m.display.split("／"); return Object.assign(m, l.length > 2 ? { value: m.display, display: `${l[0]} 等 ${l.length} 種`, detail: [["全部幣別", l.join("、")]] } : {}); }
     const l = String(p.cur || "").split("／");

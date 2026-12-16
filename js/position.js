@@ -184,7 +184,7 @@
         if (sub && on) body += sub.map(([l, d, c]) => `<tr class="cx-yr"><th scope="row" class="cx-rh">${esc(l)}</th><td class="cx-c self pin pt-d">${d}</td><td class="cx-c pt-ro"></td>${sides.map((x) => `<td class="cx-c pt-ro">${c(x.side)}</td>`).join("")}</tr>`).join(""); }
     }
     box.innerHTML = `<div class="cx-pick"><div class="pt-set">
-        <div class="seg" role="group" aria-label="${t("險種")}">${TYPES.map(([k, l]) => `<button type="button" data-type="${k}" aria-pressed="${S.type === k}">${t(l)}</button>`).join("")}</div>
+        <label class="pt-money pt-type"><select data-type aria-label="${t("險種")}">${TYPES.map(([k, l]) => `<option value="${k}" ${S.type === k ? "selected" : ""}>${t(l)}</option>`).join("")}</select></label>
         <div class="cx-add" id="ptBase"><button class="btn cx-add-b ${b && b.is_self ? "self" : ""}" type="button" aria-expanded="false">${b ? `<b>${t(b.company_name)}</b><span class="cx-chip-n">${name(b.name)}</span>` : t("空白草稿")}${CARET}</button><div class="cx-add-pop" hidden><input type="search" placeholder="${t("搜尋公司、商品名稱或代碼")}" aria-label="${t("搜尋")}"><div class="cx-add-list" role="listbox"></div></div></div>
         <label class="pt-money"><span>${t("躉繳保費")}</span><input type="text" inputmode="numeric" data-k="premium" value="${S.premium ? S.premium.toLocaleString("en-US") : ""}"><select data-k="currency" aria-label="${t("幣別")}">${["TWD", "USD"].map((c) => `<option ${S.currency === c ? "selected" : ""}>${c}</option>`).join("")}</select></label>
         <label class="pt-money pt-cond"><span>${t("投資報酬率")}</span><input type="text" inputmode="decimal" data-k="r" value="${num(+(S.r * 100).toFixed(4), 2)}"><em>%</em></label>
@@ -302,7 +302,7 @@
     draw(); note(t("已匯入 {n} 份草稿", { n: r.added.length }));
   }
   function bind(by, sides) {
-    q("[data-type]", (b) => (b.onclick = () => { if (b.dataset.type !== S.type) start(b.dataset.type); }));
+    q("[data-type]", (s) => (s.onchange = () => { if (s.value !== S.type) start(s.value); }));   // 險種：下拉選單（2026-12-16 從三格按鈕改）
     q("[data-open]", (b) => (b.onclick = () => { const k = b.dataset.open; S.open[k] = b.getAttribute("aria-expanded") !== "true"; draw(); }));
     q("[data-fill]", (b) => (b.onclick = () => goFill(b.dataset.fill === "acct_fee_total" ? "acct_fee_by_year" : "surrender_by_year"))); q("[data-go]", (b) => (b.onclick = () => goFill(toFill(res.after.side)[0])));
     q("[data-sim]", (el) => (el.onchange = () => { S.similar = el.checked; draw(); }));

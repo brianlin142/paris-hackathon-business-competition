@@ -488,7 +488,7 @@
     const cols = dids.map((id) => { const rec = drafts[id]; if (!rec) return { id: D.DRAFT_ID + id, lost: true }; if (rec.base_id !== baseId) return { id: D.DRAFT_ID + id, rec, lost: true };
       try { const base = pos().draftFrom(m, rec.base_id); return { id: D.DRAFT_ID + id, rec, base, after: pos().applyPatch(base, rec.patch) }; } catch (e) { return { id: D.DRAFT_ID + id, rec, lost: true }; } });
     const own = Object.fromEntries(list.filter((id) => m.byId.has(id)).map((id) => [id, pos().draftFrom(m, id)]));
-    return ok(D.addColumns(t, baseId, cols, { PC: pos(), fx: m.fx, drafts: own }));
+    return ok(D.addColumns(t, baseId, cols, { PC: pos(), CC: core(), fx: m.fx, drafts: own, roundingMode: o.roundingMode }));
   }
   // fundsTable(ids, { policy, base, roundingMode }) → 一張保單的標的比較表（F112）：只回這張保單的標的；ids 省略＝全部（≤ 10 檔時）。
   // 不帶 policy 的舊用法（模擬標的 T01–T16）停用（F113）

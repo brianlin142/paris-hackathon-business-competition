@@ -103,12 +103,13 @@
   // ---------- 原版＋草案比較表（F127） ----------
   // 比較表的列 key → 規格定位的哪些格子、哪些費用表（任一個跟原版不同就算改過）。比較表有、規格定位沒有的列一律沿用原版。
   // 對照不到的規格定位欄位：load_structure（費用型態，比較表沒有這一列）、payout_method、rules.*（法規檢核用的資料）— 記在 PROGRESS
+  // withdrawal_min／withdrawal_remain（提領下限）也對照不到：比較表的「部分提領費用」寫的是費用，不是提領下限（2026-12-16 拿掉，原本會把「TWD 5,000」寫進費用那一列）
   const MAP = {
     front_fee: { cells: ["front_load_max"], fees: ["load"] }, account_fee: { cells: ["acct_by_year"], fees: ["acct"] }, surrender_schedule: { cells: ["surrender_by_year"] },
     maint_fee: { cells: ["maint_fee"], fees: ["maint"] }, bonus: { cells: ["bonus"], fees: ["bonus"] }, min_guarantee: { cells: ["gmdb_va", "vul_paid_minus_withdrawn_floor"] },
     death_type: { cells: ["db_types"] }, currency: { cells: ["currencies"] }, pay_term: { cells: ["premium_mode"] }, min_amount: { cells: ["min_premium"] }, issue_age: { cells: ["issue_age_max"] },
     loan_ratio: { cells: ["loan_ratio"] }, switch_fee: { cells: ["free_switches"] }, annuity_min_accum: { cells: ["annuity_start_year"] }, annuity_age: { cells: ["annuity_default_age"] },
-    coverage_end: { cells: ["coverage_end_age"] }, withdrawal: { cells: ["withdrawal_min", "withdrawal_remain"] }, topup: { cells: ["topup_min"] }, gmdb_fee: { cells: ["gmdb_fee"] },
+    coverage_end: { cells: ["coverage_end_age"] }, topup: { cells: ["topup_min"] }, gmdb_fee: { cells: ["gmdb_fee"] },
   };
   const COST_ROW = "draft_riy", COST_LABEL = "標準化每年費用率（持有 1／3／5／10 年）", COST_YEARS = [1, 3, 5, 10];
   const num = (x, d = 4) => (+(+x).toFixed(d)).toLocaleString("en-US", { maximumFractionDigits: d });
@@ -124,25 +125,38 @@
     return `${num(l[0])}%${l[n - 1] !== l[0] ? `→${num(l[n - 1])}%` : ""}／月，${tail}`;
   }
   const val = (c) => (c && c.state === "value" ? c.value : null);
-  /** 草案一格（規格定位的三態格子）→ 比較表的文字；沒填回 null */
-  function textOf(key, d, PC) {
+  /** 金額 → 比較表原版欄的寫法：只寫第一個幣別；新台幣寫「NT$10萬」「NT$2,500」，外幣寫「USD 3,500」「USD 10萬」 */
+  function money1(o) {
+    const e = Object.entries(o || {})[0]; if (!e) return ""; const [k, v] = e, n = +v;
+    if (k === "TWD" || k === "*") return n >= 1e4 && n % 1e3 === 0 ? `NT$${num(n / 1e4)}萬` : `NT$${num(n, 2)}`;
+    return n >= 1e4 && n % 1e3 === 0 ? `${k} ${num(n / 1e4)}萬` : `${k} ${num(n, 2)}`;
+  }
+  /** 草案一格（規格定位的三態格子）→ 比較表的文字，寫法跟同一列原版欄一樣（2026-12-16 使用者要求格式統一）；沒填回 null。
+   *  ref：原版欄的文字，規格定位沒有的部分（投保年齡下限、年金給付年齡範圍、身故型態的說明、「最高」）從這裡沿用 */
+  function textOf(key, d, PC, ref) {
     const c0 = d.cells[MAP[key].cells[0]], cs = MAP[key].cells.map((k) => d.cells[k]).filter(Boolean), c = cs.find((x) => x.state !== "unstated") || c0;
-    if (!c || c.state === "unstated") return null; if (c.state === "none") return "無";
-    const v = c.value;
+    if (!c || c.state === "unstated") return null;
+    const r = String(ref || "");
+    if (c.state === "none") return key === "bonus" || key === "min_guarantee" ? "未提供" : key === "gmdb_fee" ? "無（無此保證）" : key === "topup" ? "不可" : "無";   // 原版欄：沒有這項給付寫「未提供」，不能增額寫「不可」
+    const v = c.value, eq = (x) => (/ 等值$/.test(r) && /^NT\$|≥ NT\$/.test(x) ? x + " 等值" : x);   // 外幣保單用新台幣寫的金額，原版欄後面有「等值」
     switch (key) {
-      case "front_fee": { const t = d.fees.load && d.fees.load.tiers, rs = t ? Object.values(t).flatMap((l) => l.map((x) => +x[1])) : [v]; const a = Math.min(...rs), b = Math.max(...rs); return a === b ? pctOf(a) : `${num(a)}%–${num(b)}%`; }
-      case "account_fee": return sentence(v, true);   // 2026-12-16 使用者要求：跟原版欄一樣寫一句話，不列「8%、7%、6%」
+      case "front_fee": { const t = d.fees.load && d.fees.load.tiers, rs = t ? Object.values(t).flatMap((l) => l.map((x) => +x[1])) : [v]; const a = Math.min(...rs), b = Math.max(...rs); return a === b ? pctOf(a) : `${num(a)}–${num(b)}%`; }
+      case "account_fee": return (/^最高 /.test(r) ? "最高 " : "") + sentence(v, true);   // 2026-12-16 使用者要求：跟原版欄一樣寫一句話，不列「8%、7%、6%」
       case "surrender_schedule": return sentence(v);
-      case "maint_fee": case "min_amount": case "withdrawal": case "topup": return typeof v === "object" ? `${key === "maint_fee" ? "每月 " : ""}${money(v)}` : String(v);
+      case "min_amount": return typeof v === "object" ? (r.match(/^[^\d\s≥]+ (?=NT\$|[A-Z]{3} )/) || [""])[0] + eq(money1(v)) : String(v);   // 原版寫「每月 NT$3,000」「目標每年 USD 2,040」：前面的說法沿用
+      case "topup": return typeof v === "object" ? eq(`每次 ≥ ${money1(v)}`) : String(v);
+      case "maint_fee": return typeof v === "object" ? `${money1(v)}／月${(r.match(/／月(，.*)$/) || ["", ""])[1]}` : String(v);   // 免收門檻、收幾年規格定位沒有，沿用原版
       case "min_guarantee": case "bonus": return typeof v === "string" && v !== "有" ? v : "有";
-      case "death_type": case "currency": return [].concat(v).join("／");
+      case "death_type": { const parts = r.split("／"); return [].concat(v).map((x) => parts.find((y) => y.startsWith(x + "（")) || x).join("／"); }
+      case "currency": { const l = [].concat(v); return l.length > 2 ? `${l[0]} 等 ${l.length} 種` : l.join("／"); }
       case "pay_term": return (PC && PC.MODE_NAMES[v]) || String(v);
-      case "issue_age": return `最高 ${num(v)} 歲`;
+      case "issue_age": { const m = r.match(/^(\d+)–\d+ 歲/); return m ? `${m[1]}–${num(v)} 歲` : /^≤ /.test(r) ? `≤ ${num(v)} 歲` : `最高 ${num(v)} 歲`; }
       case "loan_ratio": return pctOf(v);
-      case "switch_fee": return `每年免費 ${num(v)} 次`;
-      case "annuity_min_accum": return `第 ${num(v)} 保單週年`;
-      case "annuity_age": case "coverage_end": return `${num(v)} 歲`;
-      case "gmdb_fee": return typeof v === "number" ? pctOf(v) : String(v);
+      case "switch_fee": return `每年 ${num(v)} 次免費${(r.match(/，之後.*$/) || [""])[0]}`;   // 超過的收費規格定位沒有，沿用原版
+      case "annuity_min_accum": return `第 ${num(v)} 週年`;
+      case "annuity_age": return /預設 \d+/.test(r) ? r.replace(/預設 \d+/, `預設 ${num(v)}`) : `預設 ${num(v)} 歲`;
+      case "coverage_end": return `至 ${num(v)} 歲`;
+      case "gmdb_fee": return typeof v === "number" ? ((r.match(/[\d.]+%/g) || []).length === 1 ? r.replace(/([\d.]+)%/, (_, x) => (+v).toFixed((x.split(".")[1] || "").length) + "%") : pctOf(v)) : String(v);   // 原版寫「55–59 歲男 0.056%／月」：只換數字
       default: return Array.isArray(v) ? v.join("、") : String(v);
     }
   }
@@ -164,6 +178,9 @@
     const first = cols.find((c) => !c.lost), sc = (first && first.rec.scenario) || {};
     const heads = cols.map((c) => ({ id: c.id, name: c.rec ? c.rec.name : "", letter: c.rec ? c.rec.letter : "", company: base.company, company_name: base.company_name, line: base.line, line_name: base.line_name, layer: base.layer, is_self: false, is_draft: true, lost: !!c.lost, draft_of: baseId, base_name: base.name, full_name: base.full_name, src: null, docs: {}, as_of: c.rec ? String(c.rec.at || "").slice(0, 10) : null, is_mock: false, cur_class: base.cur_class }));
     const order = [base].concat(heads.slice().sort((a, b) => (a.lost - b.lost) || (indexOf(a.letter) - indexOf(b.letter))), ps.filter((p) => p !== base));
+    // 展開的逐年那幾列：跟原版欄同一套取位（js/compare-core.js 的 numCell、DecimalRules），0 寫「0%」不寫「無」（2026-12-16 使用者要求）
+    const CC = o.CC || root.CompareCore, fctx = { co: base.company, cc: base.cur_class, roundingMode: o.roundingMode };
+    const yr = (v, metric) => (CC && CC.fmtNum ? CC.fmtNum(v, metric, fctx, "%") : num(v) + "%");
     const lostCell = { value: null, display: "此草案未儲存於本機，請匯入草稿檔", unit: null, rounding: null, source: SRC, missing: true, lost: true };
     const groups = table.groups.map((g) => Object.assign({}, g, { rows: g.rows.map((r) => {
       const cells = Object.assign({}, r.cells);
@@ -171,10 +188,10 @@
         const b = r.cells[baseId];
         if (c.lost) { cells[c.id] = lostCell; continue; }
         if (!MAP[r.key] || !changed(r.key, c.base, c.after)) { cells[c.id] = Object.assign({}, b, { draft: "same" }); continue; }
-        const x = textOf(r.key, c.after, PC), from = b.display;
+        const x = textOf(r.key, c.after, PC, b.display), from = b.display;
         cells[c.id] = x == null ? { value: null, display: "未填", unit: null, rounding: null, source: SRC, missing: true, draft: "blank", from }
           : Object.assign({ value: x, display: x, unit: r.unit || null, rounding: null, source: SRC, missing: false, text: true, draft: "changed", from },
-            r.subs && (r.key === "account_fee" || r.key === "surrender_schedule") ? { cells: (val(c.after.cells[r.key === "account_fee" ? "acct_by_year" : "surrender_by_year"]) || []).slice(0, 10).map((v, k) => ({ id: "y" + (k + 1), year: k + 1, value: +v || 0, display: (+v ? num(v) + "%" : "無"), unit: "%", rounding: null, source: SRC, missing: false, draft: "changed" })) } : {});
+            r.subs && (r.key === "account_fee" || r.key === "surrender_schedule") ? { cells: (val(c.after.cells[r.key === "account_fee" ? "acct_by_year" : "surrender_by_year"]) || []).slice(0, 10).map((v, k) => ({ id: "y" + (k + 1), year: k + 1, value: +v || 0, display: yr(+v || 0, r.key === "account_fee" ? "back_fee" : "surrender_rate"), unit: "%", rounding: null, source: SRC, missing: false, draft: "changed" })) } : {});
       }
       return Object.assign({}, r, { cells, differs: differs(order, cells) });
     }) }));

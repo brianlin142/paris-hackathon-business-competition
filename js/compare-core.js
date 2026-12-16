@@ -1106,5 +1106,6 @@
     MAX, MIN, YEARS, MISSING_TEXT, KINDS, COMPANIES, LINES, ROUNDING, FORMULAS, FORMULA_LABEL, LAYERS, RETIRED, NA_TEXT, DEFAULT_CRITERIA, DEFAULT_FUND_CRITERIA, FUNDS, FUND_TYPES, CRIT_LABEL, FUND_KINDS, FUND_KIND_NAME, FUND_MAX, FUND_GROUPS_REAL,
     curClass, round, coName, productCodes, surrenderSchedule, layerOf, invKind, premiumStructure, groupsFor, subCell, build, buildFunds, fundLinks, policyFunds, buildPolicyFunds, similar, similarFunds, ruleDescribe, matches, attrList, ATTR_KEYS: ATTRS.map((a) => ({ key: a.key, label: a.label })), sameAs, withExtra,
     exportSheets, pickRows, sourceDocs, compact, findCompanies, findLine, hasCondition,
+    fmtNum: (v, metric, ctx, unit) => numCell(v, metric, ctx, unit, null).display,   // 草案欄（js/position-drafts.js）跟原版欄同一套取位
   };
 })(typeof window !== "undefined" ? window : globalThis);

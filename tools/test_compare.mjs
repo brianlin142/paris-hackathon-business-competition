@@ -1137,6 +1137,20 @@ else {
   const dy = PD.addColumns(t1, "A1", [{ id: "draft:x", rec, base: bs, after: af }], { PC }), cy = (k) => (dy.groups.flatMap((g) => g.rows).find((x) => x.key === k) || { cells: {} }).cells["draft:x"];
   check("CP42 草案的解約費率、帳戶管理費跟原版欄一樣寫一句話（「第 1 年 8%，收 4 年」「0.2%→0.1%／月，收 2 年」），展開照舊逐年", (!cy("surrender_schedule") || (cy("surrender_schedule").display === "第 1 年 8%，收 4 年" && (!cy("surrender_schedule").cells || cy("surrender_schedule").cells[1].display === "7%"))) && (!cy("account_fee") || cy("account_fee").display === "0.2%→0.1%／月，收 2 年") && (cy("surrender_schedule") || cy("account_fee")), JSON.stringify([cy("surrender_schedule") && cy("surrender_schedule").display, cy("account_fee") && cy("account_fee").display]));
   const sh = CC.exportSheets(dt, { title: "t" })[0], head = sh.rows.find((x) => x.includes("草案A（草案）")), fills = sh.rows.flatMap((x) => x.filter((y) => y && typeof y === "object" && y.fill).map((y) => y.fill));
+  {   // CP45（2026-12-16 使用者要求格式統一）：草案欄的寫法跟原版欄一樣
+    const b1 = { id: "A1", company: "cardif", company_name: "法巴人壽", cur_class: "TWD", name: "原版" }, f0 = CC.fmtNum(0, "surrender_rate", { co: b1.company, cc: b1.cur_class }, "%");
+    const ty = { products: [b1], groups: [{ id: "fees", rows: [{ key: "surrender_schedule", subs: [{ id: "y1", year: 1 }], cells: { A1: { display: "第 1 年 6%，收 6 年", cells: [] } } }] }] };
+    const sy = PD.addColumns(ty, "A1", [{ id: "draft:x", rec, base: bs, after: af }], { PC, CC }).groups[0].rows.find((x) => x.key === "surrender_schedule").cells["draft:x"];
+    const T = (k, cells, ref) => PD.textOf(k, { cells, fees: {} }, PC, ref);
+    check("CP45 草案欄的寫法跟原版欄一樣：展開的逐年 0 寫「0%」不寫「無」、取位同原版；免費轉換、保到幾歲、投保年齡、最低保費、增額、維護費、加值給付沿用原版的說法；提領下限不寫進「部分提領費用」",
+      !!sy && !!sy.cells && sy.cells[4].display === f0 && !sy.cells.some((x) => x.display === "無") && sy.cells[0].display === CC.fmtNum(8, "surrender_rate", { co: b1.company, cc: b1.cur_class }, "%")
+      && T("switch_fee", { free_switches: cellv(6) }, "每年 12 次免費，之後 NT$500 等值") === "每年 6 次免費，之後 NT$500 等值" && T("coverage_end", { coverage_end_age: cellv(100) }) === "至 100 歲"
+      && T("issue_age", { issue_age_max: cellv(70) }, "0–74 歲") === "0–70 歲" && T("issue_age", { issue_age_max: cellv(70) }, "≤ 80 歲") === "≤ 70 歲"
+      && T("min_amount", { min_premium: cellv({ TWD: 200000 }) }, "NT$10萬 等值") === "NT$20萬 等值" && T("min_amount", { min_premium: cellv({ USD: 100000 }) }, "USD 10萬") === "USD 10萬"
+      && T("topup", { topup_min: { state: "none" } }, "不可") === "不可" && T("maint_fee", { maint_fee: cellv({ USD: 5 }) }, "USD 3／月，滿 10 萬免收") === "USD 5／月，滿 10 萬免收"
+      && T("bonus", { bonus: { state: "none" } }, "未提供") === "未提供" && T("front_fee", { front_load_max: cellv(2.5) }) === "2.5%" && !PD.MAP.withdrawal,
+      JSON.stringify(sy && sy.cells && sy.cells.map((x) => x.display)));
+  }
   check("CP42 匯出 Excel：草案欄名加「（草案）」，改過的格子深黃、其他淺黃", !!head && fills.includes("FDEFB2") && fills.includes("FFFBEA") && !CC.exportSheets(t2)[0].rows.flat().some((y) => y && typeof y === "object" && y.fill), JSON.stringify(head));
   const cjs = readFileSync(resolve(ROOT, "js/compare.js"), "utf8"), html = readFileSync(resolve(ROOT, "index.html"), "utf8"), core = readFileSync(resolve(ROOT, "core.js"), "utf8");
   check("CP43 畫面：草案欄淺黃（--cx-draft-bg）、改過的深黃粗體（--cx-draft-diff-bg）、滑過看原版 → 草案；欄頭「在規格定位開啟」；「加入」選單有「我的草案」一區；js/position-drafts.js 在 position-core.js 之後載入",

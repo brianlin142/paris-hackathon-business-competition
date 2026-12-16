@@ -362,13 +362,13 @@ T("網頁的 API 跟核心算出同一份數字；草稿轉成 JSON 再傳回來
     assert.equal(list1.length, 1); assert.equal(list1[0].name, "草案A"); assert.equal(list1[0].letter, "A"); assert.deepEqual({ type: list1[0].type, base_id: list1[0].base_id, patch: list1[0].patch, scenario: list1[0].scenario }, saved0);
     assert.deepEqual(t1, ["已儲存：草案A"]); assert.deepEqual(t2, ["已儲存：草案B", "未檢測到更動"]); assert.deepEqual(lib2.drafts.map((d) => d.letter), ["A", "B"]); assert.equal(lib2.next_letter[saved0.base_id], 2);
   });
-  T("T62 按鈕列（F130）：回到原版｜↶ 上一步｜↷ 下一步｜儲存當前草稿｜管理草稿（n）；沒有看影響、版本、草稿存檔", () => {
-    assert.equal(bar0, "回到原版 ↶ 上一步 ↷ 下一步 儲存當前草稿 管理草稿（0）"); assert.ok(/管理草稿（2）/.test(box.h)); assert.ok(!/看影響|版本（|草稿存檔|放進比較表|>還原</.test(box.h));
-    assert.ok(/<button class="btn" type="button" data-redo disabled>/.test(box.h), "沒有下一步時變灰、不隱藏");
+  T("T62 按鈕列（F130）：回到原版｜↶｜↷｜儲存當前草稿｜管理草稿（n）（上一步、下一步只留箭頭，字在 aria-label、title）；沒有看影響、版本、草稿存檔", () => {
+    assert.equal(bar0, "回到原版 儲存當前草稿 管理草稿（0）"); assert.ok(/data-undo aria-label="上一步" title="上一步"[^>]*><svg/.test(box.h) && /data-redo aria-label="下一步" title="下一步"[^>]*><svg/.test(box.h)); assert.ok(/管理草稿（2）/.test(box.h)); assert.ok(!/看影響|版本（|草稿存檔|放進比較表|>還原</.test(box.h));
+    assert.ok(/<button class="btn pt-step" type="button" data-redo aria-label="下一步" title="下一步" disabled>/.test(box.h), "沒有下一步時變灰、不隱藏");
   });
   // 上一步／下一步（F128）
   const p0 = plain(w.R.positionState().patch); await put("maint_fee", "90"); await put("loan_ratio", "50"); const p2 = plain(w.R.positionState().patch);
-  await box.querySelector("[data-undo]").onclick(); await box.querySelector("[data-undo]").onclick(); const back2 = plain(w.R.positionState().patch), redoOn = /data-redo >|data-redo>/.test(box.h);
+  await box.querySelector("[data-undo]").onclick(); await box.querySelector("[data-undo]").onclick(); const back2 = plain(w.R.positionState().patch), redoOn = /data-redo aria-label="下一步" title="下一步" >/.test(box.h);
   await box.querySelector("[data-redo]").onclick(); const fwd1 = plain(w.R.positionState().patch); await box.querySelector("[data-redo]").onclick(); const fwd2 = plain(w.R.positionState().patch);
   await box.querySelector("[data-undo]").onclick(); await put("maint_fee", "70"); const cut = w.R.positionAI().redo.length;
   T("T63 上一步／下一步（F128）：退兩步回到原本，再下一步一步一步回來；做了新改動，下一步清空；上限 50 步", () => {

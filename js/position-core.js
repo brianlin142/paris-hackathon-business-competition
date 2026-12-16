@@ -1,7 +1,7 @@
 /* js/position-core.js — 規格定位後端（F90）：草稿 vs 市場。規格在 docs/changes/spec-規格定位後端重做.md。
  * 不用打包工具：瀏覽器用 <script> 載入成 window.PositionCore（先載入 position-cost.js、position-rules.js）；Node 用 import 後讀 globalThis.PositionCore。
  *
- *   createMarket({ products, fields, fees, meta, shelf, fx }) → 市場（商品轉三態、合併成系列、現售分級）
+ *   createMarket({ products, fields, fees, meta, shelf, fx, holds? }) → 市場（商品轉三態、合併成系列、現售分級）
  *   draftFrom(market, 商品編號) → 草稿；evaluate(market, 草稿, scenario) → 費用、位置、最接近的競品、法規提醒；impact(market, 改前, 改後, scenario) → 差在哪裡
  *
  * 三態：每個欄位是 { state:"value"｜"none"｜"unstated", value, verified, source, note }。文件沒寫（unstated）不當成「無」或 0；兩份文件矛盾或待核對的 verified:false，統計、試算、相似度都當沒寫。
@@ -96,7 +96,8 @@
   const numIn = (s) => { const m = String(s || "").match(/([\d,.]+)\s*(萬)?/); return m ? parseFloat(m[1].replace(/,/g, "")) * (m[2] ? 1e4 : 1) : null; };
 
   function toRecord(p, ctx) {
-    const f = ctx.fields[p.id] || {}, conf = ((ctx.fields._meta || {}).conflicts || {})[p.id] || [], type = typeOf(p, f), fees = Object.assign({}, ctx.fees[p.id]), c = {};
+    const f = ctx.fields[p.id] || {}, conf = ((ctx.fields._meta || {}).conflicts || {})[p.id] || [], type = typeOf(p, f), fees = Object.assign({}, ctx.fees[p.id]), c = {}, xn = EXAMPLE_NOTES[p.name] || {};
+    for (const k of Object.keys(xn)) if (fees[k]) fees[k] = Object.assign({}, fees[k], { note: xn[k] });
     const src = (x) => (x ? { kind: x.doc || "clause", doc: x.doc || null, page: x.page || null, url: p.src || null, as_of: lastDate } : null);
     const dates = (p.versions || []).filter((v) => v && v.d), own = dates.filter((v) => !/逕修/.test(v.c || "")).sort((a, b) => a.d.localeCompare(b.d));   // 「逕修」是配合函令統一改條款，不算公司自己的核備
     const lastDate = (dates.map((v) => v.d).sort().pop()) || null;
@@ -192,8 +193,12 @@
     return out;
   }
 
-  // 待核對、不能拿來算的欄位（規格 3.1、5.6 案例 D）：用商品全名找
-  const HOLDS = { "法商法國巴黎人壽享富足外幣變額年金保險(乙型)": { premium_load_tiers: "費用表與說明書範例用的級距不一致，等商品端確認" } };
+  // 待核對、不能拿來算的欄位（規格 3.1、5.6 案例 D）：用商品全名找。createMarket({ holds }) 可以換（測試用）
+  // 2026-12-16 起空的：享富足乙型原本擋在這裡（費用表與說明書範例用的級距不一致），查條款後改成依條款算，見 EXAMPLE_NOTES
+  const HOLDS = {};
+  // 說明書範例跟條款費用表對不上、試算依條款的商品：說明放進試算的備註（圓框 i）
+  const LOAD_EXAMPLE_NOTE = "說明書範例寫保費費用率 1.5%，但表裡的數字是照 2.5% 算的，跟條款與說明書的費用表（美元 34,000 以上、未達 67,000 適用 1.5%）對不上；試算依條款用 1.5%，所以結果會比說明書範例高";
+  const EXAMPLE_NOTES = { "法商法國巴黎人壽享富足外幣變額年金保險(乙型)": { load: LOAD_EXAMPLE_NOTE }, "法商法國巴黎人壽享富足外幣變額萬能壽險": { load: LOAD_EXAMPLE_NOTE } };
   /** createMarket() 的參數：瀏覽器（js/api.js）與伺服器（api/_agent/position.js）共用，兩邊的市場才會一樣。d：REAL_DATA；fields：data/compare-fields.json；fees：data/positioning-fees.json */
   const marketInputs = (d, fields, fees) => ({ products: (d && d.products) || [], fields, fees, meta: d && d.meta, shelf: d && d.shelf, fx: fxFrom((((d && d.market) || {}).macro || {}).series) });
   /** 草稿狀態的指紋（不是加密用）：{ type, base_id, patch, scenario } 的鍵排序後算兩組 FNV-1a，共 12 碼。提議卡用它判斷提議之後草稿有沒有被改過（F97） */
@@ -204,8 +209,8 @@
     return (a.toString(16).padStart(8, "0") + b.toString(16).padStart(8, "0")).slice(0, 12);
   }
   function createMarket(o) {
-    const meta = o.meta || {}, ctx = { fields: o.fields || {}, fees: o.fees || {}, shelf: (o.shelf && o.shelf.banks) || [], shelfAsOf: o.shelf && o.shelf.as_of, today: meta.today || new Date().toISOString().slice(0, 10), holds: {} };
-    const inv = (o.products || []).filter((p) => p.line === "inv"); for (const p of inv) if (HOLDS[p.name]) ctx.holds[p.id] = HOLDS[p.name];
+    const meta = o.meta || {}, ctx = { fields: o.fields || {}, fees: o.fees || {}, shelf: (o.shelf && o.shelf.banks) || [], shelfAsOf: o.shelf && o.shelf.as_of, today: meta.today || new Date().toISOString().slice(0, 10), holds: {} }, holds = o.holds || HOLDS;
+    const inv = (o.products || []).filter((p) => p.line === "inv"); for (const p of inv) if (holds[p.name]) ctx.holds[p.id] = holds[p.name];
     const records = inv.map((p) => Object.assign(toRecord(p, ctx), { discontinued: p.status === "停售" })), { list, dropped } = buildSeries(records, ctx);
     return { records, series: list, byId: new Map(records.map((r) => [r.id, r])), excluded: dropped, unknown_status: list.filter((s) => s.status === "S3").map((s) => ({ series_id: s.series_id, name: s.name, latest_approval_date: s.latest_approval_date })),
       merge_candidates: mergeCandidates(list), companies: uniq(list.map((s) => s.company)), unlisted: uniq(ctx.shelf.flatMap((b) => b.items || []).filter((i) => /變額/.test(i.product) && !list.some((s) => s.company === i.co)).map((i) => i.insurer || i.co)), as_of: meta.today || null, fx: o.fx || null,
@@ -225,7 +230,7 @@
     if (!lt || (hold && hold.premium_load_tiers)) missing.push("premium_load_tiers"); if (!at) missing.push("acct_fee_by_year"); if (amt == null) missing.push("maint_fee"); if (!sur) missing.push("surrender_by_year");
     if (missing.length) return { missing };
     const st = maint.step && maint.step[cur], fee = premium >= (byCur(maint.waive || {}, cur) ?? Infinity) ? 0 : st && premium >= st[0] ? st[1] : amt;
-    const notes = [zero.length && `${zero.map((k) => ZERO_NAMES[k]).join("、")}${ZERO_NOTE}`, acct.note, maint.note, fees.bonus && fees.bonus.note, load.target && "目標保費型：整筆當目標保費、用第 1 年的費率"].filter(Boolean), items = (fees.bonus && fees.bonus.items) || [];
+    const notes = [zero.length && `${zero.map((k) => ZERO_NAMES[k]).join("、")}${ZERO_NOTE}`, load.note, acct.note, maint.note, fees.bonus && fees.bonus.note, load.target && "目標保費型：整筆當目標保費、用第 1 年的費率"].filter(Boolean), items = (fees.bonus && fees.bonus.items) || [];
     if (!fees.bonus) notes.push("加值給付沒有載明費率，未計入");
     return { notes, input: { premium, load_pct: tierAt(lt, premium), load_installments: load.installments || 1, acct_by_year: tierAt(at, premium), surrender_by_year: sur, fixed_by_year: Array.from({ length: 10 }, (_, y) => (y + 1 >= (maint.from_year || 1) && (!maint.to_year || y < maint.to_year) ? fee : 0)),
       bonus: items.filter((b) => b.type !== "fixed" || byCur(b.tiers, cur)).map((b) => (b.type === "fixed" ? Object.assign({}, b, { tiers: byCur(b.tiers, cur) }) : b)) } };

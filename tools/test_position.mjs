@@ -65,7 +65,8 @@ T("T5 缺任一必要費用：不試算，列出缺什麼", () => {
   assert.deepEqual(P.costOf({ fees: fullFees, surrender: ten(5), currencies: ["USD"] }, SC).missing, ["fx"]);   // 沒有匯率不猜
   assert.equal(P.costOf({ fees: fullFees, surrender: ten(5), currencies: ["TWD"] }, SC).computable, true);
 });
-T("D4 待核對的商品不試算", () => { const r = M.records.find((x) => /享富足外幣變額年金保險\(乙型\)/.test(x.name)); assert.equal(r.cells.front_load_max.verified, false); assert.deepEqual(P.recordCost(r, { ...SC, fx: M.fx }).missing, ["premium_load_tiers"]); });
+const HOLD_NAME = "法商法國巴黎人壽享富足外幣變額年金保險(乙型)", MH = P.createMarket({ products: DATA.products, fields: FIELDS, fees: FEES, meta: DATA.meta, shelf: DATA.shelf, fx: M.fx, holds: { [HOLD_NAME]: { premium_load_tiers: "等商品端確認" } } });
+T("D4 待核對的商品不試算（2026-12-16 起享富足乙型依條款算，這裡用 holds 參數測機制）", () => { const r = MH.records.find((x) => x.name === HOLD_NAME); assert.equal(r.cells.front_load_max.verified, false); assert.deepEqual(P.recordCost(r, { ...SC, fx: MH.fx }).missing, ["premium_load_tiers"]); assert.equal(M.records.find((x) => x.name === HOLD_NAME).cells.front_load_max.verified, true); });
 T("T13 沒找到不等於無", () => {
   const m = mini([{ name: "甲變額年金保險" }, { name: "乙變額年金保險" }, { name: "丙變額年金保險" }], [{ bonus: { display: "未提供", value: 0, basis: "absent_in_full_clause" } }, {}, { bonus: { display: "第 5 年起每年 0.5%", value: .5 } }]);
   assert.deepEqual(m.records.map((r) => r.cells.bonus.state), ["none", "unstated", "value"]);
@@ -507,7 +508,7 @@ T("T61 試算條件（F124）：預設 0%、10 年是標準化試算；改成 3%
     assert.equal(cell("front_fee", "draft:zz").display, "此草案未儲存於本機，請匯入草稿檔"); assert.ok(dt.products[3].lost);
     const fees = dt.groups.find((g) => g.id === "fees"); assert.equal(fees.rows[0].key, "draft_riy"); assert.equal(fees.rows[0].label, "標準化每年費用率（持有 1／3／5／10 年）");
     const ca = fees.rows[0].cells["draft:a1"], c0 = fees.rows[0].cells.P402; assert.ok(!ca.missing && !c0.missing, JSON.stringify([ca, c0])); assert.equal(ca.draft, "changed"); assert.ok(ca.value[3] < c0.value[3], "前收降到 0.5%，10 年的費用率要變低");
-    const own = P.costOf({ fees: base.fees, surrender: P.val(base.cells.surrender_by_year), currencies: P.val(base.cells.currencies), hold: base.hold, as_of: base.as_of, product_type: base.product_type }, Object.assign({}, SC, { fx: M.fx }));
+    const b402 = P.draftFrom(M, "P402"), own = P.costOf({ fees: b402.fees, surrender: P.val(b402.cells.surrender_by_year), currencies: P.val(b402.cells.currencies), hold: b402.hold, as_of: b402.as_of, product_type: b402.product_type }, Object.assign({}, SC, { fx: M.fx }));
     assert.ok(Math.abs(c0.value[3] - own.riy[10]) < 1e-12, "原版用規格定位同一套 costOf");
     assert.ok(dt.groups.flatMap((g) => g.rows).some((r) => r.key === "front_fee" && r.differs));
   });
@@ -529,6 +530,12 @@ T("T72 recordAv：用說明書範例的條件（躉繳、0%、那一年）試算
   assert.ok(n0 >= 150 && ok >= n0 - 5, `${ok}/${n0}`);
   const base = { premium: 50000, currency: "USD", r: 0, year: 5, fx: M.fx }, x0 = P.recordAv(M.byId.get("P401"), base), x1 = P.recordAv(M.byId.get("P401"), Object.assign({}, base, { r: 0.05, year: 10 }));
   assert.ok(x0.computable && x1.ratio > x0.ratio && x1.year === 10 && /不含.*身故保證費用/.test(x0.label) && /非保險公司提供之試算數據/.test(x0.label));
-  const no = P.recordAv(M.byId.get("P400"), base); assert.equal(no.computable, false); assert.deepEqual(no.missing_labels, ["保費費用率"]); assert.ok(no.why.length);
+  const no = P.recordAv(MH.byId.get("P400"), base); assert.equal(no.computable, false); assert.deepEqual(no.missing_labels, ["保費費用率"]); assert.deepEqual(no.why, ["等商品端確認"]);
+});
+T("T73 享富足乙型、享富足外幣萬能：說明書範例照 2.5% 算、條款寫 1.5%，試算依條款（USD 50,000 第 5 年 0%＝49,070÷50,000），備註寫明", () => {
+  const base = { premium: 50000, currency: "USD", r: 0, year: 5, fx: M.fx }, a = P.recordAv(M.byId.get("P400"), base), b = P.recordAv(M.byId.get("P401"), base), c = P.recordCost(M.byId.get("P400"), { ...SC, fx: M.fx });
+  assert.ok(a.computable && Math.abs(a.av - 49070) < 1, String(a.av)); assert.ok(b.computable && c.computable);
+  for (const x of [a, b, c]) assert.ok(x.notes.some((t) => /照 2\.5% 算.*試算依條款/.test(t)), JSON.stringify(x.notes));
+  assert.ok(!P.recordAv(M.byId.get("P402"), { premium: 1500000, currency: "TWD", r: 0, year: 5 }).notes.some((t) => /2\.5%/.test(t)), "新臺幣版的範例是對的，不加");
 });
 console.log(`\n${n - fails.length}/${n} 通過`); if (fails.length) process.exit(1);

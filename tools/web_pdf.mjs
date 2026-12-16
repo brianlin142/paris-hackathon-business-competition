@@ -54,17 +54,22 @@ for (const u of urls) {
 
 const pagesOf = (file) => { try { return +execFileSync("pdfinfo", [file]).toString().match(/Pages:\s+(\d+)/)[1]; } catch { return 0; } };
 const textOf = (file, page) => execFileSync("pdftotext", ["-raw", "-enc", "UTF-8", "-f", String(page), "-l", String(page), file, "-"], { maxBuffer: 64 << 20, stdio: ["ignore", "pipe", "ignore"] }).toString("utf8").normalize("NFKC");
+const SCAN = new Set(["banks", "predetermined_rate"]);
 const hl = {}, stat = { cells: 0, pdf: 0, hl: 0 }, memo = {};
 const words = (f, a, b, raw) => (memo[[f, a, b, raw]] = memo[[f, a, b, raw]] || wordsOf(f, a, b, raw));
 for (const c of cells) {
   stat.cells++;
   const rel = files[c.url]; if (!rel) continue; stat.pdf++;
-  const file = resolve(ROOT, rel), n = pagesOf(file), page = c.f.page;
-  if (!page || page > n) continue;
-  try {
-    const text = textOf(file, page), m = findMarks(c.key, c.f, text), x = marksOn(file, page, n, { text }, m, words);
-    if (x && x.hl.length) { (hl[c.pid] = hl[c.pid] || {})[c.key] = x.hl; stat.hl++; }
-  } catch (e) { console.log("螢光筆失敗", c.pid, c.key, e.message); }
+  const file = resolve(ROOT, rel), n = pagesOf(file);
+  // 沒記頁碼的（合作銀行、預定利率）：從第一頁往後找，第一頁找得到的就畫；其他欄位不猜
+  const pages = c.f.page ? [c.f.page] : SCAN.has(c.key) ? Array.from({ length: Math.min(n, 12) }, (_, i) => i + 1) : [];
+  for (const page of pages) {
+    if (page > n) break;
+    try {
+      const text = textOf(file, page), m = findMarks(c.key, c.f, text), x = m.main.length || Object.keys(m.sub).length ? marksOn(file, page, n, { text }, m, words) : null;
+      if (x && x.hl.length) { (hl[c.pid] = hl[c.pid] || {})[c.key] = x.hl; stat.hl++; break; }
+    } catch (e) { console.log("螢光筆失敗", c.pid, c.key, e.message); break; }
+  }
 }
 const size = Object.values(files).reduce((s, f) => s + statSync(resolve(ROOT, f)).size, 0);
 const docs = Object.fromEntries(Object.keys(files).sort().map((u) => [sha(u), u]));

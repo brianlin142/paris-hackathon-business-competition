@@ -90,6 +90,7 @@ const CTX = {
 };
 const TYPE4 = [/甲型/, /乙型/, /丙型/, /丁型/, /戊型/].map((re) => [re, re]);
 const DEATH = [...TYPE4, [/保額|保單?價金|帳戶|已繳/, /(?:二者|兩者|三者|四者)之?(?:較大|最大)(?:者|值)?|取(?:其)?(?:較大|最大)(?:者|值)?|(?:較大|最大)(?:者|值)/], [/單一型|^保額/, /基本保額/], [/(?:單一型（|^)保額・帳戶/, /保單帳戶價值/]];
+// min_guarantee「未提供」：找不到「返還保單帳戶價值」時畫「基本保額與…兩者之較大值／和」（身故給付只是保額與帳戶價值取大或相加，沒有另外的最低保證；2026-12-16 補）
 const WORDS = {
   pay_term: [[/逐年續繳/, /逐年/], [/彈性/, /彈性(?:(?:交付|繳(?:交|付|費)?)(?:保險費)?)?|(?:第一期之後|以後)(?:所繳交之)?保險費|其後[^,。]{0,24}所繳交之保險費/], [/不定期/, /不定期(?:交付|繳(?:交|付|費)?|保險費)?/], [/躉繳/, /躉繳(?:保險費)?/], [/分期繳/, /分期(?:交付|繳(?:交|付|費)?)(?:保險費)?/], [/定期/, /(?<!不)定期(?:交付|繳(?:交|付|費)?|保險費)/], [/月繳/, /月繳/], [/季/, /季繳/], [/半年/, /半年繳/], [/年繳|^年|／年/, /(?<!半)年繳/], [/超額/, /超額保險費/], [/目標/, /目標保險費/]],
   front_fee: [[/^無$/, /保費費用(?:率)?[::]?(無)|(無)。?$|未另外收取|免收|不收取|未收取|0%/]],
@@ -99,7 +100,7 @@ const WORDS = {
   surrender_schedule: [[/^無$/, /解約費用?(?:率)?[::]?(無)|(無)。?$|未另外收取|免收|不收取/]],
   withdrawal: [[/同解約/, /同解約費用?率?|同上|部分終止/, /解約費用率/], [/無費用|^無$/, /部分提領費用?[::]?(無)|提領費用?[::]?(無)|(無)。?$|未另外收取|免收|不收取/]],
   topup: [[/網站/, /本公司網站/], [/同意/, /本公司同意/], [/繳足/, /先繳足/], [/^可/, /不定期保險費|每次交付之保險費/], [/不可/, /不(?:得|可|接受|受理)[^,。;]{0,12}?(?:交付|繳交|繳納|保險費)|一次(?:全部)?(?:交付|繳(?:清|交|納))|躉繳|定期繳/]],
-  min_guarantee: [[/^未提供$/, /返還(?:當時(?:之|的)?)?保單帳戶價值|淨危險保額/], [/^無$|／無|型 無/, /返還(?:當時(?:之|的)?)?保單帳戶價值|保單帳戶價值/], [/已繳保費/, /(?:所繳|已繳|繳納|繳交)(?:之)?保險費(?:總額|總和|累計總額)?/], [/淨保費/, /淨?保險費(?:總額)?/], ...TYPE4],
+  min_guarantee: [[/^未提供$/, [/返還(?:當時(?:之|的)?)?保單帳戶價值|淨危險保額/, /(?<=基本保額與[^。]{0,40})兩者之(?:較大值|和)/]], [/^無$|／無|型 無/, /返還(?:當時(?:之|的)?)?保單帳戶價值|保單帳戶價值/], [/已繳保費/, /(?:所繳|已繳|繳納|繳交)(?:之)?保險費(?:總額|總和|累計總額)?/], [/淨保費/, /淨?保險費(?:總額)?/], ...TYPE4],
   bonus: [],
   annuity_guarantee: [], annuity_cap: [],
   annuity_adjust: [[/宣告利率/, /調整係數|宣告利率/], [/未載/, /預定利率|每年給付年金金額/]],
@@ -142,6 +143,7 @@ function pickWord(t, re, W) {
   const all = [...t.matchAll(new RegExp(re.source, "g"))].filter((m) => m[0]).map((m) => span(m, m.index));
   return all.sort((x, y) => zone(x, W) - zone(y, W) || x[0] - y[0])[0] || null;
 }
+const FORMULA = new Set(["leverage", "par_death_total", "loss_y1"]);   // 顯示的是算出來的值，畫公式裡的原始數字
 const NO_NUM = new Set(["pay_term", "death_type", "death_floor", "corridor_mode", "company", "product_type", "currency"]);   // 顯示文字裡的數字不是要找的值
 /** 逐年費率 → 每一年對到表裡的哪個數字（同一個數字可以管好幾年：「第 4 年以後 0%」） */
 function yearly(t, rates) {
@@ -195,7 +197,22 @@ export function findMarks(key, field, text, { win = null, ex = null } = {}) {
   if (Array.isArray(f.cells)) for (const s of f.cells) for (const v of s.values) { const x = scenario(t, ns, v.year, v.av, v.cv); if (x) sub[`${s.label}|${v.year}`] = out(x); }
   if (key === "av_ratio" || key === "loss_y1") {   // 算出來的比值：畫公式裡用到的那個原始金額
     const n = [...String(f.formula || "").matchAll(/(?:帳戶價值|解約金) ([\d,.]+)/g)].map((m) => +m[1].replace(/,/g, "")), hit = n.map((v) => ns.find((x) => near(x.v, v) && !x.u)).filter(Boolean);
-    hit.forEach(num); return { main: merge(out(got)), sub };
+    hit.forEach(num); if (hit.length || key === "av_ratio") return { main: merge(out(got)), sub };
+  }
+  // 其他算出來的值（保障槓桿、身故總額比、DM 的第 1 年損耗）：原文沒有印「1.4 倍」，畫公式裡用到、原文印著的金額或比值（2026-12-16 補）
+  if (FORMULA.has(key) && f.formula) {
+    const hit = [...String(f.formula).split("＝")[0].matchAll(/(?:身故給付|身故總額（[^）]*）|基本保額|保額|保費|比值) ([\d,.]+)(%?)/g)].map((m) => {
+      const v = +m[1].replace(/,/g, ""), pct = !!m[2];
+      return ns.find((x) => near(x.v, v) && (pct ? x.u === "%" : !x.u || x.u === "$")) || (!pct && v >= 1e4 && ns.find((x) => near(x.v, v / 1e4) && (!x.u || x.u === "$")));   // DM 的表用萬當單位
+    }).filter(Boolean);
+    if (hit.length) { [...new Set(hit)].forEach(num); return { main: merge(out(got)), sub }; }
+  }
+  if (key === "banks" && d) {   // 銷售銀行：每一家畫名字；原文寫「永豐商業銀行」「永豐銀行」都算
+    for (const name of d.split(/[、／,，]/).map((x) => x.trim()).filter(Boolean)) {
+      const core = name.replace(/(?:商業)?銀行$/, "");
+      word(new RegExp(core.length >= 2 && core !== name ? `${core.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?:商業)?銀行` : name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
+    }
+    return { main: merge(out(got)), sub };
   }
   const zero = /^(?:無|不可|不收|有)$/.test(d);
   if (key === "coi") {   // 顯示的是換算後的數字：畫原文印的那一個（45 歲男）

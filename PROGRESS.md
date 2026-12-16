@@ -16,6 +16,17 @@
 
 ## 紀錄（新的在上）
 
+### 2026-12-16 本機同步到最新 main
+- 依 `docs/changes/README變更_20261216_同步到最新版.md`（不開 worktree、不開 sub agent，直接在本機 `main` 做）。
+- 同步前：本機在 `f170569`，落後 origin/main 153 個 commit，本機獨有的 commit 有（`6d62a2b`、`e3e3422`、`f170569`：ballast-server 第二版、第一次部署紀錄、隊友網址上線），未 commit 的改動只有 `assets/.DS_Store`（已 stash，拿回來後被 GitHub 版的 `.gitignore` 擋掉，不進 git）。備份分支 `backup/20261216-before-sync`（指向 `f170569`）。
+- 合併：merge commit `930fbf5`（合併 `f8973d2`）；衝突只在 `README.md`、`PROGRESS.md`、`ARCHITECTURE.md`，兩邊都保留：README F53–F57 用本機較新的狀態（GitHub 那邊沒改過這五列）、F58 之後用 GitHub 的；PROGRESS 隊友的紀錄在上、本機 12-02 的三筆接在後面，「現在」多一行 ballast-server；ARCHITECTURE 的對應 commit 補註本機的三個 commit。程式檔、資料檔、`package.json` 都沒有衝突（`部署說明.md`、`docs/architecture/files-kb-tools.md` 自動合併）。
+- `npm install` 完成；`kb/requirements.txt` 沒變，`kb/.venv/` 不動。
+- npm test：全部通過（含 `check_architecture.py`、kb 的 25 個 unittest）；因本機資料缺少而失敗的：無。
+- .env 未填的新名稱（`check_env.mjs` 列為「缺少」）：`NVIDIA_API_KEY`、`NVIDIA_MODEL`、`NVIDIA_MODEL_QUICK`、`OLLAMA_THINK`、`DEV_AGENT_ENABLED`、`DEV_AGENT_PROVIDERS`、`DEV_AGENT_DEMO_DATA`、`GROQ_ZDR`、`GEMINI_PAID`，由 Brian 決定要不要加。
+- 推上去後 check_deploy、ballast-server：見下一筆 commit 補上的結果。
+- 備份分支 backup/20261216-before-sync 保留，等 Brian 確認後刪。
+- 整合時的判斷：(1) 變更文件說不開 worktree、直接在本機 `main` 做，跟派工指示（開 worktree 分支）不同，照變更文件（這次要同步的就是本機 `main`）；(2) 變更文件要求 `git stash push -u` 全部未追蹤檔，但變更文件本身也是未追蹤檔，所以只 stash `assets/.DS_Store`，變更文件留著整合後搬走。
+
 ### 2026-12-16 螢光筆：同一句中間漏畫的小句接起來（F123）
 
 - 使用者指出：轉換費用「同一保單年度內…十二次以內者免收…，超過十二次的部分，本公司…伍佰元…」中間的「超過十二次的部分」沒畫；要找其他地方有沒有這種漏畫並修正。

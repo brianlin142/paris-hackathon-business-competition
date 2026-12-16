@@ -448,6 +448,13 @@ delete process.env.OLLAMA_THINK;
       r.changes.map((c) => `${c.label} ${c.from} → ${c.to}`).join("；") === "保單借款成數 20% → 50%；解約費用（逐年 %） 8%、7%、6%、4%、2%、1% → 8%、7%、6%、4%" && loan.before.低於 === 43 && loan.after.相同 === 37 && loan.market.median === "50%" && loan.better === "越高對保戶越好"
       && yrs.from === "6 年" && yrs.to === "4 年" && r.cost.per_year_pct["持有5年"].原版 === 0.4 && r.cost.per_year_pct["持有5年"].草稿 === 0 && r.cost.per_year_pct["持有10年"].差 === 0 && /USD 46,296（TWD 1,500,000 換算）/.test(r.cost.trial)
       && r.rules.related.some((x) => x.id === "R12" && x.need && /還款期限/.test(x.need[0])) && r.changes[0].cost_to_change === "低" && r.refs.includes("D0") && /持有 5 年 0\.4% → 0%/.test(txt) && !/R\d+/.test(txt), JSON.stringify(r).slice(0, 300));
+    const money = N.impactAnswer("經過這樣的改動之後如果客戶在第五年解約他會少付多少錢", st), all = N.impactAnswer("這樣費用會變多嗎", st), loanQ = N.impactAnswer("改完借款成數在市場上排第幾", st), ruleQ = N.impactAnswer("這樣改有沒有違反法規", st), wide = N.impactAnswer("我現在這樣做出來的改動會有什麼影響嗎", st);
+    check("影響：問一件事第一句就回答那件事、沒問的不寫（第 5 年解約少付多少 → 金額；沒說年數 → 1–10 年哪幾年變；借款成數排第幾 → 只說那一欄；法規 → 只說法規）；問得籠統才全面說、先一句總結",
+      /^第 5 年末解約，客戶少付 USD 926（約 TWD 30,000）/.test(money) && /第 5 年的解約費率原版 2%、草稿 0%/.test(money) && !/市場位置|法規|最接近/.test(money)
+      && /^持有 5 年解約少付 USD 926（約 TWD 30,000）、持有 6 年解約少付 USD 463（約 TWD 15,000）；持有 1–4、7–10 年解約不變/.test(all)
+      && /^保單借款成數 20% → 50%：在有值的 43 個競品系列裡，原版比 43 個都低，草稿比 2 個高、跟 37 個一樣/.test(loanQ) && !/解約費用收取年數|USD/.test(loanQ)
+      && /^這次的修改沒有讓法規檢核新觸發任何規則/.test(ruleQ) && /還款期限/.test(ruleQ) && !/USD|競品/.test(ruleQ)
+      && /^主要影響：持有 5、6 年解約的費用會變/.test(wide) && /法規檢核/.test(wide) && N.yearIn("第五年解約") === 5 && N.yearIn("持有 10 年") === 10 && N.yearIn("今年") === null, money + "\n" + all.split("\n")[0] + "\n" + loanQ.split("\n")[0]);
     check("影響：沒改、沒有草稿時說清楚", N.draft_impact.run({}, { draft: { ...st, patch: {} } }).note === "草稿跟原版一樣，沒有改" && /沒有草稿的修改/.test(N.draft_impact.run({}, {}).error));
     const page = { tab: "dev", ids: [], base: "P485", type: "VA", premium: 1500000, currency: "TWD", edited: true, patch, ask: true }, q = "我現在這樣做出來的改動會有什麼影響嗎";
     const saved = { k: process.env.ANTHROPIC_API_KEY, p: process.env.DEV_AGENT_PROVIDERS };

@@ -7,13 +7,13 @@
  *   pageNote(page) 寫成一段「畫面」說明接在問題後面（「這張表」「表上」指的是哪幾張）；ask 時先跑一次 compare_table（prefetch），問費用再加 fee_cost，模型一輪就能回答。
  *   商品開發分頁另外收 type、premium、currency、r、hold、edited；ctx.page 給 market_position 用。草稿的修改（patch，F132）照 R24：白名單有可用的供應商、又沒有個資時，
  *   去識別化後只走白名單（out.mask、out.route），ctx.draft 給 draft_impact，畫面說明列出改了哪幾項（原版 → 草稿），問改動的影響（CHANGE_Q）先跑 draft_impact；
- *   白名單沒有可用的供應商時修改不送模型：問改動的影響就由程式直接回答（out.direct ＝ impactText(draft_impact)，api/agent.js 不呼叫模型），其他問題照舊只說「草稿改過了」。
+ *   白名單沒有可用的供應商時修改不送模型：問改動的影響就由程式直接回答（out.direct ＝ impactAnswer(問題, 草稿)：第一句回答問的那件事，再說理由，沒問的不寫；api/agent.js 不呼叫模型），其他問題照舊只說「草稿改過了」。
  *   表上有草案欄（F127，page.drafts：[{ name, base, changes:[{ field, from, to }] }]）：草案是使用者自己設計的方案，畫面說明寫明不是市場商品、不可放進市場統計；
  *   送模型前照 F102 去識別化（api/_agent/mask.js，草案名稱也當代號登記）、只走白名單供應商（R24，api/_agent/dev.js 的 routeFor）；白名單沒有可用的模型或含個資時，草案不送。
  *   問數字怎麼來的（HOW_Q）：比較表上問到某一列 → 先跑 table_cell；商品開發分頁問市場位置（DEV_Q）→ 先跑 market_position；對得到算法名稱 → 先跑 number_method。 */
 import "../../js/compare-core.js";
 import { site, docs } from "./data.js";
-import { methodsIn, fieldOf, changesOf, draft_impact, impactText } from "../../agent/tools/numbers.js";
+import { methodsIn, fieldOf, changesOf, impactAnswer, yearIn } from "../../agent/tools/numbers.js";
 import { makeMask, pii } from "./mask.js";
 import { routeFor } from "./dev.js";
 
@@ -85,7 +85,7 @@ export const prepareOperate = (request, page) => {
   if (pg && pg.patch) {   // 草稿的修改（F132、R24）：去識別化＋白名單供應商；做不到就不送，問改動的影響由程式直接回答
     const route = routeFor().route, draft = { type: pg.type || (pg.base ? null : "VA"), base_id: pg.base, patch: pg.patch, scenario: { premium: pg.premium, currency: pg.currency, r: pg.r, hold: pg.hold } };
     if (route.length && !pii(JSON.stringify(pg.patch))) { out.mask = makeMask({ products: site().products }); out.route = route; (out.ctx = out.ctx || {}).draft = draft; pg.changes = changesOf(draft); }
-    else if (pg.ask && CHANGE_Q.test(q)) out.direct = impactText(draft_impact.run({}, { draft }));
+    else if (pg.ask && CHANGE_Q.test(q)) out.direct = impactAnswer(q, draft);   // 第一句回答問的事（第 5 年解約少付多少、借款成數排第幾…），再說理由，沒問的不寫
     delete pg.patch;
   }
   if (pg) {
@@ -95,7 +95,7 @@ export const prepareOperate = (request, page) => {
       pre.push({ tool: "compare_table", args: { ids: pg.ids } }, ...(FEE_Q.test(q.replace(/(已繳|累計|應繳|躉繳|追加)?保費(?!費用)/g, "")) ? [{ tool: "fee_cost", args: { ids: pg.ids } }] : []));   // 問費用：連標準化費用試算一起算好（非投資型沒有結果，會略過）
       const row = HOW_Q.test(q) && rowIn(q, pg.ids); if (row) pre.push({ tool: "table_cell", args: { ids: pg.ids, field: row } });   // 問某一列的數字怎麼來的
     }
-    if (pg.ask && pg.changes && CHANGE_Q.test(q)) pre.push({ tool: "draft_impact", args: {} });
+    if (pg.ask && pg.changes && CHANGE_Q.test(q)) pre.push({ tool: "draft_impact", args: yearIn(q) ? { year: yearIn(q) } : {} });
     if (pg.ask && pg.tab === "dev" && DEV_Q.test(q)) { const f = fieldOf(q); pre.push({ tool: "market_position", args: { field: f ? f.key : "riy10" } }); }
   }
   if ((!pg || pg.ask) && HOW_Q.test(q) && methodsIn(q).length) pre.push({ tool: "number_method", args: { name: q.slice(0, 200) } });   // 問「怎麼算的」：算法先查好

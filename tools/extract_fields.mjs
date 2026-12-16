@@ -54,7 +54,7 @@ export function choose(c, q) {
   const kind = c && (c.v == null || (c.absent && !q?.absent)) && q && q.v != null ? "prospectus" : c ? "clause" : q ? "prospectus" : null;
   return kind && { x: kind === "clause" ? c : q, kind };
 }
-const KEEP = ["value", "display", "unit", "detail", "rates", "plans", "pay", "cells", "cond", "formula", "basis"];   // basis：「無」「未提供」的依據，explicit 文件明寫、absent_in_full_clause 完整文件裡沒有這一項
+const KEEP = ["value", "display", "unit", "detail", "rates", "plans", "pay", "cells", "cond", "formula", "basis", "ages"];   // basis：「無」「未提供」的依據，explicit 文件明寫、absent_in_full_clause 完整文件裡沒有這一項
 /** 一張商品 → { fields, spans（原文位置）, conflicts } */
 export function readProduct(p, docs) {
   const fields = {}, spans = {}, conflicts = [];

@@ -219,6 +219,25 @@
     return Object.assign({ value: f.value == null ? f.display : o.round ? +f.value.toPrecision(12) : f.value, display: f.display, unit: f.unit || o.unit || null, rounding: null, source: docSrc(c, f), missing: false },
       o.round ? { rounding: o.round } : { text: true }, f.detail ? { detail: f.detail } : {}, f.formula ? { formula: f.formula } : {}, f.basis ? { basis: f.basis } : {});
   }
+  // ---------- 保險成本：使用者選年齡、性別（F135） ----------
+  /** 預設 45 歲男性（比較表原本的基準）；sex "m"／"f"。年齡 0–111 的整數，其他值回預設 */
+  const COI_WHO = { age: 45, sex: "m" };
+  const coiWho = (o) => { const a = o && o.age != null && o.age !== "" ? +o.age : NaN, sx = o && o.sex; return { age: Number.isInteger(a) && a >= 0 && a <= 111 ? a : COI_WHO.age, sex: sx === "f" ? "f" : sx === "m" ? "m" : COI_WHO.sex }; };
+  const coiLabel = (w) => `保險成本（${w.age} 歲${w.sex === "f" ? "女" : "男"}，每月每萬元）`;
+  const two = (x) => (Math.round(x * 100) / 100).toFixed(2);
+  /** 條款的保險成本表（compare-fields.json 的 coi.ages：逐歲 [年齡, 男, 女]，已換成每月每萬元）查使用者選的年齡、性別；算式的原文數字用 45 歲男性那一格的換算比例倒回去。
+   *  表上沒有這個年齡 → 條款未載明；選預設（45 歲男）時跟原本的格子一模一樣 */
+  function coiCell(p, c) {
+    const RND = { round: { method: "四捨五入", digits: 2, scope: "保險成本" } }, w = c.coi || COI_WHO, f = fieldOf(c, "coi");
+    if (!f || (w.age === COI_WHO.age && w.sex === COI_WHO.sex)) return fieldCell(c, "coi", RND);
+    const at = (f.ages || []).find((x) => x[0] === w.age);
+    if (!at) return Object.assign(missCell(c, "coi", "每月每萬元"), { coi: w });
+    const m = String(f.formula || "").match(/^原文(\S+) ([\d,.]+)(.*)＝ [\d.]+$/), k = m && f.value / +m[2].replace(/,/g, "");
+    const comma = (x) => String(x).replace(/^\d+/, (d) => d.replace(/\B(?=(\d{3})+$)/g, ",")), orig = (x) => comma(+(x / k).toPrecision(8));
+    const v = w.sex === "f" ? at[2] : at[1], row = [`${w.age} 歲`, `男 ${two(at[1])}／女 ${two(at[2])}${k ? `（原文 ${orig(at[1])}／${orig(at[2])}）` : ""}`];
+    return Object.assign(fieldCell(c, "coi", RND), { value: v, display: String(f.display).replace(/\d+(?:\.\d+)?/, two(v)), formula: k ? `原文${m[1]} ${orig(v)}${m[3]}＝ ${two(v)}` : null, coi: w,
+      detail: (f.detail || []).some(([a]) => a === row[0]) ? f.detail : [row, ...(f.detail || [])] });
+  }
   /** 沒有抓到時退回 real-data.js 的舊欄位（「無」和 0 不採用：分不出是文件明寫還是沒抓到）：要有條款網址（看得到出處），而且不是「兩份文件矛盾」的格子 */
   const orOld = (c, key, o, old) => { if (fieldOf(c, key)) return fieldCell(c, key, o); const m = missCell(c, key, o && o.unit); if (m.conflict || (c.p.line === "inv" && !c.p.src)) return m; const x = old(); return x && !x.missing && x.value !== 0 && x.value !== "無" ? x : m; };
   function yearCells(rates, metric, c, src) { return rates.map((v, k) => Object.assign(numCell(v, metric, c, "%", src), { id: "y" + (k + 1), year: k + 1 })); }
@@ -362,7 +381,7 @@
       { id: "result", label: "客戶結果", rows: [row("av_ratio", "帳戶價值 ÷ 已繳保費", { unit: "%", expand: true, cell: avCell })] },   // 各家範例的年齡、性別、保費不同，只並列，不標有利不利
       { id: "fees", label: "費用", rows: [
         row("topup", "追加保費"), R_.front_fee, row("account_fee", "帳戶管理費", { unit: "%", yearly: true, better: "low", cell: accountCell }), row("maint_fee", "保單維護費"),
-        row("coi", "保險成本（45 歲男，每月每萬元）", { applies_to: "life", cell: (p, c) => fieldCell(c, "coi", { round: { method: "四捨五入", digits: 2, scope: "保險成本" } }) }),
+        row("coi", "保險成本（45 歲男，每月每萬元）", { applies_to: "life", cell: coiCell }),   // 名稱跟著使用者選的年齡、性別（build 的 opts.coi，F135）
         row("gmdb_fee", "身故保證費用", { applies_to: "va" }), row("switch_fee", "轉換"),
       ] },
       { id: "surrender", label: "解約與提領", rows: [R_.surrender, R_.withdrawal, R_.loan] },
@@ -530,9 +549,10 @@
     const pdfOf = (p) => ((!p.src || (clauseOf(p.id) || {}).status === "not_pdf") && docs.registryPdf && docs.registryPdf[p.id]) || null;
     const srcOf = (p) => (p.src && pdfOf(p)) || p.src || null, registryOf = pdfOf;
     const fields = docs.fields || {}, conflicts = (fields._meta && fields._meta.conflicts) || {}, fieldsOf = (id) => (id !== "_meta" && fields[id]) || null;
-    const batch = { common: coverCommon(ps, fieldsOf) }, { only, groups } = groupsFor(ps);
+    const batch = { common: coverCommon(ps, fieldsOf) }, { only, groups } = groupsFor(ps), coi = coiWho(opts.coi);
+    for (const g of groups) for (const r of g.rows) if (r.key === "coi") r.label = coiLabel(coi);
     const ctx = new Map(ps.map((p) => [p.id, { p, co: p.co, cc: curClass(p.cur), roundingMode, base: baseSrc(p, meta), shelf: shelfSrc(p, meta), sur: surrenderSchedule(p, clauseOf(p.id), fieldsOf(p.id) && fieldsOf(p.id).surrender_schedule),
-      clause: clauseOf(p.id), pros: prosOf(p.id), src: srcOf(p), registry: (docs.registry && docs.registry[p.id]) || null, registryPdf: pdfOf(p), fields: fieldsOf(p.id), conflicts: conflicts[p.id] || [], batch, funds: fundLinks(docs, p.id) }]));
+      clause: clauseOf(p.id), pros: prosOf(p.id), src: srcOf(p), registry: (docs.registry && docs.registry[p.id]) || null, registryPdf: pdfOf(p), fields: fieldsOf(p.id), conflicts: conflicts[p.id] || [], batch, funds: fundLinks(docs, p.id), coi }]));
     const cellOf = (def, it) => {
       const p = byId.get(it.id), c = ctx.get(it.id);
       if (notFor(def, p, c)) return naCell(c.base);
@@ -542,7 +562,7 @@
       layer: layerOf(p), premium_structure: premiumStructure(p, fieldsOf(p.id)), is_self: isSelf(p), cur_class: curClass(p.cur), src: p.src || null, as_of: lastVer(p) || meta.today || null, is_mock: false,
       docs: { clause: srcOf(p), registry: registryOf(p), prospectus: (prosOf(p.id) || {}).url || null } })),
     groups, cellOf, baseId, opts, meta, roundingMode);
-    return Object.assign(table, { layer: only, layer_name: only ? LAYERS[only] : null });
+    return Object.assign(table, { layer: only, layer_name: only ? LAYERS[only] : null, coi });
   }
 
   // ---------- 一張保單的標的互比（F112，真實資料）：同一套比較表；每格的來源是說明書那一頁 ----------
@@ -1104,7 +1124,7 @@
 
   root.CompareCore = {
     MAX, MIN, YEARS, MISSING_TEXT, KINDS, COMPANIES, LINES, ROUNDING, FORMULAS, FORMULA_LABEL, LAYERS, RETIRED, NA_TEXT, DEFAULT_CRITERIA, DEFAULT_FUND_CRITERIA, FUNDS, FUND_TYPES, CRIT_LABEL, FUND_KINDS, FUND_KIND_NAME, FUND_MAX, FUND_GROUPS_REAL,
-    curClass, round, coName, productCodes, surrenderSchedule, layerOf, invKind, premiumStructure, groupsFor, subCell, build, buildFunds, fundLinks, policyFunds, buildPolicyFunds, similar, similarFunds, ruleDescribe, matches, attrList, ATTR_KEYS: ATTRS.map((a) => ({ key: a.key, label: a.label })), sameAs, withExtra,
+    curClass, round, coName, productCodes, surrenderSchedule, layerOf, invKind, premiumStructure, groupsFor, subCell, build, coiWho, coiLabel, buildFunds, fundLinks, policyFunds, buildPolicyFunds, similar, similarFunds, ruleDescribe, matches, attrList, ATTR_KEYS: ATTRS.map((a) => ({ key: a.key, label: a.label })), sameAs, withExtra,
     exportSheets, pickRows, sourceDocs, compact, findCompanies, findLine, hasCondition,
     fmtNum: (v, metric, ctx, unit) => numCell(v, metric, ctx, unit, null).display,   // 草案欄（js/position-drafts.js）跟原版欄同一套取位
   };

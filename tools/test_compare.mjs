@@ -1189,5 +1189,21 @@ else {
     /const trial = key === "av_ratio" && st\.tab === "ins" && !p\.is_draft && !doc && has && !sub;/.test(cjs) && /API\.avTrial\(pid, \{ premium: S\.premium, currency: S\.currency, r: S\.r \/ 100, year: S\.year \}\)/.test(cjs) && /fmtTag\("mock"\)/.test(cjs.slice(cjs.indexOf("async function avTrial")))
     && ["premium", "currency", "r", "year"].every((k) => cjs.includes(`data-tk="${k}"`)) && !/data-tk="(age|sex)"/.test(cjs) && /avTrial: route\("avTrial", mockAvTrial, null\)/.test(ajs) && /pos\(\)\.recordAv\(rec/.test(ajs) && /\.cx-trial \{/.test(html));
 }
+// ---------- CP49 保險成本：使用者選年齡、性別（F135） ----------
+{
+  const J = (f) => JSON.parse(readFileSync(resolve(ROOT, f), "utf8")), FD = J("data/compare-fields.json"), docs = { clauses: CL, prospectus: J("data/prospectus/prospectus.json"), fields: FD };
+  const ids = ["P401", "P411"], cellOf = (coi) => { const T = CC.build(X.products, ids, { meta: X.meta, docs, coi }), r = T.groups.flatMap((g) => g.rows).find((x) => x.key === "coi"); return { T, r, c: r && r.cells.P401 }; };
+  const base = cellOf(), same = cellOf({ age: 45, sex: "m" }), w = cellOf({ age: 30, sex: "f" }), out = cellOf({ age: 0, sex: "f" }), bad = cellOf({ age: 200, sex: "x" });
+  const f = FD.P401.coi, row30 = f.ages && f.ages.find((x) => x[0] === 30);
+  const withTable = Object.entries(FD).filter(([k, v]) => k !== "_meta" && v.coi), full = withTable.filter(([, v]) => Array.isArray(v.coi.ages) && v.coi.ages.some((x) => x[0] === 45 && Math.abs(x[1] - v.coi.value) < 1e-6));
+  check("CP49 每張有保險成本的商品都存了整張表（逐歲 [年齡, 男, 女]，已換成每月每萬元，45 歲男性就是比較表原本的值）", withTable.length > 100 && full.length === withTable.length, `${full.length}/${withTable.length}`);
+  check("CP49 預設 45 歲男：列名、值跟原本一樣；帶 { age: 45, sex: \"m\" } 也一樣", base.r.label === "保險成本（45 歲男，每月每萬元）" && base.c.value === f.value && base.c.display === f.display && !base.c.coi && JSON.stringify(same.c) === JSON.stringify(base.c) && base.T.coi.age === 45);
+  check("CP49 選 30 歲女：列名跟著換，值是條款表上 30 歲女性那一格，算式與細節列出 30 歲", w.r.label === "保險成本（30 歲女，每月每萬元）" && row30 && w.c.value === row30[2] && w.c.display === f.display.replace(/[\d.]+/, row30[2].toFixed(2)) && /^原文每月每萬元 [\d.]+ ＝ [\d.]+$/.test(w.c.formula) && w.c.detail[0][0] === "30 歲" && w.c.coi.sex === "f" && w.c.source.page === f.page, JSON.stringify([w.c.value, w.c.display, w.c.formula, w.c.detail && w.c.detail[0]]));
+  check("CP49 表上沒有的年齡寫「條款未載明」；亂填的年齡、性別回預設", out.c.missing && out.c.coi && out.r.label === "保險成本（0 歲女，每月每萬元）" && bad.r.label === "保險成本（45 歲男，每月每萬元）" && JSON.stringify(CC.coiWho({ age: "33", sex: "f" })) === '{"age":33,"sex":"f"}' && CC.coiWho({ age: 3.5 }).age === 45);
+  const cjs = readFileSync(resolve(ROOT, "js/compare.js"), "utf8"), ajs = readFileSync(resolve(ROOT, "js/api.js"), "utf8");
+  check("CP49 側邊面板有年齡、性別（存在 radar-compare-coi-v1），改了重讀整張表、重開面板；比較表與草案比較表都帶 coi；選別的年齡時不用 45 歲那一列的螢光筆",
+    /const coiT = key === "coi"/.test(cjs) && cjs.includes('data-ck="age"') && cjs.includes('data-ck="sex"') && /COI_KEY = "radar-compare-coi-v1"/.test(cjs) && (cjs.match(/coi: st\.coi \}\)/g) || []).length === 2 && /!s\.excerpt && !c\.coi\)/.test(cjs)
+    && (ajs.match(/coi: o\.coi \}/g) || []).length === 2);
+}
 console.log(`\n${pass} 通過，${bad} 失敗`);
 process.exit(bad ? 1 : 0);

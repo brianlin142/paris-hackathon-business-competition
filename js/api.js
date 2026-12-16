@@ -439,7 +439,7 @@
   const core = () => window.CompareCore || fail("core_missing", "找不到 CompareCore，請確認已載入 js/compare-core.js");
   const realProducts = () => ((window.REAL_DATA || {}).products) || fail("mock_missing", "找不到 REAL_DATA（real-data.js）");
   const wrapCore = (f) => { try { return f(); } catch (e) { throw { code: e.code || "bad_request", message: e.message }; } };
-  // compareTable(ids, { rule, base, extra, roundingMode }) → 比較表資料（docs/plan-比較表.md 2.1）
+  // compareTable(ids, { rule, base, extra, roundingMode, coi }) → 比較表資料（docs/plan-比較表.md 2.1）；coi { age, sex: "m"｜"f" } 保險成本那一列用的年齡、性別（F135，省略＝45 歲男）
   // 條款與說明書的頁碼、逐年解約費率（F68）、文件抓到的各欄位值（F76）：三份靜態 JSON，第一次用到時讀一次；讀不到的格子顯示「條款未載明」
   let docsP = null;
   const getJSON = (u) => fetch(u, { cache: "no-cache" }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
@@ -479,15 +479,15 @@
   // positionImpact(草稿, patch, scenario) → 改了以後費用、位置、法規、最接近的競品差在哪裡；after_draft 是改完的草稿
   async function mockPositionImpact(draft, patch, scenario) { const m = await posMarket(); return ok(wrapCore(() => { const after = pos().applyPatch(draft, patch); return Object.assign(pos().impact(m, draft, after, scenario), { after_draft: after }); })); }
   // extra：工作台的 agent 讀條款得到的欄位（F72），放在第一組
-  async function mockCompareTable(ids = [], o = {}) { const docs = await compareDocs(); return ok(wrapCore(() => core().withExtra(core().build(realProducts(), ids, { meta: (window.REAL_DATA || {}).meta, rule: o.rule, base: o.base, docs, roundingMode: o.roundingMode }), o.extra))); }
-  // compareDraftTable(ids, drafts, { rule, roundingMode }) → 原版＋草案的比較表（F127）。ids 是網址上的編號（含 draft:<草案 id>）；drafts 是這台瀏覽器存的草案 { 草案 id: 草案 }
+  async function mockCompareTable(ids = [], o = {}) { const docs = await compareDocs(); return ok(wrapCore(() => core().withExtra(core().build(realProducts(), ids, { meta: (window.REAL_DATA || {}).meta, rule: o.rule, base: o.base, docs, roundingMode: o.roundingMode, coi: o.coi }), o.extra))); }
+  // compareDraftTable(ids, drafts, { rule, roundingMode, coi }) → 原版＋草案的比較表（F127）。ids 是網址上的編號（含 draft:<草案 id>）；drafts 是這台瀏覽器存的草案 { 草案 id: 草案 }
   //   （js/position-drafts.js 的格式）。原版＝草案的 base_id，排最左；讀不到的草案那一欄寫「此草案未儲存於本機，請匯入草稿檔」。草案只在這張表上，不進市場計算
   async function mockCompareDraftTable(ids = [], drafts = {}, o = {}) {
     const D = window.PositionDrafts || fail("core_missing", "找不到 PositionDrafts，請確認已載入 js/position-drafts.js"), { real, drafts: dids } = D.splitIds(ids), [docs, m] = await Promise.all([compareDocs(), posMarket()]);
     const recs = dids.map((id) => drafts[id]).filter(Boolean), baseId = (recs.find((d) => d.base_id && real.includes(d.base_id)) || recs.find((d) => d.base_id) || {}).base_id || real[0];
     if (!baseId) throw { code: "bad_request", message: "比較表要有原版商品" };
     const list = [baseId].concat(real.filter((x) => x !== baseId));
-    const t = wrapCore(() => core().withExtra(core().build(realProducts(), list, { meta: (window.REAL_DATA || {}).meta, rule: o.rule, base: baseId, docs, roundingMode: o.roundingMode, min: 1, keepSame: true }), o.extra));
+    const t = wrapCore(() => core().withExtra(core().build(realProducts(), list, { meta: (window.REAL_DATA || {}).meta, rule: o.rule, base: baseId, docs, roundingMode: o.roundingMode, min: 1, keepSame: true, coi: o.coi }), o.extra));
     const cols = dids.map((id) => { const rec = drafts[id]; if (!rec) return { id: D.DRAFT_ID + id, lost: true }; if (rec.base_id !== baseId) return { id: D.DRAFT_ID + id, rec, lost: true };
       try { const base = pos().draftFrom(m, rec.base_id); return { id: D.DRAFT_ID + id, rec, base, after: pos().applyPatch(base, rec.patch) }; } catch (e) { return { id: D.DRAFT_ID + id, rec, lost: true }; } });
     const own = Object.fromEntries(list.filter((id) => m.byId.has(id)).map((id) => [id, pos().draftFrom(m, id)]));

@@ -22,6 +22,9 @@
   const RMODES = ["company", "unified"];
   const readRoundingMode = () => { try { const v = localStorage.getItem(ROUND_KEY); return RMODES.includes(v) ? v : "company"; } catch (e) { return "company"; } };
   const writeRoundingMode = (m) => { try { localStorage.setItem(ROUND_KEY, m); } catch (e) { /* 無痕模式 */ } };
+  // 保險成本那一列的年齡、性別（F135）：{ age, sex: "m"｜"f" }，預設 45 歲男
+  const COI_KEY = "radar-compare-coi-v1";
+  const readCoi = () => { try { return window.CompareCore.coiWho(JSON.parse(localStorage.getItem(COI_KEY) || "null")); } catch (e) { return { age: 45, sex: "m" }; } };
 
   // ================= 字體（全站，F63） =================
   R.fontSize = () => { try { const v = localStorage.getItem(FS_KEY); return FS.includes(v) ? v : "m"; } catch (e) { return "m"; } };
@@ -34,7 +37,7 @@
   document.documentElement.dataset.fs = R.fontSize();
 
   // ================= 頁面狀態 =================
-  const st = { tab: "ins", ids: [], wb: null, diff: false, blank: false, roundingMode: readRoundingMode(), open: {}, chipsOpen: false, table: null, print: null, expOff: null, catalog: null };
+  const st = { tab: "ins", ids: [], wb: null, diff: false, blank: false, roundingMode: readRoundingMode(), coi: readCoi(), open: {}, chipsOpen: false, table: null, print: null, expOff: null, catalog: null };
   const hashOf = (o = {}) => {
     const q = new URLSearchParams();
     const tab = o.tab || st.tab, ids = o.ids || st.ids;
@@ -275,8 +278,8 @@
       const pm = st.tab === "ins" && !posIds ? API.positionMarket().then((m) => { posIds = new Set(m.data.series.flatMap((s) => s.record_ids)); }, () => {}) : null;   // 規格定位算得了的商品（欄頭「查看規格定位」），跟比較表一起讀
       const r = st.tab === "funds"
         ? await API.fundsTable(st.ids, { rule, roundingMode: st.roundingMode })
-        : st.ids.some(isDraftId) ? await API.compareDraftTable(st.ids, Object.fromEntries(draftLib().drafts.map((d) => [d.id, d])), { rule, extra, roundingMode: st.roundingMode })
-        : await API.compareTable(st.ids, { rule, extra, roundingMode: st.roundingMode });
+        : st.ids.some(isDraftId) ? await API.compareDraftTable(st.ids, Object.fromEntries(draftLib().drafts.map((d) => [d.id, d])), { rule, extra, roundingMode: st.roundingMode, coi: st.coi })
+        : await API.compareTable(st.ids, { rule, extra, roundingMode: st.roundingMode, coi: st.coi });
       st.table = r.data;
       if (pm) await pm;
       if (!v.isConnected) return;
@@ -301,7 +304,7 @@
     if (v && R.current() === "compare" && st.tab !== "dev") await loadTable(v);
   }
 
-  const NONE = "_none", noValue = (r) => Object.values(r.cells).every((c) => c.missing || c.na);
+  const NONE = "_none", noValue = (r) => Object.values(r.cells).every((c) => (c.missing && !c.coi) || c.na);   // 保險成本選的年齡每張表都沒有：列留在原處，不收到最下面（F135）
   const SEC = (g) => "_sec:" + g.id;   // 自成一區的組（投資標的，F111）：預設收起來，點組名展開（使用者 2026-12-15）
   // 欄位名稱欄的寬度（單位 em，字級放大也適用）：最長的名稱＋留白，最少 12em。用全部的列算，切「只顯示差異」或展開時欄寬不會跳
   function labelEm(T) {
@@ -511,7 +514,7 @@
     const sub = subId == null ? null : (row.subs || []).find((x) => x.id === subId), c = sub ? CC.subCell(row.cells[pid], sub) : row.cells[pid];
     let s = c.source; const k = s.kind, seq = (openSeq += 1), has = !c.missing && !c.na, lang = curLang();
     // 沒有自帶段落的條款欄位（解約、後收費用以外）讀原文段落資料（F71）；段落在條款還是說明書、第幾頁，以它為準
-    if (!doc && st.tab === "ins" && k === "clause" && has && !s.excerpt) {
+    if (!doc && st.tab === "ins" && k === "clause" && has && !s.excerpt && !c.coi) {   // 保險成本選了別的年齡（F135）：原文段落標的是 45 歲那一列，不用，只開到那一頁
       const all = await quotes(), q = all[pid] && all[pid][key] && Object.assign({ doc: "clause" }, all[pid][key]), u = q && p.docs && (q.doc === "cost" || q.doc === "registry" ? s.url : p.docs[q.doc] || (q.doc === "clause" && p.docs.registry));
       if (seq !== openSeq) return;   // 等資料時又點了別格：只開最後點的
       if (u && q.doc === "registry") s = Object.assign({}, s, q);   // 網址已經指到觀測站那一個分頁、那幾個字
@@ -571,13 +574,15 @@
     // 有頁碼的條款、說明書、成本分析都給連結（F121：原本只有帶原文段落的才有），沒有段落的開到那一頁
     const reg = s.doc === "registry", none = (reg && !s.url) || (c.basis === "absent_in_full_clause" && !s.hl), link = web ? srcLink(/DM$/.test(s.label) ? "DM 原文" : "官網原文") : s.web && s.url ? srcLink(/DM$/.test(s.label) ? "打開商品 DM" : "打開官網頁面") : (s.excerpt || (s.page && (k === "clause" || k === "ai"))) && !none ? srcLink(reg ? "觀測站原文" : s.doc === "prospectus" ? "說明書原文" : s.doc === "cost" ? "成本分析原文" : "條款原文") : "";
     const trial = key === "av_ratio" && st.tab === "ins" && !p.is_draft && !doc && has && !sub;   // 自己改條件試算（F134）
+    const coiT = key === "coi" && st.tab === "ins" && !p.is_draft && !doc && !sub && !c.na && (has || !!c.coi);   // 保險成本選年齡、性別（F135）
     const pdfArgs = { pid: doc ? doc.pid : pid, doc: s.doc || "clause", page: s.page, url: s.url, name: `${t(docName)}｜${doc ? doc.name : p.name}` };
     R.openSheet({ title, cls: "cx-sheet", body: `
       <div class="cx-big ${String(c.display).length > 14 ? "long" : ""} ${k === "mock" || k === "assumption" ? "k-soft" : ""}">${has ? `<span data-i18n-skip>${esc(tv(c.display))}</span>${c.tag ? `<span class="cx-tag cx-sc">${esc(c.tag)}</span>` : ""}` : `<span class="cx-miss">${esc(t(c.display))}</span>`}${fmtTag(k)}</div>
       <dl class="cx-dl">${dl.map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join("")}</dl>
-      <div class="cx-src" id="cxSrc">${link}</div>${trial ? `<section class="cx-trial" id="cxTrial" hidden></section>` : ""}`,
+      <div class="cx-src" id="cxSrc">${link}</div>${trial ? `<section class="cx-trial" id="cxTrial" hidden></section>` : ""}${coiT ? coiForm() : ""}`,
       mount: (el) => {
         if (trial) avTrial(el.querySelector("#cxTrial"), pid, c);
+        if (coiT) coiMount(el, pid);
         const box = el.querySelector("#cxSrc");
         if (web) { box.firstElementChild.onclick = () => openPdf({ pid: web.id, doc: "web", page: s.page || 1, url: s.url, name: `${s.label}｜${p.name}`, hl: web.hl }); return; }
         if (link && (reg || s.web)) { box.firstElementChild.onclick = () => window.open(s.url, "_blank", "noopener"); return; }   // 要 noopener：瀏覽器才會捲到網址指定的字
@@ -585,6 +590,34 @@
         if (link) box.firstElementChild.onclick = () => openPdf(Object.assign({}, pdfArgs, { hl: (sub && s.sub && s.sub[sub.id]) || s.hl, find: k === "ai" ? s.excerpt : null, want: k === "ai" && has ? c.display : "" }));
         else if (!none && !doc && k !== "draft") kbLink(box, p, row);   // 「未提供」是全文都沒有：沒有哪一句可以給
       } });
+  }
+
+  // ================= 保險成本：自己選年齡、性別（F135） =================
+  // 值是條款保險成本表上那個年齡、性別的費率（不是模擬）；改了整列一起換、列名跟著換，存在這台瀏覽器（radar-compare-coi-v1），匯出也用同一個年齡、性別
+  const coiForm = () => `<section class="cx-trial" id="cxCoi"><h3>${t("試算")}</h3><div class="cx-trial-f">
+      <label class="pt-money pt-cond"><span>${t("年齡")}</span><input type="number" min="0" max="111" step="1" data-ck="age" value="${st.coi.age}"><em>${t("歲")}</em></label>
+      <label class="pt-money"><span>${t("性別")}</span><select data-ck="sex" aria-label="${t("性別")}">${[["m", "男"], ["f", "女"]].map(([v, x]) => `<option value="${v}" ${v === st.coi.sex ? "selected" : ""}>${t(x)}</option>`).join("")}</select></label></div></section>`;
+  function coiMount(el, pid) {
+    let timer = null;
+    const apply = async (k) => {
+      const box = el.querySelector("#cxCoi"); if (!box) return;
+      const age = box.querySelector('[data-ck="age"]').value.trim(), sex = box.querySelector('[data-ck="sex"]').value, a = +age;
+      if (!Number.isInteger(a) || a < 0 || a > 111) { if (k === "change") R.toast(t("年齡請填 0 到 111 的整數")); return; }
+      if (a === st.coi.age && sex === st.coi.sex) return;
+      st.coi = { age: a, sex };
+      try { localStorage.setItem(COI_KEY, JSON.stringify(st.coi)); } catch (e) { /* 無痕模式 */ }
+      const v = document.getElementById("view"), scroll = el.scrollTop;
+      if (v && R.current() === "compare") await loadTable(v);
+      if (!el.isConnected) return;   // 等表格時面板被關掉了
+      await openCell("coi", pid);
+      const nb = document.querySelector("#cxCoi"), sb = nb && nb.closest(".sheet-b"); if (!nb) return;
+      if (sb) sb.scrollTop = scroll;
+      const f = nb.querySelector(`[data-ck="${k === "sex" ? "sex" : "age"}"]`); if (f) { f.focus(); if (f.select && k !== "sex") f.select(); }
+    };
+    el.querySelectorAll("[data-ck]").forEach((x) => {
+      if (x.dataset.ck === "sex") x.onchange = () => apply("sex");
+      else { x.oninput = () => { clearTimeout(timer); timer = setTimeout(() => apply("input"), 400); }; x.onchange = () => { clearTimeout(timer); apply("change"); }; }
+    });
   }
 
   // ================= 帳戶價值 ÷ 已繳保費：自己改條件試算（F134） =================

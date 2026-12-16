@@ -531,6 +531,7 @@ window.I18N_DATA_PATTERNS = (function () {
   const refNo = (s) => (s.match(/\(\d+\)|\d{3,}[A-Z0-9]*/g) || [s]).join(" ");
   return [
     [/^(備查|核准|修正|逕修|修訂)[（(](.+)[）)]$/, (m, a, b) => `${VER[a]} (ref. ${refNo(b)})`],
+    [/^保險成本（(\d+) 歲([男女])，每月每萬元）$/, (m, a, b) => `Cost of insurance (${b === "男" ? "male" : "female"} ${a}, monthly per 10,000)`],   // 比較表保險成本那一列（F135）
     [/^前置費用 ([\d.]+%)$/, (m, a) => `Front-end fee ${a}`],
     [/^解約費用最高 ([\d.]+%)$/, (m, a) => `Surrender charge up to ${a}`],
     [/^最高 ([\d.]+%)$/, (m, a) => `Up to ${a}`],

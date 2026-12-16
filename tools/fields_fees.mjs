@@ -317,7 +317,7 @@ function fubonAdmin(doc, p = {}) {
 }
 
 // ---------- 保險成本（變額壽險、變額萬能壽險） ----------
-/** 保險成本表：45 歲男性換成「每月每萬元淨危險保額」。只換單位，原文的單位與數字放 detail */
+/** 保險成本表：45 歲男性換成「每月每萬元淨危險保額」。只換單位，原文的單位與數字放 detail；ages 是整張表逐歲的 [年齡, 男, 女]（已換成每月每萬元，比較表讓使用者自己選年齡、性別試算，F135） */
 function coiTable(doc, p) {
   if (/年金/.test(p.sub)) return null;
   const heads = doc.all(/(?:保險成本(?:費率)?表|月繳保險成本)[^年]{0,60}?單位[:：]?[^年]{0,12}(?:\/?每年|每月)?每(千|萬|十萬|拾萬)[^年保]{0,8}淨危險保額/);
@@ -340,7 +340,8 @@ function coiTable(doc, p) {
   const cur = mainCur(p), v = [35, 45, 55].map((a) => [a, ...rows.get(a)]);
   const life = doc.t.slice(h.a - 30, h.b + 10).match(/(\d+%×)?臺灣壽險業第.回經驗生命表/);
   return { a: at[0], b: at[0] + squash(doc.pages[at[1]].split("\n")[at[2]]).length, v: [unit, v], value: v[1][1] * k, formula: `原文${unit} ${comma(v[1][1])}${per === 1e4 ? "" : ` ${per > 1e4 ? "÷" : "×"} ${comma(per > 1e4 ? per / 1e4 : 1e4 / per)}`}${yearly ? " ÷ 12" : ""} ＝ ${conv(v[1][1]).toFixed(2)}`, display: cur === "FX" ? `${conv(v[1][1]).toFixed(2)}（約定外幣）` : `${cur === "TWD" ? "NT$" : cur + " "}${conv(v[1][1]).toFixed(2)}`, unit: "每月每萬元",
-    detail: [...v.map(([a, m, f]) => [`${a} 歲`, `男 ${conv(m).toFixed(2)}／女 ${conv(f).toFixed(2)}（原文 ${comma(m)}／${comma(f)}）`]), ["原文單位", unit + "淨危險保額"], ...(life ? [["生命表", life[0]]] : [])] };
+    detail: [...v.map(([a, m, f]) => [`${a} 歲`, `男 ${conv(m).toFixed(2)}／女 ${conv(f).toFixed(2)}（原文 ${comma(m)}／${comma(f)}）`]), ["原文單位", unit + "淨危險保額"], ...(life ? [["生命表", life[0]]] : [])],
+    ages: [...rows.keys()].sort((x, y) => x - y).map((a) => [a, ...rows.get(a).map((x) => +(x * k).toPrecision(10))]) };
 }
 
 // ---------- 說明書的範例情境表：各報酬率下逐年的帳戶價值與解約金 ----------

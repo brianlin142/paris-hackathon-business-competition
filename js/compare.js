@@ -570,12 +570,14 @@
     // 只印在觀測站網頁上的值（doc "registry"）沒有 PDF 可以開：另開觀測站那一個分頁，停在那一列並標亮（F89）
     // 有頁碼的條款、說明書、成本分析都給連結（F121：原本只有帶原文段落的才有），沒有段落的開到那一頁
     const reg = s.doc === "registry", none = (reg && !s.url) || (c.basis === "absent_in_full_clause" && !s.hl), link = web ? srcLink(/DM$/.test(s.label) ? "DM 原文" : "官網原文") : s.web && s.url ? srcLink(/DM$/.test(s.label) ? "打開商品 DM" : "打開官網頁面") : (s.excerpt || (s.page && (k === "clause" || k === "ai"))) && !none ? srcLink(reg ? "觀測站原文" : s.doc === "prospectus" ? "說明書原文" : s.doc === "cost" ? "成本分析原文" : "條款原文") : "";
+    const trial = key === "av_ratio" && st.tab === "ins" && !p.is_draft && !doc && has && !sub;   // 自己改條件試算（F134）
     const pdfArgs = { pid: doc ? doc.pid : pid, doc: s.doc || "clause", page: s.page, url: s.url, name: `${t(docName)}｜${doc ? doc.name : p.name}` };
     R.openSheet({ title, cls: "cx-sheet", body: `
       <div class="cx-big ${String(c.display).length > 14 ? "long" : ""} ${k === "mock" || k === "assumption" ? "k-soft" : ""}">${has ? `<span data-i18n-skip>${esc(tv(c.display))}</span>${c.tag ? `<span class="cx-tag cx-sc">${esc(c.tag)}</span>` : ""}` : `<span class="cx-miss">${esc(t(c.display))}</span>`}${fmtTag(k)}</div>
       <dl class="cx-dl">${dl.map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join("")}</dl>
-      <div class="cx-src" id="cxSrc">${link}</div>`,
+      <div class="cx-src" id="cxSrc">${link}</div>${trial ? `<section class="cx-trial" id="cxTrial" hidden></section>` : ""}`,
       mount: (el) => {
+        if (trial) avTrial(el.querySelector("#cxTrial"), pid, c);
         const box = el.querySelector("#cxSrc");
         if (web) { box.firstElementChild.onclick = () => openPdf({ pid: web.id, doc: "web", page: s.page || 1, url: s.url, name: `${s.label}｜${p.name}`, hl: web.hl }); return; }
         if (link && (reg || s.web)) { box.firstElementChild.onclick = () => window.open(s.url, "_blank", "noopener"); return; }   // 要 noopener：瀏覽器才會捲到網址指定的字
@@ -583,6 +585,47 @@
         if (link) box.firstElementChild.onclick = () => openPdf(Object.assign({}, pdfArgs, { hl: (sub && s.sub && s.sub[sub.id]) || s.hl, find: k === "ai" ? s.excerpt : null, want: k === "ai" && has ? c.display : "" }));
         else if (!none && !doc && k !== "draft") kbLink(box, p, row);   // 「未提供」是全文都沒有：沒有哪一句可以給
       } });
+  }
+
+  // ================= 帳戶價值 ÷ 已繳保費：自己改條件試算（F134） =================
+  // 說明書範例印的值是比較表上的值（R21），留在面板上面；這一塊讓使用者改躉繳保費、帳戶毛報酬、第幾年，用規格定位同一套費用表算（API.avTrial），標「模擬」（R20），不改比較表。
+  // 年齡、性別不能改：網站的試算不算依年齡性別收的身故保證費用、保險成本。預設是說明書範例的保費與年度、0% 報酬
+  const TRIAL_CUR = { "NT$": "TWD", USD: "USD", AUD: "AUD", EUR: "EUR", CNY: "CNY", JPY: "JPY" };
+  async function avTrial(box, pid, c) {
+    const cond = ((c.detail || []).find(([a]) => a === "範例條件") || [])[1] || "", m = String(cond).match(/躉繳 (USD|NT\$|AUD|EUR|CNY|JPY) ?([\d,.]+)(萬)?/);
+    const yr = +((String(c.formula || "").match(/第 (\d+) 年/) || [])[1] || 5), S = { premium: m ? +m[2].replace(/,/g, "") * (m[3] ? 1e4 : 1) : 1500000, currency: m ? TRIAL_CUR[m[1]] : "TWD", r: 0, year: Math.min(Math.max(yr, 1), 10) };
+    const curs = [...new Set([S.currency, "TWD", "USD"])], money = (cur, v) => `${cur === "TWD" ? "NT$" : cur} ${Number(v).toLocaleString("en-US", { maximumFractionDigits: 0 })}`;
+    let seq = 0;
+    const calc = async () => {
+      const my = (seq += 1), x = await API.avTrial(pid, { premium: S.premium, currency: S.currency, r: S.r / 100, year: S.year }).then((r) => r.data, () => null);
+      if (my !== seq || !box.isConnected) return;
+      const out = box.querySelector(".cx-trial-o");
+      if (!x || !x.computable) {   // 費用表缺的：整塊換成原因；保費或匯率的問題：留著輸入框、結果寫原因
+        const msg = `<p class="cx-trial-no">${t("這張商品無法試算：缺{x}", { x: (x && x.missing_labels || []).map((k) => t(k)).join("、") || t("費用表") })}${x && x.why && x.why.length ? window.UI.info(x.why.join("；")) : ""}</p>`;
+        if (x && x.missing && x.missing.every((k) => k === "premium" || k === "fx") && out) out.innerHTML = msg; else box.innerHTML = `<h3>${t("試算")}</h3>${msg}`;
+        return;
+      }
+      if (!out) return;
+      const pct = (Math.round(x.ratio * 1000) / 10).toFixed(1).replace(/\.0$/, "");
+      out.innerHTML = `<div class="cx-big"><span class="tnum">${x.lapsed ? t("失效") : `${pct}%`}</span>${fmtTag("mock")}${window.UI.info(x.label)}</div>
+        <dl class="cx-dl"><dt>${t("計算公式")}</dt><dd class="tnum" data-i18n-skip>${x.lapsed ? esc(t("第 {n} 個月帳戶價值被費用扣完，契約失效", { n: x.lapsed.month })) : `${esc(t("第 {n} 年末帳戶價值", { n: x.year }))} ${esc(money(x.currency, x.av))} ÷ ${esc(t("已繳保費"))} ${esc(money(x.currency, x.premium))} ＝ ${pct}%`}</dd>${x.notes && x.notes.length ? `<dt>${t("備註")}</dt><dd>${x.notes.map(esc).join("；")}</dd>` : ""}</dl>`;
+    };
+    box.innerHTML = `<h3>${t("試算")}</h3><div class="cx-trial-f">
+      <label class="pt-money"><span>${t("躉繳保費")}</span><input type="text" inputmode="numeric" data-tk="premium" value="${S.premium.toLocaleString("en-US")}"><select data-tk="currency" aria-label="${t("幣別")}">${curs.map((x) => `<option ${x === S.currency ? "selected" : ""}>${x}</option>`).join("")}</select></label>
+      <label class="pt-money pt-cond"><span>${t("投資報酬率")}</span><input type="text" inputmode="decimal" data-tk="r" value="0"><em>%</em></label>
+      <label class="pt-money pt-cond"><span>${t("第")}</span><input type="number" min="1" max="10" step="1" data-tk="year" value="${S.year}"><em>${t("年末")}</em></label></div><div class="cx-trial-o"></div>`;
+    let timer = null;
+    const read = (el) => {
+      const k = el.dataset.tk, raw = el.value.replace(/,/g, "").trim();
+      if (k === "currency") S.currency = el.value;
+      else if (k === "premium") { const v = +raw; if (v > 0) S.premium = v; }
+      else if (k === "r") { const v = raw === "" ? 0 : +raw; if (Number.isFinite(v) && v >= -50 && v <= 50) S.r = v; }
+      else if (k === "year") { const v = +raw; if (Number.isInteger(v) && v >= 1 && v <= 10) S.year = v; }
+      clearTimeout(timer); timer = setTimeout(calc, 200);
+    };
+    box.querySelectorAll("[data-tk]").forEach((el) => { el.oninput = el.onchange = () => read(el); });
+    box.querySelector('[data-tk="premium"]').onblur = (e) => { e.target.value = S.premium.toLocaleString("en-US"); };
+    box.hidden = false; await calc();
   }
 
   // ================= 一張保單的標的比較（F112） =================

@@ -1173,5 +1173,12 @@ else {
     /class="cx-add-q" aria-label="\$\{t\("回到商品資料庫搜尋"\)\}"/.test(cjs) && /R\.comparePicks\.restore\(st\.ids\.filter\(\(id\) => !isDraftId\(id\)\)\)/.test(cjs) && /R\.productSearch\(inp\.value\.trim\(\)\); location\.hash = "#products"/.test(cjs)
     && /R\.productSearch = \(q\) => \{ if \(q\) Object\.assign\(pf, \{ q, page: 1 \}\); \};/.test(gjs) && /\.cx-add-s:has\(\.cx-add-q\) input \{ padding-left: 42px; \}/.test(html) && /"回到商品資料庫搜尋": "Back to product search"/.test(en));
 }
+// ---------- CP47 帳戶價值 ÷ 已繳保費：側邊面板自己改條件試算（F134） ----------
+{
+  const cjs = readFileSync(resolve(ROOT, "js/compare.js"), "utf8"), ajs = readFileSync(resolve(ROOT, "js/api.js"), "utf8"), html = readFileSync(resolve(ROOT, "index.html"), "utf8");
+  check("CP47 只有帳戶價值 ÷ 已繳保費的面板有試算；說明書的值照舊在上面，試算經 API.avTrial、標「模擬」，可以改躉繳保費、幣別、報酬率、第幾年；年齡、性別不能改",
+    /const trial = key === "av_ratio" && st\.tab === "ins" && !p\.is_draft && !doc && has && !sub;/.test(cjs) && /API\.avTrial\(pid, \{ premium: S\.premium, currency: S\.currency, r: S\.r \/ 100, year: S\.year \}\)/.test(cjs) && /fmtTag\("mock"\)/.test(cjs.slice(cjs.indexOf("async function avTrial")))
+    && ["premium", "currency", "r", "year"].every((k) => cjs.includes(`data-tk="${k}"`)) && !/data-tk="(age|sex)"/.test(cjs) && /avTrial: route\("avTrial", mockAvTrial, null\)/.test(ajs) && /pos\(\)\.recordAv\(rec/.test(ajs) && /\.cx-trial \{/.test(html));
+}
 console.log(`\n${pass} 通過，${bad} 失敗`);
 process.exit(bad ? 1 : 0);

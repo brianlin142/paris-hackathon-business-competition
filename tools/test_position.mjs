@@ -518,4 +518,17 @@ T("T61 試算條件（F124）：預設 0%、10 年是標準化試算；改成 3%
   });
 }
 
+// ---------- 帳戶價值 ÷ 已繳保費的試算（F134，比較表側邊面板） ----------
+T("T72 recordAv：用說明書範例的條件（躉繳、0%、那一年）試算，180 張裡至少 175 張跟說明書印的值差 1 個百分點以內；改報酬率、年度會變；費用表缺的回 computable false 與原因", () => {
+  let n0 = 0, ok = 0;
+  for (const [id, f] of Object.entries(FIELDS)) {
+    const a = f && f.av_ratio, m = a && String(a.cond || "").match(/躉繳 (USD|NT\$|AUD|EUR|CNY) ?([\d,.]+)(萬)?/), rec = m && M.byId.get(id); if (!rec) continue;
+    const r = P.recordAv(rec, { premium: +m[2].replace(/,/g, "") * (m[3] ? 1e4 : 1), currency: m[1] === "NT$" ? "TWD" : m[1], r: 0, year: +((String(a.formula || "").match(/第 (\d+) 年/) || [])[1] || 5), fx: M.fx });
+    if (!r.computable) continue; n0++; if (Math.abs(r.ratio * 100 - a.value) <= 1) ok++;
+  }
+  assert.ok(n0 >= 150 && ok >= n0 - 5, `${ok}/${n0}`);
+  const base = { premium: 50000, currency: "USD", r: 0, year: 5, fx: M.fx }, x0 = P.recordAv(M.byId.get("P401"), base), x1 = P.recordAv(M.byId.get("P401"), Object.assign({}, base, { r: 0.05, year: 10 }));
+  assert.ok(x0.computable && x1.ratio > x0.ratio && x1.year === 10 && /不含.*身故保證費用/.test(x0.label) && /非保險公司提供之試算數據/.test(x0.label));
+  const no = P.recordAv(M.byId.get("P400"), base); assert.equal(no.computable, false); assert.deepEqual(no.missing_labels, ["保費費用率"]); assert.ok(no.why.length);
+});
 console.log(`\n${n - fails.length}/${n} 通過`); if (fails.length) process.exit(1);

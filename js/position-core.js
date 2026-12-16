@@ -250,6 +250,21 @@
     if (c.enable_r2_sensitivity) out.sensitivity_r2 = COST().cost(inp.input, { r: 0.02, N: c.N, curve: [...c.curve, N] }).riy;
     return out;
   }
+  /** 帳戶價值 ÷ 已繳保費的試算（比較表側邊面板，F134）：躉繳 premium、帳戶毛報酬 r、第 year 保單年度末的帳戶價值；跟 costOf 同一套費用表。
+   *  說明書範例印的值才是比較表上的值（R21）；這裡是使用者自己改條件的試算，畫面標「模擬」（R20）。不含身故保證費用、保險成本（依年齡性別，網站不算）。 */
+  function avRatioOf(x, scenario) {
+    const sc = scenario || {}, from = sc.currency || "TWD", no = (keys) => ({ computable: false, missing: keys, missing_labels: keys.map((k) => FEE_NAMES[k] || k) });
+    if (!(sc.premium > 0)) return no(["premium"]);
+    const curs = (x.currencies || []).filter((c) => c !== FX_UNSPECIFIED), cur = curs.includes(from) ? from : curs.includes("USD") ? "USD" : curs[0]; if (!cur) return no(["fx"]);
+    const premium = convert(sc.premium, from, cur, sc.fx); if (premium == null) return no(["fx"]);
+    const inp = feeInput(x.fees || {}, x.surrender, premium, cur, x.hold); if (inp.missing) return Object.assign(no(inp.missing), { why: Object.values(x.hold || {}).filter((v) => typeof v === "string") });
+    const n = Math.round(+sc.year), year = Number.isFinite(n) ? Math.min(Math.max(n, 1), COST().MAX_YEARS) : 5, r = rateOf(sc), s = COST().simulate(inp.input, { r, N: year });
+    const conv = cur === from ? "" : `（${from} ${fmt(sc.premium)} 依 ${sc.fx.as_of} 匯率換算，${sc.fx.source}）`;
+    const label = `試算：躉繳 ${cur} ${fmt(premium)}${conv}、帳戶毛報酬 ${round(r * 100, 4)}%、第 ${year} 保單年度末的帳戶價值 ÷ 已繳保費；依${x.as_of ? " " + x.as_of + " " : ""}條款費用表；不含投資標的淨值內含費用（含類全委帳戶管理費）、保險成本、身故保證費用、匯率變動；非保險公司提供之試算數據。`;
+    if (s.lapsed) return { computable: true, currency: cur, premium: round(premium, 2), r, year, av: 0, ratio: 0, lapsed: s.lapsed, label, notes: inp.notes };
+    const av = s.av[year]; return { computable: true, currency: cur, premium: round(premium, 2), r, year, av: round(av, 2), ratio: round(av / premium, 6), lapsed: null, label, notes: inp.notes };
+  }
+  const recordAv = (r, sc) => avRatioOf({ fees: r.fees, surrender: val(r.cells.surrender_by_year), currencies: val(r.cells.currencies), hold: r.hold, as_of: r.as_of }, sc);
   const recordCost = (r, sc) => costOf({ fees: r.fees, surrender: val(r.cells.surrender_by_year), currencies: val(r.cells.currencies), hold: r.hold, as_of: r.as_of, product_type: r.product_type }, sc);
 
   // ---------- 統計 ----------
@@ -463,5 +478,5 @@
       p ? `可以試算的 ${f.peers.n_known} 個競品系列裡，${p.below} 個比草稿便宜、${p.equal} 個相同、${p.above} 個比草稿貴（另有 ${f.peers.n - f.peers.n_known} 個資料不足）。` : "", `資料日期 ${r.as_of}。`].filter(Boolean).join("");
   }
 
-  root.PositionCore = { CONFIG, TYPES, FIELDS, MODE_NAMES, LOAD_NAMES, FX_UNSPECIFIED, DERIVED, PATCH_ROW, createMarket, marketInputs, stateHash, fxFrom, convert, stemOf, typeOf, shelfKey, draftFrom, blankDraft, applyPatch, evaluate, impact, costOf, feeInput, tierAt, recordCost, recordUnit, unitOf, scopeOf, quantile, threeWay, effectiveCompanies, bounds, numericStat, binaryStat, jaccard, gower, nearest, known, val, explainPayload, verifyNarrative, templateText, BANNED, pct, rateOf, holdOf };
+  root.PositionCore = { CONFIG, TYPES, FIELDS, MODE_NAMES, LOAD_NAMES, FX_UNSPECIFIED, DERIVED, PATCH_ROW, createMarket, marketInputs, stateHash, fxFrom, convert, stemOf, typeOf, shelfKey, draftFrom, blankDraft, applyPatch, evaluate, impact, costOf, avRatioOf, recordAv, feeInput, tierAt, recordCost, recordUnit, unitOf, scopeOf, quantile, threeWay, effectiveCompanies, bounds, numericStat, binaryStat, jaccard, gower, nearest, known, val, explainPayload, verifyNarrative, templateText, BANNED, pct, rateOf, holdOf };
 })(typeof window !== "undefined" ? window : globalThis);

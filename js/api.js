@@ -467,6 +467,9 @@
     if (!fields || !fees) { marketP = null; fail("data_missing", "讀不到規格定位的資料"); }
     realProducts(); return pos().createMarket(pos().marketInputs(window.REAL_DATA, fields, fees));   // 參數跟伺服器（api/_agent/position.js）同一個函式組
   }));
+  // avTrial(pid, { premium, currency, r, year }) → 帳戶價值 ÷ 已繳保費的試算（F134，比較表側邊面板）：PositionCore.recordAv，費用表跟規格定位同一份；
+  //   規格定位的市場裡沒有這張（不是投資型、或費用表缺）回 { computable: false }
+  async function mockAvTrial(pid, sc = {}) { const m = await posMarket(), rec = m.byId.get(pid); return ok(rec ? pos().recordAv(rec, Object.assign({}, sc, { fx: m.fx })) : { computable: false, missing: ["record"] }); }
   // positionMarket() → 市場概況：系列清單、狀態不明清單、可能要合併的系列、排除的商品
   async function mockPositionMarket() { const m = await posMarket(); return ok({ as_of: m.as_of, companies: m.companies, not_collected: m.unlisted, excluded: m.excluded, unknown_status: m.unknown_status, merge_candidates: m.merge_candidates, series: m.series.map(({ records, ...s }) => s) }); }
   // positionDraft({ id } 以現有商品為起點，或 { type: "VA"｜"VUL"｜"VL" } 空白草稿，{ patch }) → 草稿
@@ -533,6 +536,7 @@
     compareTable: route("compareTable", mockCompareTable, null),
     compareDraftTable: route("compareDraftTable", mockCompareDraftTable, null),
     positionMarket: route("positionMarket", mockPositionMarket, null),
+    avTrial: route("avTrial", mockAvTrial, null),
     positionDraft: route("positionDraft", mockPositionDraft, null),
     positionEvaluate: route("positionEvaluate", mockPositionEvaluate, null),
     positionImpact: route("positionImpact", mockPositionImpact, null),

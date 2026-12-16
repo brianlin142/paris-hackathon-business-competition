@@ -71,6 +71,8 @@
   const nextSort = (cur, k) => { const [ck, cd] = String(cur || "").split(":"); const first = SORT_FIRST[k] || "asc"; return `${k}:${ck === k ? (cd === "asc" ? "desc" : "asc") : first}`; };
   // 其他頁面帶篩選條件進商品資料庫（例如競爭公司的「看全部」、利率頁的公司列）
   R.productFilter = (o) => Object.assign(pf, { q: "", company: "", line: "", follow: "", page: 1 }, o);
+  // 比較表「加入」的放大鏡回到這裡：其他篩選照上次的，打了字才換關鍵字
+  R.productSearch = (q) => { if (q) Object.assign(pf, { q, page: 1 }); };
   R.ROUTES.products = (v) => {
     v.innerHTML = `<div class="ph"><div class="ph-row"><h1>${t("商品資料庫")}</h1><div class="p-acts"><a class="btn primary lg" id="pGo" href="#compare" role="button">${t("建立比較表")}</a><button class="btn lg btn-clear" type="button" id="pClear" hidden>${U.clearIcon}${t("一鍵清空")}</button></div></div></div>
       <div class="filters pfilters">

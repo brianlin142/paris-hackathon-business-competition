@@ -1166,5 +1166,12 @@ else {
     && /R\.positionStart = \(id\) =>/.test(pjs) && /if \(startAt\) \{[^\n]*start\(p\.ptype, p\.id\)/.test(pjs));
 }
 
+// ---------- CP46 「加入」搜尋框的放大鏡回到商品資料庫的搜尋（F133） ----------
+{
+  const cjs = readFileSync(resolve(ROOT, "js/compare.js"), "utf8"), gjs = readFileSync(resolve(ROOT, "js/pages.js"), "utf8"), html = readFileSync(resolve(ROOT, "index.html"), "utf8"), en = readFileSync(resolve(ROOT, "js/i18n-en.js"), "utf8");
+  check("CP46 放大鏡在搜尋框左邊（標的分頁沒有），按了把表上的真實商品放回勾選清單、打的字當關鍵字、回到 #products",
+    /class="cx-add-q" aria-label="\$\{t\("回到商品資料庫搜尋"\)\}"/.test(cjs) && /R\.comparePicks\.restore\(st\.ids\.filter\(\(id\) => !isDraftId\(id\)\)\)/.test(cjs) && /R\.productSearch\(inp\.value\.trim\(\)\); location\.hash = "#products"/.test(cjs)
+    && /R\.productSearch = \(q\) => \{ if \(q\) Object\.assign\(pf, \{ q, page: 1 \}\); \};/.test(gjs) && /\.cx-add-s:has\(\.cx-add-q\) input \{ padding-left: 42px; \}/.test(html) && /"回到商品資料庫搜尋": "Back to product search"/.test(en));
+}
 console.log(`\n${pass} 通過，${bad} 失敗`);
 process.exit(bad ? 1 : 0);

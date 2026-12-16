@@ -212,7 +212,7 @@
       return `<span class="cx-chip ${p.is_self ? "self" : ""} ${p.is_draft ? "draft" : ""}"><b>${esc(t(p.company_name))}</b><span class="cx-chip-n" title="${esc(p.name)}">${esc(p.name)}</span>${canRm ? `<button type="button" data-rm="${esc(id)}" aria-label="${t("移除")} ${esc(p.name)}">${ICON.x}</button>` : ""}</span>`; }).join("")}
       ${more > 0 ? `<button class="btn cx-more" type="button" aria-expanded="${st.chipsOpen}"></button>` : ""}
       ${canAdd ? `<div class="cx-add"><button class="btn cx-add-b" type="button" aria-expanded="false">${ICON.plus}${t("加入")}</button>
-        <div class="cx-add-pop" hidden><input type="search" placeholder="${t(st.tab === "funds" ? "搜尋標的名稱" : "搜尋公司、商品名稱或代碼")}" aria-label="${t("搜尋")}"><div class="cx-add-list" role="listbox"></div></div></div>` : ""}</div>
+        <div class="cx-add-pop" hidden><div class="cx-add-s">${st.tab === "funds" ? "" : `<button type="button" class="cx-add-q" aria-label="${t("回到商品資料庫搜尋")}" title="${t("回到商品資料庫搜尋")}">${ICON.find}</button>`}<input type="search" placeholder="${t(st.tab === "funds" ? "搜尋標的名稱" : "搜尋公司、商品名稱或代碼")}" aria-label="${t("搜尋")}"></div><div class="cx-add-list" role="listbox"></div></div></div>` : ""}</div>
       <div class="cx-pick-r"><span class="cx-count tnum">${st.ids.length}／${CC.MAX}</span>${st.tab === "ins" ? `<button class="btn btn-clear cx-clear" type="button" id="cxClear">${window.UI.clearIcon}${t("一鍵清空")}</button>` : ""}</div>`;
     const cb = box.querySelector("#cxClear"); if (cb) cb.onclick = clearAll;
     const mb = box.querySelector(".cx-more");
@@ -237,6 +237,9 @@
       draw(); inp.focus();
     };
     inp.onkeydown = (e) => { if (e.key === "Escape") { e.stopPropagation(); pop.hidden = true; ab.focus(); } };
+    // 放大鏡：回到商品資料庫的搜尋（2026-12-16 使用者要求）。表上的真實商品留在勾選清單裡（建立比較表會帶回來），打了字就當關鍵字
+    const q = pop.querySelector(".cx-add-q");
+    if (q) q.onclick = () => { if (R.comparePicks) R.comparePicks.restore(st.ids.filter((id) => !isDraftId(id))); if (R.productSearch) R.productSearch(inp.value.trim()); location.hash = "#products"; };
   }
   // 搜尋框＋結果清單（「加入」選單與清空後的畫面共用）：點一下就加進比較表；回傳重畫清單的函式
   function bindSearch(inp, lst, list, mine) {

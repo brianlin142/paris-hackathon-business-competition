@@ -1127,6 +1127,25 @@ else {
   check("CP40 iFund 變額年金（DM）的保單維護費只畫一處", ((W2.hl.P781 || {}).maint_fee || []).reduce((n, h) => n + h.rects.length, 0) === 1);
 }
 
+// ---------- CP49 螢光筆：同一句畫了兩段，中間的小句也接起來（F123，js/pen.js 的 spread） ----------
+{
+  const PEN = globalThis.PEN, W = 1000, H = 1000;
+  const line = (s, x, y) => ({ s, x0: x, y0: y, x1: x + [...s].length * 10, y1: y + 12 });
+  const box = (s, k, n) => [k * 10 / W, 0, (k + n) * 10 / W, 12 / H], px = (r) => r.map((x) => [Math.round(x[0] * W), Math.round(x[2] * W)]);
+  // 一行一句；回傳畫到的字（標點不畫）
+  const got = (t, ...ws) => { const r = px(PEN.spread([line(t, 0, 0)], ws.map((w) => box(t, t.indexOf(w), w.length)), W, H)); return [...t].filter((c, k) => r.some(([a, b]) => k * 10 >= a && k * 10 < b)).join(""); };
+  const t1 = "同一保單年度內轉換在十二次以內者免收轉換費，超過十二次的部分，本公司每次收取新臺幣伍佰元之等值外幣。";
+  const t2 = "在十二次以內者免收，超過的部分另計。本公司另有規定，每次收取伍佰元。";
+  const t3 = "在十二次以內者免收，（二）轉入時，每次收取伍佰元。";
+  const t4 = "請詳「投資標的批註條款（十）」、「投資標的批註條款（二十二）」及其他。";
+  check("CP49 同一句畫了「十二」「伍佰」兩段：中間「超過十二次的部分」也畫；中間有句號、下一個項次「（二）」就不接；「條款（二十二）」不算項次",
+    got(t1, "十二", "伍佰") === t1.replace(/[，。]/g, "")
+    && got(t2, "十二", "伍佰") === "在十二次以內者免收每次收取伍佰元"
+    && got(t3, "十二", "伍佰") === "在十二次以內者免收每次收取伍佰元"
+    && got(t4, "（十）", "（二十二）") === "請詳「投資標的批註條款（十）」「投資標的批註條款（二十二）」及其他",
+    [got(t1, "十二", "伍佰"), got(t2, "十二", "伍佰"), got(t3, "十二", "伍佰"), got(t4, "（十）", "（二十二）")].join(" | "));
+}
+
 // ---------- CP41–CP43 原版＋草案比較表（F127，js/position-drafts.js 的 addColumns） ----------
 {
   await import("../js/position-cost.js"); await import("../js/position-rules.js"); await import("../js/position-core.js"); await import("../js/position-drafts.js");

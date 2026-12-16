@@ -2,7 +2,7 @@
  *   words(quote, value) → [[起, 訖)…]：AI 讀條款、工作台、知識庫的引用沒有事先算好的位置，在引用裡找跟 value 一樣的數字（含中文數字），沒有數字就找一樣的詞；都沒有時畫第一小句。位置是去掉空白後的第幾個字
  *   edges(str) → 一串字裡每個字的 [左緣, 右緣]（0–1），照全形、半形字寬比例切
  *   tidy(rects, ratio) → 同一行重疊或相連的接成一筆、高低對齊，由上往下、由左往右排；ratio 是頁高÷頁寬
- *   spread(items, rects, W, H) → 在一句話裡的螢光筆換成整句（前一個標點到下一個標點）；在表格裡的只畫那個數字（F123）。items 是那一頁的字與位置
+ *   spread(items, rects, W, H) → 在一句話裡的螢光筆換成整句（前一個標點到下一個標點；同一句畫了兩段，中間的小句也接起來）；在表格裡的只畫那個數字（F123）。items 是那一頁的字與位置
  *   timing(widths) → 每一筆的 [開始, 長度]（毫秒），一筆接一筆，全部畫完不到 1 秒
  * 比較表一般格子的位置由 tools/marks.mjs 事先算好，不經過 words。 */
 (function () {
@@ -66,6 +66,10 @@
   const STOP = /[，。；：！？、,;:!?]/;
   const stopAt = (cs, k) => STOP.test(cs[k].c) && !(/[,:]/.test(cs[k].c) && /\d/.test((cs[k - 1] || {}).c || "") && /\d/.test((cs[k + 1] || {}).c || ""));
   const REACH = 120;   // 往前、往後最多找幾個字的標點；找不到就停在那一行的頭尾
+  const END = /[。；;！？!?]/;   // 一句話的結尾：兩段螢光筆中間有這些、或有下一個項次就不接
+  const ITEM = /(?:^|[\n，。,；;：:」）)])(?:[(（](?:[一二三四五六七八九十]{1,3}|\d{1,2})[)）]|[一二三四五六七八九十]{1,3}、|\d{1,2}\.(?!\d))/;   // 項次「(二)」「二、」「2.」：在行首或標點、括號後面才算（「條款(二十二)」不算）
+  /** cs[k] 跟前一個字在不同段、前一段沒排滿到右邊（標題、段落最後一行）：不接 */
+  const wallAt = (cs, k) => { const p = cs[k - 1], q = cs[k]; return !!p && p.g !== q.g && p.g.x1 < cs.right - 2 * p.g.h; };
   /** 頁面上的字 → 一行一行、一行裡照空隙切成一段一段（表格的欄、雙欄排版的左右兩欄分開）。items：[{ s, x0, y0, x1, y1 }]（頁面座標，左上是原點） */
   function segmentsOf(items) {
     const its = items.filter((x) => x.s && x.s.trim() && x.x1 > x.x0 && x.y1 > x.y0).map((x) => ({ ...x, h: x.y1 - x.y0 })).sort((a, b) => a.y0 + a.y1 - b.y0 - b.y1), lines = [];
@@ -98,7 +102,7 @@
   /** 螢光筆的方框 → 在一句話裡的換成整句（前一個標點到下一個標點，標點不畫）；在表格裡的（那一欄每一格都很短、沒有句號逗號）照舊只畫那個數字。
    * rects 是 0–1 比例 [x0, y0, x1, y1]；W、H 是頁寬、頁高（跟 items 同一套座標）。對不到字的方框照舊。 */
   function spread(items, rects, W, H) {
-    const segs = segmentsOf(items), keep = [], picks = new Map();
+    const segs = segmentsOf(items), keep = [], picks = new Map(), spans = new Map();
     for (const r of rects) {
       const [rx0, ry0, rx1, ry1] = [r[0] * W, r[1] * H, r[2] * W, r[3] * H], hit = [];
       segs.forEach((g, gi) => g.cs.forEach((c, k) => { const cx = (c.x0 + c.x1) / 2, cy = (c.y0 + c.y1) / 2; if (cx >= rx0 && cx <= rx1 && cy >= ry0 && cy <= ry1) hit.push([gi, k]); }));
@@ -109,12 +113,24 @@
       let a = Math.min(...idx), b = Math.max(...idx);
       if (stopAt(cs, a) && a === b) { keep.push(r.slice(0, 4)); continue; }
       // 換行只接「排滿到右邊」的行（段落中間換行）；標題、段落最後一行沒排滿，不往下一行接
-      const right = Math.max(...blk.map((x) => x.x1)), full = (x) => x.x1 >= right - 2 * x.h, wall = (p, q) => p.g !== q.g && !full(p.g);
+      const right = Math.max(...blk.map((x) => x.x1)); cs.right = right; const full = (x) => x.x1 >= right - 2 * x.h, wall = (p, q) => p.g !== q.g && !full(p.g);
       let i = a; while (i > 0 && a - i < REACH && !stopAt(cs, i - 1) && !wall(cs[i - 1], cs[i])) i--; if (a - i >= REACH) i = cs.findIndex((c) => c.g === cs[a].g);
       let j = b; while (j < cs.length - 1 && j - b < REACH && !stopAt(cs, j + 1) && !wall(cs[j], cs[j + 1])) j++; if (j - b >= REACH) j = cs.length - 1 - [...cs].reverse().findIndex((c) => c.g === cs[b].g);
       const head = cs.slice(i, i + 5).map((c) => c.c).join("").match(/^(?:[(（]\d{1,2}[)）]|\d{1,2}\.(?!\d))/);   // 開頭的項次「(1)」「1.」不畫
       if (head && i + head[0].length <= a) i += head[0].length;
-      for (let k = i; k <= j; k++) { const c = cs[k]; if (stopAt(cs, k)) continue; const p = picks.get(c.g) || picks.set(c.g, new Set()).get(c.g); p.add(c); }
+      (spans.get(blk[0]) || spans.set(blk[0], []).get(blk[0])).push({ cs, i, j });
+    }
+    // 同一句（中間沒有句號、分號）畫了兩段以上：中間的小句也接起來（「十二次以內者免收…，超過十二次的部分，本公司…伍佰元」整句都畫）
+    const gapStop = (cs, a, b) => { const g = cs.slice(a, b); return g.some((c, k) => END.test(c.c) || wallAt(cs, a + k)) || ITEM.test(g.map((c, k) => (k && c.g !== g[k - 1].g ? "\n" : "") + c.c).join("")); };
+    const pick = (cs, i, j) => { for (let k = i; k <= j; k++) { const c = cs[k]; if (stopAt(cs, k)) continue; const p = picks.get(c.g) || picks.set(c.g, new Set()).get(c.g); p.add(c); } };
+    for (const list of spans.values()) {
+      const cs = list[0].cs, at = list.map((x) => ({ i: cs.indexOf(x.cs[x.i]), j: cs.indexOf(x.cs[x.j]), x })), ok = at.filter((x) => x.i >= 0 && x.j >= 0).sort((p, q) => p.i - q.i);
+      at.filter((x) => !ok.includes(x)).forEach(({ x }) => pick(x.cs, x.i, x.j));
+      for (let n = 0; n < ok.length; n++) {
+        let { i, j } = ok[n];
+        while (n + 1 < ok.length && (ok[n + 1].i <= j + 1 || (ok[n + 1].i - j < REACH && !gapStop(cs, j + 1, ok[n + 1].i)))) j = Math.max(j, ok[++n].j);
+        pick(cs, i, j);
+      }
     }
     const out = keep.slice();
     for (const [g, set] of picks) {   // 一段裡挑到的字：連在一起的畫成一筆

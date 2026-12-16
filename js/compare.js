@@ -2,7 +2,7 @@
  * 數字由 js/compare-core.js 產生（F58），這裡只畫畫面。
  *   網址：#compare?ids=P1,P2&wb=<工作台編號>&tab=ins|funds|dev&diff=1（wb：這張表是用哪一次工作台的條件做的，js/workbench.js 的 R.workbenchSaved；
  *         舊連結的 rule=、cat= 不再使用，會被忽略）
- *   欄頭商品名稱：滑鼠移上去（或鍵盤聚焦）出現「開啟條款原文」「尋找相似商品」（F72，js/workbench.js）
+ *   欄頭商品名稱：滑鼠移上去（或鍵盤聚焦）出現「開啟條款原文」「尋找相似商品」（F72，js/workbench.js）；規格定位算得了的商品多一個「查看規格定位」（F131，R.positionStart）
  *   列照險種動態出現（F76，js/compare-core.js）：共通層＋專屬層，混險種時是共通層＋資金效率與風險；有 subs 的列可以展開（逐年、說明書範例的情境與年度）
  *   頁名「規格定位」（使用者 2026-12-15）；分頁：競品比較（比較表）、投資標的（模擬資料，停用 F113：SHOW_FUNDS 關掉，tab=funds 回到比較表）、商品開發（js/position.js 的規格定位，R.positionView）
  *   投資型比較表最下面的「投資標的」組（F111），「建立此產品投資標的比較表」開標的比較視窗（F112，openFunds，#cxFx）
@@ -178,6 +178,7 @@
     proj: `<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 3h12v8H2zM8 11v3M5 14h6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>`,
     down: `<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2v8M4.5 6.5 8 10l3.5-3.5M3 13h10" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
     info: `<svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><circle cx="9" cy="9" r="7" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M9 8v5M9 5.2v.1" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>`,
+    pos: `<svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="5.2" fill="none" stroke="currentColor" stroke-width="1.5"/><circle cx="8" cy="8" r="1.6" fill="currentColor"/><path d="M8 1v2.2M8 12.8V15M1 8h2.2M12.8 8H15" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>`,
     find: `<svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="m10.5 10.5 3.5 3.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>`,
     x: `<svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 3l6 6M9 3l-6 6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>`,
     plus: `<svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M7 2v10M2 7h10" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>`,
@@ -261,17 +262,20 @@
   });
 
   // ================= 比較表 =================
+  let posIds = null;   // 規格定位的市場裡有的商品 id（js/position.js 的 cat 同一份來源）；讀不到就不顯示「查看規格定位」
   async function loadTable(v) {
     const wrap = v.querySelector("#cxWrap");
     st.loading = true;
     try {
       const w = st.wb && R.workbenchSaved ? R.workbenchSaved(st.wb) : null, rule = w ? { id: "wb", name: "相似條件", text: w.text } : null;   // 別人的連結或清掉瀏覽器資料時沒有紀錄：照樣開表，只是沒有 AI 讀條款那一組
       const extra = w && w.rows && w.rows.length ? { rows: w.rows } : null;
+      const pm = st.tab === "ins" && !posIds ? API.positionMarket().then((m) => { posIds = new Set(m.data.series.flatMap((s) => s.record_ids)); }, () => {}) : null;   // 規格定位算得了的商品（欄頭「查看規格定位」），跟比較表一起讀
       const r = st.tab === "funds"
         ? await API.fundsTable(st.ids, { rule, roundingMode: st.roundingMode })
         : st.ids.some(isDraftId) ? await API.compareDraftTable(st.ids, Object.fromEntries(draftLib().drafts.map((d) => [d.id, d])), { rule, extra, roundingMode: st.roundingMode })
         : await API.compareTable(st.ids, { rule, extra, roundingMode: st.roundingMode });
       st.table = r.data;
+      if (pm) await pm;
       if (!v.isConnected) return;
       drawTable(v);
       if (st.tab === "ins") {
@@ -328,7 +332,7 @@
         : `<button type="button" class="cx-hb" disabled>${ICON.doc}${t("尚未收錄條款原文")}</button>`;
     };
     const acts = (p) => `<div class="cx-hact">${T.kind === "funds" ? "" : clauseBtn(p)}
-        <button type="button" class="cx-hb" data-similar="${esc(p.id)}">${ICON.find}${t(T.kind === "funds" ? "尋找相似標的" : "尋找相似商品")}</button></div>`;
+        <button type="button" class="cx-hb" data-similar="${esc(p.id)}">${ICON.find}${t(T.kind === "funds" ? "尋找相似標的" : "尋找相似商品")}</button>${T.kind !== "funds" && posIds && posIds.has(p.id) ? `<button type="button" class="cx-hb" data-posopen="${esc(p.id)}">${ICON.pos}${t("查看規格定位")}</button>` : ""}</div>`;
     // 草案欄（F127）：欄頭寫草案名稱與原版；沒有條款原文，改成「在規格定位開啟」
     const dhead = (p) => `<th scope="col" class="cx-h ${cls(p)}"><span class="cx-co" data-i18n-skip>${esc(p.lost ? t("草案") : PD().isDefault(p) ? t("草案{x}", { x: p.letter }) : p.name)}</span><span class="cx-name" tabindex="0">${t("原版")}：<span data-i18n-skip>${esc(p.base_name)}</span></span>${p.lost ? "" : `<div class="cx-hact"><button type="button" class="cx-hb" data-dopen="${esc(p.id)}">${ICON.doc}${t("在規格定位開啟")}</button></div>`}</th>`;
     const head = `<tr><th class="cx-corner" scope="col">${tableKind ? fmtTag(tableKind) : ""}</th>${ps.map((p) => p.is_draft ? dhead(p) : `<th scope="col" class="cx-h ${cls(p)}">
@@ -377,6 +381,7 @@
       const rest = now.getBoundingClientRect().top - wasY; if (Math.abs(rest) > 1) window.scrollBy(0, rest);   // 表格捲到底了就讓頁面補
       now.focus({ preventScroll: true });
     }
+    wrap.querySelectorAll("[data-posopen]").forEach((b) => (b.onclick = () => { if (!R.positionStart) return; R.positionStart(b.dataset.posopen); go({ tab: "dev" }); }));   // 查看規格定位：用這張當起點
     wrap.querySelectorAll("[data-similar]").forEach((b) => (b.onclick = () => R.openWorkbench({ kind: T.kind, base: b.dataset.similar })));
     wrap.querySelectorAll("[data-dopen]").forEach((b) => (b.onclick = () => { const p = ps.find((x) => x.id === b.dataset.dopen); if (!p || !R.positionOpen) return; R.positionOpen(p.id.slice(PD().DRAFT_ID.length)); go({ tab: "dev", ids: [p.draft_of] }); }));
     wrap.querySelectorAll("[data-clause]").forEach((b) => (b.onclick = () => { const p = ps.find((x) => x.id === b.dataset.clause), d = p.docs || {}; openPdf({ pid: p.id, doc: "clause", page: 1, url: d.registry || d.clause, name: `${t("條款")}｜${p.name}` }); }));

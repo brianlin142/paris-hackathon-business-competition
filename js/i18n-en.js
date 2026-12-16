@@ -1578,7 +1578,7 @@ Object.assign(window.I18N_EN, {
   "{n} 格": "{n} fields", "改名": "Rename", "匯入": "Import", "建立比較表（{n}）": "Build comparison ({n})", "已刪除{x}": "Deleted {x}",
   "檔案格式不符": "The file format does not match", "已匯入 {n} 份草稿": "Imported {n} drafts", "無法儲存：瀏覽器的儲存空間已滿或已停用": "Unable to save: browser storage is full or disabled",
   "原版已不收錄": "Original no longer listed", "原版已不收錄，無法開啟此草案": "The original is no longer listed; this draft cannot be opened", "原版": "Original",
-  "在規格定位開啟": "Open in Specs", "沿用原版": "Same as original", "我的草案": "My drafts", "未填": "Not filled", "草案自填": "Entered in draft",
+  "在規格定位開啟": "Open in Specs", "查看規格定位": "View in Specs", "沿用原版": "Same as original", "我的草案": "My drafts", "未填": "Not filled", "草案自填": "Entered in draft",
   "此草案未儲存於本機，請匯入草稿檔": "This draft is not saved on this device. Please import the draft file.", "標準化每年費用率（持有 1／3／5／10 年）": "Standardized annual cost (held 1/3/5/10 years)",
   "依條款費用表試算": "Calculated from the policy fee tables", "（草案）": " (draft)",
 });

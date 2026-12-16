@@ -345,7 +345,9 @@
   R.positionEdit = (p, meta) => edit(p, meta);
   R.positionAI = () => S.ai;
   R.positionRules = () => (res ? res.after.rules : null);   // 側欄的規則清單（G-lite）用目前畫面的檢核結果
-  R.positionOpen = (id) => { pending = id; };   // 比較表草案欄的「在規格定位開啟」（F127）：下次畫商品開發分頁時載入這份草案
+  R.positionOpen = (id) => { pending = id; };
+  let startAt = null;
+  R.positionStart = (id) => { startAt = id; };   // 比較表欄頭的「查看規格定位」（F131）：下次畫商品開發分頁時用這張商品當起點   // 比較表草案欄的「在規格定位開啟」（F127）：下次畫商品開發分頁時載入這份草案
   R.positionDrafts = () => lib();   // 比較表讀這台瀏覽器存的草案（F127）
   R.positionView = async (el, ids, go) => {
     openCompare = go; el.innerHTML = window.UI.loadingHTML();
@@ -353,6 +355,7 @@
     try {
       if (!cat) { const [m, c] = await Promise.all([API.positionMarket(), API.compareCatalog()]), ty = new Map(m.data.series.flatMap((s) => s.record_ids.map((id) => [id, s.product_type]))); cat = c.data.products.filter((p) => ty.has(p.id)).map((p) => Object.assign({}, p, { ptype: ty.get(p.id) })); }
       if (pending) { const id = pending; pending = null; if (lib().drafts.some((d) => d.id === id)) return await openDraft(id); }
+      if (startAt) { const p = cat.find((x) => x.id === startAt); startAt = null; if (p) return await start(p.ptype, p.id); }
       if (S.base) return await run();
       const inCmp = ids.map((id) => cat.find((p) => p.id === id)).filter(Boolean), first = cat.find((p) => p.ptype === "VA" && p.is_self), b = inCmp.find((p) => p.is_self) || inCmp[0];   // 起點：比較中的法巴商品；是比較表自己帶出來的預設（第一張變額年金）時，改用算得出費用的
       await (b && b !== first ? start(b.ptype, b.id) : start("VA"));

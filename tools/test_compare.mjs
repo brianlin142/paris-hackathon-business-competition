@@ -1140,5 +1140,13 @@ else {
     && /API\.compareDraftTable\(/.test(cjs) && html.indexOf("js/position-drafts.js") > html.indexOf("js/position-core.js") && /o\.fill\) x\.fill = fill\(o\.fill\)/.test(core));
 }
 
+// ---------- CP44 欄頭「查看規格定位」（F131）----------
+{
+  const cjs = readFileSync(resolve(ROOT, "js/compare.js"), "utf8"), pjs = readFileSync(resolve(ROOT, "js/position.js"), "utf8");
+  check("CP44 欄頭「查看規格定位」：只給規格定位的市場裡有的商品（API.positionMarket 的 record_ids）；點了用這張當起點（R.positionStart）、切到商品開發分頁",
+    /posIds && posIds\.has\(p\.id\)/.test(cjs) && /t\("查看規格定位"\)/.test(cjs) && /record_ids/.test(cjs) && /R\.positionStart\(b\.dataset\.posopen\); go\(\{ tab: "dev" \}\)/.test(cjs)
+    && /R\.positionStart = \(id\) =>/.test(pjs) && /if \(startAt\) \{[^\n]*start\(p\.ptype, p\.id\)/.test(pjs));
+}
+
 console.log(`\n${pass} 通過，${bad} 失敗`);
 process.exit(bad ? 1 : 0);

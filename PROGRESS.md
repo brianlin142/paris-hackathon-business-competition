@@ -5,7 +5,7 @@
 ## 現在
 
 - **現在在做什麼**：2026-12-16 做完規格定位草案存檔與原版＋草案比較表（F125–F130，`docs/plan-規格定位草案比較表.md`）；色碼、欄數與步數上限、既有口語文字的清單等 Chris 決定（README 第 8 節）。2026-12-15 起做「商品開發」分頁的 AI agent（F95–F108），計畫在 `docs/plan-商品開發AI-agent.md`，2026-12-22 第一階段凍結。2026-12-15 另做完投資標的比較（F110–F113；同一天補齊其他四家、貨幣帳戶的列、區塊可以收合，F120；`docs/plan-投資標的比較.md`）。之前：2026-12-12 完成比較表依險種動態出列與只填文件值（F76），並完成台灣 17 家壽險公司小數位數與取位規則實地查核與全站套用（`js/decimal-rules.js`、`#compare` 雙模式切換與 17 家規則對照表、商品／市場／首頁／AI 助理／製圖助手一致化）。之前：2026-12-11 依 Chris 的比較表規格（`docs/changes/spec-比較表功能.md`）改版比較表、加小助手（F58–F67）**已完成**，計畫與步驟在 `docs/plan-比較表.md`；9 個待確認用工程預設，等 Chris 與精算確認（README 第 8 節）。之前的 ballast-server 部署（F52–F57）本機部分已完成，伺服器上部署待 Brian。
-- **ballast-server**：2026-12-02 網站多部署一份到 ballast-server（F52–F57）：**已上線** `https://ballast-server.tail28c525.ts.net:9443`（版本跟 Vercel 相同）；等 Brian 在瀏覽器做要登入的驗收。隊友網址 `https://radar.brianbrooks.dev`（第二版）2026-12-02 上線，Access 檢查通過；手機實測等 Brian。
+- **ballast-server**：2026-12-16 更新到本機同步後的最新 main（見紀錄）。2026-12-02 網站多部署一份到 ballast-server（F52–F57）：**已上線** `https://ballast-server.tail28c525.ts.net:9443`（版本跟 Vercel 相同）；等 Brian 在瀏覽器做要登入的驗收。隊友網址 `https://radar.brianbrooks.dev`（第二版）2026-12-02 上線，Access 檢查通過；手機實測等 Brian。
 - **已經完成的大項**：聊天與檔案存伺服器（F28–F32）；正式網站改回 Brian 的 Vercel（F33–F35，2026-11-28 切換完成，聊天同步正常）；秘密設定檔、模型出口、知識庫、agent、Agent 模式介面、三個 skill（F36–F48、F51；知識庫 2026-11-28 用真資料建好）。
 - **下一步**：
   1. Brian 在瀏覽器驗收伺服器網址（登入、聊天兩邊互通、檔案互傳、Agent 模式）；建議重設 Upstash 的 Redis 密碼（`KV_URL` 曾傳進對話）。
@@ -23,7 +23,9 @@
 - `npm install` 完成；`kb/requirements.txt` 沒變，`kb/.venv/` 不動。
 - npm test：全部通過（含 `check_architecture.py`、kb 的 25 個 unittest）；因本機資料缺少而失敗的：無。
 - .env 未填的新名稱（`check_env.mjs` 列為「缺少」）：`NVIDIA_API_KEY`、`NVIDIA_MODEL`、`NVIDIA_MODEL_QUICK`、`OLLAMA_THINK`、`DEV_AGENT_ENABLED`、`DEV_AGENT_PROVIDERS`、`DEV_AGENT_DEMO_DATA`、`GROQ_ZDR`、`GEMINI_PAID`，由 Brian 決定要不要加。
-- 推上去後 check_deploy、ballast-server：見下一筆 commit 補上的結果。
+- push：一次成功（`f8973d2..732d390`，沒有被拒）。推上去後 check_deploy：正式網址版本 `732d390`＝本機 HEAD；隊友網址 Access 保護正常；Aaron 的備份網址沒有 version 欄位（舊程式，跟這次無關，照舊）。
+- ballast-server：已更新到 `732d390`（`ssh brianlin142@ballast-server.local` 在 `~/product-intel-radar` 跑 `scripts/server_update.sh`，healthy、版本 `732d390`）；這台電腦當時沒連 Tailscale，`check_deploy.mjs` 的 Tailscale 網址顯示「連不到」，版本以更新腳本在伺服器上讀到的為準。這筆紀錄的 commit 推上去後再跑一次更新腳本，兩邊維持同一個 commit（R19）。
+- 本機 `node dev-server.js`：首頁、`js/compare.js`、`js/assistant.js`、`/api/ai` 都回 200（只用 curl 確認，沒有開瀏覽器點比較表與小助手）。
 - 備份分支 backup/20261216-before-sync 保留，等 Brian 確認後刪。
 - 整合時的判斷：(1) 變更文件說不開 worktree、直接在本機 `main` 做，跟派工指示（開 worktree 分支）不同，照變更文件（這次要同步的就是本機 `main`）；(2) 變更文件要求 `git stash push -u` 全部未追蹤檔，但變更文件本身也是未追蹤檔，所以只 stash `assets/.DS_Store`，變更文件留著整合後搬走。
 

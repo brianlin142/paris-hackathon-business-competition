@@ -1,0 +1,1131 @@
+/* js/compare-core.js — 比較表共用核心（F58）：網頁（經 js/api.js）、agent 工具（agent/tools/compare.js）、匯出都呼叫這裡，三邊的數字才會一樣。
+ * 不用打包工具：瀏覽器用 <script> 載入成 window.CompareCore；Node 用 `import "../js/compare-core.js"` 後讀 globalThis.CompareCore（檔案沒有 import／export）。
+ * 輸入是 real-data.js 的原始商品（REAL_DATA.products）；比較表的數字由程式產生，AI 不寫數字。
+ *
+ * 每一格是「格子」：{ value 原始值（不先四捨五入）, display 依取位規則的文字, unit, rounding:{method,digits}, source:{kind,kind_label,label,url,page,as_of}, missing }
+ *   missing:true → value 是 null、display「條款未載明」（不是 0）。
+ *   來源六類：gov 政府、assoc 公會、clause 公司條款／官網、ai AI 讀條款（F72，引用的原文由程式查證過）、assumption 假設、mock 模擬（R20：模擬與假設在畫面與匯出都要標示）。
+ * 分層（F76，spec-比較表功能_20261212完整版.md）：同一個險種一起比 → 共通層＋那個險種的專屬層；不同險種混在一起 → 共通層＋資金效率與風險。
+ *   投資型的列另看 applies_to（va 變額年金／life 變額壽險與變額萬能／all）；整列都不適用就不出現，部分不適用的格子顯示「不適用」（na:true）。
+ * 資料原則：數值只用條款、商品說明書、官網公告印出來的值（opts.docs.fields ＝ data/compare-fields.json，tools/extract_fields.mjs 產生，每個值有文件與頁碼）；
+ *   文件沒載明、兩份文件矛盾、或還沒有文件 → missing「條款未載明」，不模擬、不推估；文件明寫不收或不提供才是「無」；完整文件裡沒有這一項給付或選擇權是「未提供」；格子的 basis 記依據（explicit、absent_in_full_clause）。
+ * 跳到 PDF（F68，spec 29a、29b）：opts.docs = { clauses, prospectus, fields }；格子的 source 多帶 doc（"clause"／"prospectus"）、page，
+ *   url 有頁碼時結尾是 #page=N；解約費用相關的格子另帶 excerpt（條款附表原文段落）。
+ *   有 hl 時是那個數字或關鍵詞在 PDF 上的位置 [{ page, rects:[[x0,y0,x1,y1] 0–1 比例] }]，逐年小格的在 sub（小格編號 → 同樣格式；F69、F80，網頁內 PDF 檢視器的螢光筆用）。
+ */
+(function (root) {
+  "use strict";
+  const MAX = 10, MIN = 2, YEARS = 10;
+  const MISSING_TEXT = "條款未載明";
+
+  const KINDS = { gov: "政府", assoc: "公會", clause: "公司文件", assumption: "假設", mock: "模擬", ai: "AI 讀條款" };
+  const WEAK = { gov: 0, assoc: 0, clause: 0, ai: 1, assumption: 1, mock: 2 };   // 來源清單的排列順序
+
+  const COMPANIES = {
+    cardif: ["法巴人壽", ["法巴", "法國巴黎", "巴黎人壽", "我們", "自家", "本公司"]], cathay: ["國泰人壽", ["國泰"]], fubon: ["富邦人壽", ["富邦"]],
+    kgi: ["凱基人壽", ["凱基"]], taiwanlife: ["台灣人壽", ["台灣人壽", "台壽"]], nanshan: ["南山人壽", ["南山"]], aia: ["友邦人壽", ["友邦", "AIA"]],
+    chubb: ["安達人壽", ["安達"]], farglory: ["遠雄人壽", ["遠雄"]], firstlife: ["第一金人壽", ["第一金"]], skl: ["新光人壽", ["新光"]],
+    tcblife: ["合作金庫人壽", ["合庫", "合作金庫"]], transglobe: ["全球人壽", ["全球人壽"]], allianz: ["安聯人壽", ["安聯"]], pru: ["保誠人壽", ["保誠"]],
+    taishin: ["台新人壽", ["台新"]], yuanta: ["元大人壽", ["元大"]],
+  };
+  const LINES = { inv: "投資型", par: "分紅", mort: "房貸壽險", usd: "美元利變／年金" };
+  const LINE_ALIASES = { inv: ["投資型", "變額", "投資連結"], par: ["分紅"], mort: ["房貸"], usd: ["美元利變", "利變", "年金"] };
+  const coName = (id) => (COMPANIES[id] || [id])[0];
+  const isSelf = (p) => p && (p.co === "cardif");
+
+  // ---------- 取位（統一由 js/decimal-rules.js 依公司 × 指標決定；支援 company / unified 模式） ----------
+  const DR = () => root.DecimalRules;
+  const METHOD_ZH = { half_up: "四捨五入", floor: "無條件捨去", ceil: "無條件進位", int: "整數" };
+  const ROUNDING = DR() ? DR().METRIC_DEFAULTS : {
+    declared_rate: { TWD: { digits: 2, minDigits: 2, method: "half_up" }, FX: { digits: 2, minDigits: 2, method: "half_up" } },
+    predetermined_rate: { TWD: { digits: 2, minDigits: 2, method: "half_up" }, FX: { digits: 2, minDigits: 2, method: "half_up" } },
+    front_fee: { TWD: { digits: 2, minDigits: 0, method: "half_up" }, FX: { digits: 2, minDigits: 0, method: "half_up" } },
+    surrender_rate: { TWD: { digits: 2, minDigits: 0, method: "half_up" }, FX: { digits: 2, minDigits: 0, method: "half_up" } },
+    back_fee: { TWD: { digits: 4, minDigits: 0, method: "half_up" }, FX: { digits: 4, minDigits: 0, method: "half_up" } },
+    commission_rate: { TWD: { digits: 2, minDigits: 0, method: "half_up" }, FX: { digits: 2, minDigits: 0, method: "half_up" } },
+    fund_rate: { TWD: { digits: 2, minDigits: 2, method: "half_up" }, FX: { digits: 2, minDigits: 2, method: "half_up" } },
+    amount: { TWD: { digits: 0, minDigits: 0, method: "half_up" }, FX: { digits: 2, minDigits: 2, method: "half_up" } },
+    years: { TWD: { digits: 0, minDigits: 0, method: "half_up" }, FX: { digits: 0, minDigits: 0, method: "half_up" } },
+  };
+  const curClass = (cur) => (DR() ? DR().curClass(cur) : (!cur || cur === "—" || cur === "TWD" ? "TWD" : "FX"));
+  const ruleText = (r, lang = "zh") => {
+    if (!r) return "";
+    if (DR()) return DR().ruleText(r, lang);
+    return r.method === "整數" || r.method === "int" ? "取整數" : `${METHOD_ZH[r.method] || r.method}至${r.digits ? `小數第 ${r.digits} 位` : "整數"}`;
+  };
+  // 十進位取位（避開 1.005 這類浮點誤差；相容舊呼叫 round(v, { method, digits })）
+  const shift = (x, e) => { const [m, k = "0"] = String(x).split("e"); return Number(m + "e" + (Number(k) + e)); };
+  const round = (v, r) => {
+    if (DR()) return DR().roundNum(v, r && r.digits, r && r.method);
+    const d = (r && r.digits) || 0, sg = v < 0 ? -1 : 1, m = r && r.method;
+    const f = m === "無條件捨去" || m === "floor" ? Math.floor : m === "無條件進位" || m === "ceil" ? Math.ceil : Math.round;
+    const out = sg * shift(f(shift(Math.abs(v), d)), -d);
+    return out === 0 ? 0 : out;
+  };
+  const group3 = (s) => s.replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+  function resolveRule(metric, ctx) {
+    const dr = DR();
+    const cc = typeof ctx === "string" ? ctx : (ctx && ctx.cc) || "TWD";
+    const company = ctx && typeof ctx === "object" ? ctx.co || null : null;
+    const mode = ctx && typeof ctx === "object" && ctx.roundingMode === "unified" ? "unified" : "company";
+    if (dr) return dr.resolveRule(metric, { company, curClass: cc, mode });
+    const d = metric === "years" || (metric === "amount" && cc === "TWD") ? 0 : metric === "back_fee" ? 4 : 2;
+    const minD = metric === "declared_rate" || metric === "predetermined_rate" || metric === "fund_rate" || (metric === "amount" && cc === "FX") ? d : 0;
+    const method = metric === "years" ? "int" : "half_up";
+    return {
+      metric, company, curClass: cc, mode, digits: d, minDigits: minD, nonZeroMinDigits: null, method,
+      isCompanyOverride: false, companyNameZh: company ? coName(company) : null, companyNameEn: null,
+      scopeZh: metric, scopeEn: metric, textZh: d ? `四捨五入至小數第 ${d} 位` : "取整數", textEn: d ? `Round half-up to ${d} decimals` : "Integer",
+      sourceZh: "", sourceEn: "",
+    };
+  }
+  function roundingOf(rule) {
+    return {
+      method: rule.metric === "years" || rule.method === "int" ? "整數" : (METHOD_ZH[rule.method] || "四捨五入"),
+      digits: rule.digits,
+      minDigits: rule.minDigits,
+      nonZeroMinDigits: rule.nonZeroMinDigits,
+      scope: rule.scopeZh,
+      scopeEn: rule.scopeEn,
+      text: rule.textZh,
+      textEn: rule.textEn,
+    };
+  }
+
+  // ---------- 格子 ----------
+  const source = (kind, label, o = {}) => ({ kind, kind_label: KINDS[kind], label, url: o.url || null, page: o.page == null ? null : o.page, as_of: o.as_of || null, doc: o.doc || null });
+  const pageUrl = (url, page) => (url ? (page ? `${String(url).replace(/#.*$/, "")}#page=${page}` : url) : null);
+  const SEE_TEXT = "見條款";   // 條款有寫、但條件太複雜讀不成一個數字（F70）：不猜，請看原文
+  const missingCell = (unit, src, text) => ({ value: null, display: text || MISSING_TEXT, unit: unit || null, rounding: null, rule: null, source: src, missing: true });
+  function numCell(value, metric, ctx, unit, src) {
+    if (value == null || isNaN(value)) return missingCell(unit, src);
+    const rule = resolveRule(metric, ctx);
+    let display;
+    if (DR()) {
+      display = DR().formatNumber(value, rule, { unit }).display;
+    } else {
+      let [i, f = ""] = round(value, rule).toFixed(rule.digits).split(".");
+      while (f.length > rule.minDigits && f.endsWith("0")) f = f.slice(0, -1);
+      const n = group3(i) + (f ? "." + f : "");
+      display = unit === "%" ? n + "%" : unit === "年" ? n + " 年" : unit === "TWD" ? n + " 元" : unit ? `${unit} ${n}` : n;
+    }
+    return { value, display, unit, rounding: roundingOf(rule), rule, source: src, missing: false };
+  }
+  const blank = (v) => v == null || v === "" || v === "—";
+  const textCell = (value, src) => (blank(value) ? missingCell(null, src) : { value: String(value), display: String(value), unit: null, rounding: null, rule: null, source: src, missing: false });
+
+  // ---------- 險種分層（F76）：共通層＋專屬層 ----------
+  // layer 列舉：同一層的商品一起比 → 共通層＋那一層的專屬列；不同層混在一起 → 共通層＋資金效率與風險
+  const LAYERS = { common: "共通", inv: "投資型", savings: "利變壽險", par: "分紅壽險", annuity: "利變年金", mortgage: "房貸壽險", health: "醫療／健康", efficiency: "資金效率與風險" };
+  const nameOf = (p) => String(p.name || "");
+  /** 商品屬於哪一層：依序判斷，先符合的先用 */
+  function layerOf(p) {
+    const n = nameOf(p), sub = String(p.sub || "");
+    if (p.line === "inv" || /變額|投資型/.test(n)) return "inv";
+    if (p.line === "par" || /分紅/.test(n.replace(/不分紅/g, ""))) return "par";
+    if (/年金/.test(n)) return "annuity";
+    if (p.line === "mort" || /房貸/.test(sub) || /房貸/.test(n)) return "mortgage";
+    if (p.line === "health" || /醫療|健康|癌症|重大傷病|實支實付/.test(sub)) return "health";
+    return "savings";
+  }
+  const isVA = (p) => layerOf(p) === "inv" && /年金/.test(String(p.sub || "") + nameOf(p));
+  const invKind = (p) => (layerOf(p) !== "inv" ? null : isVA(p) ? "va" : "life");                                        // 投資型的 applies_to：va 變額年金、life 變額壽險與變額萬能壽險
+  const savKind = (p) => (/還本/.test(nameOf(p)) ? "還本" : /增額/.test(nameOf(p)) ? "增額" : "終身");
+  function productType(p) {
+    const l = layerOf(p);
+    if (l === "inv") return blank(p.sub) ? null : p.sub;
+    if (l === "par") return /還本/.test(nameOf(p)) ? "分紅還本" : "分紅壽險";
+    if (l === "annuity") return "利變年金";
+    if (l === "mortgage") return "房貸壽險";
+    if (l === "health") return blank(p.sub) ? "醫療／健康" : p.sub;
+    return (/利率變動|利變/.test(nameOf(p) + (LINES[p.line] || "")) ? "利變" : "傳統") + savKind(p);
+  }
+  /** 投資型的保費結構：fixed 不可追加、single_topup 躉繳＋可追加、flexible 彈性或分期。只看文件抓到的值，不看商品名稱；文件沒有就是 null */
+  function premiumStructure(p, f) {
+    if (layerOf(p) !== "inv" || !f) return null;
+    const t = f.topup && f.topup.display, pay = f.pay_term && f.pay_term.display;
+    if (t === "不可") return "fixed";
+    if (/^躉繳/.test(pay || "")) return t || /超額|不定期/.test(pay) ? "single_topup" : null;
+    return pay ? "flexible" : null;
+  }
+  // 停用的列：key 保留不改名，但不再出列（CLAUDE.md 規則 4）
+  const RETIRED = { pay: "pay_term", back_fee: "account_fee、maint_fee", back_fee_fixed: "maint_fee", surrender_years: "surrender_schedule", surrender_free_from: "surrender_schedule", commission_schedule: null, break_even: null, distribution: "payout", prepay_rule: "surrender_value" };
+
+  // ---------- 解約費率（只用文件印的逐年表，不模擬） ----------
+  /** 解約費率逐年（第 1–10 年）。field：data/compare-fields.json 的 surrender_schedule；沒有時用條款附表（clause.surrender）。
+   *  回傳 { rates[10], years 收取年限, free_from 第幾年起免收（10 年內沒有歸零為 null）, plans?（A／B 型）, pay?（依繳費次數）, doc, page, excerpt?, hl? }；文件沒載明回 null。 */
+  function surrenderSchedule(p, clause, field) {
+    const full = (r) => Array.isArray(r) && r.length === YEARS && r.every((v) => typeof v === "number");
+    const out = (rates, at) => { const n = rates.map((v) => v > 0).lastIndexOf(true) + 1; return Object.assign({ rates: rates.slice(), years: n, free_from: n + 1 <= YEARS ? n + 1 : null }, at); };
+    const cs = clause && clause.surrender;
+    if (field) {
+      const at = { doc: field.doc, page: field.page || null };
+      if (full(field.rates)) return out(field.rates, at);
+      if (field.plans || field.pay) return Object.assign({ rates: null, years: null, free_from: null, plans: field.plans || null, pay: field.pay || null }, at);
+    }
+    if (cs && (cs.kind === "table" || cs.kind === "none") && full(cs.rates)) return out(cs.rates, { doc: "clause", page: cs.page || null, excerpt: cs.excerpt || null, hl: cs.hl || null, sub: cs.sub || null });
+    return null;
+  }
+  const trim = (v) => String(+(+v).toFixed(4));
+  const yearText = (r) => { const n = r.map((v) => v > 0).lastIndexOf(true) + 1; return n ? `第 1 年 ${trim(r[0])}%，${n < YEARS ? `收 ${n} 年` : `${YEARS} 年內都收`}` : "無"; };
+
+  const FORMULAS = {
+    av_ratio: "說明書範例 0% 情境：第 5 年帳戶價值 ÷ 累計已繳保費",
+    loss_y1: "1 − 第 1 年解約金 ÷ 已繳保費（投資型用說明書範例 0% 情境）",
+    surrender_schedule: "收取年數＝解約費率大於 0 的最後一個保單年度",
+    coi: "原文費率換成每月、每萬元淨危險保額",
+  };
+  const FORMULA_LABEL = { av_ratio: "帳戶價值 ÷ 已繳保費", loss_y1: "第 1 年損耗", surrender_schedule: "解約費率", coi: "保險成本" };
+
+  // ---------- 來源 ----------
+  // better：low 越低越有利、high 越高越有利、yes「有」比較有利、null 不比
+  const lastVer = (p) => (p.versions || []).reduce((m, v) => (v && v.d && v.d > m ? v.d : m), "") || null;   // 目前條款的日期（最新版本）
+  const clauseSrc = (p, meta) => source("clause", `${coName(p.co)}商品條款`, { url: p.src, as_of: lastVer(p) || (meta && meta.today) });
+  const shelfSrc = (p, meta) => source("clause", "銀行官網上架清單", { url: p.src || null, as_of: meta && meta.today });
+  const rateSrc = (p) => source("clause", `${coName(p.co)}官網宣告利率`, { url: p.rateSrc || null, as_of: p.declaredMonth || null });
+  const baseSrc = (p, meta) => (p.line === "inv" ? clauseSrc(p, meta) : shelfSrc(p, meta));
+  const issueDate = (s) => { const m = String(s || "").match(/^(\d{2,3})-(\d{1,2})$/); return m ? `${+m[1] + 1911}-${m[2].padStart(2, "0")}` : s || null; };   // 說明書的民國年月
+  // 非投資型（F79）：條款 PDF 與法定揭露都來自觀測站；資料日期用觀測站的備查日期。值印在 PDF 上的連到那一頁；只印在觀測站網頁上的連到那一個分頁（life5-1-{sec}.aspx），at.find 是要標亮的字，瀏覽器開啟後自己捲過去（F89）
+  const registryUrl = (u, at) => (u ? u.replace(/life5-1-\d\.aspx/, `life5-1-${at.sec || 1}.aspx`) + (at.find ? `#:~:${at.find.map((x) => `text=${x}`).join("&")}` : "") : null);
+  const filedOn = (c) => { const f = fieldOf(c, "launch"); return (f && f.value) || null; };
+  /** 文件抓到的值（data/compare-fields.json）的來源：條款或說明書、第幾頁 */
+  function docSrc(c, at) {
+    if (at.doc === "registry") return source("clause", "保險業公開資訊觀測站", { url: registryUrl(c.registry, at), as_of: filedOn(c), doc: "registry" });
+    if (at.doc === "web") return Object.assign(source("clause", at.title, { url: at.page && /\.pdf($|\?)/i.test(at.url) ? pageUrl(at.url, at.page) : at.url, page: at.page, as_of: at.as_of }), { web: true });   // 商品 DM、保險公司官網（F93）
+    if (at.doc === "cost") return source("clause", "保險業公開資訊觀測站・保險商品成本分析", { url: pageUrl(`data/clauses/insinfo/${c.p.id}-cost.pdf`, at.page), page: at.page, as_of: filedOn(c), doc: "cost" });
+    const pros = at.doc === "prospectus", url = pros ? c.pros && c.pros.url : c.src || c.registryPdf;
+    const s = source("clause", `${coName(c.p.co)}${pros ? "商品說明書" : "商品條款"}`, { url: pageUrl(url, at.page), page: at.page, as_of: pros ? issueDate(c.pros && c.pros.issue) : lastVer(c.p) || filedOn(c), doc: at.doc || "clause" });
+    if (pros && c.pros && c.pros.filing) s.filing = c.pros.filing;
+    if (at.excerpt) s.excerpt = at.excerpt;
+    if (at.hl) s.hl = at.hl;
+    if (at.sub) s.sub = at.sub;
+    return s;
+  }
+
+  // ---------- 格子 ----------
+  const NA_TEXT = "不適用";
+  const naCell = (src) => ({ value: null, display: NA_TEXT, unit: null, rounding: null, rule: null, source: src, missing: false, na: true });
+  /** 「條款未載明」：帶查過哪些文件；兩份文件寫的不一樣時帶兩邊的原文值與頁碼 */
+  function missCell(c, key, unit) {
+    const m = missingCell(unit, c.base), x = c.conflicts.find((y) => y.key === key);
+    m.checked = [((c.clause && !["no_text", "not_pdf"].includes(c.clause.status)) || (c.registryPdf && c.fields)) && "商品條款", c.pros && "商品說明書", (c.registryPdf || c.registry) && c.fields && c.p.line !== "inv" && "保險業公開資訊觀測站"].filter(Boolean);
+    if (x) m.conflict = x;
+    return m;
+  }
+  const fieldOf = (c, key) => (c.fields && c.fields[key]) || null;
+  /** 文件抓到的值 → 格子；text 表示要看整句，不是單一數字（匯出寫文字） */
+  function fieldCell(c, key, o = {}) {
+    const f = fieldOf(c, key); if (!f) return missCell(c, key, o.unit);
+    return Object.assign({ value: f.value == null ? f.display : o.round ? +f.value.toPrecision(12) : f.value, display: f.display, unit: f.unit || o.unit || null, rounding: null, source: docSrc(c, f), missing: false },
+      o.round ? { rounding: o.round } : { text: true }, f.detail ? { detail: f.detail } : {}, f.formula ? { formula: f.formula } : {}, f.basis ? { basis: f.basis } : {});
+  }
+  // ---------- 保險成本：使用者選年齡、性別（F135） ----------
+  /** 預設 45 歲男性（比較表原本的基準）；sex "m"／"f"。年齡 0–111 的整數，其他值回預設 */
+  const COI_WHO = { age: 45, sex: "m" };
+  const coiWho = (o) => { const a = o && o.age != null && o.age !== "" ? +o.age : NaN, sx = o && o.sex; return { age: Number.isInteger(a) && a >= 0 && a <= 111 ? a : COI_WHO.age, sex: sx === "f" ? "f" : sx === "m" ? "m" : COI_WHO.sex }; };
+  const coiLabel = (w) => `保險成本（${w.age} 歲${w.sex === "f" ? "女" : "男"}，每月每萬元）`;
+  const two = (x) => (Math.round(x * 100) / 100).toFixed(2);
+  /** 條款的保險成本表（compare-fields.json 的 coi.ages：逐歲 [年齡, 男, 女]，已換成每月每萬元）查使用者選的年齡、性別；算式的原文數字用 45 歲男性那一格的換算比例倒回去。
+   *  表上沒有這個年齡 → 條款未載明；選預設（45 歲男）時跟原本的格子一模一樣 */
+  function coiCell(p, c) {
+    const RND = { round: { method: "四捨五入", digits: 2, scope: "保險成本" } }, w = c.coi || COI_WHO, f = fieldOf(c, "coi");
+    if (!f || (w.age === COI_WHO.age && w.sex === COI_WHO.sex)) return fieldCell(c, "coi", RND);
+    const at = (f.ages || []).find((x) => x[0] === w.age);
+    if (!at) return Object.assign(missCell(c, "coi", "每月每萬元"), { coi: w });
+    const m = String(f.formula || "").match(/^原文(\S+) ([\d,.]+)(.*)＝ [\d.]+$/), k = m && f.value / +m[2].replace(/,/g, "");
+    const comma = (x) => String(x).replace(/^\d+/, (d) => d.replace(/\B(?=(\d{3})+$)/g, ",")), orig = (x) => comma(+(x / k).toPrecision(8));
+    const v = w.sex === "f" ? at[2] : at[1], row = [`${w.age} 歲`, `男 ${two(at[1])}／女 ${two(at[2])}${k ? `（原文 ${orig(at[1])}／${orig(at[2])}）` : ""}`];
+    return Object.assign(fieldCell(c, "coi", RND), { value: v, display: String(f.display).replace(/\d+(?:\.\d+)?/, two(v)), formula: k ? `原文${m[1]} ${orig(v)}${m[3]}＝ ${two(v)}` : null, coi: w,
+      detail: (f.detail || []).some(([a]) => a === row[0]) ? f.detail : [row, ...(f.detail || [])] });
+  }
+  /** 沒有抓到時退回 real-data.js 的舊欄位（「無」和 0 不採用：分不出是文件明寫還是沒抓到）：要有條款網址（看得到出處），而且不是「兩份文件矛盾」的格子 */
+  const orOld = (c, key, o, old) => { if (fieldOf(c, key)) return fieldCell(c, key, o); const m = missCell(c, key, o && o.unit); if (m.conflict || (c.p.line === "inv" && !c.p.src)) return m; const x = old(); return x && !x.missing && x.value !== 0 && x.value !== "無" ? x : m; };
+  function yearCells(rates, metric, c, src) { return rates.map((v, k) => Object.assign(numCell(v, metric, c, "%", src), { id: "y" + (k + 1), year: k + 1 })); }
+  function surrenderCell(p, c) {
+    const s = c.sur; if (!s) return missCell(c, "surrender_schedule", "%");
+    const src = docSrc(c, s), base = { unit: "%", source: src, missing: false, text: true };
+    if (s.rates) { const cells = yearCells(s.rates, "surrender_rate", c, src); return Object.assign({ value: s.rates.slice(), display: yearText(s.rates), rounding: cells[0].rounding, rule: cells[0].rule, cells, formula: s.years ? `解約費率大於 0 的最後一個保單年度 ＝ 第 ${s.years} 年` : null }, base); }
+    if (s.plans) {
+      const cells = Array.from({ length: YEARS }, (_, k) => ({ id: "y" + (k + 1), year: k + 1, value: null, display: s.plans.map((x) => `${x.name} ${trim(x.rates[k])}%`).join("／"), unit: "%", rounding: null, rule: null, source: src, missing: false }));
+      return Object.assign({ value: null, display: s.plans.map((x) => `${x.name} ${yearText(x.rates)}`).join("／"), rounding: null, rule: null, cells }, base);
+    }
+    const a = s.pay[0], z = s.pay[s.pay.length - 1];   // 凱基：依目標保險費繳了幾次，不是依保單年度
+    return Object.assign({ value: null, display: `依繳費次數：第 ${a[0]} 次 ${trim(a[1])}%，第 ${z[0]} 次起 ${trim(z[1])}%`, rounding: null, rule: null, sub_text: "依繳費次數", detail: s.pay.map(([n, v], i) => [`繳費第 ${n} 次${i === s.pay.length - 1 ? "以上" : ""}`, `${trim(v)}%`]) }, base);
+  }
+  function accountCell(p, c) {
+    const f = fieldOf(c, "account_fee"), m = fieldCell(c, "account_fee", { unit: "%" }); if (!f || !f.rates) return m;
+    const cells = yearCells(f.rates, "back_fee", c, m.source); return Object.assign(m, { value: f.rates.slice(), rounding: cells[0].rounding, rule: cells[0].rule, cells });
+  }
+  const RATIO = { method: "四捨五入", digits: 1, scope: "比值" };
+  const grp = (n) => group3(String(n).split(".")[0]) + (String(n).includes(".") ? "." + String(n).split(".")[1] : "");
+  /** 說明書範例情境表：格子固定寫 0% 情境第 5 年；展開列出文件印的全部情境與年度（原值，不內插） */
+  function avCell(p, c) {
+    const f = fieldOf(c, "av_ratio"), m = fieldCell(c, "av_ratio", { unit: "%", round: RATIO }); if (!f) return m;
+    const cells = (f.cells || []).flatMap((s) => s.values.map((v) => ({ id: `${s.label}|${v.year}`, scenario: s.label, year: v.year, av: v.av, cv: v.cv, paid: v.paid, value: +((v.av / v.paid) * 100).toPrecision(12), display: `帳戶 ${grp(v.av)}／解約 ${grp(v.cv)}`, unit: null, rounding: null, source: m.source, missing: false })));
+    return Object.assign(m, { cells, detail: f.cond ? [["範例條件", f.cond]] : [] });
+  }
+  const lossCell = (p, c) => { if (p.line !== "inv") return fieldCell(c, "loss_y1", { unit: "%" }); const f = fieldOf(c, "loss_y1"), m = fieldCell(c, "loss_y1", { unit: "%", round: RATIO }); return f ? Object.assign(m, { detail: f.cond ? [["範例條件", f.cond]] : [] }) : m; };
+  function currencyCell(p, c) {
+    if (p.cur === "FX" && fieldOf(c, "currency")) { const m = fieldCell(c, "currency"), l = m.display.split("／"); return Object.assign(m, l.length > 2 ? { value: m.display, display: `${l[0]} 等 ${l.length} 種`, detail: [["全部幣別", l.join("、")]] } : {}); }
+    const l = String(p.cur || "").split("／");
+    if (p.cur === "FX") return missCell(c, "currency");
+    const m = textCell(p.cur, c.base); return l.length > 2 ? Object.assign(m, { display: `${l[0]} 等 ${l.length} 種`, detail: [["全部幣別", l.join("、")]] }) : m;
+  }
+  /** 商品代碼：條款檔名（法巴 XA0092_Provision.pdf → XA0092）；檔名是流水號（富邦）或沒有網址的不寫 */
+  function codeOf(p) {
+    const b = decodeURIComponent(String(p.src || "").replace(/[?#].*$/, "")).split("/").filter((x) => /\.pdf$/i.test(x)).pop(); if (!b) return null;
+    const s = b.replace(/\.pdf$/i, "").replace(/^Vie\+/, "").replace(/_Provision$/i, "");
+    return /^(?:[A-Za-z]{2,10}\d{0,4}\+?|[A-Z]\d[A-Z])$/.test(s) ? s.toUpperCase() : null;
+  }
+  /** 一張商品的全部商品代碼（比較表顯示的那個，加上觀測站的），給搜尋用（F86）。f：compare-fields.json 的那一張 */
+  function productCodes(p, f) {
+    const x = f && f.code; if (!x) return [codeOf(p)].filter(Boolean);
+    return [...new Set([x.display].concat((x.detail || []).map((d) => d[1])))].filter((s) => /^[A-Za-z0-9+]+$/.test(s || ""));
+  }
+  function launchCell(p, c) {
+    if (fieldOf(c, "launch")) return fieldCell(c, "launch");
+    const v = (p.versions || []).filter((x) => x && x.d).slice().sort((a, b) => b.d.localeCompare(a.d)), m = textCell((v[0] || {}).d || p.launch, c.base);
+    return m.missing ? missCell(c, "launch") : Object.assign(m, v.length > 1 ? { detail: v.map((x) => [x.d, x.c || ""]) } : {});
+  }
+  // 給付項目：各家叫法不同，先歸成同一種再看是不是每張都有；每張依法都有的（變額年金返還帳戶價值、壽險身故與完全失能…）不列
+  const COVER = [[/保證(?:最低)?身故/, "保證身故"], [/身故|喪葬/, "身故"], [/完全失能/, "完全失能"], [/祝壽|滿期/, "祝壽"], [/帳戶價值之返還|返還保單帳戶價值/, "返還"], [/未支領/, "未支領"], [/^年金(?:給付)?$/, "年金"]];
+  const COVER_STD = { va: ["身故", "返還", "未支領", "年金"], life: ["身故", "完全失能", "祝壽", "返還"] };
+  /** 給付項目的文字：real-data.js 沒有填的投資型（法巴 12 張），用條款封面的「給付項目」 */
+  const coverText = (p, fields) => (blank(p.coverage) && fields && fields.coverage ? fields.coverage.display : p.coverage);
+  const coverItems = (text) => (blank(text) ? [] : String(text).split("、").map((x) => x.trim()).filter(Boolean).map((x) => [x, (COVER.find(([re]) => re.test(x)) || [0, x])[1]]));
+  function coverCommon(ps, fieldsOf) {
+    const sets = ps.map((p) => [p, coverText(p, fieldsOf(p.id))]).filter(([, t]) => !blank(t)).map(([p, t]) => new Set(coverItems(t).map((x) => x[1]).concat(COVER_STD[invKind(p)] || [])));
+    return sets.length ? new Set([...sets[0]].filter((x) => sets.every((s) => s.has(x)))) : new Set();
+  }
+  function coverageCell(p, c) {
+    const f = fieldOf(c, "coverage"), text = coverText(p, c.fields);
+    if (f && p.line !== "inv") return fieldCell(c, "coverage");
+    if (blank(text) || (p.line === "inv" && !p.src && !f)) return missCell(c, "coverage");
+    const own = [...new Set(coverItems(text).filter(([, k]) => !c.batch.common.has(k)).map((x) => x[0]))];
+    return Object.assign(textCell(own.join("、") || "無其他項目", f ? docSrc(c, f) : c.base), { detail: [["完整給付項目", text]] });
+  }
+  const yesCell = (b, text, src) => (b ? textCell(text, src) : null);
+
+  // ---------- 投資標的（真實資料，F110–F112）：data/fund-links.json，全部照抄說明書 ----------
+  const FUND_KINDS = ["fund", "etf", "managed", "money"];
+  const FUND_KIND_NAME = { fund: "共同基金", etf: "ETF", managed: "全委帳戶", money: "貨幣帳戶" };
+  /** 這張保單可以連結的標的：{ as_of, rebates, funds:[{ id, page, page_fees, name, type, … }] }；檔案裡沒有這張就回 null（不從別張代替） */
+  function fundLinks(docs, pid) {
+    const all = docs && docs.funds, x = all && !String(pid).startsWith("_") ? all[pid] : null;
+    if (!x || !Array.isArray(x.funds) || !x.funds.length) return null;
+    const pool = all._funds || {};
+    return { as_of: x.as_of || null, rebates: x.rebates || [], funds: x.funds.filter(([k]) => pool[k]).map(([k, page, pageFees]) => Object.assign({ id: k, page, page_fees: pageFees || page }, pool[k])) };
+  }
+  // 說明書的某一頁；jump：點格子時可以直接開到那一頁（沒有原文段落也開）
+  const fundDoc = (c, page, asOf) => Object.assign(docSrc(c, { doc: "prospectus", page }), asOf ? { as_of: asOf } : {}, { jump: true });
+  /** 共同基金／ETF／全委帳戶：幾檔幾個；貨幣帳戶：有哪些幣別。沒有就寫「無」 */
+  const fundCountCell = (type) => (p, c) => {
+    const L = c.funds; if (!L) return missCell(c, "fund_n_" + type);
+    const fs = L.funds.filter((f) => f.type === type);
+    if (!fs.length) return textCell("無", fundDoc(c, L.funds[0].page));
+    const src = fundDoc(c, fs[0].page), unit = type === "managed" ? "個" : "檔";
+    if (type === "money") { const cs = [...new Set(fs.map((f) => f.cur).filter(Boolean))]; return Object.assign(textCell(cs.length > 3 ? `${cs.slice(0, 3).join("、")} 等 ${cs.length} 種` : cs.join("、") || `${fs.length} ${unit}`, src), { detail: fs.map((f) => [f.name, f.cur || "—"]) }); }
+    return Object.assign(textCell(`${group3(String(fs.length))} ${unit}`, src), { value: fs.length }, type === "managed" ? { detail: fs.map((f) => [f.name, f.manager || "—"]) } : {});
+  };
+  /** 通路報酬：一家照抄；多家寫最小到最大（「無」算 0）；展開每家一行 */
+  function rebateCell(p, c) {
+    const rb = c.funds && c.funds.rebates; if (!rb || !rb.length) return missCell(c, "fund_rebate");
+    const share = (r) => String(r.share || "").replace(/\s+/g, " ").trim(), texts = [...new Set(rb.map(share))];
+    const nums = rb.flatMap((r) => (share(r) === "無" ? ["0"] : share(r).match(/[\d.]+/g) || [])), upTo = rb.every((r) => /不多於/.test(share(r)));
+    const lo = nums.reduce((a, b) => (+b < +a ? b : a), nums[0]), hi = nums.reduce((a, b) => (+b > +a ? b : a), nums[0]);
+    const display = texts.length === 1 ? `通路服務費分成 ${texts[0]}` : `通路服務費分成 ${upTo ? "不多於 " : ""}${lo === hi ? hi : `${lo}%–${hi}`}%`;
+    return Object.assign(textCell(display, fundDoc(c, rb[0].page)), { detail: rb.map((r) => [r.inst, share(r)]) });
+  }
+  /** 「建立此產品投資標的比較表」：有標的資料才有連結 */
+  function fundLinkCell(p, c) {
+    const L = c.funds; if (!L) return missCell(c, "funds");
+    return Object.assign(textCell("建立此產品投資標的比較表", fundDoc(c, L.funds[0].page)), { value: L.funds.length, link: "funds" });
+  }
+
+  // ---------- 保險商品的列：共通層＋各專屬層（F76） ----------
+  // 每一列：key、label、layer；applies_to（va／life／all，只用在 inv）；na(p) 這張不適用；hideSame 每格都有值而且一樣時整列不出現；expand 可展開；cell 省略＝直接用 compare-fields.json 的值
+  const row = (key, label, o = {}) => Object.assign({ key, label }, o);
+  const onlyBack = { na: (p, c) => !/還本/.test(nameOf(p)) && !fieldOf(c, "survival_start") };   // 還本型才有；名稱沒寫「還本」但條款有生存金的也算
+  const COMMON = { id: "basic", label: "基本資料", layer: "common", rows: [
+    row("company", "保險公司", { cell: (p, c) => textCell(coName(p.co), c.base) }),
+    row("code", "商品代碼", { cell: (p, c) => { if (fieldOf(c, "code")) return fieldCell(c, "code"); const m = textCell(codeOf(p), c.base); return m.missing ? missCell(c, "code") : m; } }),
+    row("product_type", "險種細類", { hideSame: true, cell: (p, c) => textCell(productType(p), c.base) }),
+    row("currency", "幣別", { cell: currencyCell }),
+    row("pay_term", "繳費年期", { cell: (p, c) => orOld(c, "pay_term", {}, () => textCell(p.pay, c.base)) }),
+    row("issue_age", "投保年齡", { cell: (p, c) => orOld(c, "issue_age", {}, () => textCell(p.age, c.base)) }),
+    row("min_amount", "最低保費／保額", { cell: (p, c) => orOld(c, "min_amount", {}, () => textCell(p.min, c.base)) }),
+    row("coverage_end", "保險期間", { na: (p) => isVA(p) || layerOf(p) === "annuity" }),
+    row("std_premium", "年繳保費", { na: (p) => ["inv", "annuity"].includes(layerOf(p)), skip: (env) => env.only === "mortgage" }),   // 房貸壽險自己一組時改放在專屬層（每百萬保額，緊貼給付項目）
+    row("status", "銷售狀態", { cell: (p, c) => textCell(p.status, c.base) }),
+    row("launch", "本版上市日", { cell: launchCell }),
+    row("banks", "上架銀行", { cell: (p, c) => { const m = textCell((p.banks || []).join("、"), c.shelf); return m.missing && fieldOf(c, "banks") ? fieldCell(c, "banks") : m; } }),
+  ] };
+  const R_ = {   // 好幾層共用的列：同一個 key 同一個寫法
+    front_fee: row("front_fee", "保費費用", { unit: "%", better: "low", cell: (p, c) => orOld(c, "front_fee", { unit: "%" }, () => numCell(p.premCharge, "front_fee", c, "%", c.base)) }),
+    surrender: row("surrender_schedule", "解約費率", { unit: "%", yearly: true, better: "low", cell: surrenderCell }),
+    withdrawal: row("withdrawal", "部分提領", { cell: (p, c) => orOld(c, "withdrawal", {}, () => yesCell(p.feat && p.feat.wd, "有", c.base)) }),
+    loan: row("loan_ratio", "保單借款成數", { unit: "%" }),
+    declared: row("declared_rate", "宣告利率", { unit: "%", better: "high", cell: (p, c) => { const m = numCell(p.declared, "declared_rate", c, "%", rateSrc(p)); return m.missing ? fieldCell(c, "declared_rate", { unit: "%" }) : Object.assign(m, p.declaredMonth ? { detail: [["公告月份", p.declaredMonth]] } : {}); } }),
+    payback: row("payback_year", "保本年", {}),
+    predetermined: row("predetermined_rate", "預定利率", { unit: "%" }),
+    loading: row("loading_rate", "預定附加費用率", { unit: "%" }),
+    discount: row("discount", "高保額折扣"), reduced: row("reduced_paidup", "減額繳清／展期"), fx: row("fx_handling", "外幣收付", { na: (p) => p.cur === "TWD" }), maturity: row("maturity_benefit", "祝壽／滿期保險金"),
+    deathCalc: row("death_calc", "身故保險金計算方式"), coverage: row("coverage", "給付項目", { hideSame: true, cell: coverageCell }),
+    accum: row("annuity_min_accum", "最短累積期", { hideSame: true, applies_to: "va" }), age: row("annuity_age", "年金化年齡", { applies_to: "va" }), guarantee: row("annuity_guarantee", "保證期間", { applies_to: "va" }),
+    cap: row("annuity_cap", "年金金額上下限", { applies_to: "va" }), maxAge: row("annuity_max_age", "最高給付年齡", { applies_to: "va" }),
+  };
+  // 法定揭露的比值（觀測站「保險商品成本分析」）：（解約金＋已領生存金與可能紅利）÷ 應繳保費，兩邊都加計 1.75% 利息；繳費年期不同不能直接比，不標有利不利
+  const RATIO10 = "第 10 年解約金比值（計息）";
+  const LAYER_GROUPS = {
+    inv: [
+      { id: "result", label: "客戶結果", rows: [row("av_ratio", "帳戶價值 ÷ 已繳保費", { unit: "%", expand: true, cell: avCell })] },   // 各家範例的年齡、性別、保費不同，只並列，不標有利不利
+      { id: "fees", label: "費用", rows: [
+        row("topup", "追加保費"), R_.front_fee, row("account_fee", "帳戶管理費", { unit: "%", yearly: true, better: "low", cell: accountCell }), row("maint_fee", "保單維護費"),
+        row("coi", "保險成本（45 歲男，每月每萬元）", { applies_to: "life", cell: coiCell }),   // 名稱跟著使用者選的年齡、性別（build 的 opts.coi，F135）
+        row("gmdb_fee", "身故保證費用", { applies_to: "va" }), row("switch_fee", "轉換"),
+      ] },
+      { id: "surrender", label: "解約與提領", rows: [R_.surrender, R_.withdrawal, R_.loan] },
+      { id: "coverage", label: "保障與給付", rows: [
+        row("death_type", "身故給付型態", { applies_to: "life", cell: (p, c) => orOld(c, "death_type", {}, () => textCell(p.deathType, c.base)) }),
+        row("death_floor", "身故保障下限", { applies_to: "life" }), row("corridor_mode", "最低比率套用", { applies_to: "life" }),
+        row("min_guarantee", "最低身故保證", { better: "yes", hideSame: true, cell: (p, c) => orOld(c, "min_guarantee", {}, () => textCell(p.minGuar, c.base)) }),
+        row("sa_rule", "保額規則", { applies_to: "life" }), row("withdrawal_sa", "提領對保額", { applies_to: "life" }), row("lapse_age", "範例停效年齡", { applies_to: "life" }),
+        row("bonus", "加值給付", { better: "yes", cell: (p, c) => orOld(c, "bonus", {}, () => yesCell(p.feat && p.feat.bonus, "有", c.base)) }), R_.coverage,
+      ] },
+      { id: "annuity", label: "年金化", rows: [R_.accum, R_.age, R_.guarantee, R_.cap, row("annuity_adjust", "年金金額調整", { applies_to: "va" }), row("annuity_remainder", "未支領年金餘額", { applies_to: "va" }), row("annuity_freq", "給付頻率", { applies_to: "va" }), R_.maxAge, row("account_rule", "帳戶類型限制", { applies_to: "va" })] },
+      // 投資標的（F111）：跟上面保單本身的列分開（section）；四個檔數列大家都「無」時不出現（hideNone）。舊的「連結標的」組改成這一組，id 不改
+      { id: "funds", label: "投資標的", section: true, rows: [
+        ...FUND_KINDS.map((k) => row("fund_n_" + k, FUND_KIND_NAME[k], { hideNone: true, cell: fundCountCell(k) })),
+        row("payout", "類全委撥回", { cell: (p, c) => orOld(c, "payout", {}, () => yesCell(p.feat && p.feat.dist, "有", c.base)) }), Object.assign({}, R_.declared, { label: "貨幣帳戶宣告利率" }),
+        row("fund_rebate", "通路報酬", { cell: rebateCell }), row("funds", "標的比較", { cell: fundLinkCell }),
+      ] },
+    ],
+    savings: [
+      { id: "result", label: "結果", rows: [row("cv_ratio", RATIO10, { unit: "%" }), R_.payback] },
+      { id: "rate", label: "利率", rows: [R_.predetermined, R_.declared, row("dividend_option", "增值回饋分享金給付方式"), row("bonus_basis", "分享金計算基礎"), R_.loading] },
+      { id: "terms", label: "條件", rows: [R_.deathCalc, R_.maturity, row("survival_start", "還本起始", onlyBack), row("survival_rate", "還本比率", onlyBack), R_.discount, row("installment_option", "分期給付"), row("extra_benefits", "附加給付", { hideSame: true }), R_.fx, R_.loan, R_.reduced] },
+    ],
+    par: [
+      { id: "result", label: "結果", rows: [row("par_surrender_ratio", RATIO10, { unit: "%" }), row("par_death_total", "身故總額 ÷ 保額"), R_.payback] },
+      { id: "dividend", label: "紅利", rows: [row("par_style", "紅利型態"), row("par_dividend_option", "紅利給付方式"), row("par_scenario_rates", "情境報酬率"),   // 法規禁止拿分紅率比較：只並列，不標有利不利
+        row("par_distribution_ratio", "分配比例"), row("par_bonus_start", "紅利開始年度"), row("par_terminal_bonus", "終期紅利"), row("par_realization_rate", "分紅實現率")] },
+      { id: "rate", label: "利率與費用", rows: [R_.predetermined, R_.loading] },
+      { id: "terms", label: "條件", rows: [R_.maturity, R_.deathCalc, row("survival_benefit", "生存金"), R_.discount, R_.loan, R_.reduced, R_.fx] },
+    ],
+    annuity: [
+      { id: "result", label: "結果", rows: [row("cv_ratio", RATIO10, { unit: "%" })] },
+      { id: "type", label: "型態", rows: [row("annuity_type", "年金型態", { hideSame: true, cell: (p, c) => { if (fieldOf(c, "annuity_type")) return fieldCell(c, "annuity_type"); const m = nameOf(p).match(/[（(]([甲乙])型[）)]/); return m ? textCell(m[1] + "型", c.base) : missCell(c, "annuity_type"); } })] },
+      { id: "fees", label: "費用", rows: [R_.front_fee, R_.surrender] },
+      { id: "coverage", label: "保障", rows: [Object.assign({}, R_.deathCalc, { label: "累積期間身故" })] },
+      { id: "annuity", label: "年金化", rows: [R_.accum, R_.age, R_.guarantee, R_.cap, R_.maxAge].map((r) => Object.assign({}, r, { applies_to: undefined })) },
+      { id: "rate", label: "利率", rows: [R_.declared] },
+      { id: "liquidity", label: "流動性", rows: [R_.withdrawal, R_.loan] },
+      { id: "terms", label: "條件", rows: [R_.fx] },
+    ],
+    mortgage: [
+      { id: "sa", label: "保額", rows: [row("sa_pattern", "保額型態"), row("decrease_rule", "遞減方式"), row("decreasing_floor", "遞減型保底"), row("loan_cover_ratio", "保額上限（貸款倍數）")] },
+      { id: "premium", label: "保費與給付", rows: [row("std_premium", "保費（每百萬保額）", { unit: "每百萬保額" }), R_.coverage, row("surrender_value", "解約金"), R_.discount, row("riders", "附約")] },
+      { id: "terms", label: "條件", rows: [row("max_end_age", "期滿年齡上限", { hideSame: true }), row("nonmed_limit", "免體檢上限"), row("beneficiary", "受益人安排", { hideSame: true })] },
+    ],
+    health: [   // 等有醫療險資料再接
+      { id: "health", label: "醫療與健康", rows: [row("hospital_misc", "住院雜費額度"), row("surgery_def", "手術定義"), row("waiting_period", "等待期"), row("guaranteed_renewal", "保證續保"), row("max_renewal_age", "最高續保年齡")] },
+    ],
+    efficiency: [
+      { id: "efficiency", label: "資金效率與風險", rows: [
+        row("loss_y1", "第 1 年損耗", { unit: "%", na: (p) => layerOf(p) === "mortgage", cell: lossCell }),
+        Object.assign({}, R_.payback, { na: (p) => ["inv", "mortgage"].includes(layerOf(p)) }),
+        row("leverage", "保障槓桿比", { na: (p) => isVA(p) || layerOf(p) === "annuity" }),
+      ] },
+    ],
+  };
+  /** 這批商品要顯示哪幾組、哪幾列：同一層 → 共通層＋專屬層；混層 → 共通層＋資金效率與風險。投資型同一類時，另一類的列整列不出現 */
+  function groupsFor(ps) {
+    const ls = [...new Set(ps.map(layerOf))], only = ls.length === 1 ? ls[0] : null, env = { only, layers: ls }, kinds = new Set(ps.map(invKind));
+    const pack = (g, layer) => ({ id: g.id, label: g.label, section: !!g.section, rows: g.rows.filter((r) => !(r.skip && r.skip(env)) && !(r.applies_to && r.applies_to !== "all" && layer === "inv" && !kinds.has(r.applies_to)) && !(r.na && ps.every(r.na))).map((r) => Object.assign({}, r, { layer }, layer === "inv" ? { applies_to: r.applies_to || "all" } : {})) });
+    const own = only || "efficiency";
+    return { only, groups: [pack(COMMON, "common")].concat(LAYER_GROUPS[own].map((g) => pack(g, own))).filter((g) => g.rows.length) };
+  }
+  const notFor = (def, p, c) => (def.na && def.na(p, c)) || (def.layer === "inv" && def.applies_to !== "all" && def.applies_to !== invKind(p));
+  /** 格子加上「跳到 PDF」的資訊（spec 29b）：從文件抓的值已經帶頁碼；其他條款欄位用條款的頁碼，條款沒有時用說明書的頁碼；都沒有就開條款第 1 頁。 */
+  const OLD_KEY = { pay_term: "pay", payout: "distribution" };   // 頁碼表（clauses.json、prospectus.json 的 pageOf）用的舊 key
+  function withDoc(cell, key, c) {
+    if (cell.missing || cell.na || cell.source.doc || cell.source.kind !== "clause" || cell.source.label !== c.base.label || !c.src) return cell;
+    const k = OLD_KEY[key] || key, cp = c.clause && c.clause.pageOf && c.clause.pageOf[k], pp = c.pros && c.pros.pageOf && c.pros.pageOf[k];
+    const d = cp ? { doc: "clause", page: cp, url: pageUrl(c.src, cp) } : pp ? { doc: "prospectus", page: pp, url: pageUrl(c.pros.url, pp), as_of: issueDate(c.pros.issue), filing: c.pros.filing || null } : { doc: "clause", page: null, url: c.src };
+    cell.source = Object.assign({}, cell.source, d);
+    return cell;
+  }
+
+  // ---------- 投資標的（模擬資料，F62）：停用（F113）。FUNDS、FUND_GROUPS、buildFunds、similarFunds 留著不刪，畫面、匯出、小助手都不用；真實資料見 FUND_GROUPS_REAL、buildPolicyFunds ----------
+  const FUND_TYPES = { fund: "共同基金", etf: "ETF", managed: "代操帳戶", money: "貨幣帳戶" };
+  const F = (id, name, type, asset, region, cur, risk, expense, ret1y, ret3y, stop, rebate) => ({ id, name, type, asset, region, cur, risk, expense, ret1y, ret3y, stop, rebate });
+  const FUNDS = [
+    F("T01", "全球科技股票基金", "fund", "股票", "全球", "USD", 5, 1.75, 18.42, 11.37, null, 0.5),
+    F("T02", "美國高收益債券基金", "fund", "債券", "美國", "USD", 3, 1.35, 7.86, 4.12, null, 0.6),
+    F("T03", "亞太平衡收益基金", "fund", "平衡", "亞太", "USD", 4, 1.5, 9.31, 5.08, null, 0.45),
+    F("T04", "台灣中小型股票基金", "fund", "股票", "台灣", "TWD", 5, 1.6, 22.15, 13.64, null, 0.4),
+    F("T05", "全球投資等級債券基金", "fund", "債券", "全球", "USD", 2, 0.95, 4.73, 1.92, null, 0.35),
+    F("T06", "台灣高股息 ETF", "etf", "股票", "台灣", "TWD", 4, 0.43, 15.28, 10.51, null, 0),
+    F("T07", "美國 20 年期公債 ETF", "etf", "債券", "美國", "USD", 3, 0.15, -2.37, -6.84, null, 0),
+    F("T08", "全球 ESG 永續 ETF", "etf", "股票", "全球", "USD", 4, 0.3, 13.62, 8.25, null, 0),
+    F("T09", "美國標普 500 ETF", "etf", "股票", "美國", "USD", 4, 0.09, 21.04, 12.86, null, 0),
+    F("T10", "穩健收益代操帳戶", "managed", "平衡", "全球", "USD", 3, 1.2, 6.94, 4.57, 8, 0.3),
+    F("T11", "積極成長代操帳戶", "managed", "股票", "全球", "USD", 4, 1.4, 14.73, 8.92, 12, 0.3),
+    F("T12", "月配息全權委託帳戶", "managed", "平衡", "全球", "TWD", 3, 1.3, 5.82, 3.66, 6, 0.25),
+    F("T13", "台幣貨幣帳戶", "money", "貨幣", "台灣", "TWD", 1, 0, 1.35, 1.1, null, 0),
+    F("T14", "美元貨幣帳戶", "money", "貨幣", "美國", "USD", 1, 0, 4.12, 3.48, null, 0),
+    F("T15", "澳幣貨幣帳戶", "money", "貨幣", "澳洲", "AUD", 1, 0, 3.26, 2.71, null, 0),
+    F("T16", "日圓貨幣帳戶", "money", "貨幣", "日本", "JPY", 1, 0, 0.12, 0.05, null, 0),
+  ];
+  const FUND_AS_OF = "2026-10-31";
+  const fundSrc = () => source("mock", "模擬資料", { as_of: FUND_AS_OF });
+  const FUND_GROUPS = [
+    { id: "basic", label: "基本資料", rows: [
+      { key: "type", label: "類型", cell: (f, c) => textCell(FUND_TYPES[f.type], c.base) },
+      { key: "asset", label: "資產類別", cell: (f, c) => textCell(f.asset, c.base) },
+      { key: "region", label: "投資區域", cell: (f, c) => textCell(f.region, c.base) },
+      { key: "currency", label: "計價幣別", cell: (f, c) => textCell(f.cur, c.base) },
+      { key: "risk", label: "風險等級", better: "low", cell: (f, c) => ({ value: f.risk, display: "RR" + f.risk, unit: null, rounding: null, rule: null, source: c.base, missing: false }) },
+    ] },
+    { id: "cost", label: "費用與退佣", rows: [
+      { key: "expense", label: "費用率（年）", unit: "%", better: "low", cell: (f, c) => numCell(f.expense, "fund_rate", c, "%", c.base) },
+      { key: "rebate", label: "退佣（給保險公司）", unit: "%", better: "high", cell: (f, c) => numCell(f.rebate, "fund_rate", c, "%", c.base) },
+    ] },
+    { id: "perf", label: "績效", rows: [
+      { key: "ret1y", label: "近 1 年報酬", unit: "%", better: "high", cell: (f, c) => numCell(f.ret1y, "fund_rate", c, "%", c.base) },
+      { key: "ret3y", label: "近 3 年年化報酬", unit: "%", better: "high", cell: (f, c) => numCell(f.ret3y, "fund_rate", c, "%", c.base) },
+    ] },
+    { id: "mech", label: "機制", rows: [
+      { key: "stop_profit", label: "停利機制", better: "yes", cell: (f, c) => ({ value: f.stop == null ? "無" : "有", display: f.stop == null ? "無" : `有（報酬達 ${f.stop}%）`, unit: null, rounding: null, rule: null, source: c.base, missing: false }) },
+    ] },
+  ];
+
+  // ---------- 比較：差異、▲▼、跟基準比 ----------
+  const cmpVal = (cell) => (cell.missing || cell.na ? null : cell.value);
+  const sameKey = (cell) => (cell.missing || cell.na ? null : JSON.stringify(cell.rounding ? cell.value : [cell.value, cell.display]));   // 文字格連顯示文字一起比（同樣 100 元、免收門檻不同也算不同）
+  function judge(row, ids, cells, baseId) {
+    const known = ids.map((id) => sameKey(cells[id])).filter((v) => v != null);
+    row.differs = new Set(known).size > 1;
+    row.best = []; row.worst = []; row.vs_base = {};
+    if (!row.better || row.yearly) return row;
+    const score = (v, c) => (v == null ? null : row.better === "yes" ? (c.display === "無" || c.display === "未提供" ? 0 : 1) : typeof v === "number" ? (row.better === "low" ? -v : v) : null);
+    const sc = ids.map((id) => [id, score(cmpVal(cells[id]), cells[id])]).filter(([, s]) => s != null);
+    if (sc.length >= 2 && new Set(sc.map((x) => x[1])).size > 1) {
+      const hi = Math.max(...sc.map((x) => x[1])), lo = Math.min(...sc.map((x) => x[1]));
+      row.best = sc.filter((x) => x[1] === hi).map((x) => x[0]);
+      row.worst = sc.filter((x) => x[1] === lo).map((x) => x[0]);
+    }
+    const b = baseId && sc.find((x) => x[0] === baseId);
+    if (b) for (const [id, s] of sc) if (id !== baseId) row.vs_base[id] = s > b[1] ? "better" : s < b[1] ? "worse" : "same";
+    return row;
+  }
+
+  const err = (code, message) => Object.assign(new Error(message), { code });
+  function pickIds(ids, max, min = MIN) {
+    if (ids != null && !Array.isArray(ids)) throw err("bad_request", "ids 要是編號的陣列");
+    const out = [];
+    for (const id of ids || []) if (id && !out.includes(id)) out.push(String(id));
+    if (out.length < min || out.length > max) throw err("bad_request", `請選 ${min}–${max} 張`);
+    return out;
+  }
+
+  /** 保險商品比較表。products：REAL_DATA.products；ids：商品編號；opts：{ meta（REAL_DATA.meta）, base（基準編號；預設第一張法巴商品）, pinSelf（法巴排最左，預設 true）, rule（相似條件 { id, name, text } 或 { criteria }，顯示與匯出用）, roundingMode（"company" 預設｜"unified"）, max,
+   *  min（最少幾張，預設 2；原版＋草案的表只有 1 張真實商品，F127）, keepSame（每張都一樣的列也留著：草案改了那一列才看得到，F127） } */
+  function build(products, ids, opts = {}) {
+    const max = opts.max || MAX;
+    ids = pickIds(ids, max, opts.min || MIN);
+    const byId = new Map((products || []).map((p) => [p.id, p]));
+    const miss = ids.filter((id) => !byId.has(id));
+    if (miss.length) throw err("not_found", "找不到商品 " + miss.join("、"));
+    let ps = ids.map((id) => byId.get(id));
+    if (opts.pinSelf !== false) ps = ps.filter(isSelf).concat(ps.filter((p) => !isSelf(p)));
+    const meta = opts.meta || {};
+    const roundingMode = opts.roundingMode === "unified" ? "unified" : "company";
+    const baseId = opts.base && ps.some((p) => p.id === opts.base) ? opts.base : (ps.find(isSelf) || {}).id || null;
+    const docs = opts.docs || {}, clauseOf = (id) => (docs.clauses && docs.clauses[id]) || null;
+    const prosOf = (id) => { const x = docs.prospectus && docs.prospectus[id]; return x && x.status === "ok" && x.url ? x : null; };
+    // 沒有官網條款網址的（F77）：開觀測站的條款 PDF（data/clauses/insinfo/，docs.registryPdf）；不連觀測站網頁（F89）
+    // 官網條款抓不到的（富邦投資型，clauses.json 的 not_pdf）也開觀測站的那一份
+    const pdfOf = (p) => ((!p.src || (clauseOf(p.id) || {}).status === "not_pdf") && docs.registryPdf && docs.registryPdf[p.id]) || null;
+    const srcOf = (p) => (p.src && pdfOf(p)) || p.src || null, registryOf = pdfOf;
+    const fields = docs.fields || {}, conflicts = (fields._meta && fields._meta.conflicts) || {}, fieldsOf = (id) => (id !== "_meta" && fields[id]) || null;
+    const batch = { common: coverCommon(ps, fieldsOf) }, { only, groups } = groupsFor(ps), coi = coiWho(opts.coi);
+    for (const g of groups) for (const r of g.rows) if (r.key === "coi") r.label = coiLabel(coi);
+    const ctx = new Map(ps.map((p) => [p.id, { p, co: p.co, cc: curClass(p.cur), roundingMode, base: baseSrc(p, meta), shelf: shelfSrc(p, meta), sur: surrenderSchedule(p, clauseOf(p.id), fieldsOf(p.id) && fieldsOf(p.id).surrender_schedule),
+      clause: clauseOf(p.id), pros: prosOf(p.id), src: srcOf(p), registry: (docs.registry && docs.registry[p.id]) || null, registryPdf: pdfOf(p), fields: fieldsOf(p.id), conflicts: conflicts[p.id] || [], batch, funds: fundLinks(docs, p.id), coi }]));
+    const cellOf = (def, it) => {
+      const p = byId.get(it.id), c = ctx.get(it.id);
+      if (notFor(def, p, c)) return naCell(c.base);
+      return withDoc(def.cell ? def.cell(p, c) : fieldCell(c, def.key, { unit: def.unit }), def.key, c);
+    };
+    const table = assemble("insurance", ps.map((p) => ({ id: p.id, name: p.short && p.auto ? p.short : p.name, full_name: p.name, company: p.co, company_name: coName(p.co), line: p.line, line_name: LINES[p.line] || p.line,
+      layer: layerOf(p), premium_structure: premiumStructure(p, fieldsOf(p.id)), is_self: isSelf(p), cur_class: curClass(p.cur), src: p.src || null, as_of: lastVer(p) || meta.today || null, is_mock: false,
+      docs: { clause: srcOf(p), registry: registryOf(p), prospectus: (prosOf(p.id) || {}).url || null } })),
+    groups, cellOf, baseId, opts, meta, roundingMode);
+    return Object.assign(table, { layer: only, layer_name: only ? LAYERS[only] : null, coi });
+  }
+
+  // ---------- 一張保單的標的互比（F112，真實資料）：同一套比較表；每格的來源是說明書那一頁 ----------
+  const FUND_MAX = MAX;   // 一次最多比幾檔（工程預設，跟保險商品表一樣，README 第 8 節待決定）
+  const onlyType = (...types) => (f) => !types.includes(f.type);   // 只有這幾類有的列：其他類「不適用」
+  // 貨幣帳戶是保險公司的計息帳戶：說明書多半只印幣別、投資內容、公司；沒印的欄寫「不適用」，不是「條款未載明」（使用者 2026-12-15）。有印的（富邦的經理費）照常顯示
+  const moneyNA = (get) => (f) => f.type === "money" && blank(get(f));
+  const pctVal = (s) => (s === "無" ? 0 : /^\d+(?:\.\d+)?%$/.test(String(s)) ? parseFloat(s) : s);   // 照抄的「1.70%」「無」可以比高低；「不多於0.7%」不比
+  const fee = (k) => (f, c) => { const v = f.fees && f.fees[k]; return blank(v) ? missingCell(null, c.fees) : Object.assign(textCell(v, c.fees), { value: pctVal(v) }); };
+  const ret = (k) => (f, c) => numCell(f.ret && f.ret[k], "fund_rate", c, "%", c.base);
+  const pay = (f) => f.payout || {};
+  /** 撥回率：分級的寫最高一級（說明書最後一級）的比率或金額，每一級的原文在面板裡 */
+  function payoutCell(f, c) {
+    const x = pay(f); if (x.has === false) return textCell("無", c.base);
+    const m = String(x.rate_text || "").match(/(年率|金額)\s*[:：]\s*([\d.]+)\s*(%|[^\d\s。,，]+)?/);
+    const cell = textCell(m ? (m[1] === "年率" ? `年率 ${m[2]}${m[3] || ""}` : `每單位 ${m[2]} ${m[3] || ""}`.trim()) : x.rate_text || (x.has ? "有" : null), c.base);
+    return x.tiers && x.tiers.length ? Object.assign(cell, { detail: x.tiers.map((t, i) => [x.tiers.length > 1 ? `第 ${i + 1} 級` : "撥回條件", t]) }) : cell;
+  }
+  const FUND_GROUPS_REAL = [
+    { id: "basic", label: "基本資料", rows: [
+      { key: "type", label: "類型", cell: (f, c) => Object.assign(textCell(FUND_KIND_NAME[f.type], c.base), f.note ? { detail: [["連結說明", f.note]] } : {}) },   // 「本標的於…不提供新契約連結」放在面板，不多一列
+      { key: "region", label: "投資區域", na: moneyNA((f) => f.region), cell: (f, c) => textCell(f.region, c.base) },
+      { key: "currency", label: "計價幣別", cell: (f, c) => textCell(f.cur, c.base) },
+      { key: "manager", label: "管理機構", cell: (f, c) => textCell(f.manager, c.base) },
+      { key: "content", label: "投資內容", na: onlyType("money"), cell: (f, c) => textCell(f.content, c.base) },
+      { key: "risk", label: "風險等級", better: "low", na: moneyNA((f) => f.risk), cell: (f, c) => (f.risk == null ? missingCell(null, c.base) : Object.assign(textCell("RR" + f.risk, c.base), { value: f.risk })) },
+    ] },
+    { id: "cost", label: "費用", rows: [
+      { key: "fee_mgmt", label: "經理費", unit: "%", better: "low", na: moneyNA((f) => f.fees && f.fees.mgmt), cell: fee("mgmt") },
+      { key: "fee_trust", label: "委託報酬", unit: "%", better: "low", na: onlyType("managed"), cell: fee("trust") },
+      { key: "fee_acct", label: "帳戶管理費", unit: "%", better: "low", na: onlyType("managed"), cell: fee("acct") },
+      { key: "fee_custody", label: "保管費", unit: "%", better: "low", na: moneyNA((f) => f.fees && f.fees.custody), cell: fee("custody") },
+      { key: "fee_buy", label: "申購費", unit: "%", better: "low", na: onlyType("etf"), cell: fee("buy") },
+      { key: "fee_redeem", label: "贖回費", unit: "%", better: "low", na: onlyType("etf"), cell: fee("redeem") },
+      { key: "fee_total", label: "總費用率", unit: "%", better: "low", na: moneyNA((f) => f.fees && f.fees.total), cell: fee("total") },
+    ] },
+    { id: "rebate", label: "退佣", rows: [{ key: "rebate", label: "通路報酬", na: moneyNA((f) => f.rebate_text), cell: (f, c) => textCell(f.rebate_text, c.base) }] },
+    { id: "perf", label: "績效", rows: [
+      { key: "ret_y1", label: "近 1 年報酬", unit: "%", better: "high", na: moneyNA((f) => f.ret && f.ret.y1), cell: ret("y1") },
+      { key: "ret_y3", label: "近 3 年報酬", unit: "%", better: "high", na: moneyNA((f) => f.ret && f.ret.y3), cell: ret("y3") },
+      { key: "ret_sd", label: "年化標準差", unit: "%", na: moneyNA((f) => f.ret && f.ret.sd), cell: ret("sd") },
+    ] },
+    { id: "mech", label: "機制", rows: [
+      { key: "stop_profit", label: "停利機制", na: moneyNA((f) => f.stop_profit), cell: (f, c) => textCell(f.stop_profit, c.base) },
+      { key: "payout_rate", label: "撥回率", na: onlyType("managed"), cell: payoutCell },
+      { key: "payout_freq", label: "撥回頻率", na: onlyType("managed"), cell: (f, c) => (pay(f).has === false ? textCell("無", c.base) : textCell(pay(f).freq, c.base)) },
+    ] },
+  ];
+  /** 這張保單的標的清單（視窗的勾選清單用）：[{ id, name, type, type_name, cur, risk, manager }]；沒有資料丟 not_found */
+  function policyFunds(products, pid, opts = {}) {
+    const p = (products || []).find((x) => x.id === pid); if (!p) throw err("not_found", "找不到商品 " + pid);
+    const L = fundLinks(opts.docs, pid); if (!L) throw err("not_found", "這張保單沒有標的資料 " + pid);
+    return { policy_id: pid, policy_name: p.name, company: p.co, company_name: coName(p.co), as_of: L.as_of, total: L.funds.length,
+      counts: Object.fromEntries(FUND_KINDS.map((k) => [k, L.funds.filter((f) => f.type === k).length])),
+      funds: L.funds.map((f) => ({ id: f.id, name: f.name, type: f.type, type_name: FUND_KIND_NAME[f.type], cur: f.cur || null, risk: f.risk == null ? null : f.risk, manager: f.manager || null })) };
+  }
+  /** 一張保單的標的比較表（F112）。pid：保單編號；ids：這張保單的標的鍵（省略＝全部，只在 ≤ FUND_MAX 檔時可以）；opts：{ docs, products, meta, base, roundingMode } */
+  function buildPolicyFunds(products, pid, ids, opts = {}) {
+    const p = (products || []).find((x) => x.id === pid); if (!p) throw err("not_found", "找不到商品 " + pid);
+    const L = fundLinks(opts.docs, pid); if (!L) throw err("not_found", "這張保單沒有標的資料 " + pid);
+    const byId = new Map(L.funds.map((f) => [f.id, f]));
+    if (ids == null) { if (L.funds.length > FUND_MAX) throw err("bad_request", `這張保單有 ${L.funds.length} 檔標的，請選 2–${FUND_MAX} 檔`); ids = L.funds.map((f) => f.id); }
+    else {   // 篩一種類型時可能只剩 1 檔：1–FUND_MAX 檔都可以
+      if (!Array.isArray(ids)) throw err("bad_request", "ids 要是編號的陣列");
+      ids = [...new Set(ids.filter(Boolean).map(String))];
+      if (!ids.length || ids.length > FUND_MAX) throw err("bad_request", `請選 1–${FUND_MAX} 檔`);
+    }
+    const miss = ids.filter((id) => !byId.has(id));
+    if (miss.length) throw err("not_found", "不是這張保單的標的 " + miss.join("、"));
+    const roundingMode = opts.roundingMode === "unified" ? "unified" : "company";
+    const docs = opts.docs || {}, pros = docs.prospectus && docs.prospectus[pid], c0 = { p, pros: pros && pros.status === "ok" && pros.url ? pros : null };
+    const ctx = (f) => Object.assign({ co: p.co, cc: curClass(f.cur), roundingMode }, c0, { base: fundDoc(c0, f.page, f.as_of), fees: fundDoc(c0, f.page_fees, f.as_of) });
+    const baseId = opts.base && ids.includes(opts.base) ? opts.base : null, url = c0.pros ? c0.pros.url : null;
+    const fs = ids.map((id) => byId.get(id)), groups = FUND_GROUPS_REAL.map((g) => Object.assign({}, g, { rows: g.rows.filter((r) => !(r.na && fs.every(r.na))) }));   // 挑的標的都不適用的列不出現
+    const table = assemble("funds", fs.map((f) => ({ id: f.id, name: f.name, full_name: f.name, company: null, company_name: FUND_KIND_NAME[f.type], type: f.type, is_self: false,
+      cur_class: curClass(f.cur), src: url, as_of: f.as_of || L.as_of, is_mock: false, page: f.page, docs: { prospectus: url } })),
+    groups, (row, x) => { const f = byId.get(x.id), c = ctx(f); return row.na && row.na(f) ? naCell(c.base) : row.cell(f, c); }, baseId, opts, { today: L.as_of }, roundingMode);
+    return Object.assign(table, { policy: { id: pid, name: p.name, company: p.co, company_name: coName(p.co) }, total: L.funds.length });
+  }
+
+  /** 停用（F113）：投資標的比較表（模擬資料）。ids：T01…；opts 同 build。 */
+  function buildFunds(ids, opts = {}) {
+    ids = pickIds(ids, opts.max || MAX);
+    const byId = new Map(FUNDS.map((f) => [f.id, f]));
+    const miss = ids.filter((id) => !byId.has(id));
+    if (miss.length) throw err("not_found", "找不到投資標的 " + miss.join("、"));
+    const fs = ids.map((id) => byId.get(id));
+    const roundingMode = opts.roundingMode === "unified" ? "unified" : "company";
+    const baseId = opts.base && ids.includes(opts.base) ? opts.base : null;
+    return assemble("funds", fs.map((f) => ({ id: f.id, name: f.name, full_name: f.name, company: null, company_name: FUND_TYPES[f.type], type: f.type, is_self: false, cur_class: curClass(f.cur), src: null, as_of: FUND_AS_OF, is_mock: true })),
+      FUND_GROUPS, (row, x) => row.cell(byId.get(x.id), { co: null, cc: curClass(byId.get(x.id).cur), roundingMode, base: fundSrc() }), baseId, opts, { today: FUND_AS_OF }, roundingMode);
+  }
+
+  /** 可以展開的列（逐年、情境）要列出哪些子列：每張商品有的年度／情境的聯集；情境由高到低，再依年度 */
+  function subsOf(def, cells) {
+    if (!def.yearly && !def.expand) return null;
+    const m = new Map();
+    for (const c of Object.values(cells)) for (const x of c.cells || []) if (!m.has(x.id)) m.set(x.id, { id: x.id, label: (x.scenario ? `${x.scenario} ` : "") + `第 ${x.year} 年`, scenario: x.scenario || null, year: x.year });
+    const l = [...m.values()].sort((a, b) => parseFloat(b.scenario || 0) - parseFloat(a.scenario || 0) || a.year - b.year);
+    return l.length ? l : null;
+  }
+  /** 展開後某一子列的格子：有逐年值用那一年的；這張沒印那個年度或情境 → 條款未載明；整格只有一句話（「無」「依繳費次數」）→ 每一列都寫那句話 */
+  function subCell(cell, sub) {
+    if (cell.missing || cell.na) return cell;
+    if (!cell.cells) return Object.assign({}, cell, cell.sub_text ? { display: cell.sub_text } : {});
+    return cell.cells.find((x) => x.id === sub.id) || missingCell(null, cell.source);
+  }
+
+  function assemble(kind, items, GROUPS, cellOf, baseId, opts, meta, roundingMode = "company") {
+    const ids = items.map((x) => x.id), kinds = new Set(), scopes = new Map(), hidden = [], shown = new Set();
+    const groups = GROUPS.map((g) => Object.assign({ id: g.id, label: g.label }, g.section ? { section: true } : {}, { rows: g.rows.map((def) => {
+      const cells = {};
+      for (const it of items) cells[it.id] = cellOf(def, it);
+      const list = ids.map((id) => cells[id]), keys = list.map(sameKey);
+      if (def.hideSame && !opts.keepSame && keys.every((k) => k != null) && new Set(keys).size === 1) { hidden.push({ key: def.key, label: def.label, display: list[0].display }); return null; }   // 每張都有值而且一樣：整列不出現
+      if (def.hideNone && list.every((c) => c.na || (!c.missing && c.display === "無")) && list.some((c) => !c.na)) { hidden.push({ key: def.key, label: def.label, display: "無" }); return null; }   // 每張都「無」（F111 的檔數列）
+      shown.add(def.key);
+      for (const c of list) {
+        if (c.na) continue;
+        kinds.add(c.source.kind);
+        for (const x of c.cells || [c]) {
+          if (x.rule) {
+            if (!scopes.has(x.rule.scopeZh)) {
+              scopes.set(x.rule.scopeZh, {
+                scope: x.rule.scopeZh,
+                scopeEn: x.rule.scopeEn,
+                text: x.rule.textZh,
+                textEn: x.rule.textEn,
+                metric: x.rule.metric,
+                company: x.rule.isCompanyOverride ? x.rule.company : null,
+                isCompanyOverride: !!x.rule.isCompanyOverride,
+                sourceZh: x.rule.sourceZh,
+                sourceEn: x.rule.sourceEn,
+              });
+            }
+          } else if (x.rounding && x.rounding.scope && !scopes.has(x.rounding.scope)) {
+            scopes.set(x.rounding.scope, { scope: x.rounding.scope, text: x.rounding.text || ruleText(x.rounding) });
+          }
+        }
+      }
+      return judge(Object.assign({ key: def.key, label: def.label, unit: def.unit || null, better: def.better || null, yearly: !!def.yearly, subs: subsOf(def, cells), cells }, def.layer ? { layer: def.layer } : {}, def.applies_to ? { applies_to: def.applies_to } : {}), ids, cells, baseId);
+    }).filter(Boolean) })).filter((g) => g.rows.length);
+    const rule = opts.rule && typeof opts.rule === "object" ? opts.rule : null;
+    const companyRules = kind === "insurance" && DR() ? DR().listCompanyProfiles(items.map((p) => p.company)) : [];
+    return {
+      kind, products: items, groups, base_id: baseId, years: YEARS,
+      differing_fields: groups.flatMap((g) => g.rows.filter((r) => r.differs).map((r) => r.key)),
+      similarity_rule: rule ? { id: rule.id, name: rule.name, text: rule.text || ruleDescribe(rule) } : null,
+      rounding_mode: roundingMode,
+      rounding_rules: [...scopes.values()],
+      company_rules: companyRules,
+      source_kinds: [...kinds].sort((a, b) => WEAK[a] - WEAK[b]).map((k) => ({ kind: k, label: KINDS[k] })),
+      as_of: meta.snapshot_at || meta.today || null,
+      formulas: kind === "insurance" ? Object.fromEntries(Object.entries(FORMULAS).filter(([k]) => shown.has(k))) : {},
+      hidden_same: hidden,
+    };
+  }
+
+  // ---------- 「相似」（F72）：使用者在工作台自己勾要相同的屬性；依職位的規則（F65）已停用 ----------
+  // 條件值 true＝跟基準商品相同；字串／陣列＝指定值
+  const DEFAULT_CRITERIA = { line: true, sub: true, cur: true };        // 沒有使用者條件時（第一次打開比較表、小助手加公司）用的同類
+  const DEFAULT_FUND_CRITERIA = { asset: true, risk: true };
+  const CRIT_LABEL = { line: "險種", sub: "險種細類", cur: "幣別", pay: "繳費方式", status: "銷售狀態", banks: "上架銀行", segment: "客群", company: "公司", onePerCompany: "每家公司一張", asset: "資產類別", risk: "風險等級", type: "類型" };
+  const CUR_NAME = { TWD: "台幣", FX: "外幣" };
+  function ruleDescribe(rule) {
+    const c = rule.criteria || {};
+    return Object.entries(c).filter(([, v]) => v != null && v !== false && !(Array.isArray(v) && !v.length)).map(([k, v]) => {
+      if (k === "onePerCompany") return CRIT_LABEL[k];
+      if (v === true) return `同${CRIT_LABEL[k]}`;
+      const vs = [].concat(v).map((x) => (k === "line" ? LINES[x] || x : k === "cur" ? CUR_NAME[x] || x : k === "company" ? coName(x) : x));
+      return `${CRIT_LABEL[k]}：${vs.join("、")}`;
+    }).join("、");
+  }
+  const tokens = (s) => String(s || "").split(/[／、,，/]/).map((x) => x.trim()).filter((x) => x && x !== "—");
+  const overlap = (a, b) => { const B = new Set(b); return a.some((x) => B.has(x)); };
+  const payClass = (x) => (/躉繳/.test(x) ? "躉繳" : /彈性|不定期/.test(x) ? "彈性" : "分期");
+  const payTokens = (p) => tokens(p.pay).map(payClass);
+  function matches(p, base, c) {
+    const one = (k, v, f) => (v === true ? (base ? f(base) : null) : v);
+    for (const [k, v] of Object.entries(c)) {
+      if (v == null || v === false || (Array.isArray(v) && !v.length) || k === "onePerCompany") continue;   // 空陣列＝不限（跟 ruleDescribe 一致）
+      if (k === "line") { const want = one(k, v, (b) => b.line); if (want != null && ![].concat(want).includes(p.line)) return false; }
+      else if (k === "cur") { const want = one(k, v, (b) => curClass(b.cur)); if (want != null && ![].concat(want).map(curClass).includes(curClass(p.cur))) return false; }
+      // 基準商品這個欄位沒資料（「—」）時不比，不然一張都挑不到
+      else if (k === "sub") { if (v === true) { const bt = base ? tokens(base.sub) : []; if (bt.length && !overlap(tokens(p.sub), bt)) return false; } else if (!overlap(tokens(p.sub), [].concat(v))) return false; }
+      else if (k === "pay") { if (v === true) { const bt = base ? payTokens(base) : []; if (bt.length && !overlap(payTokens(p), bt)) return false; } else if (!overlap(payTokens(p), [].concat(v).map(payClass))) return false; }
+      else if (k === "status") { const want = one(k, v, (b) => b.status); if (want != null && ![].concat(want).includes(p.status)) return false; }
+      else if (k === "banks") { const want = v === true ? (base && base.banks && base.banks.length ? base.banks : null) : [].concat(v); if (want != null && !overlap(p.banks || [], want)) return false; }
+      else if (k === "segment") { const bs = v === true ? (base ? tokens(base.segment) : []) : [].concat(v); if (bs.length && !overlap(tokens(p.segment), bs)) return false; }
+      else if (k === "company") { if (![].concat(v).includes(p.co)) return false; }
+    }
+    return true;
+  }
+  const dist = (p, base) => {
+    if (!base) return 0;
+    const d = (a, b, span) => (a == null || b == null ? 0.5 : Math.min(1, Math.abs(a - b) / span));
+    return d(p.premCharge, base.premCharge, 5) + d(p.surrMax, base.surrMax, 8) + d(p.declared, base.declared, 1) + (p.cur === base.cur ? 0 : 0.3);
+  };
+
+  /** 依條件找商品。products：REAL_DATA.products；opts：{ base 基準編號, rule { name, criteria } 物件（預設同險種、同細類、同幣別）, limit（含基準，預設 8，上限 MAX）, companies（只挑這些公司，基準以外）}。
+   *  回傳 { rule:{id,name,text}, base_id, ids, total }：基準排第一（沒有基準時法巴排前面），每家公司最多 ⌈limit/3⌉ 張（每家一張的規則就一張）。 */
+  function similar(products, opts = {}) {
+    const rule = opts.rule || { criteria: DEFAULT_CRITERIA };
+    if (!rule.criteria) throw err("bad_request", "rule 要有 criteria");
+    const limit = Math.max(MIN, Math.min(opts.limit || 8, MAX));
+    const base = opts.base ? (products || []).find((p) => p.id === opts.base) : null;
+    if (opts.base && !base) throw err("not_found", "找不到商品 " + opts.base);
+    const c = rule.criteria;
+    let cand = (products || []).filter((p) => (!base || p.id !== base.id) && matches(p, base, c) && (!opts.companies || !opts.companies.length || opts.companies.includes(p.co)));
+    const total = cand.length;
+    cand = cand.map((p) => ({ p, d: dist(p, base) })).sort((a, b) => (isSelf(b.p) - isSelf(a.p)) * (base ? 0 : 1) || a.d - b.d || String(a.p.id).localeCompare(String(b.p.id)));
+    const perCo = c.onePerCompany ? 1 : Math.ceil(limit / 3), count = {}, out = base ? [base.id] : [];
+    if (base) count[base.co] = isSelf(base) && !c.onePerCompany ? perCo - 1 : 1;   // 基準是法巴時，法巴其他同類商品最多再放 1 張，其餘留給競品
+    // 有指定公司時，先讓每家都至少有一張
+    if (opts.companies && opts.companies.length) for (const co of opts.companies) { const x = cand.find((y) => y.p.co === co && !out.includes(y.p.id)); if (x && out.length < limit) { out.push(x.p.id); count[co] = (count[co] || 0) + 1; } }
+    for (const { p } of cand) {
+      if (out.length >= limit) break;
+      if (out.includes(p.id) || (count[p.co] || 0) >= perCo) continue;
+      out.push(p.id); count[p.co] = (count[p.co] || 0) + 1;
+    }
+    return { rule: { id: rule.id || "custom", name: rule.name || "同類商品", text: ruleDescribe(rule) }, base_id: base ? base.id : null, ids: out, total };
+  }
+
+  /** 找相似的投資標的。opts：{ base 基準編號（必填）, rule { criteria } 物件（預設同資產類別＋同風險等級）, limit（含基準，預設 8） }。回傳 { rule, base_id, ids, total }：基準排第一，其餘依風險等級、費用率、幣別接近的排前面。 */
+  function similarFunds(opts = {}) {
+    const rule = opts.rule || { criteria: DEFAULT_FUND_CRITERIA };
+    if (!rule.criteria) throw err("bad_request", "rule 要有 criteria");
+    const base = FUNDS.find((f) => f.id === opts.base);
+    if (!base) throw err(opts.base ? "not_found" : "bad_request", opts.base ? "找不到投資標的 " + opts.base : "要給基準標的");
+    const limit = Math.max(MIN, Math.min(opts.limit || 8, MAX)), c = rule.criteria;
+    const cand = FUNDS.filter((f) => f.id !== base.id && Object.entries(c).every(([k, v]) => !v || (v === true ? f[k] === base[k] : [].concat(v).includes(f[k]))));
+    const ids = [base.id].concat(cand.sort(byFundDist(base)).slice(0, limit - 1).map((f) => f.id));
+    return { rule: { id: rule.id || "custom", name: rule.name || "同類標的", text: ruleDescribe(rule) }, base_id: base.id, ids, total: cand.length };
+  }
+  const byFundDist = (base) => { const d = (f) => Math.abs(f.risk - base.risk) + Math.abs(f.expense - base.expense) + (f.cur === base.cur ? 0 : 0.3) + (f.type === base.type ? 0 : 0.2); return (a, b) => d(a) - d(b) || a.id.localeCompare(b.id); };
+
+  // ---------- 相似商品工作台（F72）：可以勾的屬性 ----------
+  // text：基準的值（顯示用；null＝基準沒有這項資料，不能勾）；same(p, base)：有沒有相同。數字一樣不等於條款一樣，條款裡的其他性質交給 agent 讀條文。
+  const yn = (v) => (v == null ? null : v ? "有" : "無");
+  const val1 = (s) => { const x = tokens(s); return x.length ? x.join("、") : null; };
+  const eqBy = (f) => ({ text: f, same: (p, b, d) => f(p, d) != null && f(p, d) === f(b, d) });
+  const surY = (p, d) => { const f = d && d.fields && d.fields[p.id], s = surrenderSchedule(p, d && d.clauses && d.clauses[p.id], f && f.surrender_schedule); return !s || s.years == null ? null : s.years ? `${s.years} 年` : "不收"; };
+  // 文件抓到的值（compare-fields.json）：跟比較表的格子同一份；沒有時 old(p) 用商品資料的舊欄位。f 回傳 null＝這張沒有可以比的值
+  const byField = (key, f, old) => eqBy((p, d) => { const x = d && d.fields && d.fields[p.id] && d.fields[p.id][key]; return x ? f(x.display || "", x) : old ? old(p) : null; });
+  const asIs = (s) => s || null;
+  const has = (s) => (/^(無|未提供)$/.test(s) ? "無" : "有");
+  const listBy = (key, f) => { const g = (p, d) => { const x = d && d.fields && d.fields[p.id] && d.fields[p.id][key]; return x ? [...new Set(f(x.display || "", p))] : []; }; return { text: (p, d) => g(p, d).join("、") || null, same: (p, b, d) => overlap(g(p, d), g(b, d)) }; };   // 一張有好幾種（繳費年期、保本年）：有一種一樣就算
+  const minTier = (s) => {   // 最低保費分級：金額相近的才比得到；每月、每年的照原文
+    const m = s.match(/^(?:目標 |定期 |第一期 |躉繳 |年繳保費 )?(NT\$|USD )([\d,.]+)(萬?)(?: 等值)?$/); if (!m) return s || null;
+    const n = Number(m[2].replace(/,/g, "")) * (m[3] ? 1e4 : 1);
+    return m[1] === "NT$" ? (n <= 1e5 ? "NT$10萬以內" : n <= 3e5 ? "NT$10萬–30萬" : "超過 NT$30萬") : n <= 5000 ? "USD 5,000 以內" : n <= 1e4 ? "USD 5,000–1萬" : "超過 USD 1萬";
+  };
+  const surY1 = (p, d) => { const f = d && d.fields && d.fields[p.id], s = surrenderSchedule(p, d && d.clauses && d.clauses[p.id], f && f.surrender_schedule), v = s && s.rates ? s.rates[0] : null; return v == null ? null : v === 0 ? "不收" : v <= 5 ? "5% 以內" : v <= 8 ? "5%–8%" : "超過 8%"; };
+  const G = (group, list) => list.map((a) => Object.assign({ group }, a));
+  const A = (key, label, o) => Object.assign({ key, label }, o);
+  // 分組照比較表的順序；標籤用比較表同一列的名稱；值跟格子同一份資料，寫成可以比的分級（例如「收 4 年」「最高 50%」）
+  const ATTRS = [].concat(
+    G("基本", [
+      A("line", "險種", { text: (p) => LINES[p.line] || null, same: (p, b) => p.line === b.line }),
+      A("sub", "險種細類", { text: (p) => val1(p.sub), same: (p, b) => overlap(tokens(p.sub), tokens(b.sub)) }),
+      A("cur", "幣別", { text: (p) => CUR_NAME[curClass(p.cur)], same: (p, b) => curClass(p.cur) === curClass(b.cur) }),
+      A("pay", "繳費方式", { text: (p) => [...new Set(payTokens(p))].join("、") || null, same: (p, b) => overlap(payTokens(p), payTokens(b)) }),
+      A("pay_term", "繳費年期", listBy("pay_term", (s, p) => (p.line === "inv" ? [] : s.split("／")).filter((x) => /^(躉繳|\d+ 年)$/.test(x)))),
+      A("min_amount", "最低保費", byField("min_amount", minTier)),
+      A("issue_age", "最高投保年齡", byField("issue_age", (s, x) => (x.value == null ? null : `${x.value} 歲`))),
+      A("coverage_end", "保險期間", byField("coverage_end", (s) => (/^至 \d+ 歲$/.test(s) ? s : null))),
+      A("banks", "上架銀行", { text: (p) => (p.banks && p.banks.length ? p.banks.join("、") : null), same: (p, b) => overlap(p.banks || [], b.banks || []) }),
+    ]),
+    G("費用", [
+      A("front", "前收費用", byField("front_fee", (s) => (s === "無" ? "免收" : "有收"), (p) => (p.premCharge == null ? null : p.premCharge > 0 ? "有收" : "免收"))),
+      A("account_fee", "帳戶管理費", byField("account_fee", (s, x) => { if (!x.rates) return null; const n = x.rates.filter((v) => v > 0).length; return !n ? "不收" : n === x.rates.length ? "每年收" : `收 ${n} 年`; })),
+      A("maint_fee", "保單維護費", byField("maint_fee", (s) => (s === "無" ? "不收" : /免收/.test(s) && !/第 1 年免收/.test(s) ? "符合條件免收" : "有收"))),
+      A("switch_fee", "免費轉換次數", byField("switch_fee", (s) => { const m = s.match(/每年 (\d+) 次免費/); return m ? `每年 ${m[1]} 次` : s === "無" ? "不收費" : "無"; })),
+    ]),
+    G("解約與提領", [
+      A("surrender", "解約費用年限", eqBy(surY)),
+      A("surrender_y1", "第 1 年解約費率", eqBy(surY1)),
+      A("withdrawal", "部分提領費用", byField("withdrawal", (s) => (/^同解約費率/.test(s) ? "同解約費率" : (s.match(/^每年 \d+ 次免費/) || [s])[0] || null))),
+      A("topup", "追加保費", byField("topup", (s) => (s === "不可" ? "不可" : "可"))),
+      A("loan_ratio", "保單借款成數", byField("loan_ratio", (s) => { const n = (s.match(/[\d.]+(?=%)/g) || []).map(Number); return n.length ? `最高 ${Math.max(...n)}%` : null; })),
+      A("surrender_value", "解約金", byField("surrender_value", asIs)),
+    ]),
+    G("保障與給付", [
+      A("death", "身故給付型態", eqBy((p) => (blank(p.deathType) ? null : String(p.deathType)))),
+      A("min_guar", "最低身故保證", byField("min_guarantee", has, (p) => (blank(p.minGuar) ? null : String(p.minGuar)))),
+      A("bonus", "加值給付", byField("bonus", has, (p) => yn(p.feat && p.feat.bonus))),
+      A("dist", "提解／撥回", byField("payout", () => "有", (p) => yn(p.feat && p.feat.dist))),
+      A("extra_benefits", "附加給付", listBy("extra_benefits", (s) => (s === "未提供" ? ["無"] : s.split("・")))),
+      A("survival_benefit", "生存金", byField("survival_benefit", has)),
+      A("sa_pattern", "保額型態", byField("sa_pattern", (s) => s.replace(/ [A-Z／]+$/, "") || null)),
+      A("coverage", "給付項目", byField("coverage", asIs)),
+      A("discount", "高保額折扣", byField("discount", has)),
+    ]),
+    G("利率與紅利", [
+      A("predetermined_rate", "預定利率", listBy("predetermined_rate", (s) => s.match(/[\d.]+%/g) || [])),
+      A("declared", "宣告利率", eqBy((p, d) => { const x = d && d.fields && d.fields[p.id] && d.fields[p.id].declared_rate, v = p.declared == null && p.line !== "inv" && x ? x.value : p.declared; return v == null ? null : `${v}%`; })),
+      A("payback_year", "保本年", listBy("payback_year", (s) => s.match(/第 [\d–]+ 年內|第 \d+–\d+ 年|第 \d+ 年仍未回本|\d+ 年內未回本/g) || [])),
+      A("dividend_option", "增值回饋分享金給付方式", byField("dividend_option", asIs)),
+      A("par_style", "紅利型態", byField("par_style", asIs)),
+      A("par_dividend_option", "紅利給付方式", byField("par_dividend_option", asIs)),
+      A("par_bonus_start", "紅利開始年度", byField("par_bonus_start", asIs)),
+      A("par_distribution_ratio", "分配比例", byField("par_distribution_ratio", asIs)),
+    ]),
+    G("年金化", [
+      A("annuity_min_accum", "最短累積期", byField("annuity_min_accum", asIs)),
+      A("annuity_age", "最晚年金化年齡", byField("annuity_age", (s, x) => (x.value == null ? null : `${x.value} 歲`))),
+      A("annuity_guarantee", "最短保證期間", byField("annuity_guarantee", (s) => { const m = s.match(/^\d+/); return m ? `${m[0]} 年` : null; })),
+      A("annuity_adjust", "年金金額調整", byField("annuity_adjust", asIs)),
+      A("annuity_remainder", "未支領年金餘額", byField("annuity_remainder", asIs)),
+      A("annuity_max_age", "最高給付年齡", byField("annuity_max_age", asIs)),
+    ]),
+  );
+  const FUND_ATTRS = [
+    Object.assign({ key: "type", label: "類型" }, eqBy((f) => FUND_TYPES[f.type])),
+    Object.assign({ key: "asset", label: "資產類別" }, eqBy((f) => f.asset)),
+    Object.assign({ key: "risk", label: "風險等級" }, eqBy((f) => "RR" + f.risk)),
+    Object.assign({ key: "region", label: "投資區域" }, eqBy((f) => f.region)),
+    Object.assign({ key: "cur", label: "計價幣別" }, eqBy((f) => f.cur)),
+    Object.assign({ key: "stop", label: "停利機制" }, eqBy((f) => yn(f.stop != null))),
+    Object.assign({ key: "rebate", label: "退佣" }, eqBy((f) => yn(f.rebate > 0))),
+  ];
+  const poolOf = (products, kind) => (kind === "funds" ? FUNDS : products || []);
+  const attrsOf = (kind) => (kind === "funds" ? FUND_ATTRS : ATTRS);
+  function baseOf(products, kind, id) {
+    const b = poolOf(products, kind).find((x) => x.id === id);
+    if (!b) throw err("not_found", (kind === "funds" ? "找不到投資標的 " : "找不到商品 ") + id);
+    return b;
+  }
+  /** 工作台的勾選項目：[{ key, label, group 分組（投資標的沒有）, value 基準的值, available }]；available false＝基準沒有這項資料，畫面不列。opts：{ kind, base, docs } */
+  function attrList(products, { kind = "insurance", base, docs } = {}) {
+    const b = baseOf(products, kind, base);
+    return attrsOf(kind).map((a) => { const v = a.text(b, docs); return { key: a.key, label: a.label, group: a.group || null, value: v, available: v != null }; });
+  }
+  /** 勾選的屬性都跟基準相同的全部商品（不限張數；接近的排前面）。opts：{ kind, base, same:[屬性 key], docs }；same 空的＝不限。
+   *  回傳 { base_id, ids（不含基準）, picked（建議先選的，最多 7 張、每家最多 3 張）, total, text }。 */
+  function sameAs(products, { kind = "insurance", base, same = [], docs } = {}) {
+    const b = baseOf(products, kind, base), defs = attrsOf(kind), use = [];
+    for (const k of new Set(same)) {
+      const a = defs.find((x) => x.key === k);
+      if (!a) throw err("bad_request", "沒有這個屬性：" + k);
+      if (a.text(b, docs) == null) throw err("bad_request", `基準商品沒有「${a.label}」的資料`);
+      use.push(a);
+    }
+    const hit = poolOf(products, kind).filter((p) => p.id !== b.id && use.every((a) => a.same(p, b, docs)));
+    if (kind === "funds") hit.sort(byFundDist(b));
+    else { const d = new Map(hit.map((p) => [p.id, dist(p, b) + (p.line === b.line ? 0 : 5)])); hit.sort((x, y) => d.get(x.id) - d.get(y.id) || String(x.id).localeCompare(String(y.id))); }
+    const count = {}, picked = [];
+    for (const p of hit) { if (picked.length >= 7) break; const co = p.co || p.id; if ((count[co] || 0) >= 3) continue; count[co] = (count[co] || 0) + 1; picked.push(p.id); }
+    return { base_id: b.id, ids: hit.map((p) => p.id), picked, total: hit.length, text: use.map((a) => `同${a.label}`).join("、") };
+  }
+
+  // ---------- 工作台的 agent 讀條款得到的欄位（F72）：放在比較表第一組（使用者就是為了比這個） ----------
+  // 內容由 agent 寫、程式查證過（api/_agent/similar.js：引用的原文一定在條款裡、內容的數字一定在引用的原文裡），不標 ▲▼。
+  const EXTRA_TEXT = { none: "未比對", absent: MISSING_TEXT, see: SEE_TEXT, unverified: "未能查證", no_clause: "尚未收錄條款原文" };
+  /** extra：{ rows:[{ label, cells:{ 編號: { status:"ok"|"absent"|"see"|"unverified"|"no_clause", value, quote, page } } }] }；table 不改，回傳新的。 */
+  function withExtra(table, extra) {
+    const rows = ((extra && extra.rows) || []).filter((r) => r && r.label && r.cells);
+    if (!rows.length) return table;
+    const src = (p, c) => Object.assign({ kind: "ai", kind_label: KINDS.ai, label: "AI 讀條款整理", url: p.docs && p.docs.clause ? pageUrl(p.docs.clause, c && c.page) : null, page: (c && c.page) || null, as_of: p.as_of },
+      c && c.quote ? { doc: "clause", excerpt: c.quote } : {});
+    const group = { id: "ai", label: "AI 讀條款", rows: rows.map((r, i) => {
+      const cells = {};
+      for (const p of table.products) {
+        const c = r.cells[p.id], ok = c && c.status === "ok" && c.value;
+        cells[p.id] = { value: ok ? String(c.value) : null, display: ok ? String(c.value) : EXTRA_TEXT[c ? c.status : "none"] || EXTRA_TEXT.unverified, unit: null, rounding: null, source: src(p, c), missing: !ok };
+      }
+      const known = table.products.map((p) => cells[p.id]), differs = new Set(known.map((c) => (c.missing ? "" : c.value))).size > 1;
+      return { key: "ai_" + i, label: String(r.label), unit: null, better: null, yearly: false, cells, differs, best: [], worst: [], vs_base: {} };
+    }) };
+    return Object.assign({}, table, { groups: [group].concat(table.groups), differing_fields: group.rows.filter((r) => r.differs).map((r) => r.key).concat(table.differing_fields),
+      source_kinds: table.source_kinds.concat([{ kind: "ai", label: KINDS.ai }]) });
+  }
+
+  // ---------- 匯出（F64、F91）：給人看的 Excel ----------
+  // 每張工作表：{ name, rows 內容（格子是值，或 { v 值, fmt 數字格式, link 網址, muted 灰字 }）, kinds 每一列的樣式
+  // （title 標題｜meta 標題下一行｜head 表頭｜band 分組橫幅｜空的是內容）, cols 欄寬, merges 合併格 [列, 欄, 列, 欄], freeze 凍結 [列, 欄], self 法巴商品的欄 }；列、欄從 0 開始。
+  /** 數字格照畫面的寫法做成「原始數值＋Excel 數字格式」：3500＋「USD 3,500」→ 3500、"USD "#,##0；百分比用 Excel 的百分比（97.14＋「97.1%」→ 0.9714、0.0%）。
+   *  對不起來的（「2 年 51%」）回傳 null，改寫顯示文字 */
+  function excelNum(value, display) {
+    if (typeof value !== "number" || !isFinite(value)) return null;
+    const m = String(display).match(/^(\D*?)([−-]?)(\d[\d,]*)(?:\.(\d+))?(萬|億)?(\D*)$/); if (!m) return null;
+    const unit = m[5] === "萬" ? 1e4 : m[5] === "億" ? 1e8 : 1, shown = +(m[3].replace(/,/g, "") + (m[4] ? "." + m[4] : "")) * unit, d = unit > 1 ? 0 : (m[4] || "").length;
+    if (Math.abs(Math.abs(value) - shown) > 0.5 * Math.pow(10, -d) + 1e-9 || (value < 0) !== !!m[2] || (unit > 1 && value % 1)) return null;
+    const q = (s) => (s ? `"${s.replace(/"/g, "")}"` : "");
+    const pct = m[6][0] === "%", fmt = q(m[1]) + (unit > 1 || m[3].includes(",") ? "#,##0" : "0") + (d ? "." + "0".repeat(d) : "") + (pct ? "%" + q(m[6].slice(1)) : q(m[6]));
+    return { v: pct ? +(value / 100).toPrecision(15) : value, fmt };
+  }
+  /** 比較表的一格。文字欄位只有「金額」「百分比」寫成數字，「每次 ≥ USD 700」「15–72 歲」照寫 */
+  function exportCell(c, V) {
+    if (c.missing || c.na) return { v: V(c.display), muted: true };
+    const num = !c.text || /^(?:NT\$|[A-Z]{3} )[\d,.]+萬?$|^[\d.]+%$/.test(c.display) ? excelNum(c.value, c.display) : null;
+    return num || V(c.display);
+  }
+  /** 只留使用者勾的欄位（F92）：列、來源類別、取位規則、公式都只剩這幾列用到的。keys 是列的 key */
+  function pickRows(table, keys) {
+    const on = new Set(keys), groups = table.groups.map((g) => Object.assign({}, g, { rows: g.rows.filter((r) => on.has(r.key)) })).filter((g) => g.rows.length);
+    const cells = groups.flatMap((g) => g.rows).flatMap((r) => table.products.map((p) => r.cells[p.id])).filter((c) => !c.na), kinds = new Set(cells.map((c) => c.source.kind));
+    const scopes = new Set(cells.flatMap((c) => c.cells || [c]).map((x) => (x.rule ? x.rule.scopeZh : x.rounding && x.rounding.scope)));
+    return Object.assign({}, table, { groups, differing_fields: table.differing_fields.filter((k) => on.has(k)), source_kinds: table.source_kinds.filter((k) => kinds.has(k.kind)),
+      rounding_rules: table.rounding_rules.filter((r) => scopes.has(r.scope)), formulas: Object.fromEntries(Object.entries(table.formulas || {}).filter(([k]) => on.has(k))) });
+  }
+  /** 回傳 R.exportXLSX 用的 sheets：比較表、逐年費率、說明書範例（後兩張有資料才有）、資料來源、說明、每格出處。
+   *  opts：{ title, exported_at, only 只匯出這些列的 key（F92；不給就是全部）, site 網站網址, t 介面文字翻譯, tv 格子文字翻譯 } */
+  function exportSheets(table, opts = {}) {
+    if (opts.only) table = pickRows(table, opts.only);
+    const ps = table.products, L = opts.t || ((s, v) => (v ? s.replace(/\{(\w+)\}/g, (_, k) => v[k]) : s)), V = opts.tv || ((s) => s), n = ps.length;
+    const rows = table.groups.flatMap((g) => g.rows), title = opts.title || L(table.kind === "funds" ? "投資標的比較" : "保險商品比較"), none = { v: "—", muted: true };
+    const abs = (u) => (u && opts.site && !/^https?:/.test(u) ? opts.site + u : u || null);   // 觀測站條款 PDF 放在網站裡（F77），匯出檔要寫完整網址
+    const self = ps.flatMap((p, i) => (p.is_self ? [i + 1] : [])), pname = (p) => V(p.name) + (p.is_draft ? L("（草案）") : ""), fullName = (p) => [p.company_name && V(p.company_name), pname(p)].filter(Boolean).join("｜");
+    // 草案欄（F127）：整欄淺黃、改過的格子深黃，跟畫面一樣
+    const DRAFT_FILL = { changed: "FDEFB2", blank: "FDEFB2" }, paint = (x, c, p) => (!p || !p.is_draft ? x : Object.assign(x && typeof x === "object" ? Object.assign({}, x) : { v: x }, { fill: DRAFT_FILL[c.draft] || "FFFBEA" }));
+    const sheet = (name, cols, heading) => {
+      const s = { name: L(name), rows: [], kinds: [], cols, merges: [] };
+      s.add = (row, kind) => { s.rows.push(row.concat(Array(Math.max(0, cols.length - row.length)).fill(""))); s.kinds.push(kind || ""); return s.rows.length - 1; };
+      s.wide = (text, kind) => { const r = s.add([text], kind); if (cols.length > 1) s.merges.push([r, 0, r, cols.length - 1]); return r; };
+      s.wide(heading, "title"); return s;
+    };
+    const asOf = String(table.as_of || "").slice(0, 10), out = [], meta = [`${L("資料日期")}：${asOf}`, table.similarity_rule && `${L("相似條件")}：${V(table.similarity_rule.text)}`].filter(Boolean).join("　");
+    // 商品在欄的表（比較表、每格出處）：公司與商品名稱各一列，分組是橫幅
+    const grid = (name, heading, cell) => {
+      const s = sheet(name, [26].concat(ps.map(() => (n <= 3 ? 36 : n <= 5 ? 30 : 24))), heading); s.wide(meta, "meta");
+      const h = s.add([L("項目"), ...ps.map((p) => V(p.company_name || ""))], "head"); s.add(["", ...ps.map(pname)], "head"); s.merges.push([h, 0, h + 1, 0]);
+      for (const g of table.groups) { s.wide(L(g.label), "band"); for (const r of g.rows) s.add([L(r.label), ...ps.map((p) => cell(r.cells[p.id], r, p))]); }
+      return Object.assign(s, { freeze: [h + 2, 1], self });
+    };
+    out.push(grid("比較表", title, (c, r, p) => paint(r.key === "currency" && !c.missing && !c.na && !p.is_draft ? V(c.value) : exportCell(c, V), c, p)));   // 幣別寫全部，不寫「USD 等 4 種」
+
+    // 逐年費率：商品在列、年度在欄；分型的（A 型、B 型）一型一列
+    const yearly = rows.filter((r) => (r.subs || []).some((s) => !s.scenario));
+    if (yearly.length) {
+      const years = Math.max(...yearly.map((r) => r.subs.length)), s = sheet("逐年費率", [48].concat(Array(years).fill(11)), L("逐年費率"));
+      for (const r of yearly) {
+        s.wide(L(r.label), "band"); s.add([L("商品"), ...r.subs.map((x) => L("第 {n} 年", { n: x.year }))], "head");
+        for (const p of ps) {
+          const xs = r.subs.map((sub) => subCell(r.cells[p.id], sub)), parts = xs.map((x) => String(x.display).split("／").map((y) => y.match(/^(.+) ([\d.]+)%$/)));
+          const plans = parts[0].every(Boolean) && parts.every((a) => a.length === parts[0].length && a.every((m, i) => m && m[1] === parts[0][i][1])) ? parts[0].map((m) => m[1]) : null;
+          if (plans) plans.forEach((pl, i) => s.add([`${fullName(p)}（${V(pl)}）`, ...parts.map((a) => excelNum(+a[i][2], a[i][2] + "%"))]));
+          else if (xs.every((x) => x.display === xs[0].display) && !excelNum(xs[0].value, xs[0].display)) { const k = s.add([fullName(p), exportCell(xs[0], V)]); s.merges.push([k, 1, k, years]); }   // 每年都一樣的文字（條款未載明、依繳費次數）只寫一次
+          else s.add([fullName(p), ...xs.map((x) => exportCell(x, V))]);
+        }
+      }
+      out.push(s);
+    }
+
+    // 說明書範例：一個報酬情境一段，商品在列；各家範例的年齡、保費不同，條件寫在商品旁邊
+    for (const r of rows.filter((x) => (x.subs || []).some((s) => s.scenario))) {
+      const scen = [...new Set(r.subs.map((x) => x.scenario))], years = [...new Set(r.subs.map((x) => x.year))].sort((a, b) => a - b), k = years.length, has = (p) => (r.cells[p.id].cells || []).length;
+      const s = sheet("說明書範例", [48, 30].concat(Array(k * 3).fill(12)), L("商品說明書範例")), money = (x) => (x == null ? none : { v: x, fmt: "#,##0" });
+      for (const sc of scen) {
+        const in_ = ps.filter((p) => (r.cells[p.id].cells || []).some((x) => x.scenario === sc)); if (!in_.length) continue;
+        s.wide(L("假設年報酬率 {r}", { r: sc }), "band");
+        const h = s.add([L("商品"), L("範例條件"), ...["累計已繳保費", "帳戶價值", "解約金"].flatMap((x) => [L(x), ...Array(k - 1).fill("")])], "head");
+        s.add(["", "", ...[0, 1, 2].flatMap(() => years.map((y) => L("第 {n} 年", { n: y })))], "head");
+        s.merges.push([h, 0, h + 1, 0], [h, 1, h + 1, 1]); if (k > 1) for (let i = 0; i < 3; i++) s.merges.push([h, 2 + i * k, h, 1 + (i + 1) * k]);
+        for (const p of in_) {
+          const c = r.cells[p.id], at = (y) => c.cells.find((x) => x.scenario === sc && x.year === y) || {};
+          s.add([fullName(p), V(((c.detail || []).find((d) => d[0] === "範例條件") || [])[1] || ""), ...["paid", "av", "cv"].flatMap((f) => years.map((y) => money(at(y)[f])))]);
+        }
+      }
+      const rest = ps.filter((p) => !has(p));
+      if (rest.length && rest.length < n) { s.wide(L("說明書沒有範例"), "band"); for (const p of rest) s.add([fullName(p), exportCell(r.cells[p.id], V)]); }
+      if (rest.length < n) out.push(s);
+    }
+
+    // 資料來源：一份文件一列，同一張商品的名稱合併
+    const src = sheet("資料來源", [48, 34, 28, 14, 28, 14], L("資料來源")), fileCell = (u) => (u ? { v: L("開啟"), link: abs(u) } : none);
+    const sh = src.add([L("商品"), L("文件"), L("文號"), L("資料日期"), L("頁碼"), L("連結")], "head"); src.freeze = [sh + 1, 1];
+    const files = sourceDocs(table);
+    for (const p of ps) {
+      const ds = files.filter((d) => d.product === p.id); let first = null;
+      for (const d of ds) { const k = src.add([first == null ? fullName(p) : "", L(d.name) + (d.parts.length ? `（${d.parts.map((x) => L(x)).join("、")}）` : ""), d.filing || none, d.date || none, d.pages.length ? d.pages.join("、") : none, fileCell(d.url)]); if (first == null) first = k; }
+      if (ds.length > 1) src.merges.push([first, 0, first + ds.length - 1, 0]);
+    }
+    out.push(src);
+
+    const SHORT = { clause: "條款", prospectus: "說明書", cost: "成本分析", registry: "觀測站" };
+    const origin = grid("每格出處", L("每格出處"), (c) => {
+      const x = c.source; if (c.na || c.missing || !x) return none;
+      const where = L(x.kind === "ai" ? "條款" : x.kind === "mock" || x.kind === "assumption" ? x.kind_label : SHORT[x.doc] || x.label) + (x.page ? ` p.${x.page}` : ""), v = x.kind === "ai" && x.excerpt ? `${where}「${x.excerpt}」` : where;
+      return x.url ? { v, link: abs(x.url) } : v;
+    });
+
+    const note = sheet("說明", [30, 100], L("說明")), kinds = table.source_kinds.map((k) => k.kind), put = (band, list) => { const xs = list.filter(Boolean); if (xs.length) { note.wide(L(band), "band"); xs.forEach(([a, b]) => note.add([a, b])); } };
+    put("這份表", [[L("資料日期"), asOf], opts.exported_at && [L("匯出時間"), opts.exported_at], [L("相似條件"), table.similarity_rule ? V(table.similarity_rule.text) : L("手動選擇")],
+      (kinds.includes("mock") || kinds.includes("assumption")) && [L("模擬與假設"), L("「每格出處」寫「模擬」「假設」的數字不是真實資料，不能引用")],
+      kinds.includes("ai") && [L("AI 讀條款"), L("由 AI 讀條款後整理，引用的原文在「每格出處」，已由程式查證在條款裡")]]);
+    if (table.kind === "insurance") put("用語", [[L(MISSING_TEXT), L("條款、商品說明書與官網公告都沒有印出這個值，或兩份文件寫的不一樣；沒有推估")], [L(NA_TEXT), L("這種商品沒有這個項目")], [L("無"), L("文件寫明不收或不提供")],
+      [L("未提供"), L("查過完整的文件，沒有這一項給付或選擇權（投資型查條款與商品說明書，其他險種查條款）")]]);
+    put("計算方式", [rows.some((r) => r.label === RATIO10) && [L(RATIO10), L("（解約金＋已領生存金與可能紅利）÷ 應繳保費，兩邊都加計 1.75% 利息，35 歲男性（表上沒有時用最接近的年齡，格子有註明）；各公司依法揭露的「保險商品成本分析」，可能紅利不是保證。保本年由同一張表換算")],
+      ...Object.entries(table.formulas || {}).map(([k, v]) => [L(FORMULA_LABEL[k] || k), L(v)])]);
+    put("每張商品都一樣的項目", (table.hidden_same || []).map((r) => [L(r.label), V(r.display)]));
+    const en = opts.lang === "en";
+    put("小數位數", [[L("數字"), L("格子裡是原始數值，依下面的規則顯示；點格子可以看到完整的數字")], [L("取位模式"), L(table.rounding_mode === "unified" ? "統一比較基準（台灣業內標準）" : "依各公司標示規則（預設）")],
+      ...table.rounding_rules.map((r) => [(en && r.scopeEn) || L(r.scope), (en && r.textEn) || L(r.text)]),
+      ...(table.company_rules || []).map((c) => (en ? [c.nameEn || c.nameZh, c.summaryEn || c.summaryZh] : [L("{c}的慣例", { c: c.nameZh }), c.summaryZh]))]);
+    out.push(note, origin);   // 每格出處放最後：macOS 預覽會把前一張工作表的連結帶到下一張，放在「說明」前面會把說明畫成連結
+    return out.map(({ add, wide, ...s }) => s);
+  }
+
+  // 觀測站的分頁名稱；第 1 頁的附件（成本分析、紅利公式）另外寫名稱
+  const REG_TABS = { 1: "基本資訊", 2: "承保範圍與不保事項", 3: "保單紅利", 5: "保單價值準備金與解約金", 6: "職業拒保", 7: "預定附加費用率", 8: "理賠申請" };
+  const REG_FILES = { par_surrender_ratio: "保險商品成本分析", cv_ratio: "保險商品成本分析", payback_year: "保險商品成本分析", loss_y1: "保險商品成本分析",
+    predetermined_rate: "保單紅利之計算公式", par_style: "保單紅利之計算公式", par_distribution_ratio: "保單紅利之計算公式" };
+  const DOC_NAMES = { clause: "保單條款", prospectus: "商品說明書", cost: "保險商品成本分析", registry: "保險業公開資訊觀測站" };
+  /** 文件封面上的商品全名：沒寫公司的補上公司 */
+  const docTitle = (p) => { const n = p.full_name || p.name, co = p.company === "cardif" ? "法商法國巴黎人壽" : p.company_name; return n.includes(p.company === "cardif" ? "巴黎人壽" : co) ? n : co + n; };
+  /** 資料來源清單（PDF 附錄）：表上有值的格子用到的每一份文件，一份一筆，依商品、文件種類排。rows 不給就是整張表。
+   *  → [{ product, doc, title 商品全名, name 文件種類, parts 觀測站的分頁, filing 文號, date, pages, url }]；不是文件的來源（銀行上架清單、官網宣告利率、模擬）只有 name */
+  function sourceDocs(table, rows) {
+    const list = rows || table.groups.flatMap((g) => g.rows), order = ["clause", "prospectus", "cost", "registry"], out = [];
+    for (const p of table.products) {
+      const docs = new Map();
+      for (const r of list) {
+        const c = r.cells[p.id]; if (!c || c.missing || c.na) continue;
+        const s = c.source, doc = DOC_NAMES[s.doc] ? s.doc : null, name = doc ? DOC_NAMES[doc] : s.label, k = doc || name;
+        if (!docs.has(k)) docs.set(k, { product: p.id, doc, title: doc ? docTitle(p) : null, name, parts: [], filing: null, date: null, pages: [], url: null });
+        const d = docs.get(k), sec = doc === "registry" ? +((s.url || "").match(/life5-1-(\d)/) || [0, 1])[1] : 0, part = sec && ((sec === 1 && REG_FILES[r.key]) || REG_TABS[sec]);
+        if (part && !d.parts.includes(part)) d.parts.push(part);
+        if (s.page && !d.pages.includes(s.page)) d.pages.push(s.page);
+        if (r.key === "banks" && !doc) d.banks = c.value;
+        d.filing = d.filing || s.filing || null; d.date = d.date || s.as_of || null; d.url = d.url || (s.url ? s.url.replace(/#.*$/, "") : null);
+      }
+      const rank = (d) => (d.doc ? order.indexOf(d.doc) : order.length);
+      out.push(...[...docs.values()].sort((a, b) => rank(a) - rank(b)).map((d) => Object.assign(d, { pages: d.pages.sort((a, b) => a - b) })));
+    }
+    return out;
+  }
+
+  /** 給 agent 的精簡版：每列只有顯示文字與來源類別，模型看得懂、不會太長。 */
+  function compact(table) {
+    const none = (r) => table.products.every((p) => r.cells[p.id].missing || r.cells[p.id].na);   // 整列都沒有值：只列欄位名稱，不重複寫「條款未載明」
+    return {
+      kind: table.kind, as_of: table.as_of, base_id: table.base_id, similarity_rule: table.similarity_rule,
+      rounding_mode: table.rounding_mode, rounding_rules: table.rounding_rules,
+      products: table.products.map((p) => ({ id: p.id, company: p.company_name, name: p.name, is_self: p.is_self })),
+      layer: table.layer_name || null, same_for_all: (table.hidden_same || []).map((r) => ({ field: r.label, value: r.display })),
+      not_stated_for_all: table.groups.flatMap((g) => g.rows.filter(none).map((r) => r.label)),
+      rows: table.groups.flatMap((g) => g.rows.filter((r) => !none(r)).map((r) => ({ group: g.label, field: r.label, differs: r.differs, best: r.best, worst: r.worst,
+        values: Object.fromEntries(table.products.map((p) => { const c = r.cells[p.id], y = r.yearly && c.cells ? `（逐年：${c.cells.map((x) => x.display).join("、")}）` : ""; return [p.id, c.source.kind === "clause" ? c.display + y : `${c.display}（${c.source.kind_label}）`]; })) }))),
+      differing_fields: table.differing_fields, formulas: table.formulas,
+    };
+  }
+
+  /** 從一句話找公司代碼與險種（小助手與 agent 共用）。 */
+  function findCompanies(text) {
+    const s = String(text || ""), out = [];
+    for (const [id, [name, al]] of Object.entries(COMPANIES)) if ([name].concat(al).some((a) => s.includes(a))) out.push(id);
+    return out;
+  }
+  /** 一句話裡有沒有公司、險種、幣別以外的挑選條件（不收費用的、成數最高的、保本的）：規則與 similar_products 都不看這些，要用欄位篩（js/assistant.js、api/_agent/operate.js 共用）。 */
+  // 2026-12-15 加：「可以借到九成」「有現金給付」「六年期」，以及「X 的 Y 裡面，Z 的拉出來」這種句型（裡面後面還有「…的」就是在挑）
+  const COND = /不(收|用|扣|會扣|要收)|免(收|費)|最(高|低|多|少|久|長|短|晚|早|便宜|划算)|(有|含|帶).{0,8}(保證|保本|加值|生存金|豁免|提前給付|給付|現金|還本|紅利|機制|功能|保險金)|(超過|至少|以上|以下|不到|低於|高於|大於|小於|多於|少於)|保本|保證的|(可以|可|能)[^，。,]{0,8}(借|領|提領|轉換|給付)|[\d一二三四五六七八九十兩]+\s*(年期|成)|躉繳|(裡面?|之中|當中|其中)[，,]?[^。]{1,20}的(拉|比|開|列|挑|找|放|留)/;
+  const hasCondition = (text) => COND.test(String(text || "").replace(/保本年|最低(保費|保額|身故保證|.{0,2}保證)$/g, ""));
+  function findLine(text) {
+    const s = String(text || "");
+    for (const [id, al] of Object.entries(LINE_ALIASES)) if (al.some((a) => s.includes(a))) return id;
+    return null;
+  }
+
+  root.CompareCore = {
+    MAX, MIN, YEARS, MISSING_TEXT, KINDS, COMPANIES, LINES, ROUNDING, FORMULAS, FORMULA_LABEL, LAYERS, RETIRED, NA_TEXT, DEFAULT_CRITERIA, DEFAULT_FUND_CRITERIA, FUNDS, FUND_TYPES, CRIT_LABEL, FUND_KINDS, FUND_KIND_NAME, FUND_MAX, FUND_GROUPS_REAL,
+    curClass, round, coName, productCodes, surrenderSchedule, layerOf, invKind, premiumStructure, groupsFor, subCell, build, coiWho, coiLabel, buildFunds, fundLinks, policyFunds, buildPolicyFunds, similar, similarFunds, ruleDescribe, matches, attrList, ATTR_KEYS: ATTRS.map((a) => ({ key: a.key, label: a.label })), sameAs, withExtra,
+    exportSheets, pickRows, sourceDocs, compact, findCompanies, findLine, hasCondition,
+    fmtNum: (v, metric, ctx, unit) => numCell(v, metric, ctx, unit, null).display,   // 草案欄（js/position-drafts.js）跟原版欄同一套取位
+  };
+})(typeof window !== "undefined" ? window : globalThis);

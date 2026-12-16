@@ -1,9 +1,9 @@
 # ARCHITECTURE：市場數據整合系統
 
-原生 JS 單頁網站＋6 支 Vercel Function（AI 代理、AI agent、帳號、團隊共享、檔案、知識庫），資料來自另一個 repo 的爬蟲匯出的靜態檔 `real-data.js`。
+原生 JS 單頁網站＋8 支 Vercel Function（AI 代理、AI agent、帳號、團隊共享、檔案、知識庫、PDF 轉送、條款檢索），資料來自另一個 repo 的爬蟲匯出的靜態檔 `real-data.js`。
 
-- 最後更新：2026-12-03
-- 對應 commit：`e3e3422`（第一次部署到 ballast-server）之後的「隊友網址 `radar.brianbrooks.dev` 上線、填入 `RADAR_PUBLIC_URL`」這個 commit
+- 最後更新：2026-12-16
+- 對應 commit：`74463b1`（上市日改用首次核准日（F117））之後的「商品資料庫點欄名排序（F118）」，再之後的「投影時也能開小助手（F63、F66）」與「新聞、法規的編號也換成標題（F119）」；再之後的「規格定位規則 R53：第 1 年扣完費用後的可投資金額（F106）」與「規格定位應修規則 R7、R13、R26、R30、R35、R38、R39」、「規格定位小修規則 R2、R4、R9、R12、R15、R21、R24」；再之後的「只留能完整建表的商品：不收錄 13 張、新商品資料補齊、擋伺服器的 PDF 放進網站（F114）」；再之後的「商品開發 AI 助手由目標反推 `dev_enumerate`（F104、F107）」；再之後的「商品開發 AI 助手挑毛病 `dev_review`（F105）」與「商品開發考卷補齊 60 題」；再之後的「小助手回答眼前這張比較表的問題（F66、F67）」與「小助手回答分析題：標準化費用試算 `fee_cost`（F66、F67）」；再之後的「成本分析的 Word 檔轉成 PDF：P688、P707、P792、P794–P796（F114）」；再之後的「投影時也能開小助手（F63、F66）」；再之後的「新聞、法規的編號也換成標題（F119）」；再之後的「小助手輸入框的提示字改成「AI 可能會出錯，請查核重要資訊。」（F66）」；再之後的「投資標的補齊：其他四家、貨幣帳戶、區塊可以收合（F120）」、「小助手：費用由程式跟基準比、只有操作時不分析（F66、F67）」與「小助手先讀完整句再分工（F66）」；再之後的「富邦、台壽的分紅實現率」與「原文都在網站裡的 PDF 檢視器開（F121）」；再之後的「小助手切大小視窗（F122）」；再之後的「擋 Vercel 的網站的 DM 照舊另開分頁（F121）」；再之後的「小助手查得到網站上每個數字怎麼算（F66）」；再之後的「螢光筆：一句話畫整句、表格只畫數字（F123）」；再之後的「商品開發：自己填試算條件（F124）」；再之後的「中英切換：小助手、回到任務條跟著換，市場數據補英文（F17）」；再之後的「規格定位草案存檔與原版＋草案比較表（F125–F130）」；再之後的「草案欄拿掉「沿用原版」標籤（F127）」；再之後的「比較表欄頭「查看規格定位」（F131）」；再之後的「商品開發按鈕列：上一步、下一步只留箭頭，試算條件的框縮窄（F128、F130）」；再之後的「規格定位的險種改成下拉選單（F130）」；再之後的「小助手看得到草稿改了什麼、說得出影響（F132）」；再之後的「草案的解約費率、帳戶管理費寫一句話（F127）」；再之後的「草案欄的寫法跟原版欄一樣（F127）」；再之後的「小助手第一句就回答問的事（F132）」；再之後的「「加入」搜尋框的放大鏡回到商品資料庫（F133）」；再之後的「比較表拿掉灰色「0%」小框（F76）」；再之後的「帳戶價值 ÷ 已繳保費自己改條件試算（F134）」；再之後的「螢光筆補上沒畫到的格子（F80、F121）」；再之後的「享富足乙型改依條款試算（F134）」；再之後的「保險成本自己選年齡、性別（F135）」；再之後的「螢光筆：同一句中間漏畫的小句接起來（F123）」；2026-12-16 合併 Brian 本機的 ballast-server 第二版、第一次部署紀錄、隊友網址上線（`6d62a2b`、`e3e3422`、`f170569`，只改文件與 `tools/check_deploy.mjs`）
 - 更新規則見文末。產品規格看 [README.md](README.md)，進度看 [PROGRESS.md](PROGRESS.md)。
 - 目標：只讀 README、PROGRESS、ARCHITECTURE 就能知道程式的最新狀況。
 
@@ -13,10 +13,12 @@
  瀏覽器（index.html＋*.js，hash 路由）
    │  localStorage／sessionStorage／IndexedDB（快取與個人資料）
    │
-   ├─ GET/POST /api/ai ──────────────────────────→ api/ai.js ──→ api/_ai/providers.js ──→ 依 AI_PROVIDERS 順序：Gemini → Groq → Ollama Cloud → Claude（前一家失敗自動換）
+   ├─ GET/POST /api/ai ──────────────────────────→ api/ai.js ──→ api/_ai/providers.js ──→ 依 AI_PROVIDERS 順序：Gemini → NVIDIA → Groq → Ollama Cloud → Claude（前一家失敗自動換）
    ├─ /api/v1/...（vercel.json 轉成 /api/acct?p=）────→ api/acct.js ─┐
    ├─ /api/v1/shared/...（轉成 /api/sync?p=）─────────→ api/sync.js ─┼→ api/_acct/store.js ──→ Upstash Redis（REST，中繼資料）
    ├─ /api/v1/files/...（轉成 /api/files?p=）─────────→ api/files.js ┘→ api/_files/blob.js ──→ 發上傳權杖、刪檔
+   ├─ GET /api/pdf?id=&doc=&part= ──────────────────────→ api/pdf.js ──→ 保險公司網站或 Vercel Blob 的條款／說明書 PDF（只送清單上的檔；比較表的 PDF 檢視器用）
+   ├─ GET /api/rag?q= ─────────────────────────────────→ api/rag.js ──→ api/_rag/search.js ──→ data/rag/（隨函式部署；agent 直接呼叫同一個模組）
    └─ 用權杖直接上傳檔案（js/files.js，CDN 的 @vercel/blob client）──────────────────────→ Vercel Blob（檔案本體）
 
  爬蟲 repo（insurance-intel／Market-Insight-Platform，不在本 repo）
@@ -26,13 +28,15 @@
 | 元件 | 技術與版本 | 位置 | 負責什麼 |
 |---|---|---|---|
 | 網頁 | 原生 HTML／CSS／JavaScript（無打包工具、無框架），手寫 SVG 圖表 | 根目錄 `index.html`、`*.js`，`js/` | 所有畫面、路由、本機狀態、示範回覆 |
-| 按需載入的函式庫 | SheetJS 0.18.5、PptxGenJS 3.12.0、Mermaid 11.4.1、pdf.js 3.11.174（CDN） | `core.js` 的 `R.LIB`、`R.loadScript`；`js/library.js` | Excel 匯出與讀取、PPT 匯出、流程圖、PDF 預覽 |
+| 按需載入的函式庫 | ExcelJS 4.4.0（寫 Excel）、SheetJS 0.18.5（讀 Excel）、PptxGenJS 3.12.0、Mermaid 11.4.1、pdf.js 3.11.174（CDN） | `core.js` 的 `R.LIB`、`R.loadScript`；`js/library.js` | Excel 匯出與讀取、PPT 匯出、流程圖、PDF 預覽 |
 | AI 代理 | Vercel Function，Node.js ≥20，NDJSON 串流 | `api/ai.js` | 藏金鑰、驗證團隊密碼、檢查訊息格式、串流回傳 |
-| 模型出口（F42） | Gemini、Groq 走 OpenAI 相容的 chat completions（SSE 串流）；Ollama Cloud 走原生 `/api/chat`；Claude 走 `@anthropic-ai/sdk` ^0.131.0 | `api/_ai/providers.js` | 供應商順序、挑模型、失敗自動換下一家、工具呼叫、記錄供應商／模型／token／耗時 |
+| 模型出口（F42） | Gemini、NVIDIA、Groq 走 OpenAI 相容的 chat completions（SSE 串流）；Ollama Cloud 走原生 `/api/chat`；Claude 走 `@anthropic-ai/sdk` ^0.131.0 | `api/_ai/providers.js` | 供應商順序、挑模型、失敗自動換下一家、工具呼叫、記錄供應商／模型／token／耗時 |
 | 帳號 API | Vercel Function，scrypt 密碼雜湊、HMAC 簽章 token | `api/acct.js` | 登入、個人資料、改密碼、管理員改權限與重設密碼、稽核 |
 | 團隊共享 API | Vercel Function，版本號增量同步 | `api/sync.js` | 聊天、任務、成員、圖表、上傳檔案、留言的跨電腦同步與可見範圍 |
 | 資料庫存取 | Upstash Redis REST（沒設定時可用記憶體 `ACCT_MEMORY=1`） | `api/_acct/store.js` | GET／SET／HASH／INCR 的薄包裝 |
 | 檔案 API | Vercel Function | `api/files.js` | 檔案上傳權杖（10MB 上限）、刪「檔案」頁上傳、記憶體模式的上傳與下載 |
+| PDF 轉送（F69） | Vercel Function | `api/pdf.js` | 比較表在網站裡開條款／說明書 PDF（pdf.js 不能跨網域讀）；只送 `clauses.json`、`prospectus.json` 記的檔；`data/pdf-hosted.json` 有記的從 Vercel Blob 讀（F74：台灣人壽、富邦；F78：壓小的大份說明書 211 份）；檔案空間還沒有的，比較表直接讀網站裡的 `data/site-pdf/`（F114，`data/site-pdf.json`）；分段抓（F78），大檔不受 Vercel 回應上限；`doc=web` 轉送商品 DM、官網上的 PDF（F121，只送 `data/web-pdf.json` 記的網址） |
+| 條款檢索（F81–F84） | Node.js，沒有外部服務；BM25＋保險用語對照＋重新排序 | `api/_rag/`、`api/rag.js`、`agent/tools/docs.js`；資料由 `tools/build_rag.mjs` 產生 | 從全部條款、說明書、觀測站文件找出跟問題最相關的段落（商品、頁碼、章節） |
 | 檔案儲存 | Vercel Blob（`@vercel/blob` 2.9.0；`access: public`）；沒設定時可用記憶體 `ACCT_MEMORY=1` | `api/_files/blob.js`、`js/files.js` | 聊天附件與「檔案」頁上傳的檔案本體 |
 | 網站伺服器（F52） | Node.js `http`；路由在 `server/app.js`（唯一的清單） | `dev-server.js`（`npm run dev`）、`server/start.js`（`npm start`，伺服器版） | 提供靜態檔、照 `vercel.json` 的路由轉給 `api/*.js`、`/healthz`；開發模式沒有金鑰時把 AI 轉給正式站；伺服器版信任 tailscale serve 的代理標頭 |
 | 伺服器版的容器（F53） | Docker（`node:24-bookworm-slim`，amd64）＋compose | `Dockerfile`、`deploy/server/compose.yml`、`scripts/server_update.sh` | 在 ballast-server 跑同一份網站，主機只綁 `127.0.0.1:3200`，對外經 `tailscale serve --https=9443` |
@@ -66,8 +70,9 @@
 ├── api/              Vercel Function
 │   ├── _acct/        Redis 存取層、版本
 │   ├── _agent/       agent 執行迴圈、skill 載入、參數驗證、查證
-│   ├── _ai/          模型出口（Gemini、Groq、Ollama、Claude）
+│   ├── _ai/          模型出口（Gemini、NVIDIA、Groq、Ollama、Claude）
 │   ├── _kb/          知識庫檢索（讀 kb/data/kb.db）
+│   ├── _rag/         條款與說明書檢索（讀 data/rag/）
 │   └── _files/       檔案儲存（Vercel Blob）
 ├── assets/           靜態檔
 │   ├── brand/        Logo
@@ -97,13 +102,14 @@
 - 3.6 外部資料來源（都由爬蟲 repo 抓取）
 - 3.7 刻意不存的資料
 - 3.8 知識庫 `kb/data/kb.db`（SQLite；只在 Brian 的電腦，不進 git）
+- 3.12 條款檢索 `data/rag/`
 
 ## 4. 主要流程
 
 ### A. 共通
 
 **A1 打開網站**
-1. `index.html` 依序載入：`mock/mock-db.js` → `js/api.js` → `js/roles.js` → `js/i18n.js` → `js/i18n-en.js` → `js/i18n-en-legacy.js` → `js/i18n-data-en.js` → `js/components.js` → `data.js` → `real-data.js` → `real-data-en.js` → `real-merge.js` → `real-db.js` → `js/mock-summaries.js` → `core.js` → `charts.js` → `views-intel.js` → `views-product.js` → `views-market.js` → `views-ai.js` → `views-system.js` → `js/home.js` → `js/pages.js` → `js/account.js` → `js/files.js` → `js/library-data.js` → `js/library.js` → `js/task-refs.js` → `js/collab.js` → `js/chartlab.js` → `js/sync.js` → `auth.js` → `boot.js`。
+1. `index.html` 依序載入：`mock/mock-db.js` → `js/api.js` → `js/roles.js` → `js/i18n.js` → `js/i18n-en.js` → `js/i18n-en-legacy.js` → `js/i18n-data-en.js` → `js/decimal-rules.js` → `js/components.js` → `data.js` → `real-data.js` → `real-data-en.js` → `js/compare-core.js` → `js/position-cost.js` → `js/position-rules.js` → `js/position-core.js` → `js/position-drafts.js` → `real-merge.js` → `real-db.js` → `js/mock-summaries.js` → `core.js` → `charts.js` → `views-intel.js` → `views-product.js` → `views-market.js` → `views-ai.js` → `views-system.js` → `js/home.js` → `js/pages.js` → `js/compare.js` → `js/position.js` → `js/position-agent.js` → `js/assistant.js` → `js/account.js` → `js/files.js` → `js/library-data.js` → `js/library.js` → `js/task-refs.js` → `js/collab.js` → `js/chartlab.js` → `js/sync.js` → `auth.js` → `boot.js`。
 2. `core.js` 讀 `radar-state-v1` 建 `window.S`；各 `views-*.js`、`js/*.js` 在 `R.ROUTES` 註冊頁面。
 3. `boot.js` 最後呼叫 `R.authBoot()`（`auth.js`）：打 `GET api/v1/auth/status`，`enabled:true` → 伺服器模式；否則本機模式。有登入狀態就直接進站，否則顯示登入畫面。
 4. `boot.js` 接著呼叫 `R.AI.init()`（`core.js`）：打 `GET api/ai` 檢查 AI 狀態，`R.renderAIChip` 顯示「AI 即時連線」或「AI 未登入」。
@@ -115,7 +121,7 @@
 
 **A3 換頁** — hash 改變 → `core.js` `R.route()`：`R.current()` 取頁面代碼（找不到就是 `home`）→ `R.renderNav()` → 關掉彈窗 → `R.ROUTES[代碼](view)`；頁面出錯時顯示「這一頁載入失敗」。
 
-**A4 全站搜尋** — 頁首搜尋框 → `core.js` `R.search(q)` 在情報、商品、公司、法規找最多 14 筆 → 點結果經 `R.openTarget` 打開。
+**A4 全站搜尋** — 頁首搜尋框 → `core.js` `R.search(q)` 用 `js/search.js` 的規則（F87）在情報、商品（名稱、編號或代碼，F86）、公司、法規找最多 14 筆（每一類先取 5 筆，照分數排） → 點結果經 `R.openTarget` 打開。
 
 **A5 通知鈴** — `core.js` `R.notifications()`（追蹤的公司、通知規則 `S.rules`、任務 `R.collab.taskNotifs`）→ `R.renderBell` → 點一則 `R.openNotif`。
 
@@ -123,8 +129,8 @@
 
 **A7 AI 呼叫（所有 AI 功能共用）**
 1. 頁面呼叫 `R.AI.run({feature, prompt, json, tier, onText, signal, demo, cache, images})`（`core.js`）。
-2. 已連線 → `window.API.chat`（`js/api.js`）`POST api/ai`，header `x-access-code`，body `{messages, images, tier, model}`。
-3. `api/ai.js` `POST`：`authorized()` → `checkMessages()` → `api/_ai/providers.js` `complete()`：`plan()` 排出要試的供應商與模型（`tier: quick` 用各家的短任務模型、有圖片用能讀圖的、使用者選的那家先試）→ 依序呼叫，失敗而且還沒送出文字就換下一家 → NDJSON 串流，最後一行帶實際用的供應商、模型、token 與切換紀錄。
+2. 已連線 → `window.API.chat`（`js/api.js`）`POST api/ai`，header `x-access-code`，body `{messages, images, tier, model, docs?}`（`docs` 只有 AI 研究助理的一般模式會給，F84）。
+3. `api/ai.js` `POST`：`authorized()` → `checkMessages()` →（有 `docs` 時）`api/_rag/plan.js` `passages()` 的段落附在最後一則訊息後面 → `api/_ai/providers.js` `complete()`：`plan()` 排出要試的供應商與模型（`tier: quick` 用各家的短任務模型、有圖片用能讀圖的、使用者選的那家先試）→ 依序呼叫，失敗而且還沒送出文字就換下一家 → NDJSON 串流，最後一行帶實際用的供應商、模型、token 與切換紀錄。
    - 2026-11-27 實測：Groq 免費層每分鐘 8,000 token，研究助理這種帶整個資料庫的長 prompt 會被拒（413），只能靠 Gemini；Ollama Cloud 的帳號回 402（額度用完）。
 4. `R.AI.run` 累計用量到 `S.ai`（含 `byProvider`）、記下 `R.AI.last`、可快取結果；沒連線、沒密碼、伺服器沒金鑰時改用 `demo` 回覆，畫面標「示範回覆（預先產生）」。
 5. 本機：`dev-server.js` 沒金鑰時把 `/api/ai` 轉到 `AI_PROXY`（預設正式站）。
@@ -133,7 +139,7 @@
 
 **A9 留言** — 新聞、法規、圖表等項目的留言區 `core.js` `R.collabBlock`／`R.bindCollab` → 寫 `S.comments[key]`、發 `syncdirty` → 流程 C1 同步。
 
-**A10 匯出** — `core.js` `R.exportXLSX(檔名, sheets)`：`R.loadScript(R.LIB.xlsx)` → SheetJS 產生 → `R.saveFile` 下載。用在市場數據、AI 研究助理。`R.exportPPTX` 還在但目前沒有頁面呼叫。
+**A10 匯出** — 比較表的 Excel 先經 `core.js` `R.previewXLSX(檔名, sheets)`：每張工作表一個分頁、照 `kinds`／`merges`／`cols` 畫成表格，按「下載 Excel」才呼叫 `R.exportXLSX`（F94）。`R.exportXLSX(檔名, sheets)`：`R.loadScript(R.LIB.exceljs)` → `R.buildXLSX(ExcelJS, sheets)` 排版（表頭、分組橫幅、欄寬、換行、合併、凍結、數字格式、連結；沒給版面的表格第一列當表頭）→ `R.saveFile` 下載；函式庫載不到時改存 CSV。用在市場數據、AI 研究助理、比較表（`API.compareExport` → `CompareCore.exportSheets` 產生比較表、逐年費率、說明書範例、資料來源、說明、每格出處，F91）。`R.exportPPTX` 還在但目前沒有頁面呼叫。
 
 ### B. 頁面
 
@@ -145,17 +151,33 @@
 
 **B4 事件詳細 `#event?id=`** — `js/pages.js` `R.ROUTES.event` → `API.getEvent`（`js/api.js` → `MOCK_DB.events`，已被 `real-db.js` 換成真實事件）→ `UI.renderEventCard`、相關商品、`UI.renderHandoffList`；交辦按鈕 `UI.openHandoffDialog` → `API.createHandoff`。
 
-**B5 商品資料庫 `#products`** — `js/pages.js` `R.ROUTES.products` → `API.listProducts`（篩公司、險種、已追蹤公司 `R.productFilter`）→ 勾 2–4 張 → `#compare?ids=`。
+**B5 商品資料庫 `#products`** — `js/pages.js` `R.ROUTES.products` → `API.listProducts`（篩公司、險種、已追蹤公司 `R.productFilter`；關鍵字用 `SEARCH.rank()` 篩選與排序、`SEARCH.mark()` 標示，F86、F87；「排序」可改成上市日期、幣別、公司，F115）→ 勾 2–10 張 → `#compare?ids=`；「一鍵清空」→ `R.comparePicks.clear()`，提示可「復原」。
 
 **B6 商品詳細 `#product?id=`** — `js/pages.js` `R.ROUTES.product` → `API.getProduct`（規格、版本、相關事件）→ `API.diffProduct` → `UI.renderDiffTable`；規格欄位名稱用 `R.SPEC`（`views-product.js`）。
 
-**B7 並排比較 `#compare?ids=`** — `js/pages.js` `R.ROUTES.compare` → `API.listProducts`＋`API.marketPeers`（同險種、可限細類）→ 差異欄位標底色、規格定位矩陣、機制矩陣 → 按「AI 比較分析」→ `API.compare` 準備資料＋A7。
+**B7 比較表 `#compare?ids=&rule=&tab=&diff=`**（F58–F67，2026-12-11 起取代舊的並排比較）
+1. `js/compare.js` `R.ROUTES.compare`：沒有 `ids` 時以一張法巴投資型商品為基準，挑同險種、細類、幣別的 8 張（`API.similarProducts`）；`wb=` 是這張表用哪一次工作台的條件（見第 4 點）；舊連結的 `rule=`、`cat=` 忽略。一鍵清空：`clearAll()` 連商品資料庫的勾選一起清，回到 `#products`（B5），提示的「復原」回到原本那張表。上方已選的商品（`drawPick()`）法巴在前、最多列 3 張，其餘收進「⋯」（`st.chipsOpen`，只在這一頁記住，不寫進網址或瀏覽器）。`#compare?new=1` 的空白畫面 `drawBlank()` 只剩舊連結會到。每張都沒有值的列收進表格最下面的「條款未載明（N）」，點了展開（匯出視窗把它們放在最後一組，F92）。
+2. 表格：`API.compareTable(ids, {rule, extra, roundingMode})`（`js/api.js` 第一次用到時讀 `data/clauses/clauses.json`、`data/prospectus/prospectus.json`、`data/compare-fields.json`、`data/prospectus/insinfo-links.json`（`registry`）、`data/clauses/insinfo.json`（`registryPdf`，F77）當 `opts.docs` → `js/compare-core.js` `build()`：`layerOf()` 判斷險種 → `groupsFor()` 選出共通層＋專屬層，混險種時共通層＋資金效率與風險（F76）→ 每格只用文件印的值，沒有就是「條款未載明」→ 呼叫 `js/decimal-rules.js` 依各公司標示規則〔預設 `company`〕或統一比較基準〔`unified`〕取位、存 `radar-compare-rounding-v1`、來源、差異與最有利／最不利（畫面不標）、每格的 `source.doc`／`page`／`url#page=N`）→ `drawTable()`（有 `subs` 的列可以展開成逐年或說明書範例的情境×年度；欄頭只有公司與商品名稱；「條款」「說明書」連結 2026-12-12 依使用者要求拿掉，PDF 從側邊面板打開）；投資標的分頁（`API.fundsTable` → `buildFunds()`）全是模擬資料，`SHOW_FUNDS` 關掉（F76）；商品開發分頁呼叫 `R.positionView`（`js/position.js`，見 B7a）。
+3. 點格子 → `openCell()` 側邊面板：原始數值、取位規則與依據標籤、官方出處、計算公式、明細、來源、頁碼；條款未載明的列查過哪些文件、兩份文件矛盾時兩邊的內容；原文從 `API.compareQuotes()`（`data/compare-quotes.json` 優先，沒有的欄位用 `data/clauses/quotes.json`，表格畫完先讀好）取原文、頁碼、螢光筆位置，畫面不印段落，只放底線連結 `srcLink()`「條款原文」，`doc` 是說明書時是「說明書原文」（F71），是觀測站附件時是「成本分析原文」；`doc: "registry"` 只印在觀測站網頁上，是「觀測站原文」，另開那一個分頁、瀏覽器捲到那一列並標亮（F89）；都沒有時本機有知識庫才由 `kbLink()` 呼叫 `GET api/kb/search`，找到同一張商品的段落就放連結。點連結 → `openPdf()`（F69）：`R.openTop` 第二層、`loadPdf()` → `GET api/pdf?id=&doc=&part=0`（條款一段就整份；更大的檔由 pdf.js 的 `PDFDataRangeTransport` 要哪段抓哪段，先同時抓檔頭與檔尾幾段，F78）→ 先畫要看的那一頁並捲過去，其他頁捲到才讀，照 `source.hl`（小格用 `source.sub`）把那個數字或關鍵詞用螢光筆畫出來：字畫好、捲到看得見才開始，一筆接一筆不到 1 秒（`js/pen.js`，F80）；「開原檔 ↗」連 `source.url`。「取位與來源」面板（`openInfo()`）提供雙模式切換、當表公司規則對照表及可展開的全站 17 家壽險公司標示規則。
+3a. 投資標的（F110–F113）：投資型那一組的最後一組 `funds`「投資標的」（`section: true`，`index.html` `.cx-g.cx-sec` 加粗上框與底色；`js/compare.js` 畫成展開按鈕 `data-open="_sec:funds"`，預設收起來，F120）：`CompareCore.fundLinks(docs, id)` 讀 `data/fund-links.json`（`opts.docs.funds`）→ 共同基金、ETF、全委帳戶幾檔幾個、貨幣帳戶的幣別（`hideNone`：每張都「無」整列不出現）、通路報酬（多家寫最小到最大，`detail` 每家一行）、「建立此產品投資標的比較表」（`cell.link: "funds"`，沒有資料是「條款未載明」）。點連結 → `openFunds(pid)`：自己一層 `#cxFx`（在頁面之上、`#layer` 側邊面板與 `#layer2` PDF 之下）→ `API.policyFunds(pid)`（`CompareCore.policyFunds()`）；≤ `FUND_MAX`（10）檔直接比，更多的先在 `fxPick()` 搜尋、依類型篩選、勾 2–10 檔 →「比較（n）」→ `API.fundsTable(ids, { policy })`（`buildPolicyFunds()`，`FUND_GROUPS_REAL`，只收這張保單的標的；貨幣帳戶沒印的欄 `moneyNA` 寫「不適用」，F120）→ `fxTable()` 用同一套 `.cx` 表格與「條款未載明（N）」；類型篩選、只顯示差異、字級小中大；點格子 → `openCell(key, id, null, T, { pid, name })`（`source.jump`：沒有原文段落也放「說明書原文」，用保單編號開說明書那一頁）。Esc（capture，上面沒有側邊面板與 PDF 時才關）、✕、點外面都關，捲動位置與焦點回到那一格。模擬標的 `FUNDS`、`buildFunds()`、`tab=funds` 停用（F113）：`compareCatalog().funds` 是空陣列，agent 的 `kind: "funds"` 回錯。
+4. 相似商品工作台（F72）：欄頭商品名稱 hover／聚焦 → 「尋找相似商品」→ `js/workbench.js` `R.openWorkbench({ kind, base })`。
+   - 只勾選：`API.similarSame` → `CompareCore.sameAs()`，馬上列出。
+   - 有打字：`API.agent({ skill: "similar", input: { kind, base, same, text, lang } })` → `api/agent.js` → `api/_agent/similar.js` `prepare()`（用 `sameAs()` 算出候選範圍 `ctx.scope`、組第一則訊息，附欄位總表 `fields.js` `catalog()`、先用 F82 的 `search_docs` 找好段落）→ `runAgent()`（工具 `list_candidates` 用比較表欄位篩、`search_docs` 找意思、`search_clauses` 逐字列出全部、`read_clause` 讀一條；都只看得到範圍內的商品，條款讀 `data/clauses/text.json.br`）→ `finish()` 查證（範圍、AI 說的欄位條件 `criteria` 重算一次、引用原文、數字、「條款沒寫」、有沒有漏掉寫法一樣的商品 `missedFor()`）→ 沒過的由程式找出原文（`hintsFor()`）請模型照抄修正或補上一次 → 右邊列出挑到的商品與理由。
+   - 「建立比較表」：條件與 AI 讀條款的欄位存 `radar-compare-wb-v1`，`R.compareCtl.open(ids, { wb })` → `loadTable()` 讀 `R.workbenchSaved(wb)` → `CompareCore.withExtra()` 把「AI 讀條款」放在第一組；點格子的「條款原文」連結 → `openPdf({ find, want })` 在那一頁的文字裡找到引用，只畫跟 `want`（那一格的值、推薦理由）一樣的數字或詞（`PEN.words()`）。
+5. 匯出（F92）：`openExport()` 開視窗勾欄位 → `exportAs(fmt, keys)`。Excel → `API.compareExport`（`only: keys`）→ A10；PDF → `printPDF(keys)` 用 `CompareCore.pickRows()` 把表格暫時換成勾選的欄位（`st.print`，印完換回）→ `html.print-cx` → `window.print()`（A3 橫式，頁首頁尾印資料日期、相似條件、取位模式與規則、來源類別）。投影 → 全螢幕＋`html.projecting`（Esc 離開；小助手照常可開，對話框開著時 Esc 先關它）。字級 → `radar-font-v1`。
+6. 條款資料（F68，離線、手動）：`node tools/extract_clauses.mjs` 下載 `real-data.js` 套用 `js/data-fixes.js` 之後每個商品的條款 PDF（含 F109 新收錄的 P776–P791） 到 `data/clauses/pdf/`（不進 git；同一網站間隔 3 秒）→ `pdftotext`（NFKC）→ 解約費用附表（直式、橫式、跨頁；超額保費、依繳費次數、A／B 型不解析）、保單管理費／行政費（F70）與條文標題頁碼 → 原文段落在 PDF 上的方框（`pdftotext -bbox`，F69）→ `data/clauses/clauses.json`（進 git）；同一次執行用 `tools/clause_quotes.mjs` 的 `findQuotes()` 找其他欄位的原文（條款沒有的用 `data/prospectus/pdf/` 的說明書補）→ `data/clauses/quotes.json`（進 git，F71）；`node tools/clause_text.mjs` 把同一批條款 PDF 的全文寫成 `data/clauses/text.json.br`（進 git，F72）。爬蟲加了新商品兩支都要重跑並 commit。
+   - 比較表的值（F76、F79，離線、手動）：`node tools/extract_fields.mjs`（約 5 分鐘）讀本機的條款與說明書 PDF → `tools/fields_fees.mjs`、`tools/fields_terms.mjs` 的規則兩份文件各抓一次 → 一樣才填，不一樣記在 `_meta.conflicts` → `data/compare-fields.json`、`data/compare-quotes.json`。非投資型（F79）：`data/clauses/insinfo/` 的條款 PDF＋本機 `prospectus.db` 的觀測站資料 → `tools/fields_trad.mjs` → `tools/registry_pdf.mjs`（觀測站的值在條款或成本分析 PDF 上找到同一個值，就改記那一頁，F89）→ 同兩個檔。最後 `tools/web_facts.mjs` 把 `data/web-facts.json`（商品 DM、官網；F93）補進文件沒寫的格子，記 `doc: "web"`；沒有資料庫時沿用上次的值。`node tools/extract_fields.mjs P400` 只印不寫檔。
+   - 投資標的（F110，離線、手動）：`python3 scripts/extract_fund_links.py`（約 2 分鐘；`--only P400` 只做那幾張、`--check` 不寫檔）讀本機 `prospectus.db` 找【投資標的揭露】的頁，表格用同一份說明書 PDF 的 `pdftotext -bbox` 座標切欄切列，通路報酬讀逐頁文字 → `data/fund-links.json`。法巴在這支裡，國泰、富邦、凱基、台灣人壽各一個 `scripts/fund_links_<公司>.py`（F120，全部約 4 分鐘）。
+
+**B7a 規格定位（F90，`#compare?tab=dev`）** — `js/compare.js` `drawDev()` → `js/position.js` `R.positionView()`：起點是比較中的法巴商品（沒有就用第一張算得出費用的法巴變額年金），改一格就重算整張表 → `API.positionDraft` → `positionEvaluate`／`positionImpact`（`js/api.js` 第一次用到時讀 `data/compare-fields.json`、`data/positioning-fees.json`，加上 `REAL_DATA` 的商品、銀行上架、匯率）→ `PositionCore.createMarket()`（三態、系列、現售分級，只建一次）→ `evaluate()`：`PositionCost.cost()` 算費用（試算條件 `scenario.r` 投資報酬率、`scenario.hold` 持有年數由畫面上方填，`rateOf()`／`holdOf()` 檢查範圍，預設 0%、10 年，F124）、各欄位統計（`peers` 不含法巴、`all` 全部）、`nearest()`、`PositionRules.check()`。條款沒寫的費用，只有 `positioning-fees.json` 的 `example_zero` 列的項目當 0（README R22），其他不試算。草稿是一般物件，不存。`API.marketPeers` 停用。草稿存檔（F125–F130）：「儲存當前草稿」→ `PositionDrafts.save()`（純函式，`js/position-drafts.js`）寫 localStorage `radar-position-drafts-v1`（依原版分組、字母計數器）；「管理草稿」視窗勾同一個原版的草案 →「建立比較表」→ `#compare?ids=原版,draft:<id>,…` → `js/compare.js` `loadTable()` 看到 `draft:` 改呼叫 `API.compareDraftTable(ids, 這台的草案庫)`：`CompareCore.build(原版與其他真實商品, { min: 1, keepSame: true })` → 每份草案 `PositionCore.draftFrom(原版)`＋`applyPatch()` → `PositionDrafts.addColumns()`（`MAP` 把比較表的列對到規格定位的格子，改過的格子寫草案的值、沒改的沿用原版那一格，費用組加「標準化每年費用率」列用 `costOf()`）。草案不進 `createMarket()`、商品資料庫或任何市場統計。
+
+**B7b 商品開發 AI agent（F95–F108）** — 側欄 `js/position-agent.js`（伺服器 `GET /api/agent` 的 `dev_agent` 為真才出現）送出 `R.positionState()` → `POST /api/agent { skill:"product_dev", request, draft }` → `api/agent.js` `devPost()`：`DEV_AGENT_ENABLED` 沒開 503、`routeFor()` 白名單沒有可用的供應商 503、`checkDraft()`、`pii()` 擋個資 → `api/_agent/dev.js` `prepareDev()`（遮罩表、系統提示、預算、先讀草稿）→ `runAgent()`：模型看到的是代號（`api/_agent/mask.js`），工具 `agent/tools/dev.js` 拿到原文，在 `api/_agent/position.js` 的影子草稿上算（跟網頁同一份 `js/position-core.js`）→ `final.proposals`／`final.versions` 是工具結果（程式算的）→ `makeFinish()` 查證（禁語換模板句）→ 一行 `[dev-agent]` 紀錄。伺服器不存草稿；提議只有使用者在提議卡逐項勾選、按確認才經 `accept()` → `R.positionEdit(…, { by:"ai" })` 寫入（R23），`js/position.js` 推快照、標記那一列。草稿存檔在 localStorage `radar-position-drafts-v1`（F108）。
 
 **B8 市場數據 `#market`** — `views-market.js` `R.ROUTES.market` → `R.marketItems()` 從 `REAL_DATA.market`、`rates` 組出各卡片，依 `GROUPS` 分類收合（展開狀態存 `radar-market-open`）→ `charts.js` 畫圖（期間按鈕、拖曳放大、勾選線條）→ 「匯出」A10；`#market?item=rates` 直接打開宣告利率卡（舊 `#rates` 會轉來這裡）。
 
 **B9 競爭公司 `#companies`** — `views-market.js` `R.ROUTES.companies` → `D.COMPANIES`（`real-merge.js` 補上公司指標）→ `R.openCompany`（商品結構、銀行上架、宣告利率、公司指標、近期情報，都由規則整理）。
 
-**B10 AI 研究助理 `#assistant`** — `views-ai.js` `R.ROUTES.assistant`：使用者問題＋`R.assistantRules()`＋`R.ctxNews`、`R.ctxProducts`、`R.ctxRegs`、`R.ctxCompanies`（`core.js`）組成提示 → A7 → 回答用 `R.md` 顯示，資料編號用 `R.citeHTML` 可點開原文；表格可匯出 Excel；`R.pendingQ` 讓導覽預先填問題。**Agent 模式**（F51）：`askAgent()` → `js/api.js` `API.agent` → C11 → 每個 `step` 事件即時畫在步驟清單（一題約 20–60 秒）→ `final`、`verify` 事件畫答案、查證區與追問；對話存檔照舊（`S.chats` 的 turn 多一個 `agent` 欄位）。
+**B10 AI 研究助理 `#assistant`** — `views-ai.js` `R.ROUTES.assistant`：使用者問題（連同前 5 題放進 `docs`，伺服器據此附上條款段落，F84）＋`R.chatRules()`（回答規則＋`R.ctxProductsShort`、`R.ctxCompanies`、宣告利率，`core.js`；不含新聞與法規，F85）組成提示 → A7 → 回答用 `R.md` 顯示，資料編號用 `R.citeHTML` 可點開原文；表格可匯出 Excel；`R.pendingQ` 讓導覽預先填問題。**Agent 模式**（F51）：`askAgent()` → `js/api.js` `API.agent` → C11 → 每個 `step` 事件即時畫在步驟清單（一題約 20–60 秒）→ `final`、`verify` 事件畫答案、查證區與追問；對話存檔照舊（`S.chats` 的 turn 多一個 `agent` 欄位）。
 
 **B11 AI 製圖助手 `#chartlab`** — `js/chartlab.js` `R.ROUTES.chartlab`：問題＋資料集清單 → A7（要求 JSON 計畫）→ 檢查資料集與欄位都存在（不合格當「找不到」）→ 程式篩選、分組、計算 → 畫圖或 Mermaid 流程圖或 SVG 心智圖 → 「存到團隊圖表庫」寫 `radar-charts-v1`、發 `syncdirty`；上傳 Excel／CSV（自動判斷 UTF-8／Big5）寫 `radar-chartlab-uploads-v1`；示範模式只能回答範例題。
 
@@ -176,6 +198,16 @@
 6. 同步狀態：聊天室上方 `syncLine()` 顯示 `R.sync.label()`（本機模式／同步中／已同步 HH:MM／離線，N 則待送出／同步失敗），檔案儲存沒設定時加註；收到 `syncstatus`、`filestatus` 時重畫。
 
 **B17 後台管理 `#admin`** — `views-system.js` `R.ROUTES.admin`：非管理員只看到提示；N1 資料來源（`REAL_DATA.sources`、`S.sourcesOff`）、N2 公司與戰場、N3 使用者與權限（伺服器模式 `admin/users`、`admin/users/{id}`、`reset-password`；本機模式寫 `S.users`）、N4 AI 用量（`S.ai`）、N5 操作紀錄（`S.audit`；伺服器的 `acct:audit`）、N6 分類與標籤。
+
+**B19 小助手（⌘K／Ctrl+K，任何一頁）**（F66）
+1. `js/assistant.js`：熱鍵或右下角按鈕打開小對話框；打字，或按麥克風用瀏覽器的語音辨識（zh-TW）。標題列的按鈕（`setSize()`）切大小視窗（`.asst.big`，記在 localStorage `radar-asst-size-v1`，F122）。
+2. `parse()` 先用規則解析 → `run()`：開比較表（`pick()`：跟直接打開比較表同一套挑法，以法巴一張商品為基準找同險種、同幣別類，投資型再加同細類；點名的公司會整家不見時才放寬；沒說險種用目前的或投資型；開好後 `opened()` 收起對話框，結果改用底下的提示，按「繼續問」回到對話）、加入／移除公司、只看差異、跳到某一列（`R.compareCtl.focus`）、字體（`R.setFontSize`）、投影、匯出、打開相似商品工作台（`R.openWorkbench`）、換頁；同業銷量直接回「資料庫沒有這項資料」。動作做完等 `R.compareCtl.next()`（表格畫好）再回報「已加入 3 張商品」這類結果；指定的公司沒有這類商品時照實說。
+3. 解析不了 → `API.agent({request, skill: "operate"})`（C11）→ `final.actions` 逐個 `apply()`、顯示 `final.result.reply`；連不上 AI 時回「這句我還不會」並列出能說的話。句子說了要匯出、AI 卻沒有呼叫 `export` 時，程式在最後補上；沒說要匯出就不做 AI 的 `export`。問上市時間或有哪幾張（「今年新出的」）的句子也交給 agent（`complex()`）。AI 的回覆除了開表那一句還回答了問題（「費用差在哪」，`answerOf()`）時，對話框不收起來，留著顯示那段回答。
+   先讀完整句再分工（`useRules()`）：整句就是一個簡單指令才由規則做；問問題、一句話有兩段以上的要求、規則只做得對一部分的，都交給 agent（AI 沒回應時，不是問問題的照字面做規則那一部分）。
+   問問題的句子（`isQuestion()`：解釋、是什麼、多少、哪張、為什麼、差在哪）不走規則的「跳到某一列」「開表」，也交給 agent（是跳列的先跳過去）；送出時帶 `page`（`pageNow()`：分頁、表上的商品、表格最下面「條款未載明（n）」收起來的欄位、商品開發草稿的起點）→ `api/_agent/operate.js` 把表上的商品寫成一段「（畫面）」接在問題後面，問問題時先跑 `compare_table`（prefetch；問費用再加 `fee_cost` 標準化費用試算），回答（沒有畫面動作）留在對話框，換行照原樣顯示。商品開發分頁、側欄開著時，問題與規則聽不懂的話改交給側欄（skill `product_dev`）。
+   數字怎麼來的（`agent/tools/numbers.js`）：`number_method` 回算法（常數由程式組）、`table_cell` 回比較表一格的算式與出處、`market_position` 回商品開發分頁市場位置那一欄（全距的最低、最高是哪一張、拆項）；`operate.js` 在問「怎麼算」「為什麼是負的」時先查好（prefetch）。商品開發分頁送險種、試算條件、改過沒有；改過時另送修改（F132）：白名單有可用的供應商時去識別化、只走白名單，`draft_impact` 算改了哪幾項與影響（費用、市場位置、法規檢核、最接近的競品）先給模型；沒有時修改不送模型，問改動的影響由程式直接回答（`impactAnswer()`：第一句回答問的那件事，例如第 5 年解約少付多少，再說理由，沒問的不寫；`api/agent.js` 不呼叫模型）（R24）。
+4. 匯出（規則或 agent）走 `doExport()`：`exportKeys()` 從「匯出」那裡開始找「只要比較利率」「只要客戶結果」，對到比較表的分組或欄位（agent 給的 `fields` 也收）→ `R.compareCtl.exportAs(format, keys)`，預覽只放這些欄位；對不到就匯出全部。
+5. Esc 關閉（語音、agent 一起停），畫面停在它打開的頁。
 
 **B18 Demo 導覽** — `views-system.js` `R.tour(i)`：5 步（首頁海報 → 打開最重要的一則情報 → 法巴與同細類競品並排比較 → 團隊協作 → 問 AI），每步 `R.go` 換頁並標出區塊。
 
@@ -200,7 +232,7 @@
 
 **C12 伺服器版部署與更新（F52–F56，ballast-server）** — Brian 的電腦 `ssh brianlin142@ballast-server` → `~/product-intel-radar/scripts/server_update.sh`：`git pull --ff-only`（唯讀 deploy key，Host 別名 `github-product-intel-radar`）→ `GIT_COMMIT_SHA` → `docker compose -f deploy/server/compose.yml build`（`Dockerfile`；失敗時舊容器照常跑）→ `up -d` → 容器跑 `server/start.js`（`createApp({ mode: "prod", trustProxy })`，讀 `~/product-intel-radar/.env`）→ 等 `/healthz` healthy → 確認 `/api/ai` 的 `version` 等於這次的 commit。對外：`tailscale serve --https=9443` → `127.0.0.1:3200` → 容器 3000；`X-Forwarded-Proto`／`-Host` 由 `server/app.js` `publicUrl()` 採用。之後在 Brian 電腦跑 `node tools/check_deploy.mjs` 確認 Vercel 與伺服器版本相同（R19）。資料（Upstash Redis、Vercel Blob）跟 Vercel 共用；`/api/kb/*` 回 `local_only`。
 
-**C6 本機開發** — `npm run dev` → `dev-server.js` → `server/app.js` `createApp({ mode: "dev" })`：靜態檔、`/api/v1/*` 交給 `api/acct.js`／`api/sync.js`／`api/files.js`、`/api/kb/*`、`/api/agent`、`/api/ai` 交給 `api/ai.js` 或轉發；只聽 `127.0.0.1`；`ACCT_MEMORY=1 npm run dev` 測伺服器帳號模式（資料庫與檔案儲存都用記憶體）。
+**C6 本機開發** — `npm run dev` → `dev-server.js` → `server/app.js` `createApp({ mode: "dev" })`：靜態檔、`/api/v1/*` 交給 `api/acct.js`／`api/sync.js`／`api/files.js`、`/api/kb/*`、`/api/agent`、`/api/pdf`、`/api/ai` 交給 `api/ai.js` 或轉發；只聽 `127.0.0.1`；`ACCT_MEMORY=1 npm run dev` 測伺服器帳號模式（資料庫與檔案儲存都用記憶體）。
 
 **C7 上傳檔案（伺服器帳號模式）**
 1. `js/collab.js` `putFile()` 或 `js/library.js` `buildUploadRecord()` 呼叫 `R.files.upload(file, { scope, id })`（`js/files.js`）。
@@ -212,9 +244,11 @@
 
 **C10 知識庫檢索（F41）** — `GET /api/kb/search?q=` → `dev-server.js` → `api/kb.js` → `api/_kb/search.js` `search()`：`node:sqlite` 唯讀開 `kb.db` → `keyword()`＋（有向量而且 Ollama 開著時）`embed()`、`vector()` → `rrf()` → 前 k 段。之後 agent 的 `kb_search` 工具（F44）直接呼叫 `search()`。在 Vercel 上回 `local_only`。
 
-**C11 AI agent（F43）** — `POST /api/agent { request, skill? }` → `api/agent.js`（`authorized()`）→ `api/_agent/loop.js` `runAgent()`：`api/_agent/skills.js` `loadAll()`（`agent/skills/*/SKILL.md`）→ 系統提示（skill 清單只有名稱與描述）→ 每輪 `api/_ai/providers.js` `complete({ tools })` → 模型回工具呼叫 → `agent/tools/index.js` 的註冊表＋`api/_agent/schema.js` 驗證 → `agent/tools/data.js`（讀 `api/_agent/data.js` 的 `real-data.js`）或 `agent/tools/kb.js`（讀 `api/_kb/search.js`）→ 結果包進資料區交回模型 → … → 模型回最終 JSON → `api/_agent/outputs.js` 驗格式、`api/_agent/verify.js` 查證 → NDJSON 串流 `step`…`final`、`verify`。
+**C11 AI agent（F43）** — `POST /api/agent { request, skill? }` → `api/agent.js`（`authorized()`）→ `api/_agent/loop.js` `runAgent()`：`api/_agent/skills.js` `loadAll()`（`agent/skills/*/SKILL.md`）→ 系統提示（skill 清單只有名稱與描述）→ 每輪 `api/_ai/providers.js` `complete({ tools })` → 模型回工具呼叫 → `agent/tools/index.js` 的註冊表＋`api/_agent/schema.js` 驗證 → `agent/tools/data.js`（讀 `api/_agent/data.js` 的 `real-data.js`）或 `agent/tools/kb.js`（讀 `api/_kb/search.js`）→ 結果包進資料區交回模型 → … → 模型回最終 JSON → `api/_agent/outputs.js` 驗格式、`api/_agent/verify.js` 查證 → NDJSON 串流 `step`…`final`、`verify`。小助手（`operate`）與找相似商品（`similar`）第一次呼叫先用 `PREFER` 指定的 Ollama，使用者自己選了模型或 Ollama 失敗時照一般順序。
    - 2026-11-27 實測（Gemini `gemini-3.5-flash`）：「各家美元利變商品的宣告利率水準如何？」→ `use_skill` → `get_rates`，數字 29／29、出處 10／10 查證通過，約 47 秒；「最近哪些新聞跟分紅保單有關？」→ `list_news` 三次（知識庫還沒建），查證全過。
    - 同一次執行中途換供應商時（例如 Gemini 逾時換 Groq），之後的輪次優先沿用 Groq，而且對話裡有別家的工具呼叫時跳過 Gemini（Gemini 要求每個工具呼叫都有它自己的 `thought_signature`，不然 400）。
+
+**C13 條款檢索（F81–F84）** — 離線：`node tools/build_rag.mjs` 讀本機全部 PDF → `data/rag/`（進 git）。線上：`POST /api/agent` → `api/_rag/plan.js` `plan()`（問的是條款內容、而且最好的一段分數夠高才啟用）→ `runAgent({ prefetch, presetBy })` 在第一輪模型之前先執行 `search_docs`，結果包進資料區附在問題後面 → 模型直接回答，不夠再自己呼叫 `search_docs`、`read_doc`（`agent/tools/docs.js`）→ `api/_rag/search.js` `search()`：`parse()` 認出商品、公司、概念 → BM25 取 400 段 → 重新排序 → 多張商品或多家公司輪流取。一般模式：`POST /api/ai` 帶 `docs` → `passages()`（`followUp()` 補上前面問過的商品與內容；`topics()` 拆成幾件事，每張商品的每件事各找各的）→ 段落附在問題後面，只問模型一次（F84）。`GET /api/rag` 走同一個 `search()`、`read()`。
 
 **C8 搬移舊資料（F31）** — `R.sync.start` 時 `R.files.migrate()`：`radar-library-uploads-v1` 裡有 `b64` 的紀錄 → `fetch(dataURL)` 轉成 Blob → `R.files.upload(..., { scope: "library", id })`（路徑固定，重跑覆蓋）→ 紀錄改存 `url`、刪 `b64` → 發 `syncdirty`；接著 `R.collab._migrateFiles()`：自己的訊息與提交裡沒有 `url` 的附件 → 從 IndexedDB 讀出 → 上傳 → 存 `url` → 刪 IndexedDB 裡的檔案。檔案儲存沒設定時跳過。
 
@@ -224,11 +258,11 @@
 
 | 檔案 | 用途 |
 |---|---|
-| `package.json` | Node ≥20、`type: module`、`npm run dev`、相依 `@anthropic-ai/sdk` |
+| `package.json` | Node ≥20、`type: module`、`npm run dev`、`npm start`、`npm test`（commit 前的全部檢查，跟 CLAUDE.md 規則 6 同一串）、相依 `@anthropic-ai/sdk` |
 | `package-lock.json` | 鎖定套件版本 |
 | `tools/package.json` | `tools/` 底下預設 CommonJS（給 `tools/test_api.js`） |
 | `Dockerfile`、`.dockerignore`、`deploy/server/compose.yml` | 伺服器版的映像與 compose（F53） |
-| `vercel.json` | Function 時限（`api/ai.js`、`api/agent.js`）、`api/agent.js` 要一起部署的檔案、`/api/v1`、`/api/kb` rewrites |
+| `vercel.json` | Function 時限（`api/ai.js`、`api/agent.js`、`api/rag.js`）、`api/agent.js`、`api/ai.js`、`api/rag.js` 要一起部署的檔案、`/api/v1`、`/api/kb` rewrites |
 | `.vercelignore` | 不部署的檔案 |
 | `.gitignore` | 不進 git 的檔案 |
 | `.env.example` | 環境變數範本（只放名稱） |
@@ -237,7 +271,7 @@
 | `.vscode/settings.json` | Claude Code 不套用 `.gitignore` |
 | `js/api.js` 的 `CONFIG` | `USE_MOCK`、`FASTAPI_BASE`、`SUPABASE_URL`、`SUPABASE_ANON_KEY`（都還沒用） |
 | `api/ai.js` 開頭常數 | `LIMITS`、`IMAGE_TYPES` |
-| `api/_ai/providers.js` 開頭常數 | `PROVIDERS`（各家預設模型：Gemini `gemini-3.5-flash`／`gemini-3.1-flash-lite`、Groq `openai/gpt-oss-120b`／`openai/gpt-oss-20b`、Ollama `deepseek-v4-pro:0813`／`glm-5.3-flash`／讀圖 `kimi-k3`、Claude `claude-opus-5-5`）、`DEFAULT_ORDER`、`OLLAMA_CHOICES`、`MAX_TOKENS` 16000、`FIRST_BYTE_MS` 30 秒（工程預設） |
+| `api/_ai/providers.js` 開頭常數 | `PROVIDERS`（各家預設模型：Gemini `gemini-3.5-flash`／`gemini-3.1-flash-lite`、NVIDIA `thinkingmachines/inkling-2-mini`（兩種任務都用）、Groq `openai/gpt-oss-120b`／`openai/gpt-oss-20b`、Ollama `deepseek-v4.1-flash:1017`／`glm-5.3-flash`／讀圖 `kimi-k3`、Claude `claude-opus-5-5`）、`DEFAULT_ORDER`、`OLLAMA_CHOICES`、`MAX_TOKENS` 16000、`FIRST_BYTE_MS` 30 秒（工程預設） |
 | `core.js` 的 `R.LIB` | CDN 函式庫網址與版本 |
 | `js/files.js` 的 `BLOB_CLIENT` | `@vercel/blob@2.9.0/client` 的 jsdelivr 網址 |
 | `api/files.js` 的 `MAX_FILE`、`api/sync.js` 的 `PAGE_ITEMS`、`PAGE_BYTES`、`MAX_BYTES` | 單檔 10MB、每批 500 筆或 1MB、各集合單筆上限（工程預設） |
@@ -249,11 +283,16 @@
 | `OLLAMA_API_KEY` | Ollama Cloud 金鑰 | `api/_ai/providers.js`、`tools/translate-data.mjs`、`dev-server.js` |
 | `ANTHROPIC_API_KEY` | Claude 金鑰（備用） | `api/_ai/providers.js`、`tools/translate-data.mjs`、`dev-server.js` |
 | `ACCESS_CODE` | 團隊密碼（AI 功能要輸入；沒設就不檢查） | `api/ai.js` |
+| `DEV_AGENT_ENABLED` | `1`＝開商品開發分頁的 AI 助手（F95）；沒開時 API 回 `dev_agent_off` | `api/_agent/dev.js`、`api/agent.js` |
+| `DEV_AGENT_PROVIDERS` | 商品開發 agent 的供應商白名單（逗號分隔，沒設時 `anthropic`；R24） | `api/_agent/dev.js` |
+| `DEV_AGENT_DEMO_DATA`、`GROQ_ZDR`、`GEMINI_PAID` | `1`＝示範資料（才允許 ollama）、Groq 已開零資料保留、Gemini 是付費方案；白名單用 | `api/_agent/dev.js` |
 | `OLLAMA_MODEL`、`OLLAMA_MODEL_QUICK`、`OLLAMA_MODEL_VISION` | 覆寫報告／短任務／讀圖模型 | `api/_ai/providers.js` |
+| `OLLAMA_THINK` | Ollama 模型的思考程度：沒設或 `off`＝不思考，`low`／`medium`／`high`／`max` | `api/_ai/providers.js` |
 | `OLLAMA_MODELS` | 覆寫使用者可選的模型清單（`id\|名稱\|說明,…`） | `api/_ai/providers.js` |
 | `OLLAMA_MODEL_TRANSLATE` | 覆寫資料翻譯用的模型 | `tools/translate-data.mjs` |
-| `AI_PROVIDERS` | 供應商順序（逗號分隔，例如 `gemini,groq,ollama`）；沒設時 `gemini,groq,ollama,anthropic`；只用有金鑰的 | `api/_ai/providers.js`、`dev-server.js`（任一家有金鑰就不轉發） |
+| `AI_PROVIDERS` | 供應商順序（逗號分隔，例如 `gemini,nvidia,groq,ollama`）；沒設時 `gemini,nvidia,groq,ollama,anthropic`；只用有金鑰的 | `api/_ai/providers.js`、`dev-server.js`（任一家有金鑰就不轉發） |
 | `GEMINI_API_KEY`、`GEMINI_MODEL`、`GEMINI_MODEL_QUICK` | Gemini 金鑰、主力與短任務模型（預設 `gemini-3.5-flash`、`gemini-3.1-flash-lite`） | `api/_ai/providers.js` |
+| `NVIDIA_API_KEY`、`NVIDIA_MODEL`、`NVIDIA_MODEL_QUICK` | NVIDIA 金鑰、主力與短任務模型（預設都是 `thinkingmachines/inkling-2-mini`，F75） | `api/_ai/providers.js` |
 | `GROQ_API_KEY`、`GROQ_MODEL` | Groq 金鑰與模型（沒設時主力 `openai/gpt-oss-120b`、短任務 `openai/gpt-oss-20b`；設了兩種任務都用它） | `api/_ai/providers.js` |
 | `OLLAMA_HOST`、`EMBED_MODEL` | 本機 Ollama 位址（預設 `http://localhost:11434`）、embedding 模型（預設 `bge-m3`）（知識庫，只在本機） | `kb/config.py`、`api/_kb/search.js` |
 | `CRAWLER_DB_PATH` | 爬蟲 `intel.db` 路徑（預設 `../Market-Insight-Platform/data/intel.db`，相對網站 repo） | `kb/config.py` |
@@ -307,11 +346,18 @@
 | R12 檔案內容不放 localStorage、Redis | `js/files.js`（上傳到雲端）；`js/sync.js` `clean()` 不推 `b64`；`api/sync.js` `writeItems()` 拒絕 data URL、`slim()` 回應不帶 `b64`、`library_uploads` 單筆 200KB | `tools/test_files.mjs` CS04、CS09 |
 | R10 介面文字用 `I18N.t` | `js/i18n.js`（慣例，沒有強制） | `node tools/translate-data.mjs --check`（只檢查資料文字） |
 | R13 數字與出處由程式查證 | `api/_agent/verify.js`（`runAgent()` 最後一定跑，送 `verify` 事件；不過的句子標出原因、不刪）；`kb/cards.py` 的 `validate()`（知識卡的數字要在原文） | `tools/test_agent.mjs` AG05、`kb/tests` KB02 |
-| R14 agent 的工具預設唯讀 | `agent/tools/` 第一批全部 `readOnly:true`；`api/_agent/loop.js` 遇到 `readOnly:false` 只記成 `drafts`、不執行；工具結果包在資料區；只能呼叫註冊表裡、目前 skill 允許的工具 | `tools/test_agent.mjs` AG01、AG03 |
+| R14 agent 的工具預設唯讀 | `agent/tools/` 全部 `readOnly:true`（`ui_action` 只回傳動作描述，網頁照做、只改網址參數與設定）；`api/_agent/loop.js` 遇到 `readOnly:false` 只記成 `drafts`、不執行；工具結果包在資料區；只能呼叫註冊表裡、目前 skill 允許的工具 | `tools/test_agent.mjs` AG01、AG03 |
 | R15 Claude Code 不讀 `.env` | `.claude/settings.json` 的 `permissions.deny`；CLAUDE.md 第 7 條；`tools/check_env.mjs` 只印已填／未填 | `tools/test_env.mjs`（EN01 deny 規則在、EN02 輸出不含值） |
 | R17 伺服器版只經 Tailscale 和有 Access 保護的 Cloudflare Tunnel 對外 | `deploy/server/compose.yml` 的 port 只綁 `127.0.0.1:3200`；`server/app.js` `listen()` 預設 `127.0.0.1`；對外只用 `tailscale serve`（9443）與 ballast 管理的 Cloudflare Tunnel（`https://radar.brianbrooks.dev`）；`tools/check_deploy.mjs` `inspectAccess()` 檢查隊友網址未登入時被轉到 Access 登入頁 | `tools/test_server.mjs` SV02、SV05；`tools/test_deploy.mjs` DP05；線上用 `node tools/check_deploy.mjs` |
 | R18 不碰 ballast | `deploy/server/compose.yml` 的專案名 `product-intel-radar`、沒有 volume；伺服器上放在 `~/product-intel-radar`、port 3200／9443 | `tools/test_server.mjs` SV05（沒有 `ballast` 字樣、沒有 volume） |
 | R19 Vercel 和伺服器部署同一個 commit | `scripts/server_update.sh` 確認網站回報的版本；`tools/check_deploy.mjs` `crossCheck()` | `tools/test_deploy.mjs`；線上用 `node tools/check_deploy.mjs` |
+| R20 比較表的模擬與假設數字要標示 | 只剩停用的模擬投資標的（`buildFunds()`，F113：畫面、匯出、agent 都不用；真實標的見 F110–F112）；`js/compare.js` 的標籤、匯出的來源類別照舊 | `tools/test_compare.mjs` CP09 |
+| R21 比較表只填文件印出來的值 | `tools/extract_fields.mjs` 每個值記文件與頁碼、兩份文件不一樣就不填；`js/compare-core.js` `missCell()` 顯示「條款未載明」並帶查過的文件與矛盾內容；沒有任何模擬的函式 | `tools/test_compare.mjs` CP02、CP05、CP21、CP25 |
+| R22 規格定位：沒寫的費用不算，說明書範例證明沒有收的才當 0；預設 0% 報酬（使用者可以改，F124） | `tools/build_positioning.mjs` `zeroByExample()`、`js/position-core.js` `feeInput()`、`CONFIG.riy.r` | `tools/test_position.mjs` |
+| R23 商品開發 agent 不寫數字、不改草稿 | `agent/tools/dev.js` `dev_propose_patch` 的數字來源檢查（使用者原話或 `from` 那份資料）、工具全部唯讀；寫入只經側欄 `js/position-agent.js` 的 `accept()`（草稿指紋不同不寫） | `tools/test_agent.mjs` AT04、AT05、`tools/test_position.mjs` T38 |
+| R24 送模型前去識別化、只走白名單供應商 | `api/_agent/mask.js`（`runAgent` 的 `mask`）、`api/_agent/dev.js` `routeFor()`、`api/agent.js` 擋個資 | `tools/test_agent.mjs` AG06–AG08、AG12 |
+| R25 輸出過禁語與數字查證，不過換程式產生的說明 | `api/_agent/dev.js` `makeFinish()`、`PositionCore.BANNED`／`verifyNarrative()`、`api/_agent/verify.js` | `tools/test_agent.mjs` AG09–AG12、`tools/test_position.mjs` T46、T47 |
+| R26 網站文字用書面語 | 只有本次新增的文字（F125–F130）照這條寫；既有的口語文字列在 `docs/plan-規格定位草案比較表.md` 附錄，等 Chris 決定 | 沒有自動檢查 |
 | R16 知識庫資料不進 git | `.gitignore` 的 `kb/data/`、`kb/.venv/`；`scripts/check_architecture.py` | `tools/test_env.mjs`（EN01） |
 | 部署：正式網站接上資料庫與 AI、跑最新版 | `api/_acct/version.js`、`api/ai.js` `GET`、`api/acct.js` `auth/status` 回報狀態與版本 | `tools/test_deploy.mjs`（DP01–DP03）；線上用 `node tools/check_deploy.mjs` |
 | 文件規則：每個檔案與資料表都寫進本文件 | — | `scripts/check_architecture.py` |
@@ -322,15 +368,22 @@
 
 | 指令 | 測什麼 |
 |---|---|
+| `npm test` | 依序跑 `scripts/check_architecture.py`、下面的 `test_*`（不含要網路的 `check_deploy.mjs`）與 `kb/tests`，一個失敗就停 |
 | `node tools/test_api.js` | 用 `vm` 載入 `mock/mock-db.js`、`js/api.js`、`js/roles.js`（不載入 `real-db.js`，所以測的是原始模擬資料）：A1 華南投資型占比、A1–A4 警示、安聯版本差異 3 欄、A3 合庫房貸 9 月件數、交辦 PM → 精算、`compare` 錯誤處理等 8 項 |
 | `node tools/test_acct.mjs` | `api/acct.js`＋記憶體資料庫：登入、鎖定、token、個人資料欄位檢查、改密碼規則、管理員權限、重設密碼、稽核、錯誤碼，共 62 項 |
-| `node tools/test_sync.mjs` | `api/sync.js`＋記憶體資料庫：沒 token 401、不能冒名、私訊與任務的可見範圍、已讀只給本人、後寫的贏、增量拉取、格式錯誤 400、太大 413、未知路徑 404，共 27 項 |
+| `node tools/test_sync.mjs` | `api/sync.js`＋記憶體資料庫：沒 token 401、不能冒名、私訊與任務的可見範圍、已讀只給本人、後寫的贏、增量拉取、格式錯誤 400、太大 413、未知路徑 404、比較表自訂分類 `compare_cats` 共享與格式檢查，共 29 項 |
 | `node tools/test_files.mjs` | 聊天與檔案同步（README變更_20261127 第 5 節）：用 `vm` 載入真的 `js/files.js`、`js/collab.js`、`js/sync.js`，`fetch` 接到真的 `api/acct.js`、`api/sync.js`、`api/files.js`（記憶體資料庫與 Blob），localStorage 是有容量上限的假實作。CS01 訊息寫入伺服器與「未送出」、CS02 清空本機後歷史仍在、CS03 另一個帳號拉得到與私訊範圍、CS04 回應不含檔案內容、CS05 1,200 則分批、CS06 10MB 上限、CS07 檔案權限、CS08 503／離線後重試不重複與狀態顯示、CS09 舊資料搬移，加上 localStorage 塞滿的回歸測試，共 45 項 |
 | `node tools/test_deploy.mjs` | 版本與部署檢查（README變更第二份第 5 節）：DP01 `GET /api/ai` 帶 `version`（有 `VERCEL_GIT_COMMIT_SHA` 時前 7 碼、沒有時 `dev`、原有欄位不變）、DP02 `auth/status` 同上（另測 CLI 部署回 `cli`）、DP03 用假的 fetch 檢查 `check_deploy.mjs` 的判讀（全部接上、全部沒接、連不上、版本不是最新、沒設團隊密碼）、DP04 伺服器版（預設清單、連不到不算問題、部署位置、正式與伺服器版本比對）、DP05 隊友網址的 Access 保護（轉到 `*.cloudflareaccess.com` 正常、直接拿到內容標紅、轉到別處或連不上標紅、不參加版本比對），共 25 項，不需要網路 |
 | `node tools/check_deploy.mjs` | 線上兩個網址的實際狀態（要網路；只讀） |
-| `node tools/test_agent.mjs` | agent（F43–F45）：每個工具的單元測試（回傳帶網站編號）、AG01 未註冊工具與參數不合 schema 不執行、AG02 預算上限（12 次、6 萬 token、同一輪超過的不執行、最後一輪不給工具）、AG03 資料區與寫入工具只存草稿、AG05 查證（不存在的編號、找不到的數字、有數字沒出處；跑完 agent 會送 `verify` 事件）、SK01 skill 載入驗證（未註冊工具、缺欄位、輸出格式不存在、repo 裡的 SKILL.md 全部通過）、SK02 按需載入（初始只有名稱與描述、`use_skill` 後才有全文、工具範圍縮小、使用者直接選 skill）、中途換供應商（跳過 Gemini、沿用上一輪的供應商、已查到資料後失敗改交目前結果）、`api/agent.js` 的 `GET` 與 NDJSON 串流、400／401／503；全形出處統一、標題不查證；F47、F48（`reg_impact_products`、`final.data` 附比較表、`brief` 查證所有文字欄位、新 skill 都通過驗證、系統提示有日期）；429 等一下再試（`retryAfterOf`、≤20 秒才等）。模型出口（README變更第三份第 6 節）：供應商順序（只有 Ollama 金鑰時跟改版前一樣、`AI_PROVIDERS`、沒金鑰跳過）；AG04 429、金鑰錯、503／500、連不上、逾時都換下一家，全部失敗回第一家的代碼，已送出文字後不換；模型選擇（短任務、使用者選的那家先試、舊的 Ollama id、有圖片跳過 Groq）；工具呼叫（分段參數、Gemini thought_signature 帶回、Ollama 原生格式、要工具時跳過 Claude）；`api/ai.js` 的 `GET` 欄位與不含金鑰、`POST` 串流格式不變與最後一行的供應商資訊、400／401／503 照舊。共 96 項，用假的模型與假的 fetch |
+| `node tools/test_agent.mjs` | agent（F43–F45；小助手看得到比較表上的草案：寫進頁面說明、去識別化、只走白名單，沒有可用的供應商就不送，F127）：每個工具的單元測試（回傳帶網站編號）、AG01 未註冊工具與參數不合 schema 不執行、AG02 預算上限（12 次、6 萬 token、同一輪超過的不執行、最後一輪不給工具）、AG03 資料區與寫入工具只存草稿、AG05 查證（不存在的編號、找不到的數字、有數字沒出處；跑完 agent 會送 `verify` 事件）、SK01 skill 載入驗證（未註冊工具、缺欄位、輸出格式不存在、repo 裡的 SKILL.md 全部通過）、SK02 按需載入（初始只有名稱與描述、`use_skill` 後才有全文、工具範圍縮小、使用者直接選 skill）、中途換供應商（跳過 Gemini、沿用上一輪的供應商、已查到資料後失敗改交目前結果）、`api/agent.js` 的 `GET` 與 NDJSON 串流、400／401／503；全形出處統一、標題不查證；F47、F48（`reg_impact_products`、`final.data` 附比較表、`brief` 查證所有文字欄位、新 skill 都通過驗證、系統提示有日期）；429 等一下再試（`retryAfterOf`、≤20 秒才等）。模型出口（README變更第三份第 6 節）：供應商順序（只有 Ollama 金鑰時跟改版前一樣、`AI_PROVIDERS`、沒金鑰跳過）；AG04 429、金鑰錯、503／500、連不上、逾時都換下一家，全部失敗回第一家的代碼，已送出文字後不換；模型選擇（短任務、使用者選的那家先試、舊的 Ollama id、有圖片跳過 Groq）；工具呼叫（分段參數、Gemini thought_signature 帶回、Ollama 原生格式、要工具時跳過 Claude）；`api/ai.js` 的 `GET` 欄位與不含金鑰、`POST` 串流格式不變與最後一行的供應商資訊、400／401／503 照舊；Gemini 並行工具呼叫的簽章、同一家備援模型與逾時不再試；NVIDIA 的順序與參數、卡住換下一家（F75）；商品開發 agent（F95–F102）：AT01–AT06 工具（版本跟 `impact()` 一樣、壞的版本只影響自己、範圍與提醒、數字來源、沒有直接改、換一項費用重算、範圍句）、AT07–AT10 由目標反推（步距與範圍、沒開放的欄位不動、指定競品與不能動的欄位回錯、達不到回最接近、經過執行迴圈進版本表）、AT11–AT13 挑毛病（三個角色的題庫、法遵先列觸發的規則、通路明講沒有佣金資料、對不到題庫的提問拿掉、提問裡預測退件換模板句、沒呼叫工具改 answer）、AG06–AG08 白名單與遮罩、AG09–AG12 查證（禁語換模板句、編造的數字、引用原文、沒呼叫工具的提議、API 的開關與個資）、AG13（問合不合法 → 拒絕、列出規則）、SK03、EV02（商品開發的 60 題考卷，研究報告 Q5 一句一題：標準答案用工具算得出來；`gradeDev()` 對 versions、propose、ask、refuse、not_found、越界、挑毛病、不做的題目（拒絕或查無）、照某一張抄各判一次；跑一題經過 `prepareDev`）。共 183 項，用假的模型與假的 fetch |
+| `node tools/test_compare.mjs` | 比較表核心（CP49：保險成本選年齡、性別，F135；CP45：草案欄的寫法跟原版欄一樣；CP44：欄頭「查看規格定位」，F131；CP41–CP43：原版＋草案比較表 `build` 的 `min`／`keepSame`、`PositionDrafts.addColumns()` 的格子、匯出的草案欄名與底色、畫面與樣式，F127）（CP39：小助手切大小視窗，F122）（CP34：投資標的的資料格式、檔數跟視窗一致、沒資料不給連結、停利不在保險商品表、視窗只列這張保單的標的、不放模擬標的，F110–F113）（CP32：DM 與官網補的值怎麼換算、不蓋掉條款的值、來源齊全，F93）（`js/compare-core.js`、`js/decimal-rules.js`、`agent/tools/compare.js`）：CP01 取位（依指標與公司規則、雙模式 `company`／`unified`、原始值不變、負數與極小極大值）、CP02 解約費率（只用文件的逐年表、收取年限一致）、CP03 停用的列不出現、CP04 缺資料不參與 ▲▼、CP05 來源類別、沒有模擬與假設（R21）、CP06 找同類（依職位的規則已拿掉）、CP07 上限 10 張、CP08 差異與最有利最不利、CP09 投資標的（固定 2 位小數）、CP10 agent 工具與網頁同一份數字、CP11 小助手的規則解析（`js/assistant.js` 的 `parse()`，含「我們」「加值」「字體大小」等容易誤判的說法）、CP12 條款 PDF（`tools/extract_clauses.mjs` 的直式／橫式／跨頁／相容字／不解析的表、條文頁碼；核心用條款附表與頁碼、說明書只在 `status` 是 ok 時用；`clauses.json` 每張表第 1 年等於爬蟲的上限；agent 與網頁同一份）、CP13 原文段落的位置（`locate()` 跨頁、不畫頁尾；`clauses.json` 的 `hl`；核心帶 `source.hl`）與 `api/pdf.js` 只送清單上的檔、CP14 投資標的找同類（錯誤、agent 同一份），CP15 後收費用（F70：各公司寫法、分級、定額、「無」／沒列／讀不出來分開、取位、來源、匯出、真資料），CP16 其他條款欄位的原文（F71：三種條文寫法、對不上值就不給、`quotes.json` 的頁碼與螢光底與 PDF 清單、前收費率與幣別），CP17 相似商品工作台（F72：勾選篩選、條款全文搜尋與閱讀、原文與數字查證、AI 讀條款那一組、匯出、假模型走完整條 agent 路），CP18 爬蟲資料的更正（F73：只動名單上的商品、爬蟲修好就不再改、原文對得上、網頁與 agent 一樣），CP19 放在檔案空間的 PDF（F74），CP23 PDF 分段下載（F78），加上匯出與找公司／險種；CP20 險種分層（F76）、CP21 `data/compare-fields.json` 的真資料（出處、矛盾、0% 情境、保險成本換算、英文）；CP24 投資型「無」「未提供」「條款未載明」三種寫法、CP25 非投資型的值（F79）、CP28 觀測站的值改指到 PDF，PDF 沒有的連到觀測站那一列（F89），CP26 螢光筆只畫數字與關鍵詞（F80：對字、切座標、1 秒內、真資料每格都有且每筆都短）；CP27 PDF 附錄的資料來源清單（F64）；CP29 重查缺值與抽錯的值（F88）；CP30 匯出的 Excel（F91）；CP31 匯出前勾選欄位（F92），共 306 項 |
+| `node tools/test_position.mjs` | 規格定位（F90；T60、T61 試算條件 F124；T62–T71 草稿存檔與原版＋草案比較表 F125–F130：按鈕列、上一步／下一步與快捷鍵、管理視窗改名刪除復原、只能勾同一個原版、匯出匯入、開啟草案算一步、`PositionDrafts` 字母與舊資料轉換、`API.compareDraftTable`、草案不進市場；`js/position-drafts.js`；`js/position-cost.js`、`position-rules.js`、`position-core.js`、`js/position.js`、`js/api.js` 的 `position*`）：T1–T25 對應規格第 9 節（費用引擎案例、缺資料不試算、沒找到不等於無、系列合併、兩個口徑、統計分級、雙胞胎還原、權重擾動、法規不下結論），加上說明書範例證明沒有收才當 0（R22）、改規格看影響、AI 文字檢查、費用表跟比較表一致、網頁 API、空白草稿、畫面（假的 DOM：相似商品開關、市場位置的方向、數字欄都是長條、「險類市場全距」藏在長條右邊、不用氣泡、沒填的格子、尚缺 n 欄）；T26–T27b 商品開發 agent 的伺服器端引擎跟網頁一致（影子草稿、合併規則、草稿指紋）、T34–T38 側欄的掛勾（AI 標記、快照與上一步、版本、草稿指紋、草稿存檔、提議卡只寫勾選的項目）、T39–T44 規則修正（R1 分母與未滿 15 歲、R16／R17 變額萬能與變額壽險、R22 年數、R43、R45 與 R54、R47 全部商品）、T46–T47 禁語、T48–T49 R53 第 1 年可投資金額、T45 與 T53–T58 應修規則（R7 一個月以 30 日計、R13 超過 10 日只提醒、R26 多筆一次給、R30 只看附加費用率、R35 互不相同、R38 有撥回機制、R39 整段警語）、T59 小修規則 |
+| `node tools/test_decimal_rules.mjs` | 台灣 17 家壽險公司 × 10 種指標小數位規則（`js/decimal-rules.js`）：DR01–DR25 檢查全站 17 家公司設定檔完整性、10 種指標預設（TWD／FX）、十進位安全取位（`1.005`、負數、`-0`、無條件捨去／進位、極小數）、`company`／`unified` 雙模式、驗證到的公司例外（法巴非零解約 1 位補零與零值 `0%`、第一金宣告利率 4 位、新光外幣金額固定 2 位、國泰／全球管理費非零至少 1 位並保留月費至 4 位、保誠／安達等備註）、中英文規則文案與瀏覽器經典 `<script>` `vm` 載入，共 25 項 |
 | `node tools/test_kb.mjs` | 知識庫檢索 API（F41）：用 `python3` 的 `kb.index` 建小型 `kb.db`，檢查 Node 端 `api/_kb/search.js` 跟 Python 端的結果一致（5 個查詢＋篩選）、KB05 RRF、KB04 商品全名第一、條款頁碼、沒有向量時只用關鍵字並標示；`api/kb.js` 的 `search`、`doc`、404、400、團隊密碼、在 Vercel 上與沒有知識庫時回 `local_only`。共 18 項 |
+| `node tools/test_rag.mjs` | 條款檢索（F81–F85）RG01–RG08：資料檔與切段、問題解析、檢索結果、agent 工具（範圍與字數上限）、先檢索再問模型、一般模式（接著問、附段落、`/api/ai` 格式；資料清單精簡後商品資料不少，F85）、`/api/rag`（含經過 `server/app.js`） |
+| `node tools/rag_eval.mjs` | 條款檢索的準確度與速度（4,466 題；改 `api/_rag/` 後跑，不在 `npm test`） |
 | `python3 -m unittest discover -s kb/tests -t .` | 知識庫（README變更第三份第 6 節）：KB01 假 `intel.db` 建兩次第二次 0 筆、改一筆只重做那一筆、來源對照（網址相同帶網站編號、不重複收、非保險業不收、舊新聞照網址抓全文、條款對到網站商品）、抓不到全文退回摘要並記原因、沒有模型時下次補知識卡；KB02 知識卡驗證（原文沒有的數字、不在清單的公司／戰場／類別丟掉、長度上限、資料區）；KB03 切段（段落上限、出處路徑、條款依條文帶頁碼、太長分部分）；KB04 混合檢索（商品全名第一、條款頁碼、向量服務關閉時只用關鍵字、假向量的混合排序）；KB05 RRF 跟手算一致；抓網頁（robots.txt、同網域間隔 3 秒、快取）；真資料發現的問題（Big5 網頁解碼、`<pre>` 內文、`stats()` 在新版 SQLite）。共 25 項，不需要網路、模型、Ollama |
+| `node --env-file=.env tools/eval_agent.mjs --models 供應商:模型` | agent 評測（F50）：98 題考卷（含商品開發 60 題，`--task dev`）比不同模型的答對率、引用查證、時間、費用（要網路、**花額度**：整份跑一次約 US$1；不在 `npm test`） |
 | `node --env-file=.env tools/probe_ai.mjs` | 實際呼叫各家模型（要網路、花額度；只印結果） |
 | `node tools/test_server.mjs` | 伺服器版（README變更 2026-12-02 第 7.1 節）：SV01 `api/` 每個處理函式都有路由、`npm run dev` 與 `npm start` 都用 `server/app.js`、`vercel.json` 的 rewrite 都有對應；SV02 沒設 `HOST` 綁 127.0.0.1；SV03 `/healthz`；經伺服器版的 `/api/ai`、`auth/status` 格式與 `/api/kb` 的 `local_only`；靜態檔不送出 `.env`、`.git`、`api/`、`server/`、`kb/data/`、`node_modules`、跳出資料夾；SV04 `TRUST_PROXY` 時處理函式看到 https 對外網址、沒設時不信任、登入回應沒有 `Set-Cookie`（token 在回應內容）；SV05 compose（名稱、port 只綁 127.0.0.1、沒有 ballast、沒有 volume、restart、記憶體上限、healthcheck）；SV06 `.dockerignore` 與 `Dockerfile`；SV07 `version`／`deploy`（伺服器、Vercel、本機）；F54 更新腳本的靜態檢查。共 31 項，用真的 `server/app.js`、不需要網路與 Docker |
 | `node tools/test_env.mjs` | 秘密設定檔（README變更第三份第 6 節）：EN01 git 沒追蹤 `.env` 與 `kb/data/`、`.gitignore` 有排除、沒排除 `.env.example`、`.claude/settings.json` 有 `Read(./.env)` deny；`.env.example` 名稱不重複、都有說明、值都空、F35 與 F36 的名稱都在；EN02 用暫存的假 `.env`（6 種寫法的值）跑 `check_env.mjs`，輸出不含任何值、已填／未填／缺少判斷正確、檔案不存在時代碼 1。共 18 項，不讀真正的 `.env` |

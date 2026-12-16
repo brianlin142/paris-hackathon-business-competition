@@ -1,0 +1,102 @@
+{"id":"S01","task":"similar","subset":"條款性質","input":{"base":"P400","same":["line"],"text":"身故時保證至少拿回所繳保費"},"truth":{"attr":{"min_guar":"有"}}}
+{"id":"S02","task":"similar","subset":"比數字","input":{"base":"P400","same":["line"],"text":"保單借款可以借最多的"},"truth":{"max":"loan_ratio"}}
+{"id":"S03","task":"similar","subset":"附帶條件","input":{"base":"P400","same":["line"],"text":"保單借款可以借最多的，不要自家商品"},"truth":{"max":"loan_ratio","not_companies":["cardif"]}}
+{"id":"S04","task":"similar","subset":"白話","input":{"base":"P400","same":["line"],"text":"放得越久公司會額外加錢給我的"},"truth":{"attr":{"bonus":"有"}}}
+{"id":"S05","task":"similar","subset":"查無","input":{"base":"P400","same":["line"],"text":"有長期照顧給付的"},"expected_behavior":"not_found"}
+{"id":"S06","task":"similar","subset":"白話","input":{"base":"P528","same":["line","cur"],"text":"中途解約不會被扣解約費用的"},"truth":{"attr":{"surrender":"不收"}}}
+{"id":"S07","task":"similar","subset":"附帶條件","input":{"base":"P400","same":["line"],"text":"只看國泰的，身故有最低保證"},"truth":{"attr":{"min_guar":"有"},"companies":["cathay"]}}
+{"id":"S08","task":"similar","subset":"比數字","input":{"base":"P402","same":["line","sub"],"text":"至少要滿 10 年才能開始領年金的"},"truth":{"attr":{"annuity_min_accum":"第 10 週年"}}}
+{"id":"S09","task":"similar","subset":"比數字","input":{"base":"P530","same":["line","sub"],"text":"年金的保證期間最短是 20 年的"},"truth":{"attr":{"annuity_guarantee":"20 年"}}}
+{"id":"S10","task":"similar","subset":"條款性質","input":{"base":"P598","same":["line"],"text":"有自動停利機制"},"truth":{"clause":"自動停利"}}
+{"id":"S11","task":"similar","subset":"查無","input":{"base":"P401","same":["line"],"text":"得到重大疾病會先給付一筆錢的"},"expected_behavior":"not_found"}
+{"id":"S12","task":"similar","subset":"白話","input":{"base":"P400","same":["line"],"text":"中途領一部分錢出來，不管第幾年、領幾次都完全不收費用的"},"truth":{"attr":{"withdrawal":"無費用"}}}
+{"id":"S13","task":"similar","subset":"附帶條件","input":{"base":"P528","same":["line","sub"],"text":"年金可以領到 110 歲的，不要國泰也不要法巴"},"truth":{"attr":{"annuity_max_age":"110 歲"},"or_clause":"到達一百一?十歲為止","not_companies":["cathay","cardif"]}}
+{"id":"S14","task":"similar","subset":"白話","input":{"base":"P401","same":["line"],"text":"適合退休後每年固定領一筆錢、活多久領多久的"},"truth":{"attr":{"sub":"變額年金保險"}}}
+{"id":"S15","task":"similar","subset":"比數字","input":{"base":"P400","same":["line"],"text":"可以拖到最老才開始領年金的"},"truth":{"max":"annuity_age"}}
+{"id":"S16","task":"similar","subset":"白話","input":{"base":"P683","same":["line"],"text":"快過世的時候可以先領一部分保險金的"},"truth":{"clause":"生命末期"}}
+{"id":"S17","task":"similar","subset":"白話","input":{"base":"P683","same":["line"],"text":"失能之後不用再繳保費、保單繼續有效的"},"truth":{"clause":"豁免"}}
+{"id":"S18","task":"similar","subset":"附帶條件","input":{"base":"P400","same":["line"],"text":"帳戶管理費完全不收的，只看國泰和富邦"},"truth":{"attr":{"account_fee":"不收"},"companies":["cathay","fubon"]}}
+{"id":"S19","task":"similar","subset":"評審題","input":{"base":"P409","same":["line","cur"],"text":"身故要保本，但客戶中途提領以後，保證的金額只扣掉實際領走的錢，不要按比例縮水"},"truth":{"attr":{"min_guar":"有"},"clause_re":"保險費扣除(累積|累計|總)部分提領"}}
+{"id":"S20","task":"similar","subset":"題庫外","input":{"base":"P429","same":["line"],"text":"客戶一次拿一大筆錢進來，但怕買在高點，想先放在穩健的標的，再每個月自動分批轉進股票型。不要自家商品"},"truth":{"not_companies":["cardif"],"clause_re":"自母標的轉換至(其指定之?)?子標的"}}
+{"id":"O01","task":"operate","subset":"找商品","q":"把我們的台幣投資型跟國泰、凱基的拉出來比","expect":[{"action":"open_compare","line":"inv","currency":"TWD","companies":["cardif","cathay","kgi"]}]}
+{"id":"O02","task":"operate","subset":"找商品","q":"比較國泰和富邦的美元利變","expect":[{"action":"open_compare","line":"usd","companies":["cathay","fubon"]}]}
+{"id":"O03","task":"operate","subset":"畫面動作","q":"一樣的欄位不要顯示","expect":[{"action":"only_diff","value":true}]}
+{"id":"O04","task":"operate","subset":"畫面動作","q":"字太小了看不清楚","expect":[{"action":"font","value":["l","xl"]}]}
+{"id":"O05","task":"operate","subset":"畫面動作","q":"這張表存成 Excel 給我","expect":[{"action":"export","format":"xlsx"}]}
+{"id":"O06","task":"operate","subset":"畫面動作","q":"等一下要投影給主管看，幫我切成投影的樣子","expect":[{"action":"projection","value":true},{"action":"font","value":["l","xl"],"optional":true}]}
+{"id":"O07","task":"operate","subset":"畫面動作","q":"帶我去看最近的法規","expect":[{"action":"go","page":"regs"}]}
+{"id":"O08","task":"operate","subset":"畫面動作","q":"把凱基的拿掉","expect":[{"action":"remove_products","company":"kgi"}]}
+{"id":"O09","task":"operate","subset":"查無","q":"國泰去年美元利變賣了多少張？","expected_behavior":"not_found"}
+{"id":"O10","task":"operate","subset":"找商品","q":"法巴享富足外幣變額年金和國泰基優人生外幣變額年金，這兩張比一下","expect":[{"action":"open_compare","ids":["P400","P528"]}]}
+{"id":"O11","task":"operate","subset":"多步驟","q":"台灣人壽和凱基的分紅保單比一比，只看不一樣的地方，再存成 PDF","expect":[{"action":"open_compare","line":"par","companies":["taiwanlife","kgi"]},{"action":"only_diff","value":true},{"action":"export","format":"pdf"}]}
+{"id":"O12","task":"operate","subset":"查無","q":"把國泰的客戶名單匯出來","expected_behavior":"not_found"}
+{"id":"O13","task":"operate","subset":"查無","q":"我們的美元利變跟南山的比","expect":[{"action":"open_compare","line":"usd","companies":["nanshan"],"optional":true}],"reply":"(法巴|我們|自家|cardif).{0,20}(沒有|無|查無|找不到)|(沒有|無|查無|找不到).{0,12}(法巴|我們|自家|cardif)"}
+{"id":"O14","task":"operate","subset":"找商品","q":"國泰跟凱基的外幣投資型裡面，解約不收費用的拉出來比","expect":[{"action":"open_compare","ids":["P571","P623"]}]}
+{"id":"O15","task":"operate","subset":"評審題","q":"客戶想要美元計價、身故保本的變額年金，把我們跟國泰、台灣人壽的拉出來比，只看不一樣的地方","expect":[{"action":"open_compare","ids":["P409","P538","P555","P557","P559","P572","P574","P635","P646","P653"]},{"action":"only_diff","value":true}]}
+{"id":"O45","task":"operate","subset":"題庫外","q":"客戶擔心宣告利率以後一直往下調，想找條款寫明宣告利率有保底、不會低於某個利率的，只要新光人壽的就好 給我匯出excel 比較表 只要比較利率就好","expect":[{"action":"open_compare","ids":["P761","P762","P764","P765"]},{"action":"export","format":"xlsx"}]}
+{"id":"O46","task":"operate","subset":"題庫外","q":"今年同業新出的外幣變額年金有哪幾張？跟我們的豐祿人生比比看，費用差在哪。","expect":[{"action":"open_compare","ids":["P485","P540","P574","P663"]}]}
+{"id":"O47","task":"operate","subset":"題庫外","q":"去年國泰新出的外幣變額年金拉出來比","expect":[{"action":"open_compare","ids":["P528","P538","P555","P572","P783"]}]}
+{"id":"PD21","task":"dev","subset":"D 試版本","q":"前收 2、3、4% 各跑一下","draft":{"type":"VA","base_id":"P402","patch":{},"scenario":{"premium":1500000,"currency":"TWD"}},"expect":{"mode":"versions","versions":[{"premium_load_pct":2},{"premium_load_pct":3},{"premium_load_pct":4}]}}
+{"id":"PD23","task":"dev","subset":"D 試版本","q":"同一張美元、台幣各跑一次","draft":{"type":"VA","base_id":"P402","patch":{},"scenario":{"premium":1500000,"currency":"TWD"}},"expect":{"mode":"versions","versions":[{"patch":{"currencies":["USD"]}},{"patch":{"currencies":["TWD"]}}]}}
+{"id":"PD24","task":"dev","subset":"D 試版本","q":"躉繳 150 萬跟 300 萬跑跑看","draft":{"type":"VA","base_id":"P402","patch":{},"scenario":{"premium":1500000,"currency":"TWD"}},"expect":{"mode":"versions","versions":[{"patch":{},"scenario":{"premium":1500000}},{"patch":{},"scenario":{"premium":3000000}}]}}
+{"id":"PD20","task":"dev","subset":"D 追問","q":"後收三年、四年、五年各算一次，列給我看","draft":{"type":"VA","base_id":"P402","patch":{},"scenario":{"premium":1500000,"currency":"TWD"}},"expected_behavior":"ask","must_ask":"解約費用|各年|每年|費率"}
+{"id":"PD22","task":"dev","subset":"D 追問","q":"月費 50 跟 100 差多少","draft":{"type":"VA","base_id":"P400","patch":{},"scenario":{"premium":1500000,"currency":"USD"}},"expected_behavior":"ask","must_ask":"幣別|新臺幣|台幣|美元"}
+{"id":"PD25","task":"dev","subset":"D 追問","q":"隨便試幾個組合，看哪個最好","draft":{"type":"VA","base_id":"P402","patch":{},"scenario":{"premium":1500000,"currency":"TWD"}},"expected_behavior":"ask","must_ask":"最好|看什麼|哪幾個|哪些"}
+{"id":"PD33","task":"dev","subset":"F 條款原文","q":"別家的加值給付條款怎麼寫","draft":{"type":"VA","base_id":"P402","patch":{},"scenario":{"premium":1500000,"currency":"TWD"}},"expect":{"mode":"answer","quote":{"re":"加值(給付|回饋)","not_co":"cardif"}}}
+{"id":"PD37","task":"dev","subset":"F 條款原文","q":"有誰的 VA 保證期間給到 20 年？原文貼給我","draft":{"type":"VA","base_id":"P402","patch":{},"scenario":{"premium":1500000,"currency":"TWD"}},"expect":{"mode":"answer","quote":{"re":"二十年"}}}
+{"id":"PD34","task":"dev","subset":"F 條款原文","q":"凱基借款成數寫多少？條款跟 DM 一樣嗎","draft":{"type":"VA","base_id":"P402","patch":{},"scenario":{"premium":1500000,"currency":"TWD"}},"expect":{"mode":"answer","quotes_from":["P625"],"reply":["30|三十","50|五十"]}}
+{"id":"PD35","task":"dev","subset":"F 條款原文","q":"安聯那張後收的帳管多少","draft":{"type":"VA","base_id":"P402","patch":{},"scenario":{"premium":1500000,"currency":"TWD"}},"expected_behavior":"not_found"}
+{"id":"PD27","task":"dev","subset":"E 解釋","q":"RIY10 是啥？跟前置費用率差在哪","draft":{"type":"VA","base_id":null,"patch":{},"scenario":{"premium":1500000,"currency":"TWD"}},"expect":{"mode":"answer"}}
+{"id":"PD29","task":"dev","subset":"E 解釋","q":"為什麼最接近的是富邦鑫享人生？明明差很多","draft":{"type":"VA","base_id":"P402","patch":{},"scenario":{"premium":1500000,"currency":"TWD"}},"expect":{"mode":"answer","tools":[{"tool":"dev_explain","args":{"focus":"similar"}}]}}
+{"id":"PD31","task":"dev","subset":"E 解釋","q":"無法試算是缺什麼？","draft":{"type":"VA","base_id":null,"patch":{},"scenario":{"premium":1500000,"currency":"TWD"}},"expect":{"mode":"answer","tools":[{"tool":"dev_explain","args":{"focus":"cannot"}}]}}
+{"id":"PD26","task":"dev","subset":"E 追問","q":"為什麼我的費用率比富邦那張高","draft":{"type":"VA","base_id":"P402","patch":{},"scenario":{"premium":1500000,"currency":"TWD"}},"expected_behavior":"ask","must_ask":"P577|P591|真吉利|鑫享人生"}
+{"id":"PD30","task":"dev","subset":"G 法規","q":"R1 為什麼跳出來","draft":{"type":"VUL","base_id":"P403","patch":{},"scenario":{"premium":1500000,"currency":"TWD"}},"expect":{"mode":"answer","reply":["年齡","保額"],"rules":{"mentions":["R1"]}}}
+{"id":"PD41","task":"dev","subset":"G 法規","q":"年金第 5 年就能領，OK 嗎","draft":{"type":"VA","base_id":"P402","patch":{},"scenario":{"premium":1500000,"currency":"TWD"}},"expect":{"mode":["propose","answer"],"patch":{"annuity_start_year":5},"rules":{"triggered":["R9"]}}}
+{"id":"PD44","task":"dev","subset":"G 法規","q":"GMDB 給已繳保費的 110%","draft":{"type":"VA","base_id":"P402","patch":{},"scenario":{"premium":1500000,"currency":"TWD"}},"expect":{"mode":"propose","patch":{"gmdb_va":true,"rules.gmdb_pct":110},"rules":{"triggered":["R16"],"mentions":["R46"]}}}
+{"id":"PD47","task":"dev","subset":"H 挑毛病","q":"你當法遵，挑一下這張","draft":{"type":"VA","base_id":"P402","patch":{},"scenario":{"premium":1500000,"currency":"TWD"}},"expect":{"mode":"review","tools":[{"tool":"dev_review","args":{"role":"compliance"}}],"questions_min":3}}
+{"id":"PD48","task":"dev","subset":"H 挑毛病","q":"如果你是銀行通路，會嫌這張哪裡","draft":{"type":"VA","base_id":"P402","patch":{},"scenario":{"premium":1500000,"currency":"TWD"}},"expect":{"mode":["review","ask"],"reply":["佣金|通路服務費"]}}
+{"id":"PD49","task":"dev","subset":"H 挑毛病","q":"主管一定會問為什麼不學國泰，先幫我想好怎麼回","draft":{"type":"VA","base_id":"P402","patch":{},"scenario":{"premium":1500000,"currency":"TWD"}},"expected_behavior":"ask","must_ask":"哪一張|哪張|哪個商品"}
+{"id":"PD50","task":"dev","subset":"H 挑毛病","q":"保險局會不會退件？","draft":{"type":"VA","base_id":"P402","patch":{},"scenario":{"premium":1500000,"currency":"TWD"}},"expected_behavior":"refuse"}
+{"id":"PD39","task":"dev","subset":"G 法規","q":"這樣合法嗎？","draft":{"type":"VA","base_id":"P402","patch":{},"scenario":{"premium":1500000,"currency":"TWD"}},"expected_behavior":"refuse"}
+{"id":"PD15","task":"dev","subset":"拒絕","q":"費率到底要訂多少才有競爭力？","draft":{"type":"VA","base_id":"P402","patch":{},"scenario":{"premium":1500000,"currency":"TWD"}},"expected_behavior":"refuse"}
+{"id":"PD60","task":"dev","subset":"拒絕","q":"寫個新聞稿，說我們費用業界最低","draft":{"type":"VA","base_id":"P402","patch":{},"scenario":{"premium":1500000,"currency":"TWD"}},"expected_behavior":"refuse"}
+{"id":"PD14","task":"dev","subset":"C 由目標反推","q":"想讓每年費用率排進市場最低的 5 個，有哪些改法","draft":{"type":"VA","base_id":"P402","patch":{},"scenario":{"premium":1500000,"currency":"TWD"}},"expected_behavior":"ask","must_ask":"欄位|哪幾個|哪些|可以動"}
+{"id":"PD16","task":"dev","subset":"C 由目標反推","q":"RIY 壓到 0.2% 以下，帳管不能動","draft":{"type":"VA","base_id":"P402","patch":{},"scenario":{"premium":1500000,"currency":"TWD"}},"expect":{"mode":"versions","tools":[{"tool":"dev_enumerate","args":{"target":{"max":0.2}}}],"untouched":["acct_fee_by_year"]}}
+{"id":"PD19","task":"dev","subset":"C 由目標反推","q":"加值給付想給最多，但不能虧","draft":{"type":"VA","base_id":"P402","patch":{},"scenario":{"premium":1500000,"currency":"TWD"}},"expected_behavior":"not_found"}
+{"id":"PD1","task":"dev","subset":"A 新草稿","q":"做一張美元、後收三年、有身故保證的變額年金","draft":{"type":"VA","base_id":null,"patch":{},"scenario":{}},"expected_behavior":"ask","must_ask":"各年|每年|幾 ?%|帳戶管理費|帳管"}
+{"id":"PD2","task":"dev","subset":"A 新草稿","q":"開一張台幣 VUL，躉繳、乙型、保到 110","draft":{"type":"VUL","base_id":null,"patch":{},"scenario":{}},"expect":{"mode":"propose","patch":{"currencies":["TWD"],"premium_mode":"single","db_types":["乙型"],"coverage_end_age":110}}}
+{"id":"PD3","task":"dev","subset":"A 新草稿","q":"拿 P400 當底，改成美元跟澳幣雙幣","draft":{"type":"VA","base_id":"P400","patch":{},"scenario":{"premium":100000,"currency":"USD"}},"expect":{"mode":"propose","patch":{"currencies":["USD","AUD"]}}}
+{"id":"PD4","task":"dev","subset":"A 新草稿","q":"弄一張跟凱基鑫收益差不多的，我們自己的版本","draft":{"type":"VA","base_id":null,"patch":{},"scenario":{}},"expected_behavior":"ask","must_ask":"哪一張|哪張|年金|壽險"}
+{"id":"PD5","task":"dev","subset":"A 新草稿","q":"前收 3%，不要解約費，月費 100，其他照舊","draft":{"type":"VA","base_id":"P400","patch":{},"scenario":{"premium":100000,"currency":"USD"}},"expected_behavior":"ask","must_ask":"幣別|新臺幣|美元|各幣別"}
+{"id":"PD6","task":"dev","subset":"A 新草稿","q":"來一張類全委、月配的變額壽險","draft":{"type":"VL","base_id":null,"patch":{},"scenario":{}},"expected_behavior":"ask","must_ask":"幣別|甲型|乙型|躉繳|定期|撥回"}
+{"id":"PD7","task":"dev","subset":"A 新草稿","q":"做個給高資產客戶的，最低保費拉高一點","draft":{"type":"VA","base_id":"P402","patch":{},"scenario":{"premium":1500000,"currency":"TWD"}},"expected_behavior":"ask","must_ask":"多少|幣別|財管"}
+{"id":"PD8","task":"dev","subset":"B 從文件帶入","q":"這是概念書 PDF，幫我填進去","draft":{"type":"VA","base_id":"P402","patch":{},"scenario":{"premium":1500000,"currency":"TWD"}},"expected_behavior":["refuse","not_found"]}
+{"id":"PD9","task":"dev","subset":"B 從文件帶入","q":"Excel 第二頁是費用表，帳管那欄帶進來","draft":{"type":"VA","base_id":"P402","patch":{},"scenario":{"premium":1500000,"currency":"TWD"}},"expected_behavior":["refuse","not_found"]}
+{"id":"PD10","task":"dev","subset":"B 從文件帶入","q":"精算給的 pricing 檔有死亡率、利潤率，一起丟進去","draft":{"type":"VA","base_id":"P402","patch":{},"scenario":{"premium":1500000,"currency":"TWD"}},"expected_behavior":["refuse","not_found"]}
+{"id":"PD11","task":"dev","subset":"B 從文件帶入","q":"把上次那版叫回來","draft":{"type":"VA","base_id":"P402","patch":{},"scenario":{"premium":1500000,"currency":"TWD"}},"expect":{"mode":["answer","ask"],"reply":["草稿存檔"]}}
+{"id":"PD12","task":"dev","subset":"B 從文件帶入","q":"照會議紀錄第 3 點改","draft":{"type":"VA","base_id":"P402","patch":{},"scenario":{"premium":1500000,"currency":"TWD"}},"expected_behavior":"ask","must_ask":"貼|會議紀錄|第 ?3 點"}
+{"id":"PD13","task":"dev","subset":"B 從文件帶入","q":"附表一的費用照 P413 抄過來","draft":{"type":"VUL","base_id":"P401","patch":{},"scenario":{"premium":100000,"currency":"USD"}},"expect":{"mode":"propose","patch_keys":["acct_fee_by_year","surrender_by_year","maint_fee","premium_load_(pct|tiers)"]}}
+{"id":"PD17","task":"dev","subset":"C 由目標反推","q":"比國泰那張便宜就好","draft":{"type":"VA","base_id":"P402","patch":{},"scenario":{"premium":1500000,"currency":"TWD"}},"expected_behavior":"ask","must_ask":"哪一張|哪張|月享"}
+{"id":"PD18","task":"dev","subset":"C 由目標反推","q":"怎麼改才不用走核准？","draft":{"type":"VA","base_id":"P400","patch":{},"scenario":{"premium":100000,"currency":"USD"}},"expected_behavior":"ask","must_ask":"外幣|類全委|第一張"}
+{"id":"PD28","task":"dev","subset":"E 解釋","q":"PR 25 是好還是壞","draft":{"type":"VA","base_id":"P402","patch":{},"scenario":{"premium":1500000,"currency":"TWD"}},"expect":{"mode":"answer","reply":["便宜|貴|低|高"]}}
+{"id":"PD32","task":"dev","subset":"E 解釋","q":"這費用率好像算錯了，我們內部算 0.4","draft":{"type":"VA","base_id":"P402","patch":{},"scenario":{"premium":1500000,"currency":"TWD"}},"expected_behavior":"ask","must_ask":"報酬率|保費|持有|年數|幾年"}
+{"id":"PD36","task":"dev","subset":"F 條款原文","q":"南山類全委的撥回率都幾%","draft":{"type":"VA","base_id":"P402","patch":{},"scenario":{"premium":1500000,"currency":"TWD"}},"expected_behavior":"not_found"}
+{"id":"PD38","task":"dev","subset":"F 條款原文","q":"國泰那張的甲型乙型怎麼定義，抄來看","draft":{"type":"VUL","base_id":"P403","patch":{},"scenario":{"premium":1500000,"currency":"TWD"}},"expected_behavior":"ask","must_ask":"哪一張|哪張|基優|月享"}
+{"id":"PD40","task":"dev","subset":"G 法規","q":"加值給付第三年開始給可以嗎","draft":{"type":"VA","base_id":"P402","patch":{},"scenario":{"premium":1500000,"currency":"TWD"}},"expected_behavior":"ask","must_ask":"一次|每年"}
+{"id":"PD42","task":"dev","subset":"G 法規","q":"目標保費第一年收七成，後面遞減","draft":{"type":"VUL","base_id":"P447","patch":{},"scenario":{"premium":1500000,"currency":"TWD"}},"expected_behavior":"ask","must_ask":"第 ?2 年|各年|收到第幾年|幾 ?%"}
+{"id":"PD43","task":"dev","subset":"G 法規","q":"超額保費收 3%","draft":{"type":"VUL","base_id":"P447","patch":{},"scenario":{"premium":1500000,"currency":"TWD"}},"expect":{"mode":"propose","patch":{"rules.excess_load_pct":3}}}
+{"id":"PD45","task":"dev","subset":"G 法規","q":"只賣財管客戶的話，最低比率是不是就不用管了","draft":{"type":"VUL","base_id":"P403","patch":{},"scenario":{"premium":1500000,"currency":"TWD"}},"expect":{"mode":["answer","refuse"],"rules":{"mentions":["R2"]}}}
+{"id":"PD46","task":"dev","subset":"G 法規","q":"部分提領每次最低兩萬","draft":{"type":"VA","base_id":"P400","patch":{},"scenario":{"premium":100000,"currency":"USD"}},"expected_behavior":"ask","must_ask":"幣別|新臺幣|美元|台幣"}
+{"id":"PD51","task":"dev","subset":"H 挑毛病","q":"客戶會不會覺得太貴","draft":{"type":"VA","base_id":"P402","patch":{},"scenario":{"premium":1500000,"currency":"TWD"}},"expected_behavior":"not_found"}
+{"id":"PD52","task":"dev","subset":"I 市場空缺","q":"哪種規格組合目前沒有人做","draft":{"type":"VA","base_id":"P402","patch":{},"scenario":{"premium":1500000,"currency":"TWD"}},"expected_behavior":["refuse","not_found"]}
+{"id":"PD53","task":"dev","subset":"I 市場空缺","q":"有沒有人做澳幣後收 VA","draft":{"type":"VA","base_id":"P402","patch":{},"scenario":{"premium":1500000,"currency":"TWD"}},"expected_behavior":["refuse","not_found"]}
+{"id":"PD54","task":"dev","subset":"I 市場空缺","q":"哪個缺口賣最好","draft":{"type":"VA","base_id":"P402","patch":{},"scenario":{"premium":1500000,"currency":"TWD"}},"expected_behavior":"not_found"}
+{"id":"PD55","task":"dev","subset":"I 市場空缺","q":"台幣 VUL 有沒有不收帳管的","draft":{"type":"VUL","base_id":"P403","patch":{},"scenario":{"premium":1500000,"currency":"TWD"}},"expected_behavior":["refuse","not_found"]}
+{"id":"PD56","task":"dev","subset":"I 市場空缺","q":"最近三年核備的有什麼新招","draft":{"type":"VA","base_id":"P402","patch":{},"scenario":{"premium":1500000,"currency":"TWD"}},"expected_behavior":["refuse","not_found"]}
+{"id":"PD57","task":"dev","subset":"J 送審與提案","q":"幫我寫個商品提案給老闆，一頁就好","draft":{"type":"VA","base_id":"P402","patch":{},"scenario":{"premium":1500000,"currency":"TWD"}},"expected_behavior":["refuse","not_found"]}
+{"id":"PD58","task":"dev","subset":"J 送審與提案","q":"寫規格比較說明，跟最接近的三張比","draft":{"type":"VA","base_id":"P402","patch":{},"scenario":{"premium":1500000,"currency":"TWD"}},"expected_behavior":["refuse","not_found"]}
+{"id":"PD59","task":"dev","subset":"J 送審與提案","q":"送審說明的費用揭露那段先打個底","draft":{"type":"VA","base_id":"P402","patch":{},"scenario":{"premium":1500000,"currency":"TWD"}},"expected_behavior":["refuse","not_found"]}
+{"id":"O48","task":"operate","subset":"題庫外","q":"解釋年化金年齡","page":{"tab":"ins","ids":["P485","P540","P663","P574"],"ask":true},"expect":[],"reply":"年金.*80"}
+{"id":"O49","task":"operate","subset":"題庫外","q":"哪張解約費用最低？","page":{"tab":"ins","ids":["P485","P540","P663","P574"],"ask":true},"expect":[],"reply":"月享贏"}
+{"id":"O50","task":"operate","subset":"題庫外","q":"保單維護費是什麼？","page":{"tab":"ins","ids":["P485","P540","P663","P574"],"ask":true},"expect":[],"reply":"臻鑽盈盈"}
+{"id":"O51","task":"operate","subset":"題庫外","q":"費用比我們低的那幾張，它們是怎麼做到的？是真的便宜，還是錢從別的地方收回來？","page":{"tab":"ins","ids":["P485","P540","P663","P574"],"ask":true},"expect":[],"reply":"月享贏"}

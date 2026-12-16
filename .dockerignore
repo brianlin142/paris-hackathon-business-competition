@@ -12,3 +12,4 @@ kb/.venv/
 **/__pycache__/
 tools/screenshots/
 **/.DS_Store
+data/clauses/pdf/

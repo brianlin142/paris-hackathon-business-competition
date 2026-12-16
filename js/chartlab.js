@@ -97,18 +97,61 @@
   }).join("\n");
 
   // ================= 計畫：驗證、計算 =================
+  const DR = () => window.DecimalRules;
   const KINDS = ["chart", "table", "flow", "mindmap", "none"], CHARTS = ["bar", "line", "stacked", "scatter", "timeline"];
   const AGGS = ["count", "sum", "avg", "median", "min", "max", "share", "none"];
   const CHART_NAME = { bar: "長條圖", line: "折線圖", stacked: "堆疊長條圖", scatter: "散布圖", timeline: "時間軸" };
   const daysAgo = (d) => (new Date(D.TODAY) - new Date(d)) / 864e5;
   const median = (a) => { a = a.slice().sort((x, y) => x - y); const m = a.length >> 1; return a.length ? (a.length % 2 ? a[m] : (a[m - 1] + a[m]) / 2) : null; };
-  const agg = (fn, vals) => {
+  const coIdFromName = (name) => {
+    if (!name) return null;
+    const s = String(name).trim();
+    const dr = DR();
+    if (dr && dr.COMPANY_PROFILES) {
+      if (dr.COMPANY_PROFILES[s]) return s;
+      for (const [id, p] of Object.entries(dr.COMPANY_PROFILES)) {
+        if (p.nameZh === s || p.nameEn === s || p.nameZh.replace("人壽", "") === s) return id;
+      }
+    }
+    const co = (D.COMPANIES || []).find((c) => c.id === s || c.name === s || c.name.replace("人壽", "") === s);
+    return co ? co.id : null;
+  };
+  const metricFor = (datasetId, field, aggFn, rows) => {
+    if (aggFn === "count") return null;
+    if (aggFn === "share") return "kpi_rate";
+    const f = String(field || "");
+    if (!f || datasetId === "macro_cbc") return null;
+    if (/^(張數|筆數|數量|年度|人數|樣本數|人口|優先度|變動率排名|上架銀行數|銷售中商品數|系列數|外幣商品數|近12月新核准|近12月修正)$/.test(f)) return null;
+    if (/前置費用|保費費用/.test(f)) return "front_fee";
+    if (/解約費用/.test(f)) return "surrender_rate";
+    if (/管理費|後收/.test(f)) return "back_fee";
+    if (/宣告利率/.test(f)) return "declared_rate";
+    if ((datasetId === "rates_company" || datasetId === "rates_trend") && /最低|25%|中位數|75%|最高/.test(f)) return "declared_rate";
+    if (datasetId === "company_indicators" && /變動率|繼續率/.test(f)) return "kpi_rate";
+    if (/年增率|占比|核貸成數|扶養比|有的比例/.test(f)) return "kpi_rate";
+    if (f === "平均利率(%)" || f === "利率(%)") return "declared_rate";
+    if (datasetId === "macro_monthly" && f === "數值" && Array.isArray(rows) && rows.length && rows.every((r) => r.單位 === "%")) return "declared_rate";
+    return null;
+  };
+  const agg = (fn, vals, metric, datasetId) => {
     if (fn === "count") return vals.length;
-    if (fn === "share") { const v = vals.filter((x) => x != null && x !== ""); return v.length ? Math.round((v.filter((x) => x === "有" || x === "是" || x === true).length / v.length) * 1000) / 10 : null; }
+    if (fn === "share") {
+      const v = vals.filter((x) => x != null && x !== "");
+      if (!v.length) return null;
+      const pct = (v.filter((x) => x === "有" || x === "是" || x === true).length / v.length) * 100;
+      if (DR()) { const rule = DR().resolveRule(metric || "kpi_rate", { mode: "unified" }); return DR().roundNum(pct, rule.digits, rule.method); }
+      return Math.round(pct * 100) / 100;
+    }
     const n = vals.filter((x) => typeof x === "number");
     if (!n.length) return null;
     const r = { sum: n.reduce((a, b) => a + b, 0), avg: n.reduce((a, b) => a + b, 0) / n.length, median: median(n), min: Math.min(...n), max: Math.max(...n) }[fn];
-    return r == null ? null : Math.round(r * 100) / 100;
+    if (r == null) return null;
+    if (metric && DR()) {
+      const rule = DR().resolveRule(metric, { mode: "unified" });
+      return DR().roundNum(r, rule.digits, rule.method);
+    }
+    if (datasetId === "macro_cbc") return DR() ? DR().roundNum(r, 3) : Math.round(r * 1000) / 1000;
+    return DR() ? DR().roundNum(r, 2) : Math.round(r * 100) / 100;
   };
   const AGG_NAME = { count: "張數／則數", sum: "合計", avg: "平均", median: "中位數", min: "最小", max: "最大", share: "有的比例(%)", none: "" };
   // 數字比大小；日期、月份（2024-01）等非數字用字串比
@@ -167,7 +210,8 @@
     const n = rows.length, fn = AGGS.includes(plan.agg) ? plan.agg : plan.y ? "avg" : "count";
     const missing = plan.y && fn !== "count" ? rows.filter((r) => r[plan.y] == null || r[plan.y] === "").length : 0;
     const groups = (key) => { const m = new Map(); rows.forEach((r) => { const k = r[key] == null || r[key] === "" ? "（未載明）" : String(r[key]); (m.get(k) || m.set(k, []).get(k)).push(r); }); return m; };
-    const val = (rs) => agg(fn, fn === "count" ? rs : rs.map((r) => r[plan.y]));
+    const yMetric = metricFor(plan.dataset, plan.y, fn, rows);
+    const val = (rs) => agg(fn, fn === "count" ? rs : rs.map((r) => r[plan.y]), yMetric, plan.dataset);
     const yName = plan.y ? `${plan.y}${fn !== "none" && fn !== "count" ? `・${AGG_NAME[fn]}` : ""}` : AGG_NAME.count;
     const sortIt = (a) => (plan.sort === "asc" ? a.sort((x, y) => (x.value ?? -Infinity) - (y.value ?? -Infinity)) : plan.sort === "none" ? a : a.sort((x, y) => (y.value ?? -Infinity) - (x.value ?? -Infinity)));
     const lim = (a) => a.slice(0, Math.min(+plan.limit || 30, 60));
@@ -192,29 +236,33 @@
       while (size(tree) > 45 && maxBranch > 3) { maxBranch--; simplified = true; tree.children = build(rows, 0); }
       const flat = []; const walk = (nd, path) => { (nd.children || []).forEach((c) => { flat.push(path.concat(c.label)); walk(c, path.concat(c.label)); }); }; walk(tree, []);
       const cols = levels.concat(mm.leaf ? [mm.leaf] : []);   // 資料表／Excel 一律列完整清單（不受心智圖簡化影響）
-      return { n, missing: 0, simplified, view: { tree }, table: [cols, ...rows.map((r) => cols.map((k) => r[k] ?? null))] };
+      const colMetrics = cols.map((k) => metricFor(plan.dataset, k, "none", rows));
+      return { n, missing: 0, simplified, colMetrics, view: { tree }, table: [cols, ...rows.map((r) => cols.map((k) => r[k] ?? null))] };
     }
     if (plan.kind === "table") {
       const tb = plan.table || {}, cols = (tb.columns || []).slice(0, 10);
       if (!tb.rows || tb.rows === "none") {   // 逐筆列出（例如比較幾張商品）
         const head = cols.map((c) => c.field);
+        const colMetrics = head.map((k) => metricFor(plan.dataset, k, "none", rows));
         const body = lim(rows).map((r) => head.map((k) => r[k] ?? null));
-        return { table: [head, ...body], n, missing, view: { head, body } };
+        return { table: [head, ...body], n, missing, colMetrics, view: { head, body, colMetrics } };
       }
       const head = [tb.rows].concat(cols.map((c) => (c.agg === "count" ? T("數量") : `${c.field}${c.agg && c.agg !== "none" ? `・${AGG_NAME[c.agg] || c.agg}` : ""}`)));
-      const body = lim([...groups(tb.rows)].map(([k, rs]) => ({ k, value: rs.length, cells: cols.map((c) => agg(c.agg || "count", c.agg === "count" ? rs : rs.map((r) => r[c.field]))) })))
+      const colMetrics = [null].concat(cols.map((c) => metricFor(plan.dataset, c.field, c.agg || "count", rows)));
+      const body = lim([...groups(tb.rows)].map(([k, rs]) => ({ k, value: rs.length, cells: cols.map((c, ci) => agg(c.agg || "count", c.agg === "count" ? rs : rs.map((r) => r[c.field]), colMetrics[ci + 1], plan.dataset)) })))
         .map((x) => [x.k, ...x.cells]);
-      return { table: [head, ...body], n, missing, view: { head, body } };
+      return { table: [head, ...body], n, missing, colMetrics, view: { head, body, colMetrics } };
     }
     if (plan.chart === "scatter") {
       const pts = rows.filter((r) => typeof r[plan.x] === "number" && typeof r[plan.y] === "number").slice(0, 400)
         .map((r) => ({ x: r[plan.x], y: r[plan.y], label: String(r[plan.label] || r.商品 || r.公司 || ""), short: null, self: r.法巴自家 === "是", series: plan.series ? r[plan.series] : null }));
-      return { n, missing: rows.length - pts.length, view: { pts }, table: [[plan.label || "項目", plan.x, plan.y, plan.series || ""].filter(Boolean), ...pts.map((p) => [p.label, p.x, p.y].concat(plan.series ? [p.series] : []))] };
+      const colMetrics = [null, metricFor(plan.dataset, plan.x, "none", rows), metricFor(plan.dataset, plan.y, "none", rows)].concat(plan.series ? [null] : []);
+      return { n, missing: rows.length - pts.length, metric: colMetrics[2], colMetrics, view: { pts }, table: [[plan.label || "項目", plan.x, plan.y, plan.series || ""].filter(Boolean), ...pts.map((p) => [p.label, p.x, p.y].concat(plan.series ? [p.series] : []))] };
     }
     if (plan.chart === "timeline") {
       const items = rows.filter((r) => r[plan.x]).sort((a, b) => (a[plan.x] < b[plan.x] ? 1 : -1)).slice(0, Math.min(+plan.limit || 40, 80))
         .map((r) => ({ d: r[plan.x], label: String(r[plan.label] || r.標題 || r.商品 || ""), cat: plan.series ? String(r[plan.series] ?? "—") : null, id: r._id }));
-      return { n, missing: 0, view: { items }, table: [[plan.x, plan.label || "項目"].concat(plan.series ? [plan.series] : []), ...items.map((i) => [i.d, i.label].concat(plan.series ? [i.cat] : []))] };
+      return { n, missing: 0, colMetrics: [], view: { items }, table: [[plan.x, plan.label || "項目"].concat(plan.series ? [plan.series] : []), ...items.map((i) => [i.d, i.label].concat(plan.series ? [i.cat] : []))] };
     }
     if (plan.chart === "line" || plan.chart === "stacked") {
       const xs = [...groups(plan.x).keys()].sort();
@@ -223,37 +271,61 @@
       let cats = plan.chart === "line" ? xs : sortIt(xs.map((x) => ({ k: x, value: sers.reduce((a, s) => a + (cell(x, s) || 0), 0) }))).map((x) => x.k);
       cats = plan.chart === "stacked" ? lim(cats.map((k) => ({ k }))).map((x) => x.k) : cats;
       const grid = cats.map((x) => sers.map((s) => cell(x, s)));
-      return { n, missing, view: { cats, sers, grid, yName }, table: [[plan.x].concat(sers), ...cats.map((x, i) => [x, ...grid[i]])] };
+      const colMetrics = [null].concat(sers.map(() => yMetric));
+      return { n, missing, metric: yMetric, colMetrics, view: { cats, sers, grid, yName }, table: [[plan.x].concat(sers), ...cats.map((x, i) => [x, ...grid[i]])] };
     }
     // bar
     const items = lim(sortIt([...groups(plan.x)].map(([k, rs]) => ({ k, value: val(rs), n: rs.length }))).filter((x) => x.value != null));
-    return { n, missing, view: { items, yName }, table: [[plan.x, yName, "筆數"], ...items.map((i) => [i.k, i.value, i.n])] };
+    const colMetrics = [null, yMetric, null];
+    return { n, missing, metric: yMetric, colMetrics, view: { items, yName }, table: [[plan.x, yName, "筆數"], ...items.map((i) => [i.k, i.value, i.n])] };
   };
 
   // ================= 畫圖 =================
   const fmt = (v) => (v == null ? "—" : typeof v === "number" ? R.fmt(v, Number.isInteger(v) ? 0 : 2) : String(v));
+  const fmtVal = (v, metric, opts) => {
+    if (v == null || v === "") return "—";
+    if (typeof v !== "number" || !isFinite(v)) return String(v);
+    if (metric) {
+      if (DR()) return DR().formatMetric(v, metric, Object.assign({ mode: "unified" }, opts));
+      const d = metric === "front_fee" || metric === "surrender_rate" ? (Number.isInteger(v) ? 0 : 2) : 2;
+      const u = opts && opts.unit !== undefined ? opts.unit : "%";
+      return R.fmt(v, d) + u;
+    }
+    return R.fmt(v, Number.isInteger(v) ? 0 : 2);
+  };
+  const fmtCell = (v, colIdx, row, head, colMetrics) => {
+    if (v == null || v === "") return "—";
+    if (typeof v !== "number") return String(v);
+    if (head && head[colIdx] === "年度" && Number.isInteger(v)) return String(v);
+    const m = colMetrics && colMetrics[colIdx];
+    if (!m) return fmt(v);
+    const coIdx = head ? head.findIndex((h) => h === "公司" || h === "保險公司") : -1;
+    const coId = coIdx >= 0 && row ? coIdFromName(row[coIdx]) : null;
+    return fmtVal(v, m, coId ? { company: coId, mode: "company" } : { mode: "unified" });
+  };
   const isSelfLabel = (s) => /法巴/.test(String(s));
   const legend = (sers) => `<div class="cl-legend">${sers.map((s, i) => `<span><i style="background:${COLORS[i % COLORS.length]}"></i>${esc(s)}</span>`).join("")}</div>`;
 
   const drawChart = (el, plan, res) => {
     const v = res.view;
+    const fmtY = (x) => fmtVal(x, res.metric, { mode: "unified" });
     if (plan.chart === "bar") {
       if (!v.items.length) return false;
-      R.hbar(el, v.items.map((i) => ({ label: i.k, value: i.value, self: isSelfLabel(i.k), color: isSelfLabel(i.k) ? "var(--self)" : "var(--accent)", note: T("{n} 筆", { n: i.n }) })), { fmt });
+      R.hbar(el, v.items.map((i) => ({ label: i.k, value: i.value, self: isSelfLabel(i.k), color: isSelfLabel(i.k) ? "var(--self)" : "var(--accent)", note: T("{n} 筆", { n: i.n }) })), { fmt: fmtY });
       return true;
     }
     if (plan.chart === "line") {
       if (!v.cats.length) return false;
       R.lineChart(el, { labels: v.cats, series: v.sers.map((s, i) => ({ name: s, short: s.replace("人壽", ""), values: v.grid.map((g) => g[i]), color: isSelfLabel(s) ? "var(--self)" : COLORS[i % COLORS.length], strong: isSelfLabel(s) })),
-        yFmt: (x) => fmt(Math.round(x * 100) / 100), width: 900, legend: v.sers.length > 1 });
+        yFmt: (x) => fmtY(res.metric ? x : Math.round(x * 100) / 100), width: 900, legend: v.sers.length > 1 });
       return true;
     }
     if (plan.chart === "stacked") {
       if (!v.cats.length) return false;
       const tot = v.grid.map((g) => g.reduce((a, b) => a + (b || 0), 0)), max = Math.max(...tot, 1), pct = !!plan.percent;
       el.innerHTML = legend(v.sers) + `<div class="cl-stack">${v.cats.map((c, r) => `<div class="cl-srow"><span class="cl-slab ${isSelfLabel(c) ? "self" : ""}">${esc(c)}</span>
-        <span class="cl-sbar" style="width:${pct ? 100 : (tot[r] / max) * 100}%">${v.sers.map((s, i) => { const x = v.grid[r][i] || 0; return x ? `<span title="${esc(`${c}｜${s}：${fmt(x)}`)}" style="flex:${x};background:${COLORS[i % COLORS.length]}"></span>` : ""; }).join("")}</span>
-        <span class="cl-stot tnum">${fmt(tot[r])}</span></div>`).join("")}</div>`;
+        <span class="cl-sbar" style="width:${pct ? 100 : (tot[r] / max) * 100}%">${v.sers.map((s, i) => { const x = v.grid[r][i] || 0; return x ? `<span title="${esc(`${c}｜${s}：${fmtY(x)}`)}" style="flex:${x};background:${COLORS[i % COLORS.length]}"></span>` : ""; }).join("")}</span>
+        <span class="cl-stot tnum">${fmtY(tot[r])}</span></div>`).join("")}</div>`;
       return true;
     }
     if (plan.chart === "scatter") {
@@ -285,7 +357,7 @@
       return { max: nums.length > 1 ? Math.max(...nums) : null, min: nums.length > 1 ? Math.min(...nums) : null, diff: !nums.length && txt.size > 1 }; });
     el.innerHTML = `<div class="tw"><table class="t cl-t"><thead><tr>${head.map((h) => `<th scope="col">${esc(h)}</th>`).join("")}</tr></thead><tbody>${body.map((r) => `<tr class="${r.some(isSelfLabel) ? "self" : ""}">${r.map((x, j) => {
       const s = colStat[j], cls = typeof x === "number" ? `num${x === s.max ? " cl-max" : x === s.min ? " cl-min" : ""}` : s.diff && j ? "cl-diff" : "";
-      return `<td class="${cls}">${esc(fmt(x))}</td>`; }).join("")}</tr>`).join("")}</tbody></table></div>`;
+      return `<td class="${cls}">${esc(fmtCell(x, j, r, head, res.colMetrics))}</td>`; }).join("")}</tr>`).join("")}</tbody></table></div>`;
     return true;
   };
 
@@ -449,7 +521,8 @@ JSON 格式：
   };
   const askConclusion = async (q, plan, res) => {
     const ds = dsById(plan.dataset);
-    const rows = res.table.slice(0, 31).map((r) => r.map(fmt).join("｜")).join("\n");
+    const head = res.table[0];
+    const rows = res.table.slice(0, 31).map((r, ri) => (ri === 0 ? r.map(fmt) : r.map((c, j) => fmtCell(c, j, r, head, res.colMetrics))).join("｜")).join("\n");
     const rule = ruleConclusion(plan, res);
     const prompt = `用繁體中文寫 1～2 句結論（70 字內），回答使用者的問題。只能使用下列計算結果的數字，不可以推測或補充結果以外的資訊；資料有缺就說明。\n\n問題：${q}\n資料：${ds.name}（篩選後 ${res.n} 筆${res.missing ? `，其中 ${res.missing} 筆沒有數值` : ""}）\n計算結果：\n${rows}`;
     try { const r = await R.AI.run({ feature: "製圖結論", tier: "quick", prompt, cache: false, demo: rule }); return { text: r.text.trim(), live: !r.demo }; }
@@ -461,7 +534,7 @@ JSON 格式：
     const ranked = plan.chart === "bar" || (plan.kind === "table" && plan.table && plan.table.rows !== "none");
     if (!ranked || body.length < 2) return T("篩選後共 {n} 筆資料。", { n: res.n });
     const s = body.slice().sort((a, b) => b[1] - a[1]);
-    return T("{h}最高的是{a}（{av}），最低的是{b}（{bv}）。", { h: t[0][1], a: s[0][0], av: fmt(s[0][1]), b: s[s.length - 1][0], bv: fmt(s[s.length - 1][1]) });
+    return T("{h}最高的是{a}（{av}），最低的是{b}（{bv}）。", { h: t[0][1], a: s[0][0], av: fmtCell(s[0][1], 1, s[0], t[0], res.colMetrics), b: s[s.length - 1][0], bv: fmtCell(s[s.length - 1][1], 1, s[s.length - 1], t[0], res.colMetrics) });
   };
 
   // ================= 範例（也是示範模式可用的問題；show: true 的才會顯示成按鈕） =================
@@ -631,7 +704,7 @@ JSON 格式：
     R.$("#clShare", out).onclick = () => shareDialog(v);
     R.$("#clTask", out).onclick = () => taskDialog(v);
     const x = R.$("#clXls", out); if (x) x.onclick = () => R.exportXLSX(`${(cur.plan.title || "圖表資料").slice(0, 30)}.xlsx`, [{ name: T("資料"), rows: cur.res.table }]);
-    const d = R.$("#clData", out); if (d) d.onclick = () => { extra.innerHTML = `<div style="margin-top:12px">${`<div class="tw"><table class="t"><thead><tr>${cur.res.table[0].map((h) => `<th>${esc(h)}</th>`).join("")}</tr></thead><tbody>${cur.res.table.slice(1, 201).map((r) => `<tr>${r.map((c) => `<td>${esc(fmt(c))}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`}</div>`; };
+    const d = R.$("#clData", out); if (d) d.onclick = () => { const head = cur.res.table[0]; extra.innerHTML = `<div style="margin-top:12px">${`<div class="tw"><table class="t"><thead><tr>${head.map((h) => `<th>${esc(h)}</th>`).join("")}</tr></thead><tbody>${cur.res.table.slice(1, 201).map((r) => `<tr>${r.map((c, j) => `<td>${esc(fmtCell(c, j, r, head, cur.res.colMetrics))}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`}</div>`; };
     R.$("#clPlan", out).onclick = () => { extra.innerHTML = `<pre class="cl-plan">${esc(JSON.stringify(cur.plan, null, 2))}</pre><p class="note">${T("AI 只產生這份計畫，數字由程式依計畫計算。")}</p>`; };
     const more = () => { const q = R.$("#clMore", out).value.trim(); if (q) run(v, q, { q: cur.q, plan: cur.plan }); };
     R.$("#clMoreGo", out).onclick = more;

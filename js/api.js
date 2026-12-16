@@ -179,7 +179,7 @@
     });
   }
 
-  // 市場同類商品（規格定位、機制矩陣用）：同險種（可再限險種細類）、銷售中，每張附最新規格
+  // 市場同類商品（規格定位用）：同險種（可再限險種細類）、銷售中，每張附最新規格
   function mockMarketPeers(f = {}) {
     let rows = db().products.filter((p) => (!f.line || p.line === f.line) && p.status !== "discontinued").map((p) => {
       const vs = versionsOf(p.id);
@@ -433,6 +433,92 @@
     return ok({ role, kpis, highlights, widgets });
   }
 
+
+  // ---------------- 比較表（F58–F65：js/compare-core.js 的共用函式，網頁、agent、匯出同一份數字） ----------------
+  // 讀 real-data.js 的原始商品（REAL_DATA.products）；沒有載入時回 mock_missing
+  const core = () => window.CompareCore || fail("core_missing", "找不到 CompareCore，請確認已載入 js/compare-core.js");
+  const realProducts = () => ((window.REAL_DATA || {}).products) || fail("mock_missing", "找不到 REAL_DATA（real-data.js）");
+  const wrapCore = (f) => { try { return f(); } catch (e) { throw { code: e.code || "bad_request", message: e.message }; } };
+  // compareTable(ids, { rule, base, extra, roundingMode, coi }) → 比較表資料（docs/plan-比較表.md 2.1）；coi { age, sex: "m"｜"f" } 保險成本那一列用的年齡、性別（F135，省略＝45 歲男）
+  // 條款與說明書的頁碼、逐年解約費率（F68）、文件抓到的各欄位值（F76）：三份靜態 JSON，第一次用到時讀一次；讀不到的格子顯示「條款未載明」
+  let docsP = null;
+  const getJSON = (u) => fetch(u, { cache: "no-cache" }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+  let fieldsP = null;
+  const compareFields = () => (fieldsP = fieldsP || getJSON("data/compare-fields.json"));
+  // productCodes() → { 商品編號: [商品代碼, …] }：搜尋用（F86），沒有代碼的商品不列
+  async function mockProductCodes() { const f = (await compareFields()) || {}, C = core(); return ok(Object.fromEntries(realProducts().map((p) => [p.id, C.productCodes(p, f[p.id])]).filter((x) => x[1].length))); }
+  // fund-links.json（F110）：每張投資型保單可以連結的標的（說明書照抄）
+  const compareDocs = () => (docsP = docsP || Promise.all([getJSON("data/clauses/clauses.json"), getJSON("data/prospectus/prospectus.json"), compareFields(), getJSON("data/prospectus/insinfo-links.json"), getJSON("data/clauses/insinfo.json"), getJSON("data/fund-links.json")]).then(([clauses, prospectus, fields, registry, registryPdf, funds]) => ({ clauses, prospectus, fields, registry, registryPdf, funds })));
+  // compareQuotes() → { 商品編號: { 欄位 key: { doc?, page, excerpt, hl } } }：其他條款欄位的原文段落（F71）。檔案比較大，跟比較表分開讀
+  // compare-quotes.json（F76，跟 compare-fields.json 同一次產生）優先；沒有的欄位用 quotes.json，舊 key 對到新 key
+  const QUOTE_KEY = { pay: "pay_term", distribution: "payout" };
+  async function mockCompareQuotes() {
+    const [q, x] = await Promise.all([getJSON("data/clauses/quotes.json"), getJSON("data/compare-quotes.json")]); if (!q && !x) throw new Error("quotes.json");
+    const out = {};
+    for (const [id, o] of Object.entries(q || {})) out[id] = Object.assign({}, o, ...Object.entries(QUOTE_KEY).filter(([k]) => o && o[k]).map(([k, n]) => ({ [n]: o[k] })));
+    for (const [id, o] of Object.entries(x || {})) out[id] = Object.assign({}, out[id], o);
+    return ok(out);
+  }
+  // ---------------- 規格定位（F90：js/position-core.js；只有投資型，草稿不存） ----------------
+  // 草稿是一般物件，從 positionDraft() 拿，之後整份傳回來；改規格用 patch（格式見 PositionCore.applyPatch）
+  const pos = () => window.PositionCore || fail("core_missing", "找不到 PositionCore，請確認已載入 js/position-core.js");
+  let marketP = null;
+  const posMarket = () => (marketP = marketP || Promise.all([compareFields(), getJSON("data/positioning-fees.json")]).then(([fields, fees]) => {
+    if (!fields || !fees) { marketP = null; fail("data_missing", "讀不到規格定位的資料"); }
+    realProducts(); return pos().createMarket(pos().marketInputs(window.REAL_DATA, fields, fees));   // 參數跟伺服器（api/_agent/position.js）同一個函式組
+  }));
+  // avTrial(pid, { premium, currency, r, year }) → 帳戶價值 ÷ 已繳保費的試算（F134，比較表側邊面板）：PositionCore.recordAv，費用表跟規格定位同一份；
+  //   規格定位的市場裡沒有這張（不是投資型、或費用表缺）回 { computable: false }
+  async function mockAvTrial(pid, sc = {}) { const m = await posMarket(), rec = m.byId.get(pid); return ok(rec ? pos().recordAv(rec, Object.assign({}, sc, { fx: m.fx })) : { computable: false, missing: ["record"] }); }
+  // positionMarket() → 市場概況：系列清單、狀態不明清單、可能要合併的系列、排除的商品
+  async function mockPositionMarket() { const m = await posMarket(); return ok({ as_of: m.as_of, companies: m.companies, not_collected: m.unlisted, excluded: m.excluded, unknown_status: m.unknown_status, merge_candidates: m.merge_candidates, series: m.series.map(({ records, ...s }) => s) }); }
+  // positionDraft({ id } 以現有商品為起點，或 { type: "VA"｜"VUL"｜"VL" } 空白草稿，{ patch }) → 草稿
+  async function mockPositionDraft(o = {}) { const m = await posMarket(); return ok(wrapCore(() => pos().applyPatch(o.id ? pos().draftFrom(m, o.id) : pos().blankDraft(o.type || "VA"), o.patch))); }
+  // positionEvaluate(草稿, { premium, currency, filters, age, sum_insured, account_value }) → 費用、各欄位的市場位置、最接近的競品、法規檢核
+  async function mockPositionEvaluate(draft, scenario) { const m = await posMarket(); return ok(wrapCore(() => pos().evaluate(m, draft, scenario))); }
+  // positionImpact(草稿, patch, scenario) → 改了以後費用、位置、法規、最接近的競品差在哪裡；after_draft 是改完的草稿
+  async function mockPositionImpact(draft, patch, scenario) { const m = await posMarket(); return ok(wrapCore(() => { const after = pos().applyPatch(draft, patch); return Object.assign(pos().impact(m, draft, after, scenario), { after_draft: after }); })); }
+  // extra：工作台的 agent 讀條款得到的欄位（F72），放在第一組
+  async function mockCompareTable(ids = [], o = {}) { const docs = await compareDocs(); return ok(wrapCore(() => core().withExtra(core().build(realProducts(), ids, { meta: (window.REAL_DATA || {}).meta, rule: o.rule, base: o.base, docs, roundingMode: o.roundingMode, coi: o.coi }), o.extra))); }
+  // compareDraftTable(ids, drafts, { rule, roundingMode, coi }) → 原版＋草案的比較表（F127）。ids 是網址上的編號（含 draft:<草案 id>）；drafts 是這台瀏覽器存的草案 { 草案 id: 草案 }
+  //   （js/position-drafts.js 的格式）。原版＝草案的 base_id，排最左；讀不到的草案那一欄寫「此草案未儲存於本機，請匯入草稿檔」。草案只在這張表上，不進市場計算
+  async function mockCompareDraftTable(ids = [], drafts = {}, o = {}) {
+    const D = window.PositionDrafts || fail("core_missing", "找不到 PositionDrafts，請確認已載入 js/position-drafts.js"), { real, drafts: dids } = D.splitIds(ids), [docs, m] = await Promise.all([compareDocs(), posMarket()]);
+    const recs = dids.map((id) => drafts[id]).filter(Boolean), baseId = (recs.find((d) => d.base_id && real.includes(d.base_id)) || recs.find((d) => d.base_id) || {}).base_id || real[0];
+    if (!baseId) throw { code: "bad_request", message: "比較表要有原版商品" };
+    const list = [baseId].concat(real.filter((x) => x !== baseId));
+    const t = wrapCore(() => core().withExtra(core().build(realProducts(), list, { meta: (window.REAL_DATA || {}).meta, rule: o.rule, base: baseId, docs, roundingMode: o.roundingMode, min: 1, keepSame: true, coi: o.coi }), o.extra));
+    const cols = dids.map((id) => { const rec = drafts[id]; if (!rec) return { id: D.DRAFT_ID + id, lost: true }; if (rec.base_id !== baseId) return { id: D.DRAFT_ID + id, rec, lost: true };
+      try { const base = pos().draftFrom(m, rec.base_id); return { id: D.DRAFT_ID + id, rec, base, after: pos().applyPatch(base, rec.patch) }; } catch (e) { return { id: D.DRAFT_ID + id, rec, lost: true }; } });
+    const own = Object.fromEntries(list.filter((id) => m.byId.has(id)).map((id) => [id, pos().draftFrom(m, id)]));
+    return ok(D.addColumns(t, baseId, cols, { PC: pos(), CC: core(), fx: m.fx, drafts: own, roundingMode: o.roundingMode }));
+  }
+  // fundsTable(ids, { policy, base, roundingMode }) → 一張保單的標的比較表（F112）：只回這張保單的標的；ids 省略＝全部（≤ 10 檔時）。
+  // 不帶 policy 的舊用法（模擬標的 T01–T16）停用（F113）
+  async function mockFundsTable(ids, o = {}) {
+    if (!o.policy) throw { code: "bad_request", message: "要帶保單編號（policy）" };
+    const docs = await compareDocs(); return ok(wrapCore(() => core().buildPolicyFunds(realProducts(), o.policy, ids && ids.length ? ids : null, { docs, base: o.base, roundingMode: o.roundingMode })));
+  }
+  // policyFunds(pid) → 這張保單的標的清單（視窗的勾選清單）：{ policy_id, total, counts, funds:[{ id, name, type, type_name, cur, risk, manager }] }
+  async function mockPolicyFunds(pid) { const docs = await compareDocs(); return ok(wrapCore(() => core().policyFunds(realProducts(), pid, { docs }))); }
+  // similarProducts({ base, rule, limit, companies, kind }) → { rule, base_id, ids, total }；kind "funds" 找相似的投資標的（base 必填）
+  function mockSimilarProducts(o = {}) { return ok(wrapCore(() => (o.kind === "funds" ? core().similarFunds(o) : core().similar(realProducts(), o)))); }
+  // similarAttrs({ kind, base }) → 工作台可以勾的屬性 [{ key, label, value, available }]（F72）
+  async function mockSimilarAttrs(o = {}) { const docs = await compareDocs(); return ok(wrapCore(() => core().attrList(realProducts(), Object.assign({}, o, { docs })))); }
+  // similarSame({ kind, base, same:[key] }) → 勾選的屬性都跟基準相同的 { base_id, ids, picked, total, text }（F72）
+  async function mockSimilarSame(o = {}) { const docs = await compareDocs(); return ok(wrapCore(() => core().sameAs(realProducts(), Object.assign({}, o, { docs })))); }
+  // compareExport(table, { title, exported_at, only: [欄位 key]（不給就是全部，F92） }) → R.exportXLSX 用的 sheets（原始數值、逐年、來源、說明）
+  function mockCompareExport(table, o = {}) { return ok(wrapCore(() => core().exportSheets(table, Object.assign({ site: new URL(".", location.href).href }, o)))); }
+  // compareCatalog() → 比較表挑商品用的清單：{ products:[{id,name,company,company_name,line,line_name,cur,sub,src,is_self}], funds:[] }
+  // funds 原本是模擬標的 T01–T16，停用（F113）：一律空陣列（鍵留著，舊程式不會壞）
+  function mockCompareCatalog() {
+    const C = core();
+    return ok({
+      products: realProducts().map((p) => ({ id: p.id, name: p.short && p.auto ? p.short : p.name, company: p.co, company_name: C.coName(p.co), line: p.line, line_name: C.LINES[p.line] || p.line, cur: p.cur, sub: p.sub, src: p.src || null, is_self: p.co === "cardif" })),
+      funds: [],
+    });
+  }
+
   // ---------------- 對外介面 ----------------
   window.API = {
     CONFIG, LINES, ROLES,
@@ -447,6 +533,22 @@
     diffProduct: route("diffProduct", mockDiffProduct,
       (id, from, to) => http("GET", `/products/${id}/diff?from=${from || ""}&to=${to || ""}`)),
     compare: route("compare", mockCompare, (ids) => http("POST", "/compare", { product_ids: ids })),
+    compareTable: route("compareTable", mockCompareTable, null),
+    compareDraftTable: route("compareDraftTable", mockCompareDraftTable, null),
+    positionMarket: route("positionMarket", mockPositionMarket, null),
+    avTrial: route("avTrial", mockAvTrial, null),
+    positionDraft: route("positionDraft", mockPositionDraft, null),
+    positionEvaluate: route("positionEvaluate", mockPositionEvaluate, null),
+    positionImpact: route("positionImpact", mockPositionImpact, null),
+    compareQuotes: route("compareQuotes", mockCompareQuotes, null),
+    fundsTable: route("fundsTable", mockFundsTable, null),
+    policyFunds: route("policyFunds", mockPolicyFunds, null),
+    similarProducts: route("similarProducts", mockSimilarProducts, null),
+    similarAttrs: route("similarAttrs", mockSimilarAttrs, null),
+    similarSame: route("similarSame", mockSimilarSame, null),
+    compareCatalog: route("compareCatalog", mockCompareCatalog, null),
+    productCodes: route("productCodes", mockProductCodes, null),
+    compareExport: route("compareExport", mockCompareExport, null),
     marketPeers: route("marketPeers", mockMarketPeers,
       (f = {}) => http("GET", `/market/peers?line=${f.line || ""}&product_type=${encodeURIComponent(f.product_type || "")}`)),
     listRates: route("listRates", mockListRates, (f = {}) => http("GET", "/rates?line=" + (f.line || ""))),
@@ -486,7 +588,7 @@
 
   // ---------------- AI agent（F43、F51：api/agent.js） ----------------
   // agentInfo()：{ ok, authorized, skills:[{name, description, output}], tools, budget }；連不上回 null
-  // agent(input, opts)：input { request, skill?, model? }；opts { accessCode, onEvent(ev), signal }；回傳收到的全部事件
+  // agent(input, opts)：input { request, skill?, model? }（skill "similar" 給 input:{ kind, base, same, text } 不給 request，F72）；opts { accessCode, onEvent(ev), signal }；回傳收到的全部事件
   //   事件：{type:"skill"|"step"|"final"|"verify"|"error"}（見 api/agent.js）；HTTP 錯誤 throw { code }
   const AGENT_ENDPOINT = "api/agent";
   window.API.agentInfo = async function (opts = {}) {

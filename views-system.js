@@ -121,7 +121,7 @@
         <section class="card" style="margin-top:14px"><div class="card-h"><h3>${T("各供應商")}</h3></div>${R.AI.providerLine() ? `<p class="small muted">${esc(R.AI.providerLine())}</p>` : ""}${Object.keys(a.byProvider || {}).length
           ? `<div class="tw"><table class="t"><thead><tr><th>${T("供應商")}</th><th>${T("次數")}</th><th>${T("輸入 tokens")}</th><th>${T("輸出 tokens")}</th><th>${T("自動切換")}</th></tr></thead><tbody>${Object.entries(a.byProvider).map(([id, p]) => `<tr><td>${esc(R.AI.providerLabel(id))}</td><td>${R.fmt(p.calls)}</td><td>${R.fmt(p.in)}</td><td>${R.fmt(p.out)}</td><td>${R.fmt(p.fallback)}</td></tr>`).join("")}</tbody></table></div>`
           : `<div class="empty">${T("還沒有即時 AI 的紀錄。")}</div>`}</section>
-        <p class="note" style="margin-top:8px">${T("此原型的 AI 透過團隊伺服器依序呼叫 Gemini、Groq、Ollama Cloud（前一家忙碌或失敗就自動換下一家）。上方次數只統計這個瀏覽器；各家的免費額度與費用請到各自的控制台查看。")}</p>`;
+        <p class="note" style="margin-top:8px">${T("此原型的 AI 透過團隊伺服器依序呼叫 Gemini、NVIDIA、Groq、Ollama Cloud（前一家忙碌或失敗就自動換下一家）。上方次數只統計這個瀏覽器；各家的免費額度與費用請到各自的控制台查看。")}</p>`;
       const by = Object.entries(a.by).sort((x, y) => y[1] - x[1]);
       if (by.length) R.hbar(R.$("#useC", el), by.map(([k, n]) => ({ label: k, value: n, color: "var(--accent)" })), { fmt: (x) => R.fmt(x) }); else R.$("#useC", el).innerHTML = `<div class="empty">${T("還沒有 AI 使用紀錄。試試首頁的「依我的角色用 AI 重新挑選」。")}</div>`;
     } else if (tab === "audit") {
@@ -143,7 +143,7 @@
   R.ROUTES.trust = (v) => {
     const low = R.allProducts().map((p) => ({ p, n: R.SPEC.filter(([k]) => { const r = S.reviews[p.id] && S.reviews[p.id][k]; if (r && r.ok) return false; const c = p.conf && p.conf[k.split(".")[0]]; return c != null && c < 0.7; }).length })).filter((x) => x.n);
     const O = [
-      ["O1", "每個 AI 產出都有來源", "摘要、比較、問答都以 [N500]、[P400] 這類編號標註出處，點擊即可看到原文或商品規格。", "intel"],
+      ["O1", "每個 AI 產出都有來源", "摘要、比較、問答都標註出處（新聞、法規、商品名稱），點擊即可看到原文或商品規格。", "intel"],
       ["O2", "信心度標示", "AI 從條款抽取的每個欄位都有信心度，低於 70% 標黃並列入待確認清單。", "products"],
       ["O3", "人工覆核", "編輯權限的同事可以確認或修正 AI 抽取的值，修正後標記「已確認」並寫入操作紀錄。", "products"],
       ["O4", "免責標示", "所有 AI 產生的內容都標示「AI 產生，僅供參考」，匯出的報告也會附上。", "assistant"],

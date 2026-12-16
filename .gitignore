@@ -1,9 +1,7 @@
 node_modules/
-.env
-.env.*
-.vercel/
-.vercel
 .env*
+.vercel
+.DS_Store
 __pycache__/
 tools/screenshots/
 !.env.example
@@ -13,3 +11,17 @@ kb/data/
 
 # 知識庫的 Python 虛擬環境
 kb/.venv/
+
+# 商品說明書原檔與資料庫只在本機（docs/plan-商品說明書資料庫.md）
+data/prospectus/pdf/
+data/prospectus/prospectus.db
+data/prospectus/cache/
+
+# 觀測站附件原檔只在本機（scripts/fetch_insinfo.py 下載；只有 data/prospectus/insinfo.json 進 git）
+data/prospectus/insinfo/
+
+# 條款 PDF 原檔只在本機（tools/extract_clauses.mjs 下載；只有 data/clauses/clauses.json 進 git）
+data/clauses/pdf/
+
+# 商品 DM、官網 PDF 原檔只在本機（tools/web_pdf.mjs 下載；只有 data/web-pdf.json 進 git，F121）
+data/web-pdf/

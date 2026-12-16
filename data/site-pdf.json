@@ -1,0 +1,18 @@
+{
+"_說明": "正式網站的 /api/pdf 抓不到原檔（保險公司擋伺服器）、檔案空間（data/pdf-hosted.json）也還沒有的 PDF，放在網站裡直接讀（F114）。{商品編號|文件: 路徑}；js/compare.js 的檢視器先看這裡。內容跟保險公司官網原檔一樣。上傳到檔案空間後可以拿掉。",
+"P578|prospectus": "data/site-pdf/P578-prospectus.pdf",
+"P586|prospectus": "data/site-pdf/P586-prospectus.pdf",
+"P784|clause": "data/site-pdf/P784-clause.pdf",
+"P784|prospectus": "data/site-pdf/P784-prospectus.pdf",
+"P785|clause": "data/site-pdf/P785-clause.pdf",
+"P785|prospectus": "data/site-pdf/P785-prospectus.pdf",
+"P786|clause": "data/site-pdf/P786-clause.pdf",
+"P786|prospectus": "data/site-pdf/P786-prospectus.pdf",
+"P787|clause": "data/site-pdf/P787-clause.pdf",
+"P787|prospectus": "data/site-pdf/P787-prospectus.pdf",
+"P788|clause": "data/site-pdf/P788-clause.pdf",
+"P790|clause": "data/site-pdf/P790-clause.pdf",
+"P791|clause": "data/site-pdf/P791-clause.pdf",
+"P635|prospectus": "data/site-pdf/P635-prospectus.pdf",
+"P640|prospectus": "data/site-pdf/P640-prospectus.pdf"
+}

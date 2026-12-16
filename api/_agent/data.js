@@ -3,6 +3,8 @@
 import { readFileSync } from "node:fs";
 import { resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
+import "../../data/prospectus/first-approved.js";   // 上市日＝首次核准日，data-fixes 要用（F117）
+import "../../js/data-fixes.js";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 let _site = null;
@@ -10,8 +12,16 @@ export function site() {
   if (!_site) {
     const t = readFileSync(resolve(ROOT, "real-data.js"), "utf8");
     _site = JSON.parse(t.slice(t.indexOf("{"), t.lastIndexOf("}") + 1));
+    globalThis.DATA_FIXES.apply(_site);   // 爬蟲抽錯的值，跟網頁同一份更正（F73）
   }
   return _site;
 }
 export const setSite = (s) => { _site = s; };
+// 條款與說明書的頁碼、逐年解約費率（F68）、文件抓到的各欄位值（F76）、每張保單可以連結的標的（F110）：比較表工具傳給共用核心，跟網頁同一份數字；檔案不在就當沒有
+let _docs = null;
+const readJSON = (rel) => { try { return JSON.parse(readFileSync(resolve(ROOT, rel), "utf8")); } catch { return null; } };
+export function docs() {
+  if (!_docs) _docs = { clauses: readJSON("data/clauses/clauses.json"), prospectus: readJSON("data/prospectus/prospectus.json"), fields: readJSON("data/compare-fields.json"), registry: readJSON("data/prospectus/insinfo-links.json"), registryPdf: readJSON("data/clauses/insinfo.json"), funds: readJSON("data/fund-links.json") };
+  return _docs;
+}
 export const LINES = { inv: "投資型", par: "分紅", mort: "房貸壽險", usd: "美元利變／年金" };

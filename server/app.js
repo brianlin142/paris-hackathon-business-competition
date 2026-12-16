@@ -13,8 +13,10 @@ import * as sync from "../api/sync.js";
 import * as files from "../api/files.js";
 import * as kb from "../api/kb.js";
 import * as agent from "../api/agent.js";
+import * as pdf from "../api/pdf.js";
+import * as rag from "../api/rag.js";
 
-export const MODULES = { ai, acct, sync, files, kb, agent };
+export const MODULES = { ai, acct, sync, files, kb, agent, pdf, rag };
 
 // 路由清單（對應 vercel.json 的 rewrites 與 api/*.js）。kind：buffered＝收完整個請求再交給處理函式；stream＝串流回應（AI）
 export const ROUTES = [
@@ -24,6 +26,8 @@ export const ROUTES = [
   { prefix: "/api/kb/", module: "kb", rewrite: "/api/kb", kind: "buffered", methods: ["GET"] },
   { path: "/api/ai", module: "ai", kind: "stream" },
   { path: "/api/agent", module: "agent", kind: "stream" },
+  { path: "/api/rag", module: "rag", kind: "stream", methods: ["GET"] },
+  { path: "/api/pdf", module: "pdf", kind: "stream", methods: ["GET"] },
 ];
 export const matchRoute = (pathname) => ROUTES.find((r) => (r.path ? pathname === r.path : pathname.startsWith(r.prefix))) || null;
 

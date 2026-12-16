@@ -144,13 +144,49 @@
 
   // ---------- markdown + citations ----------
   const CITE_RE = /\[((?:(?:N|P|G|J)\d{1,3}[a-z0-9]*)(?:\s*[,，、]\s*(?:(?:N|P|G|J)\d{1,3}[a-z0-9]*))*)\]/g;
+  // 編號（商品 P…、新聞 N…、法規 G…、點子 J…）是網站內部的代號，使用者看不懂：畫面上一律換成名稱或標題
+  // （2026-12-15 使用者要求：商品 F116，新聞與法規 F119）。引用標記（[P540]、(N500)、（P540、G100））是 AI 的出處，查證要用，所以只在顯示時換。
+  const RID = "[NPGJ]\\d{1,4}[a-z0-9]*";
+  const REF_RE = new RegExp(`\\[([^\\]\\n]*)\\]|[（(]\\s*(${RID}(?:\\s*[,，、]\\s*${RID})*)\\s*[)）]|\\b${RID}\\b`, "g");
+  const refList = (s) => String(s || "").split(/\s*[,，、]\s*/).map((x) => x.trim());
+  const cut = (s, n = 18) => (s.length > n ? s.slice(0, n) + "…" : s);
+  /** 編號的全名：商品名稱、新聞標題、法規標題；不認得回 "" */
+  R.refTitle = (id) => { const x = String(id || ""); if (!new RegExp(`^${RID}$`).test(x)) return ""; const p = x[0] === "P" && R.prod(x), o = !p && (x[0] === "N" ? R.news(x) : x[0] === "G" ? R.reg(x) : x[0] === "J" ? R.idea(x) : null); return p ? R.pname(p) : o ? o.t || "" : ""; };
+  /** 畫面上顯示的名字：商品名稱照全名，新聞、法規標題太長就截短 */
+  R.refName = (id) => { const t = R.refTitle(id); return t && id[0] !== "P" ? cut(t) : t; };
+  R.pidName = R.refName;   // F116 的舊名字
+  // 一段一段（句號、分號、換行）處理：句子裡的編號換成名稱（新聞、法規加「」）；出處標記的，名稱這句已經寫了就拿掉，
+  // 沒寫的交給 keep(ids)（純文字寫成「（名稱）」，R.md 留成 [P…] 變成可點的出處）。不認得的編號照舊。
+  const inProse = (id) => (id[0] === "P" ? R.refName(id) : `「${R.refName(id)}」`);
+  const refCore = (text, keep) => String(text || "").split(/(?<=[。；;！？!?\n])/).map((seg) => {
+    const marks = [];
+    let s = seg.replace(REF_RE, (m, br, pa) => {
+      const ids = br != null ? refList(br) : pa != null ? refList(pa) : null;
+      if (!ids) return R.refName(m) ? inProse(m) : m;
+      if (!ids.every(R.refName)) return m;
+      marks.push(ids); return `\u0000${marks.length - 1}\u0000`;
+    });
+    const seen = new Set();
+    s = s.replace(/\s*\u0000(\d+)\u0000/g, (m, k) => {
+      const left = marks[+k].filter((id) => { const n = R.refName(id), f = R.refTitle(id); return !s.includes(n) && !s.includes(f) && !seen.has(n); });
+      left.forEach((id) => seen.add(R.refName(id)));
+      return left.length ? keep(left) : "";
+    });
+    return s;
+  }).join("");
+  /** 純文字（小助手對話框、商品開發 AI 助手、查證訊息、複製、匯出）用 */
+  R.refText = (text) => refCore(text, (ids) => `（${ids.map(R.refName).join("、")}）`)
+    .replace(/\s*\[M-rates\]/g, `（${T("宣告利率")}）`).replace(/\s*\[M-[A-Za-z0-9_]+\]/g, `（${T("市場數據")}）`).replace(/\s*\[K\d+\]/g, `（${T("知識庫原文")}）`);
+  R.pidText = R.refText;   // F116 的舊名字
   R.citeHTML = (id) => {
-    let label = id;
     const n = R.news(id), p = R.prod(id), g = R.reg(id), j = R.idea(id);
+    const label = R.refName(id) || id;
     const title = n ? n.t : p ? `${R.coName(p.co)} ${p.name}` : g ? g.t : j ? j.t : "";
     return `<button class="cite" data-cite="${esc(id)}" title="${esc(title)}">${esc(label)}</button>`;
   };
   const inline = (s) => {
+    // 先把編號整理好：句子裡的 P540、N500 → 名稱、標題；出處 (P540)、[N500] 這句沒寫到名稱的才留成可點的出處
+    s = refCore(s, (ids) => `[${ids.join(",")}]`);
     s = esc(s);
     s = s.replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/`([^`]+)`/g, "<code>$1</code>");
     s = s.replace(CITE_RE, (m, ids) => ids.split(/\s*[,，、]\s*/).map(R.citeHTML).join(""));
@@ -196,11 +232,13 @@
 
   // ---------- toast / sheet / modal ----------
   let toastTimer;
-  R.toast = (msg) => {
+  // act：提示上的按鈕，例如 { label: "復原", fn }；有按鈕時多停一下
+  R.toast = (msg, act) => {
     let t = document.querySelector(".toast");
     if (!t) { t = document.createElement("div"); t.className = "toast"; t.setAttribute("role", "status"); document.body.appendChild(t); }
     t.textContent = msg; t.hidden = false;
-    clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.hidden = true; }, 2600);
+    if (act) { const b = document.createElement("button"); b.type = "button"; b.textContent = act.label; b.onclick = () => { t.hidden = true; act.fn(); }; t.appendChild(b); }
+    clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.hidden = true; }, act ? 6000 : 2600);
   };
   const layer = () => document.getElementById("layer");
   let lastFocus = null;
@@ -286,7 +324,8 @@
     await AI.init();
     return AI.live;
   };
-  AI.init = async () => {
+  AI.init = () => (AI.ready = check());   // AI.ready：檢查完（AI.live 確定）時完成的 Promise
+  const check = async () => {
     AI.live = false;
     try {
       const r = await fetch(API, { headers: { "x-access-code": AI.code() }, cache: "no-store" });
@@ -305,7 +344,7 @@
     }
     R.save(); R.renderAIChip();
   };
-  const ERR = { rate_limited: "AI 請求太頻繁或已達用量上限，請稍後再試。", overloaded: "AI 服務目前忙碌中，請稍後再試。", server_auth: "伺服器的 AI 金鑰無效，請管理者檢查 GEMINI_API_KEY、GROQ_API_KEY、OLLAMA_API_KEY（或 ANTHROPIC_API_KEY）。", no_credit: "AI 供應商的額度用完了，請管理者加值或換一家供應商。", timeout: "AI 太久沒有回應，請再試一次。", refused: "AI 無法處理這段內容，請換個說法。", bad_request: "內容太長或格式有誤，請縮短後再試。", invalid_json: "AI 回覆格式無法解析，請再試一次。", empty_completion: "AI 沒有產生內容，請簡化問題。", upstream_error: "連線中斷，請再試一次。" };
+  const ERR = { rate_limited: "AI 請求太頻繁或已達用量上限，請稍後再試。", overloaded: "AI 服務目前忙碌中，請稍後再試。", server_auth: "伺服器的 AI 金鑰無效，請管理者檢查 GEMINI_API_KEY、NVIDIA_API_KEY、GROQ_API_KEY、OLLAMA_API_KEY（或 ANTHROPIC_API_KEY）。", no_credit: "AI 供應商的額度用完了，請管理者加值或換一家供應商。", timeout: "AI 太久沒有回應，請再試一次。", refused: "AI 無法處理這段內容，請換個說法。", bad_request: "內容太長或格式有誤，請縮短後再試。", invalid_json: "AI 回覆格式無法解析，請再試一次。", empty_completion: "AI 沒有產生內容，請簡化問題。", upstream_error: "連線中斷，請再試一次。" };
   const toImage = (file) => new Promise((res, rej) => {
     if (file.size > 3 * 1024 * 1024) return rej({ code: "image_too_large" });
     const fr = new FileReader();
@@ -323,7 +362,7 @@
   // 呼叫伺服器並讀取串流（實作在 js/api.js 的 API.chat）；onText 每次收到新文字時，帶入目前累積的全文
   const callAPI = async (body, onText, signal) => (await window.API.chat(body, { accessCode: AI.code(), onText, signal })).data;
   const cache = new Map(); // 同一個問題重複按時直接沿用結果（cache:false 的功能除外）
-  // run({feature, prompt, json, tier, onText, signal, demo, cache, images})
+  // run({feature, prompt, json, tier, onText, signal, demo, cache, images, docs})；docs：{ q, prev } 請伺服器先附上條款段落（F84）
   AI.run = async (o) => {
     const t0 = performance.now();
     const promptText = typeof o.prompt === "string" ? o.prompt : o.prompt.map((m) => m.content).join("\n");
@@ -331,11 +370,11 @@
       try {
         const messages = typeof o.prompt === "string" ? [{ role: "user", content: o.prompt }] : o.prompt.map((m) => ({ role: m.role, content: String(m.content) }));
         const images = o.images ? await Promise.all([].concat(o.images).map(toImage)) : undefined;
-        const key = o.cache === false || images ? null : JSON.stringify([o.tier, !!o.json, AI.model(), messages]);
+        const key = o.cache === false || images ? null : JSON.stringify([o.tier, !!o.json, AI.model(), messages, o.docs]);
         let r = key && cache.get(key);
         if (r) { if (o.onText) o.onText({ text: r.text }); }
         else {
-          r = await callAPI({ messages, tier: o.tier || "default", images, model: AI.model() }, o.json ? null : o.onText, o.signal);
+          r = await callAPI({ messages, tier: o.tier || "default", images, model: AI.model(), docs: o.docs }, o.json ? null : o.onText, o.signal);
           if (key) cache.set(key, r);
         }
         const res = o.json ? { data: parseJSON(r.text), text: r.text } : { text: r.text, truncated: r.truncated };
@@ -392,6 +431,30 @@
     ? `[${p.id}] ${R.coName(p.co)}｜${p.name}｜${D.LINES[p.line].name}（${p.sub}）｜${p.cur}｜核准${p.launch}｜${p.status}｜前置費:${p.fees.front}｜解約費:${p.fees.surrender}｜給付:${p.coverage}｜身故型態:${p.deathType}｜撥回等機制:${p.dividend}｜條款特色:${p.pros.join("；")}｜注意:${p.cons.join("；")}｜資料:官網條款規則抽取（公開）`
     : p.shelf ? `[${p.id}] ${R.coName(p.co)}｜${p.name}｜${D.LINES[p.line].name}${p.sub ? `（${p.sub}）` : ""}｜${p.cur}｜上架銀行:${(p.banks || []).join("/")}｜宣告利率:${p.declared != null ? `${p.declared}%（${p.declaredMonth}）` : "—"}｜資料:銀行官網上架清單（公開，只有名稱與險種）`
     : `[${p.id}] ${R.coName(p.co)}｜${p.name}｜${D.LINES[p.line].name}｜${p.cur}｜上市${p.launch}｜${p.status}｜通路:${p.channel.join("/")}｜最低保費:${p.min}｜年齡:${p.age}｜繳費:${p.pay}｜前置費:${p.fees.front}｜管理費:${p.fees.admin}｜解約費:${p.fees.surrender}｜宣告利率:${R.latestRate(p.id) ?? "—"}｜預定利率:${p.predetermined ?? "—"}｜附約:${p.riders}｜標的數:${p.funds ?? "—"}｜客群:${p.segment}｜優勢:${p.pros.join("；")}｜弱點:${p.cons.join("；")}｜資料:${p.uploaded ? "使用者上傳、AI 抽取" : "公開"}`).join("\n");
+  // 一般模式用的精簡商品清單（F85）：資料跟 R.ctxProducts 一樣，同公司同險種放一起、給付寫代號、跟費用欄重複的特色與注意不再寫一次
+  const MISS = { 除外責任: "除外", 投保年齡: "年齡", 利率條款: "利率", 附約: "附約" };
+  const DEATH = { "返還保單帳戶價值（年金型）": "年金型", "甲型（保額與帳戶價值取大）；乙型（保額加帳戶價值）": "甲乙型", "甲型（保額與帳戶價值取大）": "甲型", "乙型（保額加帳戶價值）": "乙型" };
+  R.ctxProductsShort = (list) => {
+    const all = list || R.allProducts(), cov = [], groups = new Map(), rest = all.filter((p) => !p.auto && !p.shelf);
+    const none = (x) => x == null || x === "" || x === "—";
+    const code = (x) => { if (none(x)) return "—"; let i = cov.indexOf(x); if (i < 0) i = cov.push(x) - 1; return "G" + (i + 1); };
+    const bare = (p) => { const n = R.coName(p.co), s = n.replace(/人壽$/, ""); for (const a of ["法商法國巴黎人壽", n, s]) if (p.name.startsWith(a) && p.name.length > a.length + 3) return p.name.slice(a.length); return p.name; };
+    for (const p of all) {
+      if (!p.auto && !p.shelf) continue;
+      const k = `### ${R.coName(p.co)}・${D.LINES[p.line].name}${p.sub ? `・${p.sub}` : ""}${p.auto ? "" : "（上架清單）"}`; if (!groups.has(k)) groups.set(k, []);
+      if (!p.auto) { groups.get(k).push([`[${p.id}] ${bare(p)}`, p.cur, (p.banks || []).join("/") || "—", ...(p.declared != null ? [`宣告利率 ${p.declared}%（${p.declaredMonth}）`] : [])].join("｜")); continue; }
+      const dup = new Set([`前置費用 ${p.fees.front}`, `解約費用${p.fees.surrender}`, "有提解／撥回", "有加值給付", "有停利機制", `多幣別（${String(p.cur).split("／").length} 種）`, ...(/免收/.test(p.fees.front) ? ["條款載明免收前置費用"] : []), ...(none(p.dividend) ? ["條款未見特殊機制"] : [])]);
+      const miss = [], more = [];
+      for (const x of [...p.pros, ...p.cons]) { const m = /^條款未載明：(.+)$/.exec(x); if (m) miss.push(...m[1].split("、").map((y) => MISS[y] || y)); else if (!dup.has(x)) more.push(x); }
+      groups.get(k).push([`[${p.id}] ${bare(p)}${p.status === "銷售中" ? "" : `（${p.status}）`}`, p.cur, p.launch, `前置 ${p.fees.front}`, `解約 ${p.fees.surrender}`, code(p.coverage), DEATH[p.deathType] || p.deathType, p.dividend, more.join("；") || "—", miss.length ? `未載明 ${miss.join("、")}` : ""].filter(Boolean).join("｜"));
+    }
+    return `投資型（取自官網條款）每行：[編號] 名稱｜幣別｜核准年月｜前置費｜解約費｜給付代號｜身故型態｜機制｜其他特色｜條款未載明的項目。沒特別註明的都是銷售中；FX 是條款只寫「外幣」。
+其他險種（取自銀行上架清單，只有名稱與險種）每行：[編號] 名稱｜幣別｜上架銀行｜宣告利率（有公告才寫）。
+身故型態：年金型＝返還保單帳戶價值；甲型＝保額與帳戶價值取大；乙型＝保額加帳戶價值。未載明：除外＝除外責任、年齡＝投保年齡、利率＝利率條款。
+給付代號：${cov.map((x, i) => `G${i + 1}＝${x}`).join("；")}
+
+${[...groups].map(([k, v]) => k + "\n" + v.join("\n")).join("\n")}${rest.length ? "\n### 其他\n" + R.ctxProducts(rest) : ""}`;
+  };
   R.ctxCompanies = () => D.COMPANIES.map((c) => `${c.name}（${c.type}，${c.group}）通路:${c.channels.join("/")}｜主力:${c.lines.map((l) => D.LINES[l].name).join("、")}｜${c.strategy}`).join("\n");
   R.ctxRegs = () => D.REGS.map((g) => `[${g.id}] ${g.d}｜${g.auto ? `${g.src}（規則判讀）` : "公開"}｜${g.t}｜${g.analysis}`).join("\n");
   R.SYS = "你是法國巴黎人壽（法巴人壽）台灣分公司商品開發團隊的市場情報分析師。法巴三大商品主軸：投資型、分紅、房貸壽險，另有美元利變年金；主要通路為銀行。下方資料全部是公開的真實資料，由爬蟲定期抓取並以規則判讀：投資型商品取自各公司官網條款；分紅、房貸壽險、美元利變商品取自銀行官網上架清單（只有名稱與險種，沒有費用、保費門檻）；宣告利率取自各公司官網；情報與法規取自金管會、保發中心、新聞 RSS。回答用繁體中文、精簡、具體。引用資料時，在句尾用方括號標註資料編號，例如 [N01] 或 [P06]；只能引用下方資料中存在的編號。資料庫查不到的事情要直接說「資料庫中沒有相關資料」，不要編造。";
@@ -402,6 +465,7 @@
   R.LIB = {
     pptx: "https://cdnjs.cloudflare.com/ajax/libs/pptxgenjs/3.12.0/pptxgen.bundle.js",
     xlsx: "https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js",
+    exceljs: "https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js",
     pdf: "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js",
     pdfw: "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js",
   };
@@ -420,16 +484,76 @@
       return false;
     }
   };
+  // sheets：[{ name, rows:[[…]] }]，格子是值或 { v, fmt 數字格式, link 網址, muted 灰字, fill 底色（RRGGBB，比較表的草案欄，F127） }。kinds／cols／merges／freeze／self 是版面（比較表用，說明在 js/compare-core.js 的 exportSheets）；
+  // 沒給的照一般表格排：第一列是表頭並凍結，欄寬依內容。
+  const cellO = (c) => (c && typeof c === "object" ? c : { v: c }), textW = (s) => [...String(s)].reduce((a, ch) => a + (ch.charCodeAt(0) > 0x2e7f ? 2.1 : 1.1), 0);
+  R.buildXLSX = (ExcelJS, sheets) => {
+    const wb = new ExcelJS.Workbook(), used = new Set(), fill = (c) => ({ type: "pattern", pattern: "solid", fgColor: { argb: "FF" + c } }), line = { style: "thin", color: { argb: "FFD5DCD9" } };
+    for (const s of sheets) {
+      const base = String(s.name || "").replace(/[\\/*?:[\]]/g, " ").trim().slice(0, 28) || "Sheet"; let name = base; for (let i = 2; used.has(name.toLowerCase()); i++) name = `${base} ${i}`; used.add(name.toLowerCase());
+      const n = Math.max(1, ...s.rows.map((r) => r.length)), plain = !s.kinds, kinds = s.kinds || s.rows.map((_, i) => (i ? "" : "head")), self = new Set(s.self || []), merges = s.merges || [];
+      const cols = s.cols || Array.from({ length: n }, (_, i) => Math.min(48, Math.max(10, ...s.rows.map((r) => textW(cellO(r[i]).v ?? "") + 2))));
+      const [fr, fc] = s.freeze || (plain ? [1, 0] : [0, 0]);
+      const ws = wb.addWorksheet(name, { views: [Object.assign({ showGridLines: plain }, fr || fc ? { state: "frozen", ySplit: fr, xSplit: fc } : {})],
+        pageSetup: { paperSize: 9, orientation: "landscape", fitToPage: true, fitToWidth: 1, fitToHeight: 0, printTitlesRow: fr ? `1:${fr}` : undefined } });
+      ws.columns = cols.map((width) => ({ width }));
+      s.rows.forEach((r, i) => {
+        const kind = kinds[i], row = ws.getRow(i + 1), size = kind === "title" ? 16 : 11; let lines = 1;
+        for (let j = 0; j < n; j++) {
+          const o = cellO(r[j]), v = o.v, x = row.getCell(j + 1), num = typeof v === "number";
+          x.value = v == null || v === "" ? null : o.link ? { text: String(v), hyperlink: o.link } : v;
+          if (o.fmt) x.numFmt = o.fmt;
+          x.font = { name: "Microsoft JhengHei", size, bold: !!kind && kind !== "meta", underline: !!o.link, color: { argb: kind === "head" ? "FFFFFFFF" : kind === "band" ? "FF14594A" : o.muted || kind === "meta" ? "FF7A8783" : o.link ? "FF1F5FBF" : "FF1C2422" } };
+          const wrap = kind !== "title" && kind !== "meta";
+          x.alignment = { vertical: "middle", wrapText: wrap, horizontal: num && !s.self ? "right" : "left" };
+          if (kind === "head") x.fill = fill("14594A"); else if (kind === "band") x.fill = fill("DCEAE5"); else if (!kind && o.fill) x.fill = fill(o.fill); else if (!kind && self.has(j)) x.fill = fill("F1F8F5");
+          if (wrap) x.border = { top: line, bottom: line, left: line, right: line };
+          const m = merges.find((g) => g[0] === i && g[1] === j), w = m ? cols.slice(m[1], m[3] + 1).reduce((a, b) => a + b, 0) : cols[j];
+          if (v != null && v !== "" && wrap) lines = Math.max(lines, String(v).split("\n").reduce((a, t) => a + Math.max(1, Math.ceil(textW(t) / (w - 1.5))), 0) / (m ? m[2] - m[0] + 1 : 1));
+        }
+        row.height = kind === "title" ? 30 : Math.min(400, Math.ceil(lines) * 17 + 7);
+      });
+      for (const [r1, c1, r2, c2] of merges) ws.mergeCells(r1 + 1, c1 + 1, r2 + 1, c2 + 1);
+    }
+    return wb;
+  };
   R.exportXLSX = async (filename, sheets) => {
-    // sheets: [{name, rows:[[...]]}]
-    const csv = sheets.map((s) => `# ${s.name}\n` + s.rows.map((r) => r.map((c) => `"${String(c ?? "").replace(/"/g, '""')}"`).join(",")).join("\n")).join("\n\n");
+    const csv = sheets.map((s) => `# ${s.name}\n` + s.rows.map((r) => r.map((c) => `"${String(cellO(c).link || (cellO(c).v ?? "")).replace(/"/g, '""')}"`).join(",")).join("\n")).join("\n\n");
     try {
-      await R.loadScript(R.LIB.xlsx);
-      const wb = XLSX.utils.book_new();
-      sheets.forEach((s) => { const ws = XLSX.utils.aoa_to_sheet(s.rows); ws["!cols"] = s.rows[0].map(() => ({ wch: 18 })); XLSX.utils.book_append_sheet(wb, ws, s.name.slice(0, 31)); });
-      const buf = XLSX.write(wb, { bookType: "xlsx", type: "array" });
+      await R.loadScript(R.LIB.exceljs);
+      const buf = await R.buildXLSX(window.ExcelJS, sheets).xlsx.writeBuffer();
       return R.saveFile(filename, new Blob([buf], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }), csv);
     } catch (e) { return R.saveFile(filename.replace(/\.xlsx$/, ".csv"), "﻿" + csv, csv); }
+  };
+  /** 先預覽再下載（使用者 2026-12-15：跟 PDF 一樣先看得到）：每張工作表一個分頁，照匯出檔的標題列、表頭、分組橫幅與合併儲存格畫成表格；按「下載 Excel」才產生檔案。 */
+  R.previewXLSX = (filename, sheets) => {
+    const list = (sheets || []).filter((s) => s && (s.rows || []).length); if (!list.length) return R.exportXLSX(filename, sheets);
+    const table = (s) => {
+      const kinds = s.kinds || [], cols = s.cols || [], skip = new Set(), span = new Map();
+      for (const [r1, c1, r2, c2] of s.merges || []) { span.set(`${r1},${c1}`, [r2 - r1 + 1, c2 - c1 + 1]); for (let i = r1; i <= r2; i++) for (let j = c1; j <= c2; j++) if (i !== r1 || j !== c1) skip.add(`${i},${j}`); }
+      const width = s.rows.reduce((a, r) => Math.max(a, r.length), 0);
+      const colg = `<colgroup>${Array.from({ length: width }, (_, j) => `<col style="width:${Math.round((cols[j] || 14) * 7.5)}px">`).join("")}</colgroup>`;
+      const body = s.rows.map((r, i) => `<tr class="xp-${kinds[i] || "cell"}">${r.map((c, j) => {
+        if (skip.has(`${i},${j}`)) return "";
+        const o = cellO(c), sp = span.get(`${i},${j}`), v = o.v == null ? "" : String(o.v);
+        const txt = o.link ? `<a href="${esc(o.link)}" target="_blank" rel="noopener noreferrer">${esc(v || o.link)}</a>` : esc(v);
+        return `<td${sp ? ` rowspan="${sp[0]}" colspan="${sp[1]}"` : ""}${o.muted ? ' class="xp-mute"' : ""}${o.fill && /^[0-9A-F]{6}$/i.test(o.fill) ? ` style="background:#${o.fill};color:#1c2422"` : ""}>${txt}</td>`;
+      }).join("")}</tr>`).join("");
+      return `<table class="xp-t">${colg}<tbody>${body}</tbody></table>`;
+    };
+    R.openSheet({ title: `${T("預覽")}｜${esc(filename)}`, modal: true, cls: "cx-exp xp", body: `
+      ${list.length > 1 ? `<div class="xp-tabs"><div class="seg seg-lg" role="tablist">${list.map((s, i) => `<button type="button" role="tab" data-xp="${i}" aria-selected="${!i}" aria-pressed="${!i}">${esc(s.name)}</button>`).join("")}</div></div>` : ""}
+      <div class="xp-box" tabindex="0">${table(list[0])}</div>
+      <div class="cx-exp-ft"><button class="btn lg" type="button" data-close>${T("取消")}</button><button class="btn lg primary" type="button" data-xp-dl>${T("下載 Excel")}</button></div>`,
+      mount: (el) => {
+        const box = el.querySelector(".xp-box");
+        el.querySelectorAll("[data-xp]").forEach((b) => (b.onclick = () => {
+          el.querySelectorAll("[data-xp]").forEach((x) => { const on = x === b; x.setAttribute("aria-selected", on); x.setAttribute("aria-pressed", on); });
+          box.innerHTML = table(list[+b.dataset.xp]); box.scrollTop = box.scrollLeft = 0;
+        }));
+        el.querySelector("[data-close]").onclick = R.closeLayer;
+        el.querySelector("[data-xp-dl]").onclick = async (e) => { e.currentTarget.disabled = true; await R.exportXLSX(filename, sheets); R.closeLayer(); };
+      } });
   };
   R.exportPPTX = async (filename, deck) => {
     // deck: {title, sub, slides:[{title, bullets:[], table:[[...]], note}]}
@@ -606,15 +730,17 @@
   R.go = (id) => { if (location.hash === "#" + id) R.route(); else location.hash = id; };
 
   // ---------- global search ----------
+  // 搜尋規則在 js/search.js（F87）：最像的排前面；先每一類最多 5 筆，有空位再補，情報多的時候商品才不會被擠掉
   R.search = (q) => {
-    q = q.trim().toLowerCase(); if (!q) return [];
-    const hit = (s) => String(s).toLowerCase().includes(q);
-    const res = [];
-    R.allNews().forEach((n) => { if (hit(n.t) || hit(n.sum.join("")) || n.co.some((c) => hit(R.coName(c)))) res.push({ k: "情報", id: n.id, t: n.t, s: n.d }); });
-    R.allProducts().forEach((p) => { if (hit(p.name) || hit(R.coName(p.co)) || hit(D.LINES[p.line].name)) res.push({ k: "商品", id: p.id, t: `${R.coName(p.co)}｜${p.name}`, s: D.LINES[p.line].name }); });
-    D.COMPANIES.forEach((c) => { if (hit(c.name) || hit(c.group)) res.push({ k: "公司", id: "co:" + c.id, t: c.name, s: c.type }); });
-    D.REGS.forEach((g) => { if (hit(g.t) || hit(g.topic)) res.push({ k: "法規", id: g.id, t: g.t, s: g.status }); });
-    return res.slice(0, 14);
+    q = q.trim(); if (!q) return [];
+    const SR = window.SEARCH, Q = SR.parse(q), all = [], add = (k, n, o) => { if (n > 0) all.push({ k, n, ...o }); };
+    D.COMPANIES.forEach((c) => add("公司", Q.parts.every((x) => x.co === c.id) ? 2000 : SR.text(q, c.name, c.group), { id: "co:" + c.id, t: c.name, s: c.type }));
+    R.allProducts().forEach((p) => { const n = SR.score({ id: p.id, name: p.name, co: p.co, co_name: R.coName(p.co), line: p.line, cur: p.cur }, q); add("商品", n && n + 40, { id: p.id, t: `${R.coName(p.co)}｜${p.name}`, s: D.LINES[p.line].name }); });
+    R.allNews().forEach((n) => add("情報", SR.text(q, n.t, n.sum.join(""), n.co), { id: n.id, t: n.t, s: n.d }));
+    D.REGS.forEach((g) => add("法規", SR.text(q, g.t, g.topic), { id: g.id, t: g.t, s: g.status }));
+    all.sort((a, b) => b.n - a.n);
+    const cnt = {}, first = all.filter((x) => (cnt[x.k] = (cnt[x.k] || 0) + 1) <= 5), rest = all.filter((x) => !first.includes(x));
+    return first.concat(rest).slice(0, 14).sort((a, b) => b.n - a.n);
   };
 
   // ---------- global delegation ----------

@@ -346,6 +346,7 @@ ${transcript(conv)}` });
     if (!bar.hidden) bar.innerHTML = `<button type="button" data-back-go>← ${t("回到任務")}</button><button type="button" data-back-close aria-label="${t("關閉")}">✕</button>`;
   }
   window.addEventListener("hashchange", drawBack);
+  window.addEventListener("langchange", drawBack);   // 「回到任務」條不在 #view 裡，切換中英文時自己重畫
   R.collab.clearBack = () => { backTask = null; drawBack(); };   // 登出時
 
   // ---------- 任務詳細 ----------

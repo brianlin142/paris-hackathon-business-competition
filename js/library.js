@@ -1,5 +1,5 @@
 /*
- * js/library.js － 資料庫（#library）：公司內部檔案。目前全部是模擬資料（mock_data/build_library.py 產生）。
+ * js/library.js － 檔案（#library，原名「資料庫」）：公司內部檔案。目前全部是模擬資料（mock_data/build_library.py 產生）。
  * 模擬內容只放在這一頁，不進研究助理、@AI 用的資料，避免和真實市場資料混在一起。
  */
 (function () {

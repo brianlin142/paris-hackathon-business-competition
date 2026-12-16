@@ -31,6 +31,7 @@
 | `chart_uploads` | 製圖助手上傳的資料集 | 所有人 | 所有人 | 700KB |
 | `comments` | 留言（編號 `key\|ts\|u\|hash`） | 所有人 | 所有人 | 60KB |
 | `library_uploads` | 「檔案」頁使用者上傳的檔案紀錄（中繼資料、網址、小預覽；不含檔案內容） | 所有人 | 所有人 | 200KB |
+| `compare_cats` | （停用，F72：前端不再讀寫，伺服器仍收）比較表的自訂分類（F65；`radar-compare-cats-v1` 的每一筆，刪除是墓碑 `deleted:true`） | 所有人 | 所有人（要有 `name` 與 `criteria`） | 60KB |
 
 ### 3.1a 檔案儲存（Vercel Blob；測試與本機開發用記憶體）
 
@@ -44,16 +45,20 @@
 
 ### 3.2 `real-data.js`：`window.REAL_DATA`
 
+抽錯的值由 `js/data-fixes.js` 在載入後更正（F73）：`feat.dist`（連同 `dividend`、`pros`）、`premCharge`（連同 `feat.front`、`fees.front`、`cons`）、`src`（爬蟲沒抓到條款網址的法巴 8 張）、`cur`（P769 記成台幣，改成美元）。商品上下架（F109）也在這裡：新收錄的商品加進 `products`（帶 `added` {`list`、`title`、`url`、`as_of`}：在哪份清單看到；投資型的 `coverage`、`pay`、`age`、`min`、`fees`、`premCharge`、`surrMax`、`dividend`、`deathType`、`minGuar`、`feat`、`pros`、`cons` 是從條款全文、`clauses.json`、`compare-fields.json` 推出來的，爬蟲沒跑過這幾張），只在一家銀行上架、那家下架的移到新的區塊 `retired`（同商品欄位，`status` 改「已下架」，加 `retired` {`date`、`why`、`list`、`title`、`url`、`as_of`}；編號不再用）；查不到現售或缺格超過兩成、補不到的（F114）移到 `dropped`（同商品欄位，`status` 改「不收錄」，加 `dropped` {`date`、`why`}；編號不再用），`banks` 拿掉下架的銀行，`shelf` 加新上架的列、下架的列寫 `removed`，並重算 `shelf.banks[].count`、`by_company` 與 `meta.counts.products`、`shelf`。直接讀檔的程式要自己呼叫 `DATA_FIXES.apply(data)`；`kb/`、`tools/translate-data.mjs` 沒有用到這些欄位，不套用。
+
 寫入：爬蟲 repo `scripts/export_radar.py`。讀取：`real-merge.js`、`real-db.js`、`views-market.js`、`js/chartlab.js`、`tools/translate-data.mjs`（經 `R.REAL`、`D.REAL`）。
 
 | 區塊 | 欄位與型別 |
 |---|---|
 | `meta` | `snapshot_at` str、`today` str、`self_company` str、`counts` {`products` int、`news` int、`regs` int、`shelf` int} |
-| `products`（376 筆） | `id` str、`co` str（公司代碼）、`name` str、`short` str、`line` str（`inv`／`par`／`mort`／`usd`）、`sub` str（險種細類）、`cur` str、`launch` str、`status` str、`channel` str[]、`min` str、`minTwd` num?、`age` str、`pay` str、`term` str、`coverage` str、`fees` {}、`premCharge` num、`surrMax` num、`feeIdx` num?、`guarantee` num?、`declared` num、`predetermined` num?、`riders` str、`funds` num?、`dividend` str、`deathType` str、`minGuar` str、`segment` str、`pros` str[]、`cons` str[]、`conf` {}（欄位信心）、`reviewed` bool、`real` bool、`auto` bool（規則抽取）、`src` str、`versions` []、`articles` int、`missing` str[]、`feat` {}、`banks` str[]、`declaredMonth` str、`rateSrc` str、`rateHist` [{}] |
+| `products`（檔案 376 筆；套用 data-fixes 後 384 筆：加 23、下架 2、不收錄 13） | `id` str、`co` str（公司代碼）、`name` str、`short` str、`line` str（`inv`／`par`／`mort`／`usd`）、`sub` str（險種細類）、`cur` str、`launch` str、`status` str、`channel` str[]、`min` str、`minTwd` num?、`age` str、`pay` str、`term` str、`coverage` str、`fees` {}、`premCharge` num、`surrMax` num、`feeIdx` num?、`guarantee` num?、`declared` num、`predetermined` num?、`riders` str、`funds` num?、`dividend` str、`deathType` str、`minGuar` str、`segment` str、`pros` str[]、`cons` str[]、`conf` {}（欄位信心）、`reviewed` bool、`real` bool、`auto` bool（規則抽取）、`src` str、`versions` []、`articles` int、`missing` str[]、`feat` {}、`banks` str[]、`declaredMonth` str、`rateSrc` str、`rateHist` [{}] |
 | `news`（31 筆） | `id` str、`d` str（日期）、`t` str（標題）、`src` str、`real` bool、`auto` bool、`url` str、`gist` str（一行主旨）、`lines` str[]、`imp` int（1–5）、`why` str、`prods` str[]、`prodCount` int、`srcId` str、`cat` str、`co` str[]、`ch` str、`cur` str、`seg` str、`ev` str?、`en` {}?、`sum` str[]（重點摘要）、`impact` {}（`dir`、說明）、`ai` {}（AI 判讀） |
 | `regs`（67 筆） | `id` str、`d` str、`t` str、`src` str、`real` bool、`auto` bool、`url` str、`gist` str、`lines` str[]、`imp` int、`why` str、`prods` str[]、`prodCount` int、`srcId` str、`topic` str、`status` str、`analysis` str、`design` str[]（商品設計建議）、`affected` str[]（受影響險種）、`ai` {} |
 | `market` | `supply` {`as_of`、`from_12m`、`conclusions`、`companies`、`quarters`、`recent`}；`demand` {`as_of`、`lines`、`conclusions`、`ytd_label`、`ytd_last_label`、`ytd`、`monthly`、`annual`、`investment_ref`、`source`}；`companies` {`period`、`n_companies`、`conclusions`、`indicators`、`growth_trend`、`source`}；`fx_share` {`title`、`press`、`date`、`url`、`pdf`、`points`}；`macro` {`series`、`cbc`、`curve`、`assets`、`spread`、`conclusions`}；`audience` {`mortgage_age`、`mortgage_terms`、`mortgage_stock`、`population`、`conclusions`} |
-| `shelf` | `as_of` str、`banks` [{銀行、上架商品}] |
+| `shelf` | `as_of` str、`banks` [{`id`、`name`、`count`、`by_company`、`items` [{`co`、`insurer`、`product`、`line`、`category`、`currency`、`first_seen`、`removed`、`baseline`}]}] |
+| `retired`（只在套用 data-fixes 後有，F109） | 已下架、移出的商品（欄位同 `products`，另有 `retired` {}） |
+| `dropped`（只在套用 data-fixes 後有，F114） | 不收錄的 13 張：沒有條款，或缺格超過兩成、沒有公開來源補（欄位同 `products`，另有 `dropped` {`date`、`why`}） |
 | `rates` | `months` str[]、`latest` str、`prev` str、`market` {}、`dist` [{`co`、`n`、`min`、`p25`、`med`、`p75`、`max`}]、`moves` {}、`history` [{}]、`last_change` str、`movers` [{}]、`series` [{}]、`companies` [{}]、`market_trend` [{}] |
 | `sources`（14 筆） | `id` str、`name` str、`type` str、`freq` str、`status` str、`last` str、`items` int |
 
@@ -77,7 +82,7 @@
 |---|---|---|---|
 | `meta` | 產生資訊 | `generated_at` str、`note` str | — |
 | `companies` | 公司 | `id` str、`name` str、`short_name` str、`is_self` bool、`group_name` str | 真實資料 |
-| `products` | 商品 | `id` str、`company_id` str、`name` str、`line` str（`investment`／`participating`／`mortgage_term`／`usd_interest`／`annuity`／`health`）、`currency` str、`channels` str[]、`status` str（`on_sale`／`discontinued`／`suspended`）、`launch_date` str、`end_date` str?、`source_url` str?、`is_mock` bool | 真實資料 |
+| `products` | 商品 | `id` str、`company_id` str、`name` str、`line` str（`investment`／`participating`／`mortgage_term`／`usd_interest`／`annuity`／`health`）、`currency` str、`channels` str[]、`status` str（`on_sale`／`discontinued`／`suspended`）、`launch_date` str（上市日＝首次核准日 YYYY-MM-DD，F117）、`end_date` str?、`source_url` str?、`is_mock` bool | 真實資料 |
 | `product_versions` | 規格快照 | `id` str、`product_id` str、`captured_at` str、`specs` {}、`doc_url` str?、`is_mock` bool | 真實資料 |
 | `declared_rates` | 宣告利率 | `product_id` str、`month` str、`rate_pct` num、`currency` str | 真實資料 |
 | `premium_samples` | 保費試算樣本 | `product_id` str、`age` int、`gender` str、`pay_years` int、`sum_insured` int、`annual_premium` int | 清空 |
@@ -116,6 +121,13 @@ CSV（全部有 `is_mock` bool 欄）：
 | `radar-task-refs-v3` | localStorage | {任務編號: [{`id`、`why`}]}（AI 挑的相關資料） | `js/collab.js` | `js/collab.js`、`js/task-refs.js` |
 | `radar-ai-model` | localStorage | 使用者選的模型 str（`auto` 或模型編號） | `core.js` | `core.js` |
 | `radar-assistant-mode-v1` | localStorage | AI 研究助理的模式 str（`chat`／`agent`，F51） | `views-ai.js` | `views-ai.js` |
+| `radar-font-v1` | localStorage | 字級 str（`s`／`m`／`l`，F63；套在 `html[data-fs]`） | `js/compare.js`（`R.setFontSize`） | `js/compare.js` |
+| `radar-asst-size-v1` | localStorage | 小助手的視窗大小 str（`small`／`big`，F122；套在 `.asst.big`） | `js/assistant.js`（`setSize`） | `js/assistant.js` |
+| `radar-compare-cats-v1` | localStorage（伺服器帳號模式經團隊同步，集合 `compare_cats`） | （停用，F72：不再讀寫，舊資料不刪）比較表的自訂分類 [{`id` str、`name` str、`criteria` {`line`、`cur`、`pay`、`banks` str 或 null、`company` str[] 或 null}、`by` str?（建立者帳號）、`u` int（更新時間 ms）、`deleted` bool?（墓碑）}]（F62） | `js/compare.js`（`R.compareCats`）、`js/sync.js` | `js/compare.js`、`js/sync.js` |
+| `radar-compare-wb-v1` | localStorage | 相似商品工作台最近 20 次 [{`id` str、`kind` `insurance`／`funds`、`base` str、`same` str[]、`need` str（打的字）、`text` str（相似條件，顯示與匯出用）、`rows` [{`label`, `cells` {編號: {`status`, `value`?, `quote`?, `page`?}}}]、`u` int}]（F72） | `js/workbench.js` | `js/workbench.js`、`js/compare.js`（`R.workbenchSaved`） |
+| `radar-position-drafts-v1` | localStorage | 商品開發分頁存的草稿。2026-12-16 起（F125）：`{version: 2, drafts: [{`id` str、`name` str（預設「草案A」，改過名就是使用者的名稱）、`letter` str（A、B…Z、AA）、`at` str（ISO）、`type` `VA`／`VUL`／`VL`、`base_id` str 或 null、`patch` {}（跟 `PositionCore.applyPatch()` 同一種）、`scenario` {`premium`、`currency`、`r` 投資報酬率（0.03＝3%）、`hold` 持有年數（1–10）、`age`、`sum_insured`}}], next_letter: {原版編號或 `_blank`: 下一個字母的序號}}`；沒有上限、刪掉的字母不再用。F108 的舊格式（上面那種物件的陣列，新的在前、同名覆蓋）讀進來時由 `PositionDrafts.parse()` 依存檔時間補字母，下次存檔就寫成新格式；`r`、`hold` 是 F124 加的，舊草稿沒有時用 0%、10 年 | `js/position.js`（經 `js/position-drafts.js`） | `js/position.js`、`js/compare.js`（`R.positionDrafts()`）、`js/assistant.js` |
+| `radar-compare-coi-v1` | localStorage | 比較表保險成本那一列的年齡、性別 JSON `{ age, sex: "m"｜"f" }`（F135；沒有＝45 歲男） | `js/compare.js` | `js/compare.js` |
+| `radar-compare-rounding-v1` | localStorage | 比較表的小數位數取位模式 str（`company` 依各公司標示規則〔預設〕／`unified` 統一比較基準） | `js/compare.js` | `js/compare.js` |
 | `radar-lang` | localStorage | `zh`／`en` | `js/i18n.js` | `js/i18n.js` |
 | `radar-theme` | localStorage | `light`／`dark`／`system` | `auth.js` | `auth.js` |
 | `radar-market-open` | localStorage | 市場數據展開的分類 | `views-market.js` | `views-market.js` |
@@ -151,3 +163,141 @@ CSV（全部有 `is_mock` bool 欄）：
 | `chunks` | `id` int PK、`doc_key`、`ord` int、`path`（出處路徑）、`text`、`kind`、`site_id`、`url`、`date`、`page` int、`company`、`line`、`is_card` int | 檢索單位 |
 | `chunks_fts` | FTS5（`path`、`text`；`tokenize='trigram'`；外部內容表 `chunks`） | 關鍵字索引 |
 | `vectors` | `chunk_id` int PK、`model` str、`dim` int、`vec` blob（float32） | 本機 Ollama 的 embedding；沒裝 Ollama 時是空的 |
+
+### 3.9 商品說明書 `data/prospectus/prospectus.db`（SQLite；只在本機，不進 git）
+
+`scripts/fetch_prospectus.py` 產生；給前端的精簡版是 `data/prospectus/prospectus.json`（進 git），格式見 `data/prospectus/README.md`。
+
+| 資料表 | 欄位 | 重點 |
+|---|---|---|
+| `docs` | `sha256` PK、`co`、`title`（第一頁商品名稱）、`issue_ym`（發行年月，民國，如 `115-07`）、`filing_no`（備查／核准文號）、`doc_url`、`source_page`、`local_path`、`bytes`、`pages`、`fetched_at` | 一份說明書一列；同一份對多個商品只存一次 |
+| `product_docs` | `product_id` PK（`real-data.js` 的 `P…`）、`co`、`product_name`、`sha256`（找不到時空）、`status`（`ok`／`not_found`／`error`）、`note`（找不到的原因）、`checked_at` | |
+| `pages` | `sha256`、`page`、`text` | 每頁全文（`pdftotext -layout`） |
+| `pages_fts` | FTS5（`text`；`sha256`、`page` 不索引；`tokenize='trigram'`） | 全文搜尋；3 字以上的詞 |
+| `fetches` | `url` PK、`sha256`、`note`、`fetched_at` | 抓過的 PDF 網址，重跑時不重抓 |
+
+觀測站的表（F77；`scripts/fetch_insinfo.py` 產生，來源是保險業公開資訊觀測站，值照網頁印）：
+
+| 資料表 | 欄位 | 重點 |
+|---|---|---|
+| `insinfo_products` | `product_id` PK、`co`、`uid`（公司統一編號）、`proc`（觀測站商品代碼）、`ins_name`、`line_type`（險別）、`first_filing_date`、`first_filing_no`、`last_filing_date`、`last_filing_no`、`status`（`ok`／`not_found`／`ambiguous`／`error`）、`note`、`fetched_at` | 對不到時 `note` 列候選 |
+| `insinfo_sections` | `product_id`＋`section`（1、2、3、5、6、7、8）PK、`text`、`html`、`fetched_at` | 每個分頁的正文與原 HTML 片段 |
+| `insinfo_cv_table` | `product_id`＋`seq` PK、`sum_insured`、`currency`、`sex`、`condition`、`pay_period`、`term`、`pay_pattern`、`basis`（含／不含生存金）、`age`、`policy_year`、`reserve`、`surrender_value`，與 `*_raw` 原字串 | 保單價值準備金與解約金例表 |
+| `insinfo_loading` | `product_id`＋`seq` PK、`age`、`loading_text`、`group_text`、`high_sa_text`、`is_minmax` | 預定附加費用率，原文字不拆 |
+| `insinfo_files` | `product_id`＋`section`＋`link_id` PK、`label`、`file_name`、`sha256`、`local_path`、`bytes`、`status`（`ok`／`pending`／`error`／`skipped_generic`／`skipped_have_clause`）、`note`、`fetched_at` | PDF、Word 全文另存 `docs`、`pages`、`pages_fts`（`docs.title` 開頭「觀測站附件」） |
+
+進 git 的：`data/prospectus/insinfo.json`（索引）、`insinfo-links.json`（`{編號: 商品頁網址}`）、`data/clauses/insinfo.json`（`{編號: "data/clauses/insinfo/P741.pdf"}`，沒有官網條款的商品，加上官網條款抓不下來的富邦投資型 19 張，F88）。同一個資料夾的 `{編號}-cost.pdf` 是「保險商品成本分析」附件（F89），不進索引，`compare-fields.json` 的 `doc: "cost"` 直接用這個路徑。附件是 Word 的 44 份是轉檔（P688、P707、P792、P794–P796 是 F114 轉的）：LibreOffice 無介面模式用 fontconfig 找字型、不套設定檔的字型替換表，所以 (1) `--convert-to fodt`，(2) 把 .fodt 裡的新細明體、細明體、標楷體等字型名稱直接換成 Songti TC、Heiti TC，(3) 用 `FONTCONFIG_FILE` 指到一份列了 `/System/Library/Fonts`、`/System/Library/Fonts/Supplemental` 的 fonts.conf，再 `--convert-to pdf`（少一步中文都會整片空白，轉完一定要看畫面、`pdffonts` 要看到中文字型），再用 `fetch_insinfo.py --publish-costs --converted <資料夾>` 放進來；只有公式、沒有比值表的不放。
+
+### 3.10 條款資料 `data/clauses/clauses.json`、`data/clauses/quotes.json`（進 git；F68、F71）
+
+`tools/extract_clauses.mjs` 從條款 PDF（`data/clauses/pdf/`，不進 git）產生。網頁 `js/api.js` 與 agent `api/_agent/data.js` 讀它，傳給 `CompareCore.build(…, { docs: { clauses, prospectus } })`。
+
+```
+{ "_meta": { generated, tool, products, pdf, tables, none },
+  "P400": { url（條款網址）, status: "ok"|"not_pdf"|"no_text", note?, pages,
+            surrender: { kind: "table"|"none"|"unparsed", page, rates[10]|null, rule: "vertical"|"horizontal"|null, excerpt, note?,
+                         hl?: [{ page, rects: [[x0, y0, x1, y1]] }], sub?: { "y1": hl } } | null,
+            admin?: { kind: "table"|"fixed"|"none"|"absent"|"unparsed", page, rates[10]|null, tiered, fixed, excerpt?, hl? },
+            pageOf: { 比較表欄位 key: 條款頁碼 } } }
+```
+
+- `surrender.kind`：`table` 解析出逐年費率（第 1–10 年都有數字）；`none` 條款寫「解約費用 無」（逐年 0）；`unparsed` 找到段落但不採用（第 1 年跟爬蟲的上限不同、或爬蟲有上限但條款寫無），比較表照舊模擬。
+- 不解析的表（只給頁碼與段落，或什麼都不給）：超額保費帳戶、依繳費次數收、A／B 型分開列。
+- `hl`（F69、F80）：螢光筆要畫的字在 PDF 上的位置（那一格的數字或關鍵詞，不是整段），每頁一組方框，一筆一個，座標是頁寬、頁高的 0–1 比例（左上角起算），頁是 `page` 或下一頁；原文裡對不到就沒有 `hl`。`sub`（F80）：小格編號 → 同樣格式，解約費率是 `y1`–`y10`。兩者各寫在同一列。
+- `admin`（F70）：後收費用 `{kind, page, rates[10]|null, tiered, fixed|null, excerpt?, hl?}`。`rates` 是每月費率（%）；`fixed` 是 `{amounts: [[幣別, 金額]…], waivable（達門檻免收）, years（只收前幾年，沒限制是 null）}`；`tiered` 是有分級，`rates`、`fixed` 列最高一級。`kind`：`table` 有逐年費率；`fixed` 只有定額（`rates` 全 0）；`none` 條款寫「無」；`absent` 費用表沒列這一項（沒有 `excerpt`）；`unparsed` 有收但條件太複雜，不猜。找不到費用表就沒有 `admin`。
+- `pageOf`：條文標題（`第 N 條`）對到的欄位：`withdrawal`、`death_type`、`min_guarantee`、`coverage`、`distribution`、`bonus`、`pay`；有附表時 `surrender_years`、`surrender_free_from`、`surrender_schedule`、`break_even` 是附表那頁。
+- 2026-12-12：268 個有條款網址的商品，248 份是 PDF（富邦 20 個網址是網頁）；205 張逐年表＋30 個「無」，另由 8 個 agent 逐頁對過 PDF 原文（235 個正確、1 個 A／B 型改成不解析）。2026-12-13 補法巴 8 張後是 276 個網址、256 份 PDF、211 張逐年表＋32 個「無」。
+- `data/clauses/text.json.br`（F72，進 git）：brotli 壓縮的 JSON `{ _meta: { generated, products, registry }, 編號: [第 1 頁文字, 第 2 頁文字, …] }`；368 份，其中 112 份沒有官網條款，用觀測站的條款 PDF（`data/clauses/insinfo.json`；跟比較表的出處開同一份，頁碼才對得上）；文字 NFKC、頁尾拿掉。
+
+`data/clauses/quotes.json`（F71）：其他條款欄位的原文段落，同一支工具產生，只有網頁讀（`API.compareQuotes()`）。一個商品一列。
+
+```
+{ "_meta": { generated, tool, products, quotes, from_prospectus },
+  "P400": { 比較表欄位 key: { doc?: "prospectus", page, excerpt, hl?: [{ page, rects }] } } }
+```
+
+- 欄位 key：`company`、`product_type`、`launch`、`currency`、`pay`、`death_type`、`min_guarantee`、`coverage`、`distribution`、`bonus`、`withdrawal`、`front_fee`。沒有 `doc` 是條款；`doc: "prospectus"` 是說明書（條款找不到才用）。`hl` 同上。
+- `data/pdf-hosted.json`（F74）：`{"P635|clause": Blob 網址}`，放在網站檔案空間的 PDF，253 份：台灣人壽條款 32、富邦說明書原檔 10、壓小的說明書 211（F78，網址有 `/slim/`；法巴 123、國泰 48、凱基 33、富邦 7）；`tools/host_pdfs.mjs` 寫、`api/pdf.js` 讀。不收錄的商品（F114）從這裡拿掉，檔案空間裡的檔沒刪。
+- `data/site-pdf.json`（F114）：`{"_說明", "P784|clause": "data/site-pdf/P784-clause.pdf"}`，保險公司擋伺服器、檔案空間還沒有的 13 份（富邦 P784–P787 條款與說明書、P578、P586 說明書，台壽 P788、P790、P791 條款），檔案放在 `data/site-pdf/`，跟官網原檔一樣；`js/compare.js` 的檢視器先看這裡，直接讀、不經 `/api/pdf`。上傳到檔案空間後可以拿掉。
+- `data/web-pdf.json`（F121）：`{ _說明, docs: { "<網址 sha1 前 12 碼>": 原網址（不含 #） }, hl: { 商品編號: { 欄位 key: [{ page, rects: [[x0,y0,x1,y1]…] }] } } }`。`tools/web_pdf.mjs` 從 `data/compare-fields.json` 的 doc "web" 格子產生，只列內容是 PDF 的網址（94 份；台灣人壽、富邦網站擋 Vercel，不列）；`api/pdf.js` 的 `doc=web` 只送這裡的網址；`js/compare.js` 點 DM、官網格子時用 `docs` 找編號、`hl` 畫螢光筆。台灣人壽 P635、P640 的說明書另外放進 `data/site-pdf.json`（F121）。
+- 段落裡要寫到那一格的值才有；沒有這個 key 就是沒有原文可以點。商品改了值要重跑。
+
+### 3.11 比較表的值 `data/compare-fields.json`、`data/compare-quotes.json`（進 git；F76、F79）
+
+`node tools/extract_fields.mjs` 產生。投資型讀本機的條款與說明書 PDF（不進 git），本機沒有條款的用 `data/clauses/insinfo/` 那一份（`clauseFile()`）；非投資型（F79）讀 `data/clauses/insinfo/` 的條款 PDF（進 git）與本機 `prospectus.db` 的 `insinfo_*` 表，沒有資料庫時沿用上次的值。不手改；條款改版或規則改了要重跑。
+
+```
+{ "_meta": { generated_by, products, clause_docs, prospectus_docs, counts, trad_products, trad_counts, conflicts: { 編號: [{ key, clause, clause_page, prospectus, prospectus_page }] } },
+  "P400": { 欄位 key: { display, value?, unit?, detail?: [[標籤, 文字]], formula?, rates?: [10 年], plans?: [{ name, rates }], pay?: [[繳費次數, 費率]], cells?, cond?, doc: "clause"｜"prospectus"｜"cost"｜"registry"｜"web", page?, sec?, basis?, title?, url?, as_of? } } }
+```
+
+- 欄位 key 跟比較表的列一樣。沒有這個 key＝文件沒寫、讀不準，或兩份文件不一樣（在 `conflicts`），畫面顯示「條款未載明」。文件寫明不收、不提供的是 `display: "無"`；給付類在條款與說明書都沒有的是 `display: "未提供"`（`value: 0`）；`basis` 是這兩種的依據：`explicit` 文件明寫、`absent_in_full_clause` 完整文件裡沒有這一項。`surrender_schedule` 只存 `rates`／`plans`／`pay`，沒有 `display`，畫面的字由 `js/compare-core.js` `surrenderCell()` 寫。
+- 非投資型（F79）：`doc: "registry"` 是觀測站的法定揭露，`sec` 是分頁號（成本分析等附件在第 1 頁），沒有 `page`；`find` 是那一個分頁裡要標亮的字（已編碼的文字片段，第一個是欄名），`docSrc()` 接成 `insinfo-links.json` 的網址＋`#:~:text=…`；`doc: "cost"`（F89）是觀測站附件「保險商品成本分析」PDF `data/clauses/insinfo/{編號}-cost.pdf`，`page` 是第幾頁；`basis: "absent_in_full_clause"` 在非投資型是完整條款裡沒有這一項給付或選擇權，沒有 `page`，`compare-quotes.json` 也沒有這一格。
+- `doc: "web"`（F93）：商品 DM 或保險公司官網的值，`title` 是來源名稱、`url` 網址、`page` PDF 頁碼、`as_of` 日期；`compare-quotes.json` 沒有這一格，側邊面板放「打開商品 DM」或「打開官網頁面」。`_meta.web_values` 是格數。投資型 `declared_rate` 的 `basis: "absent_in_full_clause"` 是條款與說明書都沒有貨幣帳戶。
+- 來源檔 `data/web-facts.json`：`{ sources: { 編號: { title, url, as_of, read? } }, no_account: [商品編號], facts: { 商品編號: { 欄位 key: { display, value?, detail?, src, page?, override? } } }, examples: { 商品編號: { src, example: { who, term, pay, sa 保額, premium 保費, page, more? }, par?: { y10, y20, low10, low20 身故總額, rates: [最可能, 較低], page, note? }, cv1? 第 1 年解約金, ratio?: { who, term, y: { 年度: 比值% }, rate 計息利率, page } } } }`。`read: true`＝文件沒印日期，`as_of` 是讀取日。`override`：只有條款寫「依公司網站公告」時才換掉。
+- `coi.ages`（F135）：條款保險成本表逐歲的 `[年齡, 男, 女]`，已換成每月每萬元淨危險保額（`value`、`detail` 照舊是 45 歲男與 35／45／55 歲）；比較表選別的年齡、性別時從這裡查。
+- `av_ratio.cells`：`[{ label: "0%", values: [{ year, av 帳戶價值, cv 解約金, paid 累計已繳保費 }] }]`，只有說明書印的情境，年度 1、3、5、10；`cond` 是範例的年齡、性別、保費。
+- `plans`（A／B 型）、`pay`（依繳費次數）用在解約費率不是單一逐年表的商品。
+- `funds`（F88）：連結投資標的的種類，`display` 用「・」連接，只有「共同基金、ETF、全委帳戶、債券、結構型商品、其他（詳見批註條款）」這幾種；`detail` 的「另有」是暫放用的貨幣帳戶，「投資標的清單」是批註條款名稱。`coverage`：投資型只有 `real-data.js` 沒填時才有，是條款封面的給付項目；`code`：富邦、凱基等印在頁首或封面的商品代碼。
+- `data/compare-quotes.json`：`{ 編號: { 欄位 key: { doc, page, excerpt, hl, sub? } } }`，格式同 `quotes.json`；`sub` 是小格的位置：解約費率 `y1`–`y10`、帳戶價值比 `情境|年`（例如 `0%|5`）（F80）；「未提供」又沒有字可以指的沒有 `hl`，畫面不放連結，每個值都有一段（「未提供」除外）；觀測站的是 `{ doc: "registry", sec, excerpt }`。
+
+### 3.12 條款檢索 `data/rag/`（進 git；F81）
+
+`node tools/build_rag.mjs` 產生，`api/_rag/search.js` `index()` 讀。不手改；有新 PDF 或改了切段規則要重跑。`.br` 都是 brotli 壓縮。一段約 420 字；內容一樣的段落只存一次。
+
+- `docs.json.br`：JSON，`docs`（每份文件：檔案、標題、種類 `clause`／`prospectus`／`filing`、頁數、對應的商品編號 `ids`，對不到商品的是空的）與 `heads`（章節標題清單）。
+- `text.br`：每段一筆，用 `\u0000` 分開；一筆是「標題在 `heads` 的位置」＋`\u0001`＋內文。
+- `index.br`：開頭三個 uint32（詞數、段數、索引筆數），之後五塊，每塊前面是 uint32 長度：詞（換行分開）、每個詞出現在幾段、每段長度（uint16）、每份文件依序有哪些段落與頁碼、每個詞的段落清單。整數用 varint。
+- `ocr.json`：沒有文字層的 PDF 的文字，手動維護，是建置的輸入。
+
+### 3.13 規格定位的費用級距 `data/positioning-fees.json`（進 git；F90）
+
+`node tools/build_positioning.mjs` 產生，讀本機條款 PDF。比較表只存最高一級，試算要整張表，所以另外存。不手改。
+
+```
+{ "_meta": {…},
+  "P400": { load: { tiers: { USD｜TWD｜…｜"*": [[保費下限, %], …] }, installments: 分幾個月收, target?: true, doc, page },
+            acct: { tiers: { 幣別: [[保費下限, [第 1–10 年每月 %]], …] }, note?, doc, page },
+            maint: { amount: { 幣別: 每月金額 }, waive: { 幣別: 免收門檻 }, step?, from_year, to_year, note?, doc, page },
+            bonus: { items: [{ type: "avg_av"｜"month_av"｜"fixed", from｜at, to?, rate｜tiers }], note?, doc, page }, issues?: { 項目: 為什麼沒讀 },
+            example_zero?: { keys: ["load"｜"acct"｜"maint"], doc, page } } }
+```
+
+- `"*"` 是不分幣別。沒有某個 key＝條款沒寫或讀不準，試算時列為缺資料，不當 0。例外是 `example_zero`：說明書 0% 報酬的範例證明沒有收的項目（README R22），目前 10 張；`doc`、`page` 是範例的出處。使用者在草稿改了那一項，就不再用這個。
+- 草稿不存檔，沒有新的資料表或 localStorage 鍵（2026-12-15 起可以存草稿：localStorage `radar-position-drafts-v1`，F108；2026-12-16 起改成草案A、B…與匯出入檔，F125–F130）。
+
+### 3.14 規則條文原文 `data/position-rule-texts.json`（進 git；F101）
+
+```
+{ "_說明": "…", "R26": { "text": "條文原文", "source_url": "…", "checked_by": "姓名", "checked_at": "YYYY-MM-DD" } }
+```
+
+- 只放人工逐字對照官方頁面核對過的條文；Claude Code 不填、不設 `verified:true`。沒有的規則，畫面只放條文連結。
+- 商品開發 agent 的 `dev_explain`（`focus:"rule"`）讀；伺服器不存草稿，紀錄只寫遮罩後的內容到 log（`[dev-agent]`）。
+
+### 3.15 投資標的 `data/fund-links.json`（進 git；F110）
+
+`python3 scripts/extract_fund_links.py` 產生（讀本機 `prospectus.db` 與說明書 PDF，兩者都不進 git）。不手改；說明書改版或腳本改了要重跑。有說明書的五家：法巴 125 張（P480 的表格抽不到，不在檔案裡）、國泰 55、富邦 24、凱基 39、台灣人壽 19（F120）；6,222 檔不同的標的。
+
+```
+{ "_meta": { built_at, from, companies },
+  "P400": { as_of: "2026-02-28", rebates: [{ inst, share, sponsor, other, page }], funds: [[標的鍵, 頁碼(, 費用表頁碼)]] },
+  "_funds": { "F0123456789": { name, type: "fund"｜"etf"｜"managed"｜"money", code, manager, region, cur, risk, kind, fees: { mgmt, trust, custody, acct, buy, redeem, total },
+      ret: { y1, y2, y3, sd }, stop_profit: null, payout: { has, rate_text, tiers, freq }｜null, rebate_text, note, as_of, index?, exchange?, content? } } }
+```
+
+- 同一檔標的常出現在幾十張保單（同一份批註條款），每檔只存一次（`_funds`，鍵＝"F"＋內容的 sha1 前 10 碼）；保單裡只放鍵與那張說明書的頁碼。全部攤開會超過 25 MB，這樣 5.2 MB（gzip 0.76 MB）。
+- 值都照抄說明書：費用是原文字串（「1.70%」「不多於0.7%」「無」），報酬與標準差是數字（五家印的都是累積報酬）；沒印的是 null，畫面顯示「條款未載明」（貨幣帳戶沒印的寫「不適用」）。`stop_profit` 五家的說明書都沒寫，全部 null。`content`：貨幣帳戶的投資內容；`note`：國泰的停泊標的、台灣人壽 112-06-30 前才能選的帳戶等說明。
+- `rebates` 是「通路報酬揭露」那一頁的每一家投資機構（照抄）；`rebate_text` 是標的名稱或管理機構只對到一家時，那一家的通路服務費分成，對不到或對到好幾家就是 null。
+- `payout`（全委帳戶）：`has` 是介紹表的「撥回 有／無」，`tiers` 是每一級的原文（最後一級最高），`freq` 是「月」「雙週」等。
+- 讀的程式：`js/compare-core.js` `fundLinks()`（網頁經 `js/api.js`、agent 經 `api/_agent/data.js`）。
+
+## 規格定位草稿檔（F129，2026-12-16）
+
+「管理草稿」視窗匯出的檔案，檔名 `規格定位草稿_YYYYMMDD-HHmm.json`，只在使用者電腦之間搬，網站不存：
+
+```json
+{ "format": "radar-position-drafts", "version": 1, "exported_at": "ISO 時間", "drafts": [ { "id", "name", "letter", "at", "type", "base_id", "patch", "scenario" } ] }
+```
+
+`drafts[]` 每一筆跟 localStorage `radar-position-drafts-v1` 的 `drafts[]` 一樣。匯入（`PositionDrafts.importFile()`）時給新 `id`、字母照這台的計數器重排（預設名稱跟著換）、改過名而且同一個原版已有同名的加「(2)」；`format` 不對或 `drafts` 不是陣列就整份不收（「檔案格式不符」）。

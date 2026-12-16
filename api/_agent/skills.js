@@ -36,7 +36,7 @@ export function check(text, { registry = REGISTRY, outputs = OUTPUTS } = {}) {
   if (tools.includes("use_skill")) errors.push("tools 不能列 use_skill");
   if (p.meta.output && !outputs[p.meta.output]) errors.push(`輸出格式不存在：${p.meta.output}`);
   if (errors.length) return { ok: false, errors };
-  return { ok: true, skill: { name: p.meta.name, description: p.meta.description, tools, output: p.meta.output, version: p.meta.version, body: p.body } };
+  return { ok: true, skill: { name: p.meta.name, description: p.meta.description, tools, output: p.meta.output, version: p.meta.version, body: p.body, catalog: p.meta.catalog !== "no" } };
 }
 
 function readAll(dir) {
@@ -55,5 +55,5 @@ export function loadAll(dir = SKILLS_DIR, opts) {
   return { skills, errors };
 }
 
-/** 初始 context 用：只有名稱與描述。 */
-export const catalog = (skills) => [...skills.values()].map((s) => `- ${s.name}：${s.description}`).join("\n");
+/** 初始 context 用：只有名稱與描述。frontmatter 寫 catalog: no 的不列（例如 product_dev 只在商品開發分頁用，要前端指定）。 */
+export const catalog = (skills) => [...skills.values()].filter((s) => s.catalog !== false).map((s) => `- ${s.name}：${s.description}`).join("\n");

@@ -30,7 +30,8 @@
   const loadDb = () => (R.collab && R.collab._load ? R.collab._load() : Object.assign(blankDb(), read(COLLAB, {})));
   const storeDb = (db) => (R.collab && R.collab._store ? R.collab._store(db) : write(COLLAB, db));
   const involved = (conv) => conv === "all" || (/^dm:/.test(conv || "") && conv.slice(3).split("|").includes(uid));
-  const stamp = (d) => Date.parse(d && (d.at || d.ts) ? String(d.at || d.ts).replace(" ", "T") : "") || Date.now();   // 第一次上傳的舊資料用它自己的時間，之後的修改用現在
+  // 第一次上傳用項目自己的時間（比較表分類的 u 是 ms），之後的修改用現在；這樣舊瀏覽器裡的分類不會蓋掉別人後來的刪除
+  const stamp = (d) => (d && typeof d.u === "number" && Number.isFinite(d.u) ? d.u : Date.parse(d && (d.at || d.ts) ? String(d.at || d.ts).replace(" ", "T") : "") || Date.now());   // 第一次上傳的舊資料用它自己的時間，之後的修改用現在
   // 只留在本機的欄位：底線開頭（例如 _pending）；「檔案」頁紀錄的 b64（檔案內容不上伺服器）
   const clean = (c, d) => {
     if (!d || typeof d !== "object" || Array.isArray(d)) return d;

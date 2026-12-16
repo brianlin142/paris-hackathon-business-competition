@@ -1,11 +1,20 @@
 {
   "functions": {
     "api/ai.js": {
-      "maxDuration": 300
+      "maxDuration": 300,
+      "includeFiles": "{real-data.js,data/prospectus/first-approved.js,js/data-fixes.js,data/rag/*.br}"
     },
     "api/agent.js": {
       "maxDuration": 300,
-      "includeFiles": "{real-data.js,agent/**}"
+      "includeFiles": "{real-data.js,agent/**,js/decimal-rules.js,js/compare-core.js,js/data-fixes.js,js/position-*.js,data/position*.json,data/compare-fields.json,data/fund-links.json,data/clauses/*.json,data/clauses/text.json.br,data/prospectus/*.js*,data/rag/*.br}"
+    },
+    "api/rag.js": {
+      "maxDuration": 30,
+      "includeFiles": "{real-data.js,data/prospectus/first-approved.js,js/data-fixes.js,data/rag/*.br}"
+    },
+    "api/pdf.js": {
+      "regions": ["hkg1"],
+      "includeFiles": "{data/clauses/clauses.json,data/prospectus/prospectus.json,data/pdf-hosted.json,data/web-pdf.json}"
     }
   },
   "rewrites": [

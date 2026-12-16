@@ -1,7 +1,8 @@
 /* api/_ai/providers.js — 模型出口（F42）：所有模型呼叫都經過這裡。
- * 依 AI_PROVIDERS 的順序（沒設時 gemini,groq,ollama,anthropic）挑「有金鑰的」供應商；
+ * 依 AI_PROVIDERS 的順序（沒設時 gemini,nvidia,groq,ollama,anthropic）挑「有金鑰的」供應商；
  * 前一家失敗（429、5xx、金鑰錯、連不上、逾時…）而且還沒送出任何文字時，自動換下一家。
- * 支援工具呼叫（給 api/agent.js）：Gemini、Groq 用 OpenAI 相容介面，Ollama 用原生 /api/chat；Claude 目前不支援工具。
+ * 支援工具呼叫（給 api/agent.js）：Gemini、NVIDIA、Groq 用 OpenAI 相容介面，Ollama 用原生 /api/chat；Claude 用 Messages API 的 tool_use（F95），
+ * 但 Claude 不加入其他 agent 的自動輪替（tools:false），只有指定 route（商品開發 agent 的白名單）時才拿來跑工具。
  * 訊息格式統一用 OpenAI 的寫法：{role:"system"|"user"|"assistant"|"tool", content, tool_calls?, tool_call_id?, name?}
  * 回傳 { text, toolCalls:[{id,name,args}], stop, provider, model, usage:{in,out}, ms, attempts }；失敗 throw { code, attempts }。 */
 import Anthropic from "@anthropic-ai/sdk";
@@ -15,31 +16,41 @@ const EFFORT = { quick: "low", default: "medium" };
 // 預設模型：2026-11-27 用 tools/probe_ai.mjs 實測工具呼叫與串流可用（見 docs/plan-知識庫與Agent.md）
 export const PROVIDERS = {
   gemini: {
-    label: "Google Gemini", kind: "openai", keyEnv: "GEMINI_API_KEY", tools: true, vision: true,
+    label: "Google Gemini", kind: "openai", keyEnv: "GEMINI_API_KEY", tools: true, vision: true, signed: true, // signed：工具呼叫帶 thought_signature
     base: "https://generativelanguage.googleapis.com/v1beta/openai",
     model: () => env("GEMINI_MODEL") || "gemini-3.5-flash",          // 實測：串流、工具呼叫、第二輪都可用
     quick: () => env("GEMINI_MODEL_QUICK") || "gemini-3.1-flash-lite", // gemini-flash-latest、3.8-flash 當天 503 忙碌；2.5-flash 已 404
   },
   groq: {
-    label: "Groq", kind: "openai", keyEnv: "GROQ_API_KEY", tools: true, vision: false,
+    label: "Groq", kind: "openai", keyEnv: "GROQ_API_KEY", tools: true, vision: false, small: true, // small：每分鐘 token 少，長內容會被拒
     base: "https://api.groq.com/openai/v1",
     model: () => env("GROQ_MODEL") || "openai/gpt-oss-120b",
     quick: () => env("GROQ_MODEL") || "openai/gpt-oss-20b",
   },
+  nvidia: {
+    label: "NVIDIA", kind: "openai", keyEnv: "NVIDIA_API_KEY", tools: true, vision: false,
+    extra: { max_tokens: MAX_TOKENS, reasoning_effort: "low" }, // 不給 max_tokens 有的模型會被切短；不調低思考每次要 10–60 秒（2026-12-12 實測）
+    base: "https://integrate.api.nvidia.com/v1",
+    // 2026-12-12 用工作台的真題比過：inkling-2-mini 一題 21–52 秒、引用幾乎都對；nemotron 120B、glm-5.3-flash、minimax 常想超過 60 秒；nemotron bolt 會編原文
+    model: () => env("NVIDIA_MODEL") || "thinkingmachines/inkling-2-mini",
+    quick: () => env("NVIDIA_MODEL_QUICK") || env("NVIDIA_MODEL") || "thinkingmachines/inkling-2-mini",
+  },
   ollama: {
     label: "Ollama Cloud", kind: "ollama", keyEnv: "OLLAMA_API_KEY", tools: true, vision: true,
     url: "https://ollama.com/api/chat",
-    model: () => env("OLLAMA_MODEL") || "deepseek-v4-pro:0813",   // 報告、分析（2026-10-15 實測繁中品質與速度）
+    model: () => env("OLLAMA_MODEL") || "deepseek-v4.1-flash:1017",   // 2026-12-14 用考卷比過 inkling-2-small（tools/eval_agent.mjs）
     quick: () => env("OLLAMA_MODEL_QUICK") || "glm-5.3-flash",    // 翻譯、摘要、分類
     visionModel: () => env("OLLAMA_MODEL_VISION") || "kimi-k3",   // 上傳 DM 圖片的規格抽取
+    think: () => (!env("OLLAMA_THINK") || env("OLLAMA_THINK") === "off" ? false : env("OLLAMA_THINK")), // 思考程度，預設關掉：找相似商品一題 68 秒 → 29 秒，答對率差不多（2026-12-14）；關不掉的模型 Ollama 會用最低的
   },
-  anthropic: { label: "Claude", kind: "anthropic", keyEnv: "ANTHROPIC_API_KEY", tools: false, vision: true, model: () => CLAUDE, quick: () => CLAUDE },
+  anthropic: { label: "Claude", kind: "anthropic", keyEnv: "ANTHROPIC_API_KEY", tools: false, vision: true, model: () => CLAUDE, quick: () => CLAUDE },   // tools:false＝不進自動輪替；指定 route 時照樣可以用工具（F95）
 };
-const DEFAULT_ORDER = ["gemini", "groq", "ollama", "anthropic"];
+const DEFAULT_ORDER = ["gemini", "nvidia", "groq", "ollama", "anthropic"];
 
 // Ollama 的可選模型（AI 連線狀態視窗）；可用 OLLAMA_MODELS="id|名稱|說明,…" 覆寫
 const OLLAMA_CHOICES = [
-  ["deepseek-v4-pro:0813", "DeepSeek V4 Pro", "推薦：分析品質好、速度快"],
+  ["deepseek-v4.1-flash:1017", "DeepSeek V4.1 Flash 1017", "推薦：小助手與找相似商品用這個"],
+  ["deepseek-v4-pro:0813", "DeepSeek V4 Pro", "分析品質好"],
   ["kimi-k3", "Kimi K3", "回答最詳細、可讀圖片，速度較慢"],
   ["glm-5.3", "GLM 5.3", "品質與速度平衡"],
   ["glm-5.3-flash", "GLM 5.3 Flash", "最快，適合翻譯、摘要"],
@@ -99,8 +110,9 @@ function withTimeout(signal, ms) {
   const ac = new AbortController();
   const onAbort = () => ac.abort();
   if (signal) { if (signal.aborted) ac.abort(); else signal.addEventListener("abort", onAbort, { once: true }); }
-  const t = setTimeout(() => { ac.timedOut = true; ac.abort(); }, ms);
-  return { signal: ac.signal, ac, clear: () => clearTimeout(t), done: () => { clearTimeout(t); if (signal) signal.removeEventListener("abort", onAbort); } };
+  const stop = () => { ac.timedOut = true; ac.abort(); };
+  let t = setTimeout(stop, ms);
+  return { signal: ac.signal, ac, extend: (more) => { clearTimeout(t); if (more > 0) t = setTimeout(stop, more); }, done: () => { clearTimeout(t); if (signal) signal.removeEventListener("abort", onAbort); } };
 }
 async function* lines(body) {
   const dec = new TextDecoder(); let buf = "";
@@ -117,12 +129,13 @@ const parseArgs = (a) => { if (a && typeof a === "object") return a; try { retur
 const toOpenAITools = (tools) => tools.map((t) => ({ type: "function", function: { name: t.name, description: t.description || "", parameters: t.schema || t.parameters || { type: "object", properties: {} } } }));
 
 async function callOpenAI(p, model, { messages, images, tools, onText, onOpen, signal }) {
-  const msgs = messages.map((m) => ({ ...m }));
+  // thought_signature 只有 Gemini 認得，換到別家時拿掉，免得被當成不認得的欄位擋下
+  const msgs = messages.map(({ anthropic, ...m }) => (m.tool_calls && !p.signed ? { ...m, tool_calls: m.tool_calls.map(({ extra_content, ...c }) => c) } : m));   // anthropic：Claude 原樣的回應內容，只有 Claude 認得
   if (images && images.length) {
     const last = msgs[msgs.length - 1];
     last.content = [{ type: "text", text: String(last.content) }, ...images.map((im) => ({ type: "image_url", image_url: { url: "data:" + im.media_type + ";base64," + im.data } }))];
   }
-  const body = { model, messages: msgs, stream: true, stream_options: { include_usage: true } };
+  const body = { model, messages: msgs, stream: true, stream_options: { include_usage: true }, ...(p.extra || {}) };
   if (tools && tools.length) body.tools = toOpenAITools(tools);
   const res = await fetch(p.base + "/chat/completions", { method: "POST", signal, headers: { "content-type": "application/json", authorization: "Bearer " + env(p.keyEnv) }, body: JSON.stringify(body) });
   if (!res.ok) { const t = await res.text().catch(() => ""); throw fail(codeFor(res.status, t), res.status, redact(t), res.status === 429 ? retryAfterOf(res, t) : 0); }
@@ -169,7 +182,7 @@ function toOllamaMessages(messages) {
 async function callOllama(p, model, { messages, images, tools, onText, onOpen, signal }) {
   const msgs = toOllamaMessages(messages);
   if (images && images.length) msgs[msgs.length - 1].images = images.map((im) => im.data);
-  const body = { model, messages: msgs, stream: true, options: { num_predict: MAX_TOKENS } };
+  const body = { model, messages: msgs, stream: true, think: p.think(), options: { num_predict: MAX_TOKENS } };
   if (tools && tools.length) body.tools = toOpenAITools(tools);
   const res = await fetch(p.url, { method: "POST", signal, headers: { "content-type": "application/json", authorization: "Bearer " + env(p.keyEnv) }, body: JSON.stringify(body) });
   if (!res.ok) { const t = await res.text().catch(() => ""); throw fail(codeFor(res.status, t), res.status, redact(t), res.status === 429 ? retryAfterOf(res, t) : 0); }
@@ -187,25 +200,44 @@ async function callOllama(p, model, { messages, images, tools, onText, onOpen, s
 }
 
 let _claude = null;
-async function callAnthropic(p, model, { messages, images, tier, onText, onOpen, signal }) {
+/** OpenAI 寫法的訊息 → Claude 的 { system, messages }：tool 訊息變成 user 的 tool_result；Claude 自己上一輪的回應（含 thinking）原樣帶回（m.anthropic），
+ *  別家產生的工具呼叫轉成 tool_use。同一個角色連續的訊息合成一則。 */
+export function toAnthropic(messages) {
+  const system = messages.filter((m) => m.role === "system").map((m) => m.content).join("\n\n"), out = [];
+  const push = (role, blocks) => { if (!blocks.length) return; const last = out[out.length - 1]; if (last && last.role === role) last.content.push(...blocks); else out.push({ role, content: blocks.slice() }); };
+  const text = (t) => (t ? [{ type: "text", text: String(t) }] : []);
+  for (const m of messages) {
+    if (m.role === "system") continue;
+    if (m.role === "tool") { push("user", [{ type: "tool_result", tool_use_id: m.tool_call_id, content: String(m.content || "（空白）") }]); continue; }
+    if (m.role === "assistant") {
+      if (Array.isArray(m.anthropic)) { push("assistant", m.anthropic); continue; }
+      push("assistant", text(m.content).concat((m.tool_calls || []).map((c) => ({ type: "tool_use", id: c.id, name: c.function.name, input: parseArgs(c.function.arguments) })))); continue;
+    }
+    push("user", Array.isArray(m.content) ? m.content : text(m.content || "（空白）"));
+  }
+  return { system, messages: out };
+}
+async function callAnthropic(p, model, { messages, images, tools, tier, onText, onOpen, signal }) {
   const client = (_claude = _claude || new Anthropic());
-  const system = messages.filter((m) => m.role === "system").map((m) => m.content).join("\n\n");
-  const msgs = messages.filter((m) => m.role === "user" || m.role === "assistant").map((m) => ({ role: m.role, content: m.content }));
+  const { system, messages: msgs } = toAnthropic(messages);
   if (images && images.length) {
     const last = msgs[msgs.length - 1];
-    last.content = [...images.map((im) => ({ type: "image", source: { type: "base64", media_type: im.media_type, data: im.data } })), { type: "text", text: last.content }];
+    last.content = [...images.map((im) => ({ type: "image", source: { type: "base64", media_type: im.media_type, data: im.data } })), ...last.content];
   }
   const stream = client.beta.messages.stream({
     model, max_tokens: MAX_TOKENS, output_config: { effort: EFFORT[tier] || EFFORT.default },
     betas: ["server-side-fallback-2026-07-01"], fallbacks: "default", // Claude 的安全分類器誤擋時，伺服器端自動改由備援模型接手
     ...(system ? { system } : {}), messages: msgs,
+    ...(tools && tools.length ? { tools: tools.map((t) => ({ name: t.name, description: t.description || "", input_schema: t.schema || t.parameters || { type: "object", properties: {} } })) } : {}),
   }, { signal });
   let text = "";
   try {
     for await (const ev of stream) if ((onOpen && onOpen(), onOpen = null), ev.type === "content_block_delta" && ev.delta.type === "text_delta") { text += ev.delta.text; onText && onText(ev.delta.text); }
     const msg = await stream.finalMessage();
     if (msg.stop_reason === "refusal") throw fail("refused", 0, "");
-    return { text, toolCalls: [], stop: msg.stop_reason, usage: { in: msg.usage.input_tokens || 0, out: msg.usage.output_tokens || 0 } };
+    if (msg.stop_reason === "max_tokens" && msg.content.some((b) => b.type === "tool_use")) throw fail("upstream_error", 0, "工具參數被 max_tokens 截斷");   // 截斷的參數不能拿去執行
+    const toolCalls = msg.content.filter((b) => b.type === "tool_use").map((b) => ({ id: b.id, name: b.name, args: b.input || {} }));
+    return { text, toolCalls, raw: msg.content, stop: msg.stop_reason, usage: { in: msg.usage.input_tokens || 0, out: msg.usage.output_tokens || 0 } };
   } catch (e) {
     if (e.code) throw e;
     if (e instanceof Anthropic.APIUserAbortError) throw fail("cancelled", 0, "");
@@ -221,15 +253,18 @@ const CALL = { openai: callOpenAI, ollama: callOllama, anthropic: callAnthropic 
 /** 把模型這一輪的結果轉成下一輪要放回去的 assistant 訊息（含 Gemini 的 extra_content）。 */
 export const assistantMessage = (r) => ({
   role: "assistant", content: r.text || "",
+  ...(r.raw ? { anthropic: r.raw } : {}),   // Claude：下一輪原樣帶回（thinking 區塊不能改）
   ...(r.toolCalls && r.toolCalls.length ? { tool_calls: r.toolCalls.map((c) => ({ id: c.id, type: "function", function: { name: c.name, arguments: JSON.stringify(c.args) }, ...(c.extra ? { extra_content: c.extra } : {}) })) } : {}),
 });
 /** 工具結果訊息。 */
 export const toolMessage = (call, content) => ({ role: "tool", tool_call_id: call.id, name: call.name, content: typeof content === "string" ? content : JSON.stringify(content) });
 
-const foreignToolCalls = (messages) => (messages || []).some((m) => m.role === "assistant" && (m.tool_calls || []).some((c) => !(c.extra_content && c.extra_content.google)));
+// Gemini 一次呼叫多個工具時只有第一個帶 thought_signature（2026-12-12 實測），所以一則訊息裡有一個帶就算 Gemini 的
+const foreignToolCalls = (messages) => (messages || []).some((m) => m.role === "assistant" && (m.tool_calls || []).length && !m.tool_calls.some((c) => c.extra_content && c.extra_content.google));
 
-/** 這次要試的 [供應商, 模型] 清單。picked 是使用者在介面選的模型 id（choices() 裡的）。 */
-export function plan({ tier, images, picked, tools, only, prefer, messages } = {}) {
+/** 這次要試的 [供應商, 模型] 清單。picked 是使用者在介面選的模型 id（choices() 裡的）。
+ *  backup（工作台，F72）：各家主要模型 → 各家短任務模型當備援（Gemini 免費方案每個模型各算次數）→ 裝不下長內容的（small）；avoid：不要再試的「供應商:模型」（全部都在裡面就照常試）。 */
+export function plan({ tier, images, picked, tools, only, prefer, messages, backup, avoid } = {}) {
   const hasImg = Boolean(images && images.length), wantTools = Boolean(tools && tools.length);
   let ids = order().filter((id) => (!hasImg || PROVIDERS[id].vision) && (!wantTools || PROVIDERS[id].tools));
   if (only) ids = ids.filter((id) => [].concat(only).includes(id));
@@ -248,12 +283,19 @@ export function plan({ tier, images, picked, tools, only, prefer, messages } = {
   };
   if (pick && ids.includes(pick.provider)) ids = [pick.provider].concat(ids.filter((id) => id !== pick.provider));
   if (prefer && ids.includes(prefer)) ids = [prefer].concat(ids.filter((id) => id !== prefer)); // agent：同一次執行優先沿用上一輪成功的供應商
-  return ids.map((id) => ({ provider: id, model: modelFor(id) }));
+  let all = ids.map((id) => ({ provider: id, model: modelFor(id) }));
+  if (backup && !hasImg) {
+    const big = ids.filter((id) => !PROVIDERS[id].small), quick = (list) => list.map((id) => ({ provider: id, model: PROVIDERS[id].quick() })), small = ids.filter((id) => PROVIDERS[id].small);
+    all = [...all.filter((x) => big.includes(x.provider)), ...quick(big), ...all.filter((x) => small.includes(x.provider)), ...quick(small)].filter((x, i, a) => a.findIndex((y) => y.provider === x.provider && y.model === x.model) === i);
+  }
+  const left = avoid && avoid.size ? all.filter((x) => !avoid.has(`${x.provider}:${x.model}`)) : all;
+  return left.length ? left : all;
 }
 
+// 開始回應後整段最多等多久（totalMs，0 是不限）：agent 的工作台用，卡住就換下一個模型，不會等到 Vercel 300 秒
 /** 呼叫模型；前一家失敗而且還沒送出文字時換下一家。onText(片段) 收到串流文字。 */
-export async function complete({ messages, tier, images, picked, tools, onText, signal, only, route, prefer, firstByteMs = FIRST_BYTE_MS, retried = false } = {}) {
-  const steps = route || plan({ tier, images, picked, tools, only, prefer, messages }); // route：直接指定 [{provider, model}]（tools/probe_ai.mjs 用）
+export async function complete({ messages, tier, images, picked, tools, onText, signal, only, route, prefer, firstByteMs = FIRST_BYTE_MS, totalMs = 0, retried = false, backup, avoid } = {}) {
+  const steps = route || plan({ tier, images, picked, tools, only, prefer, messages, backup, avoid }); // route：直接指定 [{provider, model}]（tools/probe_ai.mjs 用）
   if (!steps.length) throw Object.assign(fail("no_key", 503, ""), { attempts: [] });
   const attempts = [], t0 = Date.now();
   let first = null;
@@ -261,7 +303,7 @@ export async function complete({ messages, tier, images, picked, tools, onText, 
     const p = PROVIDERS[provider], t = withTimeout(signal, firstByteMs), t1 = Date.now();
     let sent = false;
     try {
-      const r = await CALL[p.kind](p, model, { messages, images, tools, tier, signal: t.signal, onOpen: t.clear, onText: (s) => { sent = true; onText && onText(s); } });
+      const r = await CALL[p.kind](p, model, { messages, images, tools, tier, signal: t.signal, onOpen: () => t.extend(totalMs ? totalMs - (Date.now() - t1) : 0), onText: (s) => { sent = true; onText && onText(s); } });
       t.done();
       attempts.push({ provider, model, ok: true, ms: Date.now() - t1 });
       const out = { ...r, provider, model, ms: Date.now() - t0, attempts };

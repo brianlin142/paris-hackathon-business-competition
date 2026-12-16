@@ -115,6 +115,14 @@
   const pctOf = (x) => num(x) + "%";
   const money = (o) => Object.entries(o || {}).map(([k, v]) => (k === "*" ? "" : k + " ") + num(v, 2)).join("／");
   const years = (a, unit = "%") => { const l = (a || []).slice(0, 10).map((v) => +v || 0); let n = l.length; while (n > 0 && !l[n - 1]) n--; return n ? l.slice(0, n).map((v) => num(v) + unit).join("、") : "無"; };
+  /** 逐年費率 → 一句話，跟比較表原版欄同一種寫法（js/compare-core.js 的 yearText、data/compare-fields.json 的帳戶管理費）：
+   *  解約費率「第 1 年 8%，收 6 年」；帳戶管理費「0.2%→0.1%／月，收 2 年」（每年一樣只寫一個）；十年都收寫「10 年內都收」「每年都收」。展開那一列照舊逐年列 */
+  function sentence(a, monthly) {
+    const l = (a || []).slice(0, 10).map((v) => +v || 0); let n = l.length; while (n > 0 && !l[n - 1]) n--; if (!n) return "無";
+    const tail = n < 10 ? `收 ${n} 年` : monthly ? "每年都收" : "10 年內都收";
+    if (!monthly) return `第 1 年 ${num(l[0])}%，${tail}`;
+    return `${num(l[0])}%${l[n - 1] !== l[0] ? `→${num(l[n - 1])}%` : ""}／月，${tail}`;
+  }
   const val = (c) => (c && c.state === "value" ? c.value : null);
   /** 草案一格（規格定位的三態格子）→ 比較表的文字；沒填回 null */
   function textOf(key, d, PC) {
@@ -123,8 +131,8 @@
     const v = c.value;
     switch (key) {
       case "front_fee": { const t = d.fees.load && d.fees.load.tiers, rs = t ? Object.values(t).flatMap((l) => l.map((x) => +x[1])) : [v]; const a = Math.min(...rs), b = Math.max(...rs); return a === b ? pctOf(a) : `${num(a)}%–${num(b)}%`; }
-      case "account_fee": return `每月 ${years(v)}`;
-      case "surrender_schedule": return years(v);
+      case "account_fee": return sentence(v, true);   // 2026-12-16 使用者要求：跟原版欄一樣寫一句話，不列「8%、7%、6%」
+      case "surrender_schedule": return sentence(v);
       case "maint_fee": case "min_amount": case "withdrawal": case "topup": return typeof v === "object" ? `${key === "maint_fee" ? "每月 " : ""}${money(v)}` : String(v);
       case "min_guarantee": case "bonus": return typeof v === "string" && v !== "有" ? v : "有";
       case "death_type": case "currency": return [].concat(v).join("／");

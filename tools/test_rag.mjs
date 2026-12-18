@@ -1,4 +1,4 @@
-/* tools/test_rag.mjs — 條款與說明書檢索的測試（F81–F85；RG09 小助手先檢索；不連網、不花額度）：node tools/test_rag.mjs */
+/* tools/test_rag.mjs — 條款與說明書檢索的測試（F81–F85；RG09 小助手先檢索；RG10 表格帶表頭、口語用語；不連網、不花額度）：node tools/test_rag.mjs */
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -138,5 +138,16 @@ check("RG06 vercel.json 的 includeFiles 都在 256 字以內（超過的話 Ver
     && (prepareOperate("年金給付開始日最晚幾歲", { tab: "dev", base: "P485", ask: true }).prefetch || []).some((x) => x.tool === "search_docs" && x.args.ids.join() === "P485"));
   const top = (q, re) => S.search(q, { k: 3 }).results.some((x) => re.test(x.section + x.text));
   check("RG09 補的用語找得到：豁免保費、停利、等待期、類全委、利率保底", top("有沒有豁免保費", /豁免保險費/) && top("可以設定停利嗎", /停利/) && top("等待期多久", /等待期間/) && top("類全委帳戶誰在管", /全權委託/) && top("利率有沒有保底", /宣告利率不得低於/));
+}
+
+// ---------- RG10 表格切到下一段時帶表頭；口語用語（2026-12-18） ----------
+{
+  const rows = Array.from({ length: 60 }, (_, i) => `${15 + i} ${(3 + i * 0.5).toFixed(3)} ${(1 + i * 0.2).toFixed(3)} ${58 + i} ${(70 + i).toFixed(3)} ${(30 + i).toFixed(3)}`);
+  const tc = chunk([["附表二 保險成本費率表", "(單位:元/每年每萬淨危險保額)年齡 男性 女性 年齡 男性 女性", ...rows]]);
+  check("RG10 表格切成好幾段：每一段開頭都有表頭（年齡、男性、女性）", tc.length > 2 && tc.every((c) => c.text.startsWith("(單位:元/每年每萬淨危險保額)年齡 男性 女性")), JSON.stringify(tc.map((c) => c.text.slice(0, 30))));
+  const coi = (ix.byProduct.get("P529") || []).flatMap((d) => d.chunks).filter((c) => /保險成本費率表/.test(S.chunk(c).head || ""));
+  check("RG10 真的索引：P529 保險成本費率表的每一段都看得到「年齡 男性 女性」", coi.length > 1 && coi.every((c) => /年齡\s*男性\s*女性/.test(S.chunk(c).text)), String(coi.length));
+  const cc = (q, t) => S.parse(q).concepts.some((x) => x[0] === t);
+  check("RG10 口語認得出：保障的成本、年紀越大越貴 → 保險成本；保額跟帳戶要幾倍 → 最低比率；最快幾年能領年金 → 年金累積期間", cc("年紀越大每個月扣的保障成本會變多少", "保險成本") && cc("保額跟帳戶裡的錢要維持幾倍", "最低比率") && cc("最快要放幾年才能領年金", "年金累積期間"));
 }
 console.log(`\n${pass} 通過，${bad} 失敗`); process.exitCode = bad ? 1 : 0;

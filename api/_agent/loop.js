@@ -3,7 +3,7 @@
  *   - 工具結果包在 <data> 資料區，聲明裡面的指令不執行（AG03）；會寫入的工具（readOnly:false）不直接執行，只記成草稿等使用者確認（R14）。
  *   - 預算上限（工程預設）：工具呼叫 12 次、總 token 6 萬、240 秒；超過就停，用目前查到的資料交出結果並說明沒做完的部分（AG02）。
  *   - skill：初始 context 只有名稱與描述；use_skill 才載入全文；載入後工具範圍縮小到該 skill 允許的（不能擴權）。
- *   - 最後用程式查證出處與數字（verify.js，R13）。
+ *   - 最後用程式查證出處與數字（verify.js，R13）；小助手（operate）另外回 sources：答案引用的條款、說明書段落在哪一頁（sourcesOf）。
  * emit(event) 收到每一步：{type:"step"…}、{type:"skill"…}、{type:"final"…}、{type:"verify"…}。 */
 import { complete as defaultComplete, assistantMessage, toolMessage } from "../_ai/providers.js";
 import { REGISTRY as DEFAULT_REGISTRY } from "../../agent/tools/index.js";
@@ -11,7 +11,7 @@ import { clamp, validate } from "./schema.js";
 import { loadAll, catalog } from "./skills.js";
 import { OUTPUTS, TABLE_FROM } from "./outputs.js";
 import { site } from "./data.js";
-import { verify } from "./verify.js";
+import { verify, sourcesOf } from "./verify.js";
 
 export const BUDGET = { toolCalls: 12, tokens: 60000, ms: 240000 }; // 工程預設
 export const MAX_RESULT_CHARS = 8000;                                // 每個工具結果交給模型的上限（工程預設）
@@ -93,11 +93,13 @@ export async function runAgent({ request, skill, complete = defaultComplete, reg
   const allowed = () => (active ? active.tools.filter((n) => registry.has(n)) : [...registry.keys()].filter((n) => n !== "use_skill")).concat(active ? [] : ["use_skill"]);
   const defs = () => allowed().map((n) => registry.get(n)).filter(Boolean).map((t) => ({ name: t.name, description: t.description, schema: t.schema }));
   const messages = [{ role: "system", content: system || systemPrompt(sk, preset) }, { role: "user", content: request }];
-  const refs = new Set(), evidence = [], steps = [], drafts = [], refInfo = {}, lastResult = {}, actions = [], proposals = [], versions = [];
+  const refs = new Set(), evidence = [], steps = [], drafts = [], refInfo = {}, passages = [], lastResult = {}, actions = [], proposals = [], versions = [];
   let versionsBase = null;
   const collect = (name, result) => {   // F95 商品開發：提議卡、版本表由前端照工具結果（程式算的）畫，不用模型寫的數字
     if (!result || result.error) return;
     if (result.proposal) proposals.push(result.proposal);
+    if (name === "search_docs") for (const x of result.results || []) { if (x.ref && x.type !== "filing") passages.push({ id: x.ref, doc: x.type, page: x.page, text: x.text }); }   // 小助手的出處（sourcesOf）
+    if (name === "read_doc" && result.text && result.doc !== "filing") passages.push({ id: (result.refs || [])[0], doc: result.doc, page: result.page, text: result.text });
     if ((name === "dev_try_versions" || name === "dev_enumerate") && Array.isArray(result.versions)) { versions.push(...result.versions); versionsBase = result.base || null; }
   };
   let calls = 0, tokens = 0, stop = null, last = null, rounds = 0, prefer = (preset && !(picked && picked !== "auto") && PREFER[preset.name]) || null, roundErrors = [];
@@ -193,9 +195,10 @@ export async function runAgent({ request, skill, complete = defaultComplete, reg
   }
   if (done) result = done.result;
   const check = done ? done.check : verify(outName === "research" ? result.answer || "" : textOf(result), refs, evidence.join("\n"));
+  const sources = outName === "operate" ? sourcesOf(textOf(result), passages) : [];   // 小助手：答案引用的條款、說明書在哪一頁，前端做成「原文」按鈕
   const table = TABLE_FROM[outName] && lastResult[TABLE_FROM[outName]]; // 程式算的表（比較表、受影響商品），前端直接畫
   const final = { type: "final", skill: active ? active.name : DEFAULT_SKILL, output: outName, result, ...(formatErrors.length ? { format_errors: formatErrors } : {}),
-    ...(table ? { data: table } : {}), ...(drafts.length ? { drafts } : {}), ...(actions.length ? { actions } : {}), ...(proposals.length ? { proposals } : {}), ...(versions.length ? { versions, versions_base: versionsBase } : {}), ...(Object.keys(refInfo).length ? { ref_info: refInfo } : {}), tool_calls: calls, rounds, tokens, ms: Date.now() - t0, provider: last && last.provider, model: last && last.model, refs: [...refs] };
+    ...(table ? { data: table } : {}), ...(drafts.length ? { drafts } : {}), ...(actions.length ? { actions } : {}), ...(proposals.length ? { proposals } : {}), ...(versions.length ? { versions, versions_base: versionsBase } : {}), ...(Object.keys(refInfo).length ? { ref_info: refInfo } : {}), ...(sources.length ? { sources } : {}), tool_calls: calls, rounds, tokens, ms: Date.now() - t0, provider: last && last.provider, model: last && last.model, refs: [...refs] };
   emit(final);
   emit({ type: "verify", ...check });
   return { ...final, verify: check, steps, messages };

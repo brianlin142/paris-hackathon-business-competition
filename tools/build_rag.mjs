@@ -55,7 +55,7 @@ const isTitle = (l) => l && l.length <= 30 && !/[。;:,、]$/.test(l) && !/^[(\d
 
 /** 清理好的各頁 → [{ head, text, page, brk }]（brk：下一頁從這段不含空白的第幾個字開始，沒跨頁是 0）。head 是「第二十條 保單帳戶價值的部分提領」「附表一 相關費用一覽表」「【費用揭露】 › 一、保費費用」。 */
 export function chunk(pages, { prospectus = false } = {}) {
-  const out = []; let sec = "", sub = [], art = "", buf = [], len = 0, page = 1, brk = 0, prevW = 0;
+  const out = []; let sec = "", sub = [], art = "", buf = [], len = 0, page = 1, brk = 0, prevW = 0, tab = null;   // tab：目前這張表的表頭 { key: 標題, lines }
   const head = () => (art ? [sec, art, [...new Set(sub)].join("、")] : [sec, [...new Set(sub)].join("、")]).filter(Boolean).join(" › ");
   const flush = () => { const text = buf.join("\n").trim(); if (squash(text).length >= 4) out.push({ head: head(), text, page, brk }); buf = []; len = 0; brk = 0; sub = sub.slice(-1); };
   for (let p = 0; p < pages.length; p++) {
@@ -78,7 +78,13 @@ export function chunk(pages, { prospectus = false } = {}) {
       if (!buf.length) page = p + 1;
       const w = squash(l).length, start = ITEM.test(l), row = numeric(l);
       // 段落滿了：在項目開頭、上一句結束或表格列之間切，不切在句子中間
-      if (len >= MIN && len + w > MAX && (start || row || ENDS.test(buf.at(-1) || "。") || len + w > MAX * 1.5)) { flush(); page = p + 1; }
+      if (len >= MIN && len + w > MAX && (start || row || ENDS.test(buf.at(-1) || "。") || len + w > MAX * 1.5)) {
+        // 表格切到下一段：表頭（「年齡 男性 女性」「保單年度 解約費用率」）跟著帶過去，不然後面幾段只剩數字，看不出是幾歲、第幾年（2026-12-18）
+        const carry = row && tab && tab.key === head() ? tab.lines : null;
+        flush(); page = p + 1;
+        if (carry) { buf = [...carry]; len = squash(carry.join("")).length; }
+      }
+      if (row && buf.length && !numeric(buf.at(-1))) { const h = []; let n = 0; for (let k = buf.length - 1; k >= 0 && h.length < 12 && !numeric(buf[k]) && squash(buf[k]).length <= 80 && n + squash(buf[k]).length <= 160 && !(h.length && ENDS.test(buf[k])); k--) { h.unshift(buf[k]); n += squash(buf[k]).length; } tab = h.length ? { key: head(), lines: h } : null; }   // 一張表的第一列：記下前面的表頭（範例表的欄名一欄一行，最多 12 行、160 字；遇到上一句說明就停）
       const prev = buf.at(-1);
       if (prev && !start && !row && !numeric(prev) && prevW >= wide * 0.62 && !/[。;:]$/.test(prev)) buf[buf.length - 1] = prev + (/[a-z0-9]$/i.test(prev) && /^[a-z0-9]/i.test(l) ? " " : "") + l;   // 被換行切斷的句子接回來
       else buf.push(l);

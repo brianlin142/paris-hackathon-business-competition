@@ -383,6 +383,15 @@ delete process.env.OLLAMA_THINK;
   const g = await runAgent({ request: ask, skill: "operate", ...prepareOperate(ask), complete: async () => { const c = seq.shift(); return { text: c ? "" : '{"reply":"好","not_found":false}', toolCalls: c ? [{ id: "x" + seq.length, ...c }] : [], usage: { in: 1, out: 1 }, provider: "fake", model: "m" }; } });
   check("小助手：有挑選條件時，沒篩過的商品開不了比較表，篩過的才行", /不在篩過的商品裡/.test(g.steps[0].error || "") && g.actions.length === 1 && g.actions[0].ids.join() === "P409,P538", JSON.stringify(g.actions));
   check("小助手：沒有挑選條件時照舊不擋", Object.keys(prepareOperate("把我們的美元利變跟國泰、富邦同類的拉出來比")).length === 0);
+  {   // 小助手的出處（2026-12-18）：問條款先檢索；答案引用的商品配到最像的那一段，final.sources 帶文件與頁碼，前端做成「原文」按鈕
+    const { sourcesOf } = await import("../api/_agent/verify.js");
+    const ps = [{ id: "P485", doc: "clause", page: 6, text: "要保人得申請保險單借款，其可借金額上限為保單帳戶價值的百分之五十" }, { id: "P485", doc: "prospectus", page: 3, text: "投資標的簡介與管理機構" }];
+    const s1 = sourcesOf("豐祿人生保單借款可借金額上限是保單帳戶價值的百分之五十。[P485] 月享安鑫費用比較低 [P540]。", ps);
+    check("小助手的出處：引用的商品配到最像的那一段；配不到段落的（比較表的數字）不列", s1.length === 1 && s1[0].id === "P485" && s1[0].doc === "clause" && s1[0].page === 6, JSON.stringify(s1));
+    const q = "保單借款可以借多少", pre = prepareOperate(q, { tab: "ins", ids: ["P485", "P400"], ask: true });
+    const o = await runAgent({ request: q, skill: "operate", ...pre, complete: async (opts) => { const doc = opts.messages[1].content, m = doc.match(/"ref":"P485"[^}]*?"type":"(\w+)","page":(\d+),"section":[^}]*?"text":"([^"]{20,60})/); return { text: JSON.stringify({ reply: m ? `豐祿人生：${m[3]} [P485]` : "沒有段落", not_found: false }), toolCalls: [], usage: { in: 1, out: 1 }, provider: "fake", model: "m" }; } });
+    check("小助手問條款：先跑 search_docs，final.sources 指到那一段的文件與頁碼", o.steps.some((x) => x.tool === "search_docs") && (o.sources || []).length >= 1 && o.sources[0].id === "P485" && ["clause", "prospectus"].includes(o.sources[0].doc) && o.sources[0].page > 0, JSON.stringify([o.result, o.sources]));
+  }
   {   // 「今年同業新出的外幣變額年金」：上市年月篩選；幣別、細類寫在外面、細類只寫開頭也收（2026-12-15 DeepSeek 實測會這樣寫）
     const { list_candidates } = await import("../agent/tools/clauses.js"), { find_products } = await import("../agent/tools/data.js");
     const r = list_candidates.run({ launched_from: "2026", sub: "變額年金", cur: "外幣", not_companies: ["cardif"] }), f = find_products.run({ line: "inv", launched_from: "2026-09", limit: 30 });

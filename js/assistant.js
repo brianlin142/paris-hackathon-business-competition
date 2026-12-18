@@ -236,11 +236,20 @@
     const el = doc.getElementById("asstLog"); if (!el) return;
     el.innerHTML = log.length ? log.map((m) => m.who === "me"
       ? `<div class="asst-m me">${esc(m.text)}</div>`
-      : `<div class="asst-m bot ${m.kind || ""}">${m.kind === "act" ? `<span class="asst-ok">${ICON.ok}</span>` : ""}<span>${esc(R.refText(m.text))}</span></div>${m.chips ? chipsHTML(m.chips) : ""}`).join("")
+      : `<div class="asst-m bot ${m.kind || ""}">${m.kind === "act" ? `<span class="asst-ok">${ICON.ok}</span>` : ""}<span>${esc(R.refText(m.text))}</span></div>${m.chips ? chipsHTML(m.chips) : ""}${m.src && m.src.length ? srcHTML(m.src) : ""}`).join("")
       + (busy ? `<div class="asst-m bot wait"><i></i><i></i><i></i></div>` : "")
       : chipsHTML(EXAMPLES);
     el.querySelectorAll("[data-ex]").forEach((b) => (b.onclick = () => ask(b.dataset.ex)));
+    el.querySelectorAll("[data-src]").forEach((b) => (b.onclick = () => openSrc(b.dataset.src)));
     el.scrollTop = el.scrollHeight;
+  }
+  // 回答引用的條款、說明書原文（2026-12-18）：「原文：豐祿人生 條款第 6 頁」，點了在網站的 PDF 檢視器開到那一頁
+  const srcName = (id) => { const p = R.prod ? R.prod(id) : null; return p ? coreOf(p.name) || R.pname(p) : id; };
+  const DOC_NAME = { clause: "條款", prospectus: "說明書" };
+  const srcHTML = (list) => `<div class="asst-ex">${list.map((x) => `<button type="button" data-src="${esc(`${x.id}|${x.doc}|${x.page}`)}">${esc(t("原文：{name} {doc}第 {n} 頁", { name: srcName(x.id), doc: t(DOC_NAME[x.doc] || "條款"), n: x.page }))}</button>`).join("")}</div>`;
+  function openSrc(v) {
+    const [id, doc, page] = String(v).split("|"), p = R.prod ? R.prod(id) : null; if (!R.openClausePdf || !p) return;
+    R.openClausePdf({ pid: id, doc, page: +page || 1, url: doc === "clause" ? p.src : null, name: `${t(DOC_NAME[doc] || "條款")}｜${p.name}` });
   }
   const chipsHTML = (list) => `<div class="asst-ex">${list.map((x) => `<button type="button" data-ex="${esc(x)}">${esc(t(x))}</button>`).join("")}</div>`;
 
@@ -426,12 +435,12 @@
   async function askAgent(q, simple) {
     if (busy) busy.abort();   // 上一題還在跑：新的一題取代它
     const ac = (busy = new AbortController()); draw();
-    let fin = null;
+    let fin = null, vf = null;
     try {
       const page = pageNow(isQuestion(q) || !simple);
       await root.API.agent(Object.assign({ request: q, skill: "operate", model: R.AI && R.AI.model ? R.AI.model() : undefined }, page ? { page } : {}), {
         accessCode: R.AI && R.AI.code ? R.AI.code() : "", signal: ac.signal,
-        onEvent: (ev) => { if (ev.type === "final") fin = ev; } });
+        onEvent: (ev) => { if (ev.type === "final") fin = ev; else if (ev.type === "verify") vf = ev; } });
     } catch (e) { /* 連不上、沒額度、被取消：下面處理 */ }
     if (busy === ac) busy = null;
     if (ac.signal.aborted) { draw(); return; }   // 關掉對話框或換了一題：不做任何動作
@@ -452,6 +461,15 @@
       if (said) { ls.forEach(([x, k]) => say(x, k)); say(said, ""); } else opened(ls);   // 有回答問題（費用差在哪）：對話框留著給使用者讀
     }
     else { if (!(exp && acts.length === 1)) say(...line); if (exp && !res.not_found) say(exp, "act"); }
+    if (!res.not_found) cite(fin, vf);
+  }
+  /** 回答下面接「原文」按鈕；程式查證有數字在查到的資料裡找不到時，明講是哪幾個數字（2026-12-18） */
+  function cite(fin, vf) {
+    const src = (fin.sources || []).filter((x) => x && /^P\d+$/.test(x.id) && DOC_NAME[x.doc] && x.page > 0), last = [...log].reverse().find((m) => m.who === "bot");
+    if (src.length && last) last.src = src;
+    const nums = [...new Set(((vf && vf.flagged) || []).flatMap((f) => (f.problems || []).map((x) => (String(x).match(/^數字 (\S+) 在這次的工具結果裡找不到/) || [])[1]).filter(Boolean)))];
+    if (nums.length) say(t("這幾個數字在查到的資料裡找不到，請核對：{list}", { list: nums.slice(0, 6).join("、") }), "none");
+    else draw();
   }
 
   /** 使用者眼前的畫面，跟問題一起送給 agent（「這張表」指哪幾張）；ask：在問問題，伺服器先把這張表算好給模型 */

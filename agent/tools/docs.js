@@ -9,7 +9,7 @@ const known = (id) => site().products.some((p) => p.id === id);
 
 export const search_docs = {
   name: "search_docs", readOnly: true, hideRefs: true, maxChars: 14000,
-  description: "在全部商品的保單條款、商品說明書、觀測站文件裡找原文段落（語意與關鍵字，毫秒級）。queries 一次放 1–5 件要查的事，每件寫成一個短句，用條款用語最準（例如「各保單年度解約費用率」「部分提領免費次數」「年金給付開始日最晚幾歲」）。知道商品編號就給 ids（每張都會回）；不知道時可以把商品名稱寫在 query 裡，或用 companies、line 縮小。每段有商品編號 ref、文件、頁碼 page、章節 section；same_ids 是條文一字不差的其他商品。",
+  description: "在全部商品的保單條款、商品說明書、觀測站文件裡找原文段落（語意與關鍵字，毫秒級）。queries 一次放 1–5 件要查的事，每件寫成一個短句，用條款用語最準（例如「各保單年度解約費用率」「部分提領免費次數」「年金給付開始日最晚幾歲」）。知道商品編號就給 ids（每張都會回）；不知道時可以把商品名稱寫在 query 裡，或用 companies、line 縮小。每段有商品編號 ref、文件 doc（type：clause 條款、prospectus 說明書、filing 觀測站）、頁碼 page、章節 section；same_ids 是條文一字不差的其他商品。",
   schema: { type: "object", additionalProperties: false, required: ["queries"], properties: {
     queries: { type: "array", minItems: 1, maxItems: 5, items: { type: "string", minLength: 2, maxLength: 200 } }, ids: { type: "array", maxItems: 10, items: { type: "string" } },
     companies: { type: "array", maxItems: 13, items: { type: "string" } }, line: { type: "string", enum: ["inv", "par", "mort", "usd"] }, doc: DOC, k: { type: "integer", minimum: 1, maximum: 10 } } },
@@ -25,7 +25,7 @@ export const search_docs = {
     for (let i = 0; i < Math.max(...found.map((f) => f.length)); i++) for (let j = 0; j < found.length; j++) {
       const x = found[j][i]; if (!x) continue;
       const key = x.chunk + "|" + x.ref; if (at.has(key)) { at.get(key).query.push(j + 1); continue; }
-      const row = { ref: x.ref, company: x.company, name: x.name, doc: x.doc_title, page: x.page, section: x.section, text: x.text, query: [j + 1], ...(x.same_count ? { same_count: x.same_count, same_ids: x.same.map((s) => s.id) } : {}) };
+      const row = { ref: x.ref, company: x.company, name: x.name, doc: x.doc_title, type: x.doc, page: x.page, section: x.section, text: x.text, query: [j + 1], ...(x.same_count ? { same_count: x.same_count, same_ids: x.same.map((s) => s.id) } : {}) };
       const len = JSON.stringify(row).length; if (size + len > BUDGET) { left++; continue; }
       size += len; at.set(key, row); results.push(row);
     }

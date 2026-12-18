@@ -1294,6 +1294,15 @@ body:has(#cxFx:not(:empty)) { overflow: hidden; }
 .cx-dl { display: grid; grid-template-columns: 7em 1fr; gap: 10px 16px; margin: 0; font-size: 15px; }
 .cx-dl dt { color: var(--ink-2); }
 .cx-dl dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.cx-acct { display: flex; flex-direction: column; gap: 18px; margin: 4px 0 6px; }
+.cx-acct-g h4 { margin: 0 0 6px; font-size: 14px; font-weight: 600; color: var(--ink); display: flex; align-items: baseline; gap: 2px; }
+.cx-acct-n { color: var(--muted); font-weight: 400; font-variant-numeric: tabular-nums; }
+.cx-acct-g ul { list-style: none; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); overflow: hidden; }
+.cx-acct-g li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 14px; font-size: 15px; line-height: 1.45; }
+.cx-acct-g li + li { border-top: 1px solid var(--line); }
+.cx-acct-g li > span:first-child { min-width: 0; overflow-wrap: anywhere; }
+.cx-acct-tags { flex: none; display: flex; gap: 6px; }
+.cx-acct-tag { padding: 1px 9px; border-radius: 999px; font-size: 13px; color: var(--accent); background: var(--accent-soft); white-space: nowrap; }
 .cx-kind { display: inline-block; padding: 1px 10px; border-radius: 999px; font-size: 13px; border: 1px solid var(--line); background: var(--surface-2); }
 .cx-kind.k-clause, .cx-kind.k-gov, .cx-kind.k-assoc { border-color: color-mix(in srgb, var(--good) 60%, transparent); color: var(--good-ink); background: var(--good-soft); }
 .cx-kind.k-mock, .cx-kind.k-assumption { border-style: dashed; font-style: italic; color: var(--ink-2); }

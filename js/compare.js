@@ -84,6 +84,28 @@
   };
   R.cellText = tv;   // 相似商品工作台的勾選項目也用同一份對照（F72）
   const val = (x) => `<span class="cx-v" data-i18n-skip>${esc(tv(x))}</span>`;
+  // 全委帳戶清單（側邊面板，2026-12-18）：依代操機構分組，帳戶名拿掉公司名與「(委託…運用操作)」（組名已經寫了），
+  // 撥回方式（月撥現、轉投入、累積…）放右邊的標籤；完整原名在滑鼠移上去時看得到。英文模式有整句翻譯的用翻譯、不拆
+  const PAY_TAG = /(?:[-－─]\s*(月撥現|季撥現|雙週撥現|轉投入|累積)|[(（](新?現金撥回|再投入|累積)[)）])$/;
+  const mgrName = (m) => String(m || "").replace(/證券投資信託股份有限公司$|投資信託股份有限公司$/, "投信").replace(/證券投資顧問股份有限公司$/, "投顧");
+  function acctParts(full) {
+    const en = window.I18N && window.I18N.lang === "en", d = tv(full);
+    if (en) return { name: d, tag: "" };
+    let n = String(full), tag = "";
+    const m = n.match(PAY_TAG); if (m) { tag = m[1] || m[2]; n = n.slice(0, m.index); }
+    n = n.replace(/^[^\s()（）\-－]{2,8}?人壽(?=.)/, "").replace(/[(（]委託[^()（）]*?運用操作[)）]/, "").trim();
+    const k = n.match(/^委託[^\-－─]{1,16}[\-－─](.+)$/); if (k) n = k[1].trim();
+    return { name: n || String(full), tag };
+  }
+  function acctList(rows) {
+    const groups = new Map();
+    for (const [full, mgr] of rows) { const g = mgrName(mgr) || "—"; (groups.get(g) || groups.set(g, []).get(g)).push(full); }
+    const list = [...groups].sort((a, b) => b[1].length - a[1].length || a[0].localeCompare(b[0], "zh-Hant"));
+    // 同一個帳戶的撥回版、轉投入版併成一列，標籤並排；組名後面的數字照帳戶個數算（跟格子的「N 個」一樣）
+    const rowsOf = (xs) => { const m = new Map(); for (const full of xs) { const a = acctParts(full), r = m.get(a.name) || m.set(a.name, { name: a.name, tags: [], full: [] }).get(a.name); if (a.tag && !r.tags.includes(a.tag)) r.tags.push(a.tag); r.full.push(tv(full)); } return [...m.values()]; };
+    return `<section class="cx-acct" data-i18n-skip>${list.map(([g, xs]) => `<div class="cx-acct-g"><h4>${esc(tv(g))}<span class="cx-acct-n">（${xs.length}）</span></h4><ul>${rowsOf(xs).map((r) =>
+      `<li title="${esc(r.full.join("\n"))}"><span>${esc(r.name)}</span>${r.tags.length ? `<span class="cx-acct-tags">${r.tags.map((x) => `<span class="cx-acct-tag">${esc(t(x))}</span>`).join("")}</span>` : ""}</li>`).join("")}</ul></div>`).join("")}</section>`;
+  }
   // 「新上市」標記（F143）：備查日在 90 天內（CompareCore.freshness）；滑鼠移上去看備查日與天數。商品資料庫用同一個樣式（js/pages.js）
   const freshTag = (f) => (f ? `<span class="cx-new" tabindex="0" data-info="${esc(t("備查日 {d}（{n} 天前）", { d: f.date, n: f.days }))}">${t("新上市")}</span>` : "");
   const fmtTag = (k) => (k === "mock" ? `<span class="cx-tag">${t("模擬")}</span>` : k === "assumption" ? `<span class="cx-tag">${t("假設")}</span>` : "");
@@ -555,6 +577,7 @@
       const sep = lang === "en" ? ": " : "：";
       ruleRows.push([t("取位"), `<span data-i18n-skip>${scope ? `${esc(scope)}${sep}` : ""}${esc(rTxt)}</span>`]);
     }
+    const acct = key === "fund_n_managed" && !c.na && (c.detail || []).length ? acctList(c.detail) : "";   // 全委帳戶：分組清單取代一列一列
     const dl = [
       [t("商品"), p.is_draft ? `${esc(draftName(p.lost ? null : p))}｜${t("原版")}：<span data-i18n-skip>${esc(p.base_name)}</span>` : `${esc(t(p.company_name))}｜${esc(p.name)}`],
       ...(p.is_draft && c.from != null ? [[t("原版"), val(c.from)]] : []),
@@ -563,7 +586,7 @@
       ...ruleRows,
       ...(has && c.av != null ? [["帳戶價值", c.av], ["解約金", c.cv], ["累計已繳保費", c.paid]].map(([a, b]) => [t(a), `<span class="tnum">${esc(Number(b).toLocaleString("en-US", { maximumFractionDigits: 2 }))}</span>`]) : []),
       ...(has && c.formula ? [[t("計算公式"), `<span data-i18n-skip>${esc(tv(c.formula))}</span>`]] : []),
-      ...(c.na ? [] : (c.detail || []).map(([a, b]) => [`<span data-i18n-skip>${esc(tv(a))}</span>`, val(b)])),
+      ...(c.na || acct ? [] : (c.detail || []).map(([a, b]) => [`<span data-i18n-skip>${esc(tv(a))}</span>`, val(b)])),
       ...(c.conflict ? [[t("兩份文件不一致"), [["clause", c.conflict.clause, c.conflict.clause_page], ["prospectus", c.conflict.prospectus, c.conflict.prospectus_page]].map(([d, x, n]) => `<div>${t(DOC[d])}${n ? `　p.${esc(String(n))}` : ""}：${val(x)}</div>`).join("")]] : []),
       ...(c.basis === "absent_in_full_clause" ? [[t("判斷依據"), esc(t(key === "declared_rate" ? "條款與商品說明書都沒有貨幣帳戶" : p.line === "inv" ? "條款與商品說明書都沒有這項給付" : "完整條款裡沒有這一項"))]] : []),
       ...(c.missing && c.checked ? [[t("查過的文件"), c.checked.length ? c.checked.map((x) => esc(t(x))).join("、") : esc(t("尚未收錄文件"))]] : []),
@@ -583,7 +606,7 @@
     const coiT = key === "coi" && st.tab === "ins" && !p.is_draft && !doc && !sub && !c.na && (has || !!c.coi);   // 保險成本選年齡、性別（F135）
     const pdfArgs = { pid: doc ? doc.pid : pid, doc: s.doc || "clause", page: s.page, url: s.url, name: `${t(docName)}｜${doc ? doc.name : p.name}` };
     R.openSheet({ title, cls: "cx-sheet", body: `
-      <div class="cx-big ${String(c.display).length > 14 ? "long" : ""} ${k === "mock" || k === "assumption" ? "k-soft" : ""}">${has ? `<span data-i18n-skip>${esc(tv(c.display))}</span>${c.tag ? `<span class="cx-tag cx-sc">${esc(c.tag)}</span>` : ""}` : `<span class="cx-miss">${esc(t(c.display))}</span>`}${fmtTag(k)}</div>
+      <div class="cx-big ${String(c.display).length > 14 ? "long" : ""} ${k === "mock" || k === "assumption" ? "k-soft" : ""}">${has ? `<span data-i18n-skip>${esc(tv(c.display))}</span>${c.tag ? `<span class="cx-tag cx-sc">${esc(c.tag)}</span>` : ""}` : `<span class="cx-miss">${esc(t(c.display))}</span>`}${fmtTag(k)}</div>${acct}
       <dl class="cx-dl">${dl.map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join("")}</dl>
       <div class="cx-src" id="cxSrc">${link}</div>${trial ? `<section class="cx-trial" id="cxTrial" hidden></section>` : ""}${coiT ? coiForm() : ""}`,
       mount: (el) => {

@@ -1027,6 +1027,12 @@ else {
   const counts = (id) => CC.policyFunds(X.products, id, { docs }).counts;
   check("CP34 檔數一致：表上的檔數＝視窗清單裡那一類的檔數", ["P400", "P411"].every((id) => ["fund", "etf", "managed"].every((k) => (counts(id)[k] ? cell("fund_n_" + k, id).value === counts(id)[k] && cell("fund_n_" + k, id).display === `${counts(id)[k].toLocaleString("en-US")} ${k === "managed" ? "個" : "檔"}` : cell("fund_n_" + k, id).display === "無"))) && cell("fund_n_fund", "P411").display === "451 檔" && cell("fund_n_managed", "P400").display === "9 個");
   check("CP34 全委帳戶展開看帳戶名稱與代操投信；貨幣帳戶寫幣別", cell("fund_n_managed", "P400").detail.length === 9 && cell("fund_n_managed", "P400").detail.every(([n, m]) => /投資帳戶/.test(n) && /投信|投顧/.test(m)) && /^USD、/.test(cell("fund_n_money", "P400").display));
+  {   // CP55（2026-12-18）：全委帳戶的側邊面板依代操機構分組、撥回方式放標籤，不再一列一列「帳戶名 → 投信」
+    const cj = readFileSync(resolve(ROOT, "js/compare.js"), "utf8"), html = readFileSync(resolve(ROOT, "index.html"), "utf8");
+    check("CP55 全委帳戶側邊面板：依代操機構分組（組名後面括號帳戶數）、帳戶名拿掉公司名與「委託…運用操作」、月撥現／轉投入放標籤、同一帳戶併成一列",
+      /key === "fund_n_managed" && !c\.na && \(c\.detail \|\| \[\]\)\.length \? acctList\(c\.detail\)/.test(cj) && /c\.na \|\| acct \? \[\]/.test(cj) && /月撥現\|季撥現\|雙週撥現\|轉投入\|累積/.test(cj)
+      && /運用操作/.test(cj) && /cx-acct-n">（\$\{xs\.length\}）/.test(cj) && /\.cx-acct-g li \{/.test(html) && /\.cx-acct-tag \{/.test(html));
+  }
   check("CP34 沒資料不給連結：「標的比較」寫「條款未載明」，沒有連結；有資料的連到視窗", cell("funds", other.id).missing && cell("funds", other.id).display === CC.MISSING_TEXT && !cell("funds", other.id).link && cell("funds", "P400").link === "funds" && throws(() => CC.policyFunds(X.products, other.id, { docs })).code === "not_found");
   check("CP34 通路報酬照抄說明書、每家一行，點了開說明書那一頁", cell("fund_rebate", "P400").display === "通路服務費分成 不多於 1.0%" && cell("fund_rebate", "P400").detail.length === FL.P400.rebates.length && cell("fund_rebate", "P400").source.doc === "prospectus" && cell("fund_rebate", "P400").source.page === 5 && cell("fund_rebate", "P400").source.jump);
   const rb = (rebates) => row(CC.build(X.products, ["P400", "P411"], { meta: X.meta, docs: Object.assign({}, docs, { funds: Object.assign({}, FL, { P400: Object.assign({}, FL.P400, { rebates }) }) }) }), "fund_rebate").cells.P400.display;

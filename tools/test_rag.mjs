@@ -1,4 +1,4 @@
-/* tools/test_rag.mjs — 條款與說明書檢索的測試（F81–F85；不連網、不花額度）：node tools/test_rag.mjs */
+/* tools/test_rag.mjs — 條款與說明書檢索的測試（F81–F85；RG09 小助手先檢索；不連網、不花額度）：node tools/test_rag.mjs */
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -126,4 +126,17 @@ check("RG06 經過網站伺服器（server/app.js）也通", viaServer.status ==
 const vj = JSON.parse(readFileSync(resolve(ROOT, "vercel.json"), "utf8"));
 check("RG06 索引隨 api/agent.js、api/ai.js、api/rag.js 部署", ["api/agent.js", "api/ai.js", "api/rag.js"].every((f) => /data\/rag\/\*\.br/.test(vj.functions[f].includeFiles)));
 check("RG06 vercel.json 的 includeFiles 都在 256 字以內（超過的話 Vercel 整個部署會失敗）", Object.values(vj.functions).every((x) => (x.includeFiles || "").length <= 256));
+
+// ---------- RG09 小助手問條款也先檢索；補的保險用語（2026-12-18） ----------
+{
+  const { docsPrefetch } = await import("../api/_rag/plan.js"), { prepareOperate } = await import("../api/_agent/operate.js"), T2 = ["P485", "P400"];
+  const a = docsPrefetch("這兩張有沒有豁免保費", T2), b = docsPrefetch("P715 有沒有豁免保費", T2), w = docsPrefetch("哪些商品有自動停利機制", T2);
+  check("RG09 問條款內容：照表上的商品先找原文；問題點名的商品優先；問「哪些商品」就全部一起找", a.length === 1 && a[0].tool === "search_docs" && a[0].args.ids.join() === "P485,P400" && b[0].args.ids.join() === "P715" && w.length === 1 && !w[0].args.ids, JSON.stringify([a, b, w]));
+  check("RG09 叫小助手做事、問利率新聞、打招呼不檢索", !docsPrefetch("把借款成數移到最上面", T2).length && !docsPrefetch("各家宣告利率水準", T2).length && !docsPrefetch("最近有什麼新聞", T2).length && !docsPrefetch("你好", T2).length);
+  const tools = (q, page) => (prepareOperate(q, page).prefetch || []).map((x) => x.tool);
+  check("RG09 小助手（operate）：比較表上問條款先跑 search_docs；不是問問題不跑；商品開發分頁用草稿的起點", tools("保單借款可以借幾次", { tab: "ins", ids: T2, ask: true }).includes("search_docs") && !tools("保單借款可以借幾次", { tab: "ins", ids: T2, ask: false }).includes("search_docs")
+    && (prepareOperate("年金給付開始日最晚幾歲", { tab: "dev", base: "P485", ask: true }).prefetch || []).some((x) => x.tool === "search_docs" && x.args.ids.join() === "P485"));
+  const top = (q, re) => S.search(q, { k: 3 }).results.some((x) => re.test(x.section + x.text));
+  check("RG09 補的用語找得到：豁免保費、停利、等待期、類全委、利率保底", top("有沒有豁免保費", /豁免保險費/) && top("可以設定停利嗎", /停利/) && top("等待期多久", /等待期間/) && top("類全委帳戶誰在管", /全權委託/) && top("利率有沒有保底", /宣告利率不得低於/));
+}
 console.log(`\n${pass} 通過，${bad} 失敗`); process.exitCode = bad ? 1 : 0;

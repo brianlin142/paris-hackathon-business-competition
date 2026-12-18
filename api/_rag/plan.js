@@ -1,5 +1,6 @@
 /* api/_rag/plan.js — 預先檢索（F83）：使用者問的是條款、說明書的內容時，先把段落找好附在問題後面，模型第一輪就能回答，不用先花一兩輪決定查什麼。
  * plan(request, skill) → Agent 模式：runAgent 的參數 { skill, presetBy, prefetch }；不是這類問題回 {}（照原本的流程）。
+ * docsPrefetch(request, ids) → 小助手（operate）：問條款、說明書內容時的 search_docs 預先檢索 [{ tool, args }]（ids 是眼前表上的商品）；不是這類問題回 []。
  * passages(q, prev) → 一般模式：{ text, refs } 附在問題後面的段落（或「沒有這個編號」的說明）；不是這類問題、找不到回 null。 */
 import { available, MAX_IDS, parse, search, SPLIT } from "./search.js";
 
@@ -33,15 +34,40 @@ export function topics(q) {
   return out.length > 1 ? out : [];
 }
 
+/** 預先檢索的 search_docs 呼叫：一句話問了好幾件事就各查各的（一次最多 5 件，超過分兩次） */
+function fetchSteps(q, ids) {
+  const one = ids.length > 0, many = topics(q).slice(0, 10).map((t) => (t.length > 1 ? t.slice(0, 200) : q)), args = (queries) => ({ tool: "search_docs", args: { queries, ...(one ? { ids } : {}), k: one ? Math.min(10, Math.max(6, ids.length * 2)) : 6 } });
+  return many.length > 5 ? [args(many.slice(0, 5)), args(many.slice(5))] : [args(many.length ? many : [q])];
+}
+
 export function plan(request, skill) {
   if ((skill && skill !== "research") || OTHER.test(request) || REPORT.test(request)) return {};
   try {
     if (!available()) return {};
     const q = condense(request), p = parse(q), one = p.ids.length > 0 && p.ids.length <= 10; if (!p.concepts.length && !(one && p.phrases.length)) return {};
     const best = search(q, { k: 1, per: 1 }).results[0]; if (!best || (!one && best.score < MIN_SCORE)) return {};
-    const many = topics(q).slice(0, 10).map((t) => (t.length > 1 ? t.slice(0, 200) : q)), args = (queries) => ({ tool: "search_docs", args: { queries, ...(one ? { ids: p.ids } : {}), k: one ? Math.min(10, Math.max(6, p.ids.length * 2)) : 6 } });
-    return { skill: "research", presetBy: skill ? "user" : "auto", prefetch: many.length > 5 ? [args(many.slice(0, 5)), args(many.slice(5))] : [args(many.length ? many : [q])] };
+    return { skill: "research", presetBy: skill ? "user" : "auto", prefetch: fetchSteps(q, one ? p.ids : []) };
   } catch (e) { console.error("[rag]", e.message); return {}; }
+}
+
+// ---------- 小助手（operate）：問條款、說明書內容時也先檢索（2026-12-18） ----------
+const DOC_Q = /條款|說明書|原文|規定|怎麼寫|寫了|定義|什麼是|是什麼|意思/;   // 明講要看文件寫什麼
+const MINE = /表上|這[一兩二三四幾]?張|它們|這些|上面|兩者|兩張/;            // 指的是眼前這張表
+/** 問的是條款、說明書內容 → [{ tool: "search_docs", args }]（runAgent 的 prefetch）；不是回 []。
+ *  ids：使用者眼前的商品（比較表上的、商品開發的起點）；問題裡點名的商品優先；問「哪些商品」「各家」又沒說表上的，就全部商品一起找（最好的一段要夠相關）。
+ *  要有問句（多少、幾、有沒有、怎麼…）或明講要看條款；只是叫小助手做事（「把借款成數移到最上面」）不查。 */
+export function docsPrefetch(request, ids = []) {
+  const text = String(request || "");
+  if (!text || OTHER.test(text) || REPORT.test(text)) return [];
+  try {
+    if (!available()) return [];
+    const q = condense(text), p = parse(q); if (p.unknown.length && !p.ids.length) return [];
+    if (!ASKS.test(q) && !DOC_Q.test(q)) return [];
+    const use = (p.ids.length ? p.ids : WIDE.test(q) && !MINE.test(q) ? [] : ids).slice(0, 10);
+    if (!p.concepts.length && !(use.length && DOC_Q.test(q) && p.phrases.length)) return [];
+    const best = search(q, { k: 1, per: 1, ...(use.length ? { ids: use } : {}) }).results[0]; if (!best || (!use.length && best.score < MIN_SCORE)) return [];
+    return fetchSteps(q, use);
+  } catch (e) { console.error("[rag]", e.message); return []; }
 }
 
 // ---------- 一般模式（只問模型一次，沒附到的段落就答不出來） ----------

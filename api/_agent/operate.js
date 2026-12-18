@@ -10,12 +10,14 @@
  *   白名單沒有可用的供應商時修改不送模型：問改動的影響就由程式直接回答（out.direct ＝ impactAnswer(問題, 草稿)：第一句回答問的那件事，再說理由，沒問的不寫；api/agent.js 不呼叫模型），其他問題照舊只說「草稿改過了」。
  *   表上有草案欄（F127，page.drafts：[{ name, base, changes:[{ field, from, to }] }]）：草案是使用者自己設計的方案，畫面說明寫明不是市場商品、不可放進市場統計；
  *   送模型前照 F102 去識別化（api/_agent/mask.js，草案名稱也當代號登記）、只走白名單供應商（R24，api/_agent/dev.js 的 routeFor）；白名單沒有可用的模型或含個資時，草案不送。
- *   問數字怎麼來的（HOW_Q）：比較表上問到某一列 → 先跑 table_cell；商品開發分頁問市場位置（DEV_Q）→ 先跑 market_position；對得到算法名稱 → 先跑 number_method。 */
+ *   問數字怎麼來的（HOW_Q）：比較表上問到某一列 → 先跑 table_cell；商品開發分頁問市場位置（DEV_Q）→ 先跑 market_position；對得到算法名稱 → 先跑 number_method。
+ *   問條款、說明書寫什麼（api/_rag/plan.js 的 docsPrefetch）→ 先跑 search_docs，範圍是表上的商品（商品開發分頁是草稿的起點；問題點名的優先）。 */
 import "../../js/compare-core.js";
 import { site, docs } from "./data.js";
 import { methodsIn, fieldOf, changesOf, impactAnswer, yearIn } from "../../agent/tools/numbers.js";
 import { makeMask, pii } from "./mask.js";
 import { routeFor } from "./dev.js";
+import { docsPrefetch } from "../_rag/plan.js";
 
 /** 問的是某段時間新出的商品（不是「今年的宣告利率」這種） */
 export const LAUNCH_WORDS = /(今年|去年|前年|明年|上半年|下半年|\d{4}\s*年|最近|近期|這\s*\d*\s*個?月).{0,10}(新出|上市|推出|核准|新商品|新的)|新出的|新上市|新推出|剛推出/;
@@ -99,6 +101,9 @@ export const prepareOperate = (request, page) => {
     if (pg.ask && pg.tab === "dev" && DEV_Q.test(q)) { const f = fieldOf(q); pre.push({ tool: "market_position", args: { field: f ? f.key : "riy10" } }); }
   }
   if ((!pg || pg.ask) && HOW_Q.test(q) && methodsIn(q).length) pre.push({ tool: "number_method", args: { name: q.slice(0, 200) } });   // 問「怎麼算的」：算法先查好
-  if (pre.length) { out.prefetch = pre; out.prefetchNote = "這是程式算好的資料（使用者眼前的畫面、算法）；夠回答就直接回答，不夠（名詞定義、條款細節、投資標的內含費用）再查"; }
+  // 問條款、說明書寫什麼（「有沒有豁免保費」「保單借款可以借幾次」）：先照表上的商品找好原文段落（2026-12-18；原本要模型自己決定查不查）
+  const docsAt = pg ? (pg.tab === "dev" ? (pg.base ? [pg.base] : []) : pg.ids) : [], docSteps = (!pg || pg.ask) && !out.direct && !(out.ctx && out.ctx.launch) ? docsPrefetch(q, docsAt) : [];
+  pre.push(...docSteps);
+  if (pre.length) { out.prefetch = pre; out.prefetchNote = "這是程式算好的資料（使用者眼前的畫面、算法）" + (docSteps.length ? "，search_docs 是照這個問題先找好的條款、說明書原文（只是最相關的幾段：條款內容以原文為準，沒找到的不能說「沒有」）" : "") + "；夠回答就直接回答，不夠（名詞定義、條款細節、投資標的內含費用）再查"; }
   return out;
 };

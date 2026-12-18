@@ -23,7 +23,7 @@ const known = (ctx, id) => site().products.some((p) => p.id === id) && (!ctx || 
 
 export const list_candidates = {
   name: "list_candidates", readOnly: true, hideRefs: true, maxChars: 9000,
-  description: `用比較表的欄位篩候選（程式篩的，值都核對過出處）。where 每項 { field, is:[值], not:[值], min, max, best:"high"|"low" }，全部都要符合；best＝其他條件篩完後最高或最低的那一群，值寫欄位總表裡的原文。companies、not_companies 是公司代碼（cardif 法巴、cathay 國泰、fubon 富邦、kgi 凱基、taiwanlife 台灣人壽、nanshan 南山）。launched_from＝上市年月在這之後、launched_to＝在這之前（「今年新出的」from 寫今年 YYYY；「去年新出的」from、to 都寫去年）。回傳符合的張數、每家幾張、商品清單（帶上市年月 launch、用到的欄位；fields 可以多帶最多 8 個欄位）；no_data 是其他條件都符合、但這個欄位沒資料的。欄位：${[...FIELDS].map(([k, l]) => `${k} ${l}`).join("、")}。投資標的不用給 where。`,
+  description: `用比較表的欄位篩候選（程式篩的，值都核對過出處）。where 每項 { field, is:[值], not:[值], min, max, best:"high"|"low" }，全部都要符合；best＝其他條件篩完後最高或最低的那一群，值寫欄位總表裡的原文。companies、not_companies 是公司代碼（cardif 法巴、cathay 國泰、fubon 富邦、kgi 凱基、taiwanlife 台灣人壽、nanshan 南山）。launched_from＝備查年月在這之後、launched_to＝在這之前（「今年新出的」from 寫今年 YYYY；「去年新出的」from、to 都寫去年）。回傳符合的張數、每家幾張、商品清單（帶備查年月 launch、用到的欄位；fields 可以多帶最多 8 個欄位）；no_data 是其他條件都符合、但這個欄位沒資料的。欄位：${[...FIELDS].map(([k, l]) => `${k} ${l}`).join("、")}。投資標的不用給 where。`,
   schema: { type: "object", additionalProperties: false, properties: { where: WHERE, companies: COS, not_companies: COS, query: { type: "string", maxLength: 40 }, launched_from: LAUNCH, launched_to: LAUNCH_TO, cur: { type: "string" }, sub: { type: "string" }, line: { type: "string", enum: LINE }, fields: { type: "array", maxItems: 40, items: { type: "string" } },
     offset: { type: "integer", minimum: 0 }, limit: { type: "integer", minimum: 1, maximum: 50 } } },
   run({ where = [], line, companies, not_companies, query, launched_from, launched_to, cur, sub, fields = [], offset = 0, limit = 30 }, ctx) {

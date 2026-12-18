@@ -111,7 +111,7 @@
     loan_ratio: { cells: ["loan_ratio"] }, switch_fee: { cells: ["free_switches"] }, annuity_min_accum: { cells: ["annuity_start_year"] }, annuity_age: { cells: ["annuity_default_age"] },
     coverage_end: { cells: ["coverage_end_age"] }, topup: { cells: ["topup_min"] }, gmdb_fee: { cells: ["gmdb_fee"] },
   };
-  const COST_ROW = "draft_riy", COST_LABEL = "標準化每年費用率（持有 1／3／5／10 年）", COST_YEARS = [1, 3, 5, 10];
+  const COST_ROW = "draft_riy", COST_LABEL = "每年持有成本（持有 1／3／5／10 年後解約）", COST_YEARS = [1, 3, 5, 10];
   const num = (x, d = 4) => (+(+x).toFixed(d)).toLocaleString("en-US", { maximumFractionDigits: d });
   const pctOf = (x) => num(x) + "%";
   const money = (o) => Object.entries(o || {}).map(([k, v]) => (k === "*" ? "" : k + " ") + num(v, 2)).join("／");
@@ -195,7 +195,7 @@
       }
       return Object.assign({}, r, { cells, differs: differs(order, cells) });
     }) }));
-    // 標準化每年費用率：只在表上有草案時出現，放在費用組第一列；原版與其他真實商品用第一份草案的試算條件
+    // 每年持有成本（F138，原「標準化每年費用率」；鍵名 draft_riy 不改）：只在表上有草案時出現，放在費用組第一列；原版與其他真實商品用第一份草案的試算條件
     const fees = groups.find((g) => g.id === "fees") || groups[0], cost = {}, real = o.drafts || {};
     for (const p of order) {
       const c = cols.find((x) => x.id === p.id);

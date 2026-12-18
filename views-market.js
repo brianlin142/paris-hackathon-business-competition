@@ -33,9 +33,9 @@
     const by = Object.keys(D.LINES).map((l) => [l, prods.filter((p) => p.line === l).length]).filter((x) => x[1]);
     const banks = [...new Set(prods.flatMap((p) => p.banks || []))];
     const rd = D.RATES_REAL && D.RATES_REAL.dist.find((d) => d.co === c.id);
-    const fresh = prods.filter((p) => p.status === "新上市").length;
+    const fresh = prods.filter((p) => window.CompareCore && window.CompareCore.freshness(p)).length;   // 跟「新上市」標記同一個定義：備查日 90 天內（F143）
     return [c.self && c.strategy ? c.strategy : "",
-      by.length ? T(fresh ? "資料庫收錄 {n} 張商品（{by}），近 90 天新核准 {f} 張。" : "資料庫收錄 {n} 張商品（{by}）。", { n: prods.length, by: by.map(([l, n]) => `${T(D.LINES[l].name)} ${n}`).join(SEP()), f: fresh }) : "",
+      by.length ? T(fresh ? "資料庫收錄 {n} 張商品（{by}），近 90 天新備查 {f} 張。" : "資料庫收錄 {n} 張商品（{by}）。", { n: prods.length, by: by.map(([l, n]) => `${T(D.LINES[l].name)} ${n}`).join(SEP()), f: fresh }) : "",
       banks.length ? T("在 {b}有商品上架。", { b: banks.map((b) => window.I18N.d(b)).join(SEP()) }) : "",
       rd ? T("{m} 美元利變宣告利率中位數 {v}%（{n} 張）。", { m: D.RATES_REAL.latest, v: fmtMetric(rd.med, "declared_rate", { company: c.id, unit: "" }), n: rd.n }) : "",
       c.k7191 ? T("{p} 保費收入變動率 {g}%（第 {r}／{n} 名）。", { p: c.k7191.period, g: fmtSignedMetric(c.k7191.growth, "kpi_rate", { company: c.id, unit: "" }), r: c.k7191.rank, n: c.k7191.n }) : ""].filter(Boolean).join(window.I18N.lang === "en" ? " " : "");

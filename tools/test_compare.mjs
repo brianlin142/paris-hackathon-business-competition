@@ -14,6 +14,7 @@ let pass = 0, bad = 0;
 const check = (name, cond, extra = "") => { if (cond) { pass++; console.log("✓", name); } else { bad++; console.log("✗", name, extra); } };
 const throws = (f) => { try { f(); return null; } catch (e) { return e; } };
 const row = (t, key) => t.groups.flatMap((g) => g.rows).find((r) => r.key === key);
+const by = (X, id) => X.products.find((p) => p.id === id);
 const cellsOf = (t, key) => t.products.map((p) => row(t, key).cells[p.id]);
 
 // 假商品：欄位照 real-data.js
@@ -676,7 +677,7 @@ else {
     check("CP18 提解／撥回改成「有」的，條款原文都寫到提減或撥回", CL ? (() => { const q = JSON.parse(readFileSync(new URL("../data/clauses/quotes.json", import.meta.url), "utf8")); return di.every(({ id }) => q[id] && q[id].distribution && /提減|撥回|提解/.test(q[id].distribution.excerpt.split("\n").slice(1).join(""))); })() : true);
     check("CP18 優點與機制文字跟著改，不自相矛盾", di.every(({ id }) => now[id].pros.includes("有提解／撥回") && !now[id].pros.includes("條款未見特殊機制") && /提解／撥回/.test(now[id].dividend)));
     const t2 = CC.build(X.products, ["P400", "P528"], { meta: X.meta });
-    if (di.some((f) => f.id === "P400")) check("CP18 比較表：P400 的類全委撥回是「有」，跟國泰 P528 沒有差異", row(t2, "payout").cells.P400.display === "有" && row(t2, "payout").differs === false);
+    if (di.some((f) => f.id === "P400")) check("CP18 比較表：沒有說明書的標的資料時，類全委撥回／再投入寫「條款未載明」（F136 起數說明書的帳戶，不用條款的有／無），兩張沒有差異", row(t2, "payout").cells.P400.display === CC.MISSING_TEXT && row(t2, "payout").differs === false);
   }
   const fr = FIXED.filter((x) => x.field === "front_fee" && !dropped.has(x.id));   // 富邦年年吉祥 P583 不收錄（F114）
   if (fr.length) check("CP18 前收取最高一級（富邦真豐利 5%，法巴繽紛人生 3%），費用與缺點文字一致", fr.every((f) => now[f.id].premCharge === f.now && now[f.id].fees.front === f.now + "%" && now[f.id].cons.includes(`前置費用 ${f.now}%`) && !now[f.id].cons.includes(`前置費用 ${f.was}%`)), JSON.stringify(fr));
@@ -1221,8 +1222,75 @@ else {
   check("CP49 表上沒有的年齡寫「條款未載明」；亂填的年齡、性別回預設", out.c.missing && out.c.coi && out.r.label === "保險成本（0 歲女，每月每萬元）" && bad.r.label === "保險成本（45 歲男，每月每萬元）" && JSON.stringify(CC.coiWho({ age: "33", sex: "f" })) === '{"age":33,"sex":"f"}' && CC.coiWho({ age: 3.5 }).age === 45);
   const cjs = readFileSync(resolve(ROOT, "js/compare.js"), "utf8"), ajs = readFileSync(resolve(ROOT, "js/api.js"), "utf8");
   check("CP49 側邊面板有年齡、性別（存在 radar-compare-coi-v1），改了重讀整張表、重開面板；比較表與草案比較表都帶 coi；選別的年齡時不用 45 歲那一列的螢光筆",
-    /const coiT = key === "coi"/.test(cjs) && cjs.includes('data-ck="age"') && cjs.includes('data-ck="sex"') && /COI_KEY = "radar-compare-coi-v1"/.test(cjs) && (cjs.match(/coi: st\.coi \}\)/g) || []).length === 2 && /!s\.excerpt && !c\.coi\)/.test(cjs)
+    /const coiT = key === "coi"/.test(cjs) && cjs.includes('data-ck="age"') && cjs.includes('data-ck="sex"') && /COI_KEY = "radar-compare-coi-v1"/.test(cjs) && (cjs.match(/coi: st\.coi \}\)/g) || []).length === 2 && /!s\.excerpt && !c\.coi && !c\.nohl\)/.test(cjs)
     && (ajs.match(/coi: o\.coi \}/g) || []).length === 2);
+}
+// ---------- CP51 類全委撥回／再投入：數說明書的帳戶（F136） ----------
+{
+  const J = (f) => JSON.parse(readFileSync(resolve(ROOT, f), "utf8")), FL = J("data/fund-links.json"), docs = { fields: J("data/compare-fields.json"), funds: FL, prospectus: J("data/prospectus/prospectus.json") };
+  const side = CC.payoutSide, cell = (ids, id) => { const T = CC.build(X.products, ids, { meta: X.meta, docs }); return [row(T, "payout"), T]; };
+  check("CP51 分邊：名稱寫轉投入、累積、不撥回的算再投入；寫撥現、撥回、提解、月配的算撥回；看不出來看說明書的撥回欄；都沒有算未載明",
+    side({ name: "X投資帳戶-轉投入", payout: { has: true } }) === "reinvest" && side({ name: "X投資帳戶-累積" }) === "reinvest" && side({ name: "X帳戶(不撥回)" }) === "reinvest"
+    && side({ name: "X投資帳戶-月撥現", payout: { has: false } }) === "payout" && side({ name: "X帳戶-月提解" }) === "payout" && side({ name: "X帳戶-多元入息月撥回型" }) === "payout"
+    && side({ name: "X帳戶", payout: { has: true } }) === "payout" && side({ name: "X帳戶", payout: { has: false } }) === "reinvest" && side({ name: "X帳戶", payout: null }) === "unknown");
+  const [r] = cell(["P400", "P528", "P606"]), c = r.cells.P400, pool = FL._funds, managed = FL.P400.funds.filter(([k]) => pool[k] && pool[k].type === "managed").length;
+  check("CP51 列名「類全委撥回／再投入」；P400 寫「撥回 5 個｜再投入 4 個」，撥回＋再投入＋未載明＝說明書的全委帳戶數，點開每個帳戶一列",
+    r.label === "類全委撥回／再投入" && c.display === "撥回 5 個｜再投入 4 個" && c.counts.payout + c.counts.reinvest + c.counts.unknown === managed && c.detail.length === managed && c.detail.every(([, x]) => ["撥回", "再投入", "未載明"].includes(x)) && c.source.doc === "prospectus" && c.nohl === true, JSON.stringify([c.display, managed]));
+  check("CP51 一邊沒有寫「無」；沒有全委帳戶寫「無」；判斷不了的加「｜未載明 N 個」", r.cells.P606.display === "撥回 4 個｜再投入 無" && r.cells.P528.display === "無" && /^撥回 \d+ 個｜再投入 \d+ 個｜未載明 4 個$/.test(cell(["P423", "P400"])[0].cells.P423.display));
+  const none = X.products.find((p) => p.line === "inv" && !FL[p.id]), [r2, T2] = cell(["P528", "P400"].concat(none ? [none.id] : []));
+  check("CP51 沒有說明書標的資料的寫「條款未載明」（跟同一區塊其他列一樣）；每張都沒有全委帳戶時整列不出現", (!none || r2.cells[none.id].missing) && (() => { const T = CC.build(X.products, ["P528", "P529"], { meta: X.meta, docs }); return !row(T, "payout") && T.hidden_same.some((h) => h.key === "payout"); })());
+}
+// ---------- CP52 跨商品標的比較（F137） ----------
+{
+  const J = (f) => JSON.parse(readFileSync(resolve(ROOT, f), "utf8")), FL = J("data/fund-links.json"), docs = { fields: J("data/compare-fields.json"), funds: FL, prospectus: J("data/prospectus/prospectus.json") };
+  const pids = ["P400", "P606", "P528", "P776"], L = CC.crossFunds(X.products, pids, { docs });
+  const shared = L.funds.filter((f) => f.policies.length > 1), sum = L.policies.reduce((a, p) => a + p.total, 0);
+  check("CP52 清單：各保單標的的聯集，同名的只出現一次（記下可連結的保單與各保單的鍵）；依比較表的保單順序分組",
+    L.policies.map((p) => p.id).join() === pids.join() && L.total === L.funds.length && L.total === sum - shared.reduce((a, f) => a + f.policies.length - 1, 0) && shared.length > 0
+    && shared.every((f) => f.alts.length === f.policies.length && f.home === f.policies[0] && f.alts.includes(f.id)) && L.funds.every((f) => f.alts.includes(f.id) && pids.includes(f.home)), JSON.stringify([L.total, sum, shared.length]));
+  const usd = L.funds.filter((f) => f.name === "美元貨幣帳戶");
+  check("CP52 貨幣帳戶只在同一家公司裡併：法巴與凱基的「美元貨幣帳戶」是兩列；凱基兩張保單的併成一列",
+    usd.length === 2 && usd.some((f) => f.policies.join() === "P400") && usd.some((f) => f.policies.join() === "P606,P776"));
+  const mgd = L.funds.find((f) => f.home === "P400" && f.type === "managed"), both = shared.find((f) => f.type === "managed"), etf = L.funds.find((f) => f.home === "P776" && f.type === "etf");
+  const T = CC.buildCrossFunds(X.products, pids, [mgd.id, both.alts[1], both.alts[0], etf.id], { docs }), lr = row(T, "policies"), col = (f) => T.products.find((p) => f.alts.includes(p.id));
+  check("CP52 兩張保單的標的放進同一張表；同一檔挑兩次（不同保單的鍵）只算一欄；第一列「可連結的保單」列出每張保單",
+    T.kind === "funds" && T.products.length === 3 && T.groups[0].rows[0] === lr && lr.label === "可連結的保單" && lr.cells[col(both).id].detail.length === 2 && lr.cells[col(mgd).id].display === L.policies[0].name
+    && col(both).policies.map((x) => x.id).join() === both.policies.join() && col(etf).rep.id === "P776" && T.cross.policies.join() === pids.join(), JSON.stringify(T.products.map((p) => p.id)));
+  const rb = row(T, "rebate").cells, ok = (x) => x.source.doc === "prospectus" && x.source.page >= 1;
+  check("CP52 每一格的來源是值取自那張保單的說明書；通路報酬依保單列，一樣的只寫一次",
+    T.groups.every((g) => g.rows.every((r) => T.products.every((p) => r.cells[p.id].na || r.cells[p.id].missing || ok(r.cells[p.id])))) && rb[col(mgd).id].detail.length === 1 && !/：/.test(rb[col(mgd).id].display));
+  check("CP52 擋錯：不在比較表保單裡的標的、超過 10 檔、少於 2 張保單有標的資料都回錯",
+    throws(() => CC.buildCrossFunds(X.products, ["P400", "P606"], [etf.id], { docs })).code === "not_found" && throws(() => CC.buildCrossFunds(X.products, pids, L.funds.slice(0, 11).map((f) => f.id), { docs })).code === "bad_request"
+    && throws(() => CC.crossFunds(X.products, ["P400", "P528X"], { docs })).code === "bad_request" && throws(() => CC.crossFunds(X.products, ["P400"], { docs })).code === "bad_request");
+  const cjs = readFileSync(resolve(ROOT, "js/compare.js"), "utf8"), api = readFileSync(resolve(ROOT, "js/api.js"), "utf8");
+  check("CP52 畫面：投資標的區塊的標題列在 2 張以上保單有標的資料時才有「跨商品比較標的」；比較中的標的寫進網址 xf，重新整理後重開，關掉就拿掉",
+    /crossIds\(T\)\.length >= CC\.MIN/.test(cjs) && /id="cxXf">\$\{t\("跨商品比較標的"\)\} →/.test(cjs) && /q\.set\("xf", st\.xf\)/.test(cjs) && /st\.xf && !fx\) openCross\(null, st\.xf\.split\(","\)\)/.test(cjs)
+    && /onclick = \(\) => closeFunds\(\)\)/.test(cjs) && /crossFunds:/.test(api) && /crossFundsTable:/.test(api));
+}
+// ---------- CP53 備查日（F142） ----------
+{
+  const J = (f) => JSON.parse(readFileSync(resolve(ROOT, f), "utf8")), FD = J("data/compare-fields.json"), docs = { fields: FD };
+  const T = CC.build(X.products, ["P676", "P679", "P400"], { meta: X.meta, docs }), r = row(T, "launch"), by = Object.fromEntries(X.products.map((p) => [p.id, p]));
+  check("CP53 比較表的列叫「備查日」，圓框 i 寫「保險公司向保險局報備之日期，非實際開賣日。」；值跟商品資料庫同一個日期（approved）", r.label === "備查日" && r.info === "保險公司向保險局報備之日期，非實際開賣日。" && ["P676", "P679", "P400"].every((id) => r.cells[id].value === by[id].approved && r.cells[id].display === by[id].approved));
+  const c = r.cells.P676;
+  check("CP53 備查日不是條款最新一版的日期時（P676 最新一版是 2024-10-01 逕修）：點開看得到各版本與文號，不畫最新一版的螢光筆", c.value === "2024-05-09" && c.detail.some(([d]) => d === "2024-10-01") && c.detail.some(([d]) => d === "2024-05-09") && c.nohl === true && !r.cells.P679.nohl && r.cells.P400.source.doc === "clause" && r.cells.P400.detail.some(([d]) => d === by.P400.approved));
+  const src = ["js/pages.js", "js/compare-core.js", "js/compare.js", "agent/tools/data.js", "agent/tools/clauses.js"].map((f) => [f, readFileSync(resolve(ROOT, f), "utf8")]);
+  const ui = src.flatMap(([f, x]) => x.split("\n").filter((l) => !/^\s*(\/\/|\*|\/\*)/.test(l)).map((l) => l.replace(/\/\/.*$|\/\*.*?\*\//g, "")).filter((l) => /上市日|上市日期|首次核准|本版上市|上市年月/.test(l)).map((l) => f + ": " + l.trim().slice(0, 60)));
+  check("CP53 畫面、匯出、小助手的工具說明不再出現「上市日」「首次核准日」「本版上市」「上市年月」（註解不算）", !ui.length, ui.join(" ｜ "));
+  check("CP53 商品資料庫的欄名與商品頁都是「備查日」", /th\("launch", "備查日", U\.info\(t\("保險公司向保險局報備之日期，非實際開賣日。"\)\)\)/.test(src[0][1]) && /\["備查日", U\.fmtDate\(p\.launch_date\)\]/.test(src[0][1]));
+}
+// ---------- CP54 拿掉「狀態」、「新上市」標記、幣別篩選（F143、F144） ----------
+{
+  const T = CC.build(X.products, ["P400", "P528"], { meta: X.meta, today: "2026-12-18" }), keys = T.groups.flatMap((g) => g.rows.map((r) => r.key));
+  const gjs = readFileSync(resolve(ROOT, "js/pages.js"), "utf8"), cjs = readFileSync(resolve(ROOT, "js/compare.js"), "utf8"), vjs = readFileSync(resolve(ROOT, "views-market.js"), "utf8");
+  check("CP54 比較表沒有「銷售狀態」列；商品資料庫沒有「狀態」欄、商品頁沒有「銷售狀態」", !keys.includes("status") && !/th\("status"/.test(gjs) && !/\["銷售狀態"/.test(gjs));
+  const f = CC.freshness;
+  check("CP54 新上市＝備查日在今天往前 90 天內：46 天前有、91 天前沒有、還沒到的沒有、沒有日期的沒有", CC.NEW_DAYS === 90 && JSON.stringify(f({ approved: "2026-11-02" }, "2026-12-18")) === '{"date":"2026-11-02","days":46}' && f({ approved: "2026-09-19" }, "2026-12-18").days === 90
+    && f({ approved: "2026-09-18" }, "2026-12-18") === null && f({ approved: "2026-12-19" }, "2026-12-18") === null && f({}, "2026-12-18") === null && f({ launch_date: "2026-12-01" }, "2026-12-18").days === 17);
+  const fresh = X.products.filter((p) => f(p, "2026-12-18")), T2 = CC.build(X.products, [fresh[0].id, "P400"], { meta: X.meta, today: "2026-12-18" });
+  check("CP54 比較表欄頭帶備查日與「新上市」（同一個判斷）；商品資料庫、比較表用同一個標記，滑鼠移上去寫備查日與天數", fresh.length > 0 && (() => { const q = (id) => T2.products.find((x) => x.id === id); return q(fresh[0].id).fresh && q(fresh[0].id).fresh.date === fresh[0].approved && q("P400").fresh === null && q("P400").filed === by(X, "P400").approved; })()
+    && /class="cx-new" tabindex="0" data-info="\$\{esc\(t\("備查日 \{d\}（\{n\} 天前）"/.test(cjs) && /class="cx-new" tabindex="0" data-info="\$\{esc\(t\("備查日 \{d\}（\{n\} 天前）"/.test(gjs) && /CompareCore\.freshness\(p\)/.test(vjs), String(fresh.length));
+  check("CP54 商品資料庫可以依幣別篩選：多幣別的商品含那個幣別就列出", /id="pfCur"/.test(gjs) && /if \(pf\.cur\) rows = rows\.filter\(\(p\) => curList\(p\)\.includes\(pf\.cur\)\);/.test(gjs));
 }
 console.log(`\n${pass} 通過，${bad} 失敗`);
 process.exit(bad ? 1 : 0);

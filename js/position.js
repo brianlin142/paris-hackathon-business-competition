@@ -1,6 +1,9 @@
 /* js/position.js — 規格定位的畫面（F90）：比較表頁「商品開發」分頁，R.positionView(容器, 比較中的商品, 開比較表的函式)。
  * 資料只經 window.API 的 position*；數字都由 js/position-core.js 算，這裡只畫畫面。版面沿用比較表（.cx-*）：
  *   欄：草稿（可以改）、市場位置，打開「顯示相似商品」才有最接近的 3 個競品；列：依費用、保證、投保、其他分組，最後是法規。
+ *   2026-12-18 業師回饋（F138–F140）：費用組第一列「每年持有成本（持有 N 年後解約）」（鍵名 riy10 不改）是由下面費用算出來的總結列（.pt-sum：底色、數字大一級、下面一條分隔線），
+ *   算法放在列名的圓框 i；底下是小標「費用明細」（.pt-sub），明細各列（.pt-det）列名縮排。解約費用率逐年寫（text()），市場位置仍比第 1 年。
+ *   法規收成最下面一組「法規參考（n）」，預設收合；同一張清單依觸發、缺資料、提醒、沒有觸發排序，觸發的那一列加淡黃標籤「可能不符」（.pt-over），不用紅字、不加「觸發條件：」。
  *   市場位置是從草稿看出去：「高於 32」＝草稿比 32 個系列高。空白＝還沒決定，不會當成「無」或 0。
  *   改過的列跟「只顯示差異」一樣左邊有線，舊值畫刪除線。補充說明一律收在圓框 i（UI.info），不直接印在畫面上。
  * 草稿只存在這個分頁的記憶體：起點 base＋累積的修改 patch，每次都從起點重算（API.positionImpact）。
@@ -16,7 +19,7 @@
   const CARET = `<svg class="cx-caret" width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M4.5 2.5 8 6l-3.5 3.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
   const TYPES = [["VA", "變額年金"], ["VUL", "變額萬能"], ["VL", "變額壽險"]], CURS = ["TWD", "USD", "EUR", "AUD", "CNY", "JPY", "GBP", "HKD", "NZD", "CAD", "CHF", "SGD", "ZAR"], DB = ["甲型", "乙型", "丙型", "丁型", "戊型", "單一型"];
   const GROUPS = [["費用", ["riy10", "front_load_max", "acct_fee_total", "surrender_y1", "surrender_years", "maint_fee"]], ["保證與給付", ["bonus", "gmdb_va", "vul_paid_minus_withdrawn_floor", "db_types"]], ["幣別與投保", ["currencies", "premium_mode", "min_premium", "issue_age_max"]], ["其他", ["loan_ratio", "free_switches", "annuity_start_year", "coverage_end_age", "load_structure"]]];
-  const LABEL = { riy10: "每年費用率（10 年）", riy1: "每年費用率（1 年）", front_load_max: "保費費用率", acct_fee_total: "帳戶管理費（10 年合計）", surrender_y1: "解約費用（第 1 年）", surrender_years: "解約費用收取年數", maint_fee: "保單維護費（每月）", vul_paid_minus_withdrawn_floor: "身故給付不低於已繳保費", annuity_start_year: "最早開始領年金", issue_age_max: "最高投保年齡", free_switches: "每年免費轉換" };
+  const LABEL = { riy10: "每年持有成本（持有 10 年後解約）", riy1: "每年持有成本（持有 1 年後解約）", front_load_max: "保費費用率", acct_fee_total: "帳戶管理費（10 年合計）", surrender_y1: "解約費用率（逐年）", surrender_years: "解約費用收取年數", maint_fee: "保單維護費（每月）", vul_paid_minus_withdrawn_floor: "身故給付不低於已繳保費", annuity_start_year: "最早開始領年金", issue_age_max: "最高投保年齡", free_switches: "每年免費轉換" };
   const S = { type: null, baseId: null, base: null, patch: {}, premium: 1500000, currency: "TWD", r: 0, hold: 10, age: null, sum_insured: null, similar: false, open: {}, asked: {}, seq: 0, ai: { marks: {}, snaps: [], redo: [], log: [] } };   // 換頁回來時保留草稿；ai：AI 改過的列、上一步與下一步的快照（各最多 50 個，F128）、使用者的決定（下載紀錄用）
   let box = null, openCompare = null, res = null, cat = null, pending = null;
   const PC = () => window.PositionCore, PD = () => window.PositionDrafts, clone = (x) => JSON.parse(JSON.stringify(x == null ? {} : x)), DRAFTS = "radar-position-drafts-v1", SNAPS = 50;
@@ -29,11 +32,21 @@
   // ================= 顯示 =================
   const num = (x, d = 3) => (+(+x).toFixed(d)).toLocaleString("en-US", { maximumFractionDigits: d }), pct = (x, d = 2) => (x * 100).toFixed(d) + "%", miss = (k = "條款未載明") => `<span class="cx-miss">${t(k)}</span>`;
   const unit = (f, v) => (f.unit === "%" ? num(v) + "%" : f.unit === "ratio" ? pct(v) : f.unit === "年" ? (f.key === "annuity_start_year" ? t("第 {n} 週年", { n: num(v) }) : t("{n} 年", { n: num(v) })) : f.unit === "歲" ? t("{n} 歲", { n: num(v) }) : f.unit === "次" ? t("{n} 次", { n: num(v) }) : num(v));
-  const label = (f) => (f.key === "riy10" ? t("每年費用率（{n} 年）", { n: S.hold }) : t(LABEL[f.key] || f.label));
+  const label = (f) => (f.key === "riy10" ? t("每年持有成本（持有 {n} 年後解約）", { n: S.hold }) : t(LABEL[f.key] || f.label));
+  /** 結尾的短括號不從中間斷行（「7.5%／6.5%／5.5%」換行後接「（第 1–3 年）」、列名「每年持有成本」換行後接「（持有 10 年後解約）」）；回 HTML */
+  const nw = (x) => { const m = String(x).match(/^(.+?)(（[^（）]{1,14}）)$/); return m ? `${esc(m[1])}<span class="pt-nw">${esc(m[2])}</span>` : esc(x); };
+  /** 解約費用率逐年寫（F139）：L＝最後一個有收的年度；都一樣「1%（第 1–4 年）」；L ≤ 6 全列「3%／2%／1%（第 1–3 年）」；L > 6 列前 3 年「6%／5%／4%…（共 7 年）」 */
+  function surrText(a) {
+    const l = a.slice(0, 10).map((x) => +x || 0), L = l.map((x) => x > 0).lastIndexOf(true) + 1, p = (x) => num(x) + "%";
+    if (!L) return t("無");
+    if (l.slice(0, L).every((x) => x === l[0])) return L === 1 ? t("{x}（第 1 年）", { x: p(l[0]) }) : t("{x}（第 1–{n} 年）", { x: p(l[0]), n: L });
+    return L <= 6 ? t("{x}（第 1–{n} 年）", { x: l.slice(0, L).map(p).join("／"), n: L }) : t("{x}…（共 {n} 年）", { x: l.slice(0, 3).map(p).join("／"), n: L });
+  }
   /** 一格的值（純文字）；沒有值回 null */
   function text(f, s) {
     if (f.key === "riy10") return s.cost.computable && s.cost.riy ? pct(s.cost.riy[s.cost.hold || 10]) : null;
     const c = s.cells[f.key]; if (!c || c.state === "unstated") return null;
+    if (f.key === "surrender_y1" && s.surrender_by_year) return surrText(s.surrender_by_year);
     if (f.kind === "binary") return c.state === "none" ? t("無") : c.text ? R.cellText(c.text) : t("有");
     if (f.unit && f.better && c.money !== undefined) { if (c.state === "none") return t("無"); const k = c.money[s.currency] !== undefined ? s.currency : Object.keys(c.money)[0]; return (k === "*" ? s.currency || "" : k) + " " + num(c.money[k]); }
     if (c.v == null) return null; if (f.kind === "set") return c.v.map((x) => t(x)).join("／"); if (f.kind === "category") return t(f.names[c.v]);
@@ -42,7 +55,7 @@
   }
   const why = (s) => (s.cost.computable ? (s.cost.lapsed ? t("第 {n} 個月就因為扣費用完而停效", { n: s.cost.lapsed.month }) : null) : t("缺：{x}", { x: s.cost.missing_labels.map((x) => t(x)).join("、") }));
   function show(f, s) {
-    const x = text(f, s); if (x != null) return `<span class="cx-v" data-i18n-skip>${esc(x)}</span>${f.key === "riy10" ? info(s.cost.notes.map((n) => t(n))) : info(s.cells[f.key].note && t(s.cells[f.key].note))}`;
+    const x = text(f, s); if (x != null) return `<span class="cx-v" data-i18n-skip>${nw(x)}</span>${f.key === "riy10" ? info(s.cost.notes.map((n) => t(n))) : info(s.cells[f.key].note && t(s.cells[f.key].note))}`;
     return f.key === "riy10" ? miss("無法試算") + info(why(s)) : miss() + info(s.cells[f.key] && s.cells[f.key].note && s.cells[f.key].note !== "草稿沒填" && t(s.cells[f.key].note));
   }
 
@@ -73,7 +86,7 @@
   }
   function openCell(f, s) {
     const c = s.cells[f.key] || {}, src = c.source, rows = [[t("商品"), name(s.name)], ...(f.key === "riy10" ? [] : [[t("來源"), src ? t({ prospectus: "商品說明書", registry: "保險業公開資訊觀測站" }[src.kind] || "保單條款") : "—"], [t("頁碼"), src && src.page ? t("第 {n} 頁", { n: src.page }) : "—"]])];
-    if (f.key === "riy10" && s.cost.computable && s.cost.riy) for (const y of Object.keys(s.cost.riy).map(Number).sort((a, b) => a - b)) rows.push([t("持有 {n} 年", { n: y }), pct(s.cost.riy[y])]);
+    if (f.key === "riy10" && s.cost.computable && s.cost.riy) for (const y of Object.keys(s.cost.riy).map(Number).sort((a, b) => a - b)) rows.push([t("持有 {n} 年後解約", { n: y }), pct(s.cost.riy[y])]);
     R.openSheet({ title: label(f), cls: "cx-sheet", body: `<div class="cx-big long">${show(f, s)}</div><dl class="cx-dl">${rows.map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join("")}</dl>${s.src && f.key !== "riy10" ? `<div class="cx-src"><button type="button" class="linklike cx-src-a" id="ptSrc">${t(src && src.kind === "prospectus" ? "說明書原文" : "條款原文")}</button></div>` : ""}`,
       mount: (el) => { const b = el.querySelector("#ptSrc"); if (b) b.onclick = () => openSrc(f, s, src); } });
   }
@@ -89,7 +102,7 @@
   const input = (k, v, u) => `<div class="pt-in"><input type="text" inputmode="decimal" autocomplete="off" data-k="${k}" value="${v == null ? "" : num(v, 4)}">${u ? `<span>${esc(u)}</span>` : ""}</div>`;
   const select = (k, l, v) => `<div class="pt-in"><select data-k="${k}"><option value="" aria-label="${t("沒填")}"></option>${l.map(([a, b]) => `<option value="${esc(a)}" ${String(a) === String(v) ? "selected" : ""}>${esc(t(b))}</option>`).join("")}</select></div>`;
   const multi = (k, l, v) => `<div class="pt-pop"><button type="button" class="pt-pick" data-pop="${k}" aria-expanded="false">${v && v.length ? `<span data-i18n-skip>${esc(v.map((x) => t(x)).join("／"))}</span>` : "&nbsp;"}</button><div hidden>${l.map((x) => `<label><input type="checkbox" data-multi="${k}" value="${esc(x)}" ${v && v.includes(x) ? "checked" : ""}>${esc(t(x))}</label>`).join("")}</div></div>`;
-  const years = (f, s) => { const x = text(f, s); return `<div class="pt-in"><button type="button" class="pt-pick" data-fill="${f.key}" aria-label="${label(f)}">${x == null ? "&nbsp;" : `<span data-i18n-skip>${esc(x)}</span>`}</button>${x == null ? "" : info(s.cells[f.key].note && t(s.cells[f.key].note))}</div>`; };   // 逐年填的欄位：點了展開、跳到第 1 年
+  const years = (f, s) => { const x = text(f, s); return `<div class="pt-in"><button type="button" class="pt-pick" data-fill="${f.key}" aria-label="${label(f)}">${x == null ? "&nbsp;" : `<span data-i18n-skip>${nw(x)}</span>`}</button>${x == null ? "" : info(s.cells[f.key].note && t(s.cells[f.key].note))}</div>`; };   // 逐年填的欄位：點了展開、跳到第 1 年
   const draft = () => res.after_draft;
   const tiersOf = () => { const l = draft().fees.load, c = res.after.side.currency; return l ? (l.tiers[c] ? [c, l.tiers[c]] : l.tiers["*"] ? ["*", l.tiers["*"]] : Object.entries(l.tiers)[0]) : null; };
   // 缺的費用 → [要展開的列, 要填的格子]
@@ -114,7 +127,7 @@
   /** 可以展開的列：[列標題, 草稿格, 競品格(side)] */
   function subs(f) {
     const s = res.after.side, dash = "", year = (k, arr, u) => Array.from({ length: 10 }, (_, i) => [t("第 {n} 年", { n: i + 1 }), input(`${k}|${i}`, arr ? arr[i] : null, u), (x) => { const a = k === "acct" ? x.acct_by_year : x.surrender_by_year; return a ? (a[i] ? `<span data-i18n-skip>${num(a[i])}%</span>` : t("無")) : miss(); }]);
-    if (f.key === "riy10") return [1, 3, 5, 10].filter((y) => y !== S.hold).map((y) => { const g = (x) => (x.cost.computable && x.cost.riy ? pct(x.cost.riy[y]) : "—"); return [t("持有 {n} 年", { n: y }), g(s), g]; });
+    if (f.key === "riy10") return [1, 3, 5, 10].filter((y) => y !== S.hold).map((y) => { const g = (x) => (x.cost.computable && x.cost.riy ? pct(x.cost.riy[y]) : "—"); return [t("持有 {n} 年後解約", { n: y }), g(s), g]; });
     if (f.key === "acct_fee_total") return year("acct", s.acct_by_year, t("%／月")); if (f.key === "surrender_y1") return year("surr", s.surrender_by_year, "%");
     if (f.key === "front_load_max") { const T = tiersOf(); return T && T[1].length > 1 ? T[1].map(([min, r], i) => [min ? t("{n} 起", { n: num(min) }) : t("最低一級"), input(`tier|${i}`, r, "%"), () => dash]) : null; }
     if (f.key === "bonus" && s.cells.bonus.state === "value") { const it = ((draft().fees.bonus || {}).items || []).filter((b) => b.type !== "fixed"); return it.length > 1 ? null : [[t("從第幾年開始"), input("bfrom", it[0] ? it[0].from : S.bfrom), () => dash], [t("每年給"), input("brate", it[0] ? (it[0].type === "month_av" ? it[0].rate * 12 : it[0].rate) : S.brate, "%"), () => dash]]; }
@@ -134,7 +147,8 @@
   }
 
   // ================= 法規 =================
-  const RG = [["hit", "觸發", (x) => x.result === "triggered"], ["need", "缺資料", (x) => x.result === "no_data"], ["tell", "提醒", null], ["ok", "沒有觸發", (x) => x.result === "not_triggered"]];
+  // 法規參考（F140）：一組、預設收合；同一張清單依觸發、缺資料、提醒、沒有觸發排序。舊的四組（RG：觸發／缺資料／提醒／沒有觸發）停用
+  const RULE_ORDER = ["triggered", "no_data", "reminder", "not_triggered"], RULE_OPEN = "rules";
   function ruleInput(k) {
     if (k === "age" || k === "sum_insured") return `<label>${t(k === "age" ? "到達年齡" : "保額（{c}）", { c: res.after.side.currency || S.currency })}<input type="number" min="0" data-sc="${k}" data-k="sc:${k}" value="${S[k] ?? ""}"></label>`;
     const P = window.PositionRules, ty = P.INPUT_TYPES[k], v = (draft().rules || {})[k];
@@ -145,9 +159,10 @@
   function readRule(el) { const k = el.dataset.rule, ty = window.PositionRules.INPUT_TYPES[k], x = el.value.trim(); if (x === "") return { [k]: null }; if (!ty) return { [k]: x === "0" }; if (Array.isArray(ty)) return { [k]: ty[+x][1] }; if (ty === "number") return { [k]: +x }; if (ty === "list") { const l = x.split(/[、,，\s／/]+/).map(Number).filter((n) => !isNaN(n)); return { [k]: l.length ? l : null }; } return { [k]: x }; }
   function rules() {
     const r = res.after.rules, n = (S.similar ? res.after.similar.list.length : 0) + 2; for (const x of r.results) S.asked[x.id] = [...new Set((S.asked[x.id] || []).concat(x.ask))];
-    const row = (x) => { const ask = S.asked[x.id] || [], lack = (x.need || []).filter((q) => !x.ask.length); return `<tr class="cx-r pt-rule"><th scope="row" class="cx-rh">${esc(x.article || t("沒有規定"))}</th><td colspan="${n}"><span ${x.result === "triggered" ? 'class="pt-hit"' : ""}>${esc(x.result === "no_data" || x.result === "not_triggered" ? t("觸發條件：{x}", { x: t(x.message) }) : t(x.message))}</span>${info(x.verified === false && t("條文還沒跟原文核對，先當提醒"), x.detail && x.detail.ratio && t("算出來 {a}%，最低 {b}%", { a: x.detail.ratio, b: x.detail.min }), lack.length && t("缺：{x}", { x: lack.map((q) => t(q)).join("、") }))}${x.url ? ` <a href="${esc(x.url)}" target="_blank" rel="noopener noreferrer">${t("條文")}</a>` : ""}${ask.length ? `<div class="pt-rq">${ask.map(ruleInput).join("")}</div>` : ""}</td></tr>`; };
-    return RG.map(([k, l, f]) => { const list = f ? r.results.filter(f) : r.reminders; if (!list.length) return ""; const id = "rule_" + k, on = S.open[id] ?? k === "hit";
-      return `<tr class="cx-g cx-none"><th colspan="${n + 1}" scope="rowgroup"><span><button type="button" class="cx-x" data-open="${id}" aria-expanded="${on}">${CARET}${t("法規")}｜${t(l)}（${list.length}）</button></span></th></tr>${on ? list.map(row).join("") : ""}`; }).join("");
+    const list = RULE_ORDER.flatMap((k) => (k === "reminder" ? r.reminders : r.results.filter((x) => x.result === k))); if (!list.length) return "";
+    const row = (x) => { const ask = S.asked[x.id] || [], lack = (x.need || []).filter((q) => !x.ask.length); return `<tr class="cx-r pt-rule"><th scope="row" class="cx-rh">${esc(x.article || t("沒有規定"))}</th><td colspan="${n}">${x.result === "triggered" ? `<span class="pt-over">${t("可能不符")}</span>` : ""}<span>${esc(t(x.message))}</span>${info(x.verified === false && t("條文還沒跟原文核對，先當提醒"), x.detail && x.detail.ratio && t("算出來 {a}%，最低 {b}%", { a: x.detail.ratio, b: x.detail.min }), lack.length && t("缺：{x}", { x: lack.map((q) => t(q)).join("、") }))}${x.url ? ` <a href="${esc(x.url)}" target="_blank" rel="noopener noreferrer">${t("條文")}</a>` : ""}${ask.length ? `<div class="pt-rq">${ask.map(ruleInput).join("")}</div>` : ""}</td></tr>`; };
+    const on = !!S.open[RULE_OPEN];
+    return `<tr class="cx-g cx-none"><th colspan="${n + 1}" scope="rowgroup"><span><button type="button" class="cx-x" data-open="${RULE_OPEN}" aria-expanded="${on}">${CARET}${t("法規參考（{n}）", { n: list.length })}</button></span></th></tr>${on ? list.map(row).join("") : ""}`;
   }
 
   // ================= 整頁 =================
@@ -161,6 +176,12 @@
       t("占比：費用 {a}%、保證與給付 {b}%、計價幣別 {c}%、其他 {d}%。不比的項目，占比分給其他項目。", { a: w.cost * 100, b: w.guarantee * 100, c: w.currency * 100, d: w.other * 100 }), t("數字看的是在市場上的排名差多少，差越遠扣越多；選項不同就把那一項扣完。")].filter(Boolean).join("\n");
   }
   const edited = () => Object.keys(S.patch).length > 0;
+  /** 每年持有成本的圓框 i（F138）：用畫面上方的試算條件寫；算法同 js/position-core.js costOf() */
+  function riyNote() {
+    const v = { r: num(+(S.r * 100).toFixed(4), 2), cur: S.currency, p: S.premium ? S.premium.toLocaleString("en-US") : "—", n: S.hold };
+    return [t("假設投資報酬率為 {r}%、躉繳 {cur} {p}、持有 {n} 年後解約，將保費費用、帳戶管理費、保單維護費與解約費用合計（扣除加值給付）後，換算為平均每年減少的報酬率（年化）。", v),
+      t("於第 {n} 年末解約時，扣除第 {n} 年之解約費用。", v), t("數值依下方費用明細試算，非保險公司提供之數字。"), t("未計入投資標的本身的費用、保險成本、身故保證費用與匯率變動。")];
+  }
   /** 試算條件（F124）：投資報酬率 -50%～50%（空白當 0），持有 1～10 年（條款的費用表只到第 10 年）；填錯就回到原本的值 */
   function setCond(k, raw) {
     const x = String(raw).normalize("NFKC").replace(/[%％\s,]/g, ""), n = x === "" ? (k === "r" ? 0 : NaN) : +x;
@@ -177,11 +198,13 @@
     const head = `<tr><th class="cx-corner" scope="col"></th><th scope="col" class="cx-h self pin pt-d"><span class="cx-co">${t("草稿")}</span><span class="cx-name" style="display:block">${b ? name(b.name) : t("空白草稿")}${info(t("「無」是確定不提供，會拿去跟市場比。"), t("空白是還沒決定，先不比，也不會當成「無」或 0。"))}</span></th><th scope="col" class="cx-h pt-m"><span class="cx-co">${t("市場")}</span><span class="cx-name" style="display:block">${t("市場位置")}${info(marketNote)}</span></th>${sides.map((x) => `<th scope="col" class="cx-h"><span class="cx-co">${esc(t(CO(x.company)))}<span class="cx-tag cx-sc pt-sim" tabindex="0" data-info="${esc(simNote(x, by))}">${t("相似 {n}%", { n: Math.round((1 - x.distance) * 100) })}</span></span><span class="cx-name" tabindex="0">${name(x.name)}</span><div class="cx-hact">${x.side.src ? `<a class="cx-hb" href="${esc(x.side.src)}" target="_blank" rel="noopener noreferrer">${t("開啟條款原文")}</a>` : ""}<button type="button" class="cx-hb" data-from="${esc(x.id)}">${t("設為草稿")}</button></div></th>`).join("")}</tr>`;
     let body = "";
     for (const [g, keys] of GROUPS) {
-      body += `<tr class="cx-g"><th colspan="${sides.length + 3}" scope="rowgroup"><span>${t(g)}</span></th></tr>`;
+      body += `<tr class="cx-g"><th colspan="${sides.length + 3}" scope="rowgroup"><span>${t(g)}</span></th></tr>`; let detail = false;
       for (const k of keys) { const f = by.get(k); if (!f) continue; const sub = subs(f), on = !!S.open[k], ch = diff.has(k), was = ch && res.before ? text(f, res.before.side) : null, now = text(f, A.side);
-        const note = k === "front_load_max" ? info(t("分級收費的，用最高的一級跟市場比。")) : "";
-        body += `<tr class="cx-r ${ch ? "diff" : ""}"><th scope="row" class="cx-rh">${sub ? `<button type="button" class="cx-x" data-open="${k}" aria-expanded="${on}">${CARET}<span>${label(f)}</span></button>` : label(f)}${note}</th><td class="cx-c self pin pt-d${S.ai.marks[k] ? " pt-ai" : ""}">${was != null && was !== now ? `<span class="pt-was" data-i18n-skip>${esc(was)}</span>` : ""}${editor(f)}${aiNote(k)}</td><td class="cx-c pt-m" data-mk="${k}" tabindex="0">${market(f)}</td>${sides.map((x, i) => `<td class="cx-c" data-cell="${k}|${i}" tabindex="0">${show(f, x.side)}</td>`).join("")}</tr>`;
-        if (sub && on) body += sub.map(([l, d, c]) => `<tr class="cx-yr"><th scope="row" class="cx-rh">${esc(l)}</th><td class="cx-c self pin pt-d">${d}</td><td class="cx-c pt-ro"></td>${sides.map((x) => `<td class="cx-c pt-ro">${c(x.side)}</td>`).join("")}</tr>`).join(""); }
+        const note = k === "front_load_max" ? info(t("分級收費的，用最高的一級跟市場比。")) : k === "riy10" ? info(riyNote()) : k === "surrender_y1" ? info(t("市場位置以第 1 年的費率比較。")) : "";
+        const cls = k === "riy10" ? "pt-sum" : g === "費用" ? "pt-det" : "";   // 費用組（F138）：第一列是總結列，其他是費用明細
+        if (cls === "pt-det" && !detail) { detail = true; body += `<tr class="pt-sub"><th colspan="${sides.length + 3}" scope="rowgroup"><span>${t("費用明細")}</span></th></tr>`; }
+        body += `<tr class="cx-r ${cls} ${ch ? "diff" : ""}"><th scope="row" class="cx-rh"><span class="pt-rh">${sub ? `<button type="button" class="cx-x" data-open="${k}" aria-expanded="${on}">${CARET}<span>${nw(label(f))}</span></button>` : `<span>${nw(label(f))}</span>`}${note}</span></th><td class="cx-c self pin pt-d${S.ai.marks[k] ? " pt-ai" : ""}">${was != null && was !== now ? `<span class="pt-was" data-i18n-skip>${esc(was)}</span>` : ""}${editor(f)}${aiNote(k)}</td><td class="cx-c pt-m" data-mk="${k}" tabindex="0">${market(f)}</td>${sides.map((x, i) => `<td class="cx-c" data-cell="${k}|${i}" tabindex="0">${show(f, x.side)}</td>`).join("")}</tr>`;
+        if (sub && on) body += sub.map(([l, d, c]) => `<tr class="cx-yr ${cls}"><th scope="row" class="cx-rh">${esc(l)}</th><td class="cx-c self pin pt-d">${d}</td><td class="cx-c pt-ro"></td>${sides.map((x) => `<td class="cx-c pt-ro">${c(x.side)}</td>`).join("")}</tr>`).join(""); }
     }
     box.innerHTML = `<div class="cx-pick"><div class="pt-set">
         <label class="pt-money pt-type"><select data-type aria-label="${t("險種")}">${TYPES.map(([k, l]) => `<option value="${k}" ${S.type === k ? "selected" : ""}>${t(l)}</option>`).join("")}</select></label>
@@ -191,7 +214,7 @@
         <label class="pt-money pt-cond"><span>${t("持有")}</span><input type="number" min="1" max="10" step="1" data-k="hold" value="${S.hold}"><em>${t("年後解約")}</em></label>
         <label class="switch cx-sw"><input type="checkbox" data-sim data-k="similar" ${S.similar ? "checked" : ""}><span class="switch-ui"></span>${t("顯示相似商品")}</label>${S.similar && !near.length ? info(t("草稿填的規格還太少，找不到相似商品。多填幾項就會出現。")) : ""}</div>
         <div class="cx-pick-r cx-bar-l">${edited() ? `<button class="btn" type="button" id="ptReset">${t("回到原版")}</button>` : ""}<button class="btn pt-step" type="button" data-undo aria-label="${t("上一步")}" title="${t("上一步")}" ${S.ai.snaps.length ? "" : "disabled"}><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg></button><button class="btn pt-step" type="button" data-redo aria-label="${t("下一步")}" title="${t("下一步")}" ${S.ai.redo.length ? "" : "disabled"}><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 14 5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/></svg></button><button class="btn" type="button" data-dsave>${t("儲存當前草稿")}</button><button class="btn" type="button" data-dmanage>${t("管理草稿（{n}）", { n: lib().drafts.length })}</button>${sides.length ? `<button class="btn" type="button" id="ptCmp">${t("加入比較表（{n}）", { n: sides.length + (S.baseId ? 1 : 0) })}</button>` : ""}</div></div>
-      <div class="cx-wrap"><div class="cx" style="--n:${sides.length + 2};--lab:15"><table class="cx-t pt-t ${sides.length ? "" : "solo"}"><thead>${head}</thead><tbody>${body}${rules()}</tbody></table></div></div>`;
+      <div class="cx-wrap"><div class="cx" style="--n:${sides.length + 2};--lab:16"><table class="cx-t pt-t ${sides.length ? "" : "solo"}"><thead>${head}</thead><tbody>${body}${rules()}</tbody></table></div></div>`;
     const tb = box.querySelector(".cx"); tb.scrollTop = keep[0]; tb.scrollLeft = keep[1];
     bind(by, sides);
     if (popKey) { const p = box.querySelector(`[data-pop="${popKey}"]`); if (p) toggle(p, true); }

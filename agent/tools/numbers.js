@@ -2,7 +2,7 @@
  *   number_method：網站上每一種算出來的數字的算法（名稱對到 METHODS；常數從 PositionCore.CONFIG、CompareCore.FORMULAS 讀，改設定時說明跟著變）。
  *   table_cell：比較表一格的來龍去脈：原始值、顯示值、取位規則、算式（formula）、出處（文件、頁碼、原文）、最好／最差、跟基準比。
  *   market_position：商品開發分頁「市場位置」那一欄：全距（最低、最高是哪幾張）、中位數、中間一半、高於／相同／低於、條款未載明的有幾個、各系列的值；
- *     每年費用率另外拆項（同 fee_cost 的 costParts），說明最低、最高那幾張是哪一項造成的。草稿的修改（patch）不送進來（R24：草稿只走白名單供應商），
+ *     每年持有成本另外拆項（同 fee_cost 的 costParts），說明最低、最高那幾張是哪一項造成的。草稿的修改（patch）不送進來（R24：草稿只走白名單供應商），
  *     只用起點商品、險種、試算保費與幣別重算；草稿改過時不給草稿本身的值。
  *   draft_impact：草稿跟原版（起點）比改了哪幾項、每一項的市場位置怎麼變、費用試算怎麼變、法規檢核、最接近的競品、改動成本與連帶要看的規格（PositionCore.impact）。
  *     草稿從 ctx.draft 讀（商品開發 agent；小助手只在白名單供應商時放進去，R24）。cost.every_year：持有 1–10 年每一年解約被扣的錢與差額（外幣保單另給換算回試算幣別的差）。
@@ -25,11 +25,11 @@ const fmt = (n) => Math.round(n).toLocaleString("en-US");
 export function methods() {
   const C = PC().CONFIG, R = C.riy, [t1, t2, t3] = C.min_n_tiers, F = CC.FORMULAS, W = C.group_weights;
   return [
-    { names: ["每年費用率", "標準化費用", "費用率", "RIY", "每年費用率（10 年）", "每年費用率（1 年）"], where: "商品開發分頁「費用」第一列、市場位置；小助手的費用試算（fee_cost）",
-      how: `同一套標準化試算：躉繳一筆保費（商品開發分頁用畫面上方的試算保費與幣別，預設 TWD 1,500,000；商品沒有這個幣別時先換成美元或它有的幣別，依網站的匯率），帳戶毛報酬 ${R.r * 100}%，持有 N 年、在第 N 保單年度末解約（N＝${R.curve.join("、")}），逐月模擬：每個保單週月日先扣保費費用、保單維護費、帳戶管理費（帳戶價值 × 每月費率），再成長；解約時再扣解約費用（帳戶價值 × 當年度解約費率）；有載明費率的加值給付加回帳戶。每年費用率＝1 −（第 N 年末解約金 ÷ 保費）^(1/N)，意思是持有 N 年、平均每年被這些費用吃掉幾 %，不是那一年收的費率。只算條款費用表寫的費用；不含投資標的淨值內含的費用（基金經理費、類全委帳戶管理費、通路服務費）、保險成本、身故保證費用、匯率變動。條款沒寫某項費用的商品不試算（畫面寫「無法試算」）；例外是說明書 0% 報酬的範例驗算確認那項費用沒收（R22），才當 0。` },
-    { names: ["負的每年費用率", "費用率是負的", "負值", "負數"], where: "每年費用率、市場全距",
-      how: "每年費用率是負的，表示持有 N 年後的解約金比保費還多：0% 報酬下錢只會被費用扣少，會變多只有加值給付（例如每個保單週年日給前 12 個月平均帳戶價值的某個 %）。加值給付比保費費用、帳戶管理費、保單維護費、解約費用加起來還多時就是負的。哪一張、哪一項造成的，用 market_position（商品開發分頁）或 fee_cost 的 parts 看；加值給付在 parts 裡是負的。加值給付的錢通常也來自商品收的費用，原文寫在條款的加值給付條。" },
-    { names: ["加值給付", "加值給付金", "回饋金"], where: "每年費用率的試算、比較表「保障與給付」",
+    { names: ["每年持有成本", "每年持有成本（持有 N 年後解約）", "持有成本", "每年費用率", "標準化費用", "費用率", "RIY", "每年費用率（10 年）", "每年費用率（1 年）"], where: "商品開發分頁「費用」第一列（由下方費用明細算出的總結列）、市場位置；小助手的費用試算（fee_cost）",
+      how: `同一套標準化試算：躉繳一筆保費（商品開發分頁用畫面上方的試算保費與幣別，預設 TWD 1,500,000；商品沒有這個幣別時先換成美元或它有的幣別，依網站的匯率），帳戶毛報酬 ${R.r * 100}%，持有 N 年、在第 N 保單年度末解約（N＝${R.curve.join("、")}），逐月模擬：每個保單週月日先扣保費費用、保單維護費、帳戶管理費（帳戶價值 × 每月費率），再成長；解約時再扣解約費用（帳戶價值 × 當年度解約費率）；有載明費率的加值給付加回帳戶。每年持有成本＝1 −（第 N 年末解約金 ÷ 保費）^(1/N)（報酬率不是 0% 時是「報酬率 − 扣費後的年化報酬率」），意思是持有 N 年、平均每年被這些費用吃掉幾 %，不是那一年收的費率。只算條款費用表寫的費用；不含投資標的淨值內含的費用（基金經理費、類全委帳戶管理費、通路服務費）、保險成本、身故保證費用、匯率變動。條款沒寫某項費用的商品不試算（畫面寫「無法試算」）；例外是說明書 0% 報酬的範例驗算確認那項費用沒收（R22），才當 0。` },
+    { names: ["負的每年持有成本", "持有成本是負的", "負的每年費用率", "費用率是負的", "負值", "負數"], where: "每年持有成本、市場全距",
+      how: "每年持有成本是負的，表示持有 N 年後的解約金比保費還多：0% 報酬下錢只會被費用扣少，會變多只有加值給付（例如每個保單週年日給前 12 個月平均帳戶價值的某個 %）。加值給付比保費費用、帳戶管理費、保單維護費、解約費用加起來還多時就是負的。哪一張、哪一項造成的，用 market_position（商品開發分頁）或 fee_cost 的 parts 看；加值給付在 parts 裡是負的。加值給付的錢通常也來自商品收的費用，原文寫在條款的加值給付條。" },
+    { names: ["加值給付", "加值給付金", "回饋金"], where: "每年持有成本的試算、比較表「保障與給付」",
       how: "試算只算條款寫了費率的加值給付：avg_av 型＝第幾個保單週年日起，每個週年日給前 12 個月（扣費後）帳戶價值平均 × 費率；month_av 型＝第幾個週年日起每個週月日給前一個月帳戶價值 × 費率；fixed 型＝某個週年日依平均帳戶價值的門檻給固定金額。週年日給的算在下一年度，所以第 N 年末解約拿不到第 N 個週年日那一筆。只寫「有」、沒有費率的不計入（畫面的圓框 i 會寫「加值給付沒有載明費率，未計入」）。" },
     { names: ["市場全距", "全距", "變額年金險類市場全距", "變額萬能險類市場全距", "變額壽險險類市場全距"], where: "商品開發分頁「市場位置」那一欄，滑鼠移到長條上出現",
       how: `同險種競品系列裡，這一欄有值的最低到最高（含兩端）。競品＝法巴以外的公司；同一家、同險種、名稱只差幣別或甲乙型的商品算同一個系列，系列用跟草稿同幣別、最近核備的那張代表；費用用系列裡第一張算得出來的。只看寬口徑：銀行上架清單上有的（S1），或最近 ${C.recent_years} 年內有核備的（S2）；草稿起點那個系列不算。金額欄（保單維護費、最低保費）只跟同幣別的比。最低、最高是哪一張，用 market_position 查。` },
@@ -39,14 +39,14 @@ export function methods() {
       how: "從草稿看出去：「高於 32」＝草稿的值比 32 個競品系列高（費用欄位高＝比較貴）；「相同」＝數值一樣（只容許電腦計算的極小誤差）；「低於」＝草稿比它們低。只算這一欄有值的系列；沒值的另外算在「無法試算」或「條款未載明」。" },
     { names: ["各公司中位數", "各系列"], where: "點市場位置那一格打開的視窗",
       how: `有值的系列 ${t2} 個以上：每家公司自己那幾個系列的中位數，由低到高排；不到 ${t2} 個：逐一列出每個系列（公司｜商品名稱）的值。` },
-    { names: ["無法試算", "條款未載明", "條款未載明 n 個系列", "資料不足"], where: "市場位置的視窗、每年費用率那一格",
-      how: "市場位置視窗裡「無法試算 n 個系列」（每年費用率）或「條款未載明 n 個系列」（其他欄位）＝同險種競品系列裡，這一欄算不出來或文件沒寫的有幾個，後面依公司分。每年費用率算不出來的原因寫在圓框 i：缺保費費用率、帳戶管理費、保單維護費、解約費用其中哪幾項（條款費用表沒寫、說明書範例也驗不出來），或費用表跟說明書的級距不一致、等商品端確認。不會把沒寫的當 0。" },
+    { names: ["無法試算", "條款未載明", "條款未載明 n 個系列", "資料不足"], where: "市場位置的視窗、每年持有成本那一格",
+      how: "市場位置視窗裡「無法試算 n 個系列」（每年持有成本）或「條款未載明 n 個系列」（其他欄位）＝同險種競品系列裡，這一欄算不出來或文件沒寫的有幾個，後面依公司分。每年持有成本算不出來的原因寫在圓框 i：缺保費費用率、帳戶管理費、保單維護費、解約費用其中哪幾項（條款費用表沒寫、說明書範例也驗不出來），或費用表跟說明書的級距不一致、等商品端確認。不會把沒寫的當 0。" },
     { names: ["保費費用率", "保費費用率（最高一級）", "前收費用"], where: "商品開發分頁「費用」",
       how: "草稿那一欄：保費費用率有分級時寫最低到最高（例如 1–3%），試算時用試算保費落在的那一級。市場位置比的是每個系列的最高一級（通常是保費最低那一級）。" },
     { names: ["帳戶管理費（10 年合計）", "帳戶管理費", "帳管"], where: "商品開發分頁「費用」",
-      how: "條款寫的是每月按帳戶價值收幾 %（可能逐年不同）；這一列是前 10 年每月費率加總 × 12，例如每月 0.1% 收 5 年＝6%。只是費率加總，不是收了多少錢；實際被吃掉多少看每年費用率。" },
-    { names: ["解約費用（第 1 年）", "解約費用收取年數", "解約費用收幾年", "解約費率"], where: "商品開發分頁「費用」、比較表「解約與提領」",
-      how: `第 1 年＝第 1 保單年度解約要扣帳戶價值的幾 %；收取年數＝解約費率大於 0 的最後一個保單年度（${F.surrender_schedule}）。` },
+      how: "條款寫的是每月按帳戶價值收幾 %（可能逐年不同）；這一列是前 10 年每月費率加總 × 12，例如每月 0.1% 收 5 年＝6%。只是費率加總，不是收了多少錢；實際被吃掉多少看每年持有成本。" },
+    { names: ["解約費用率（逐年）", "解約費用（第 1 年）", "解約費用收取年數", "解約費用收幾年", "解約費率"], where: "商品開發分頁「費用明細」、比較表「解約與提領」",
+      how: `解約費用率＝第 N 保單年度解約要扣帳戶價值的幾 %；商品開發分頁那一格逐年寫（例如 3%／2%／1%（第 1–3 年），超過 6 年只寫前 3 年和共幾年，展開看每一年），市場位置只比第 1 年的費率；收取年數＝解約費率大於 0 的最後一個保單年度（${F.surrender_schedule}）。` },
     { names: ["保單維護費（每月）", "保單維護費", "維護費"], where: "商品開發分頁「費用」、比較表「費用」",
       how: "條款寫的每月固定金額（依幣別）；保費或帳戶價值到某個門檻免收的，試算時照試算保費判斷。市場位置只跟同幣別的系列比。" },
     { names: ["最接近的競品", "相似商品", "顯示相似商品"], where: "商品開發分頁打開「顯示相似商品」",
@@ -54,8 +54,8 @@ export function methods() {
     { names: ["法規", "新觸發的法規", "觸發的規則"], where: "商品開發分頁最下面「法規」、影響視窗",
       how: "程式依研究報告整理的規則表（R1–R54）逐條檢查草稿的規格與試算情境（年齡、保額、保費）：觸發／未觸發／缺資料，附條號與連結；條文還沒人工核對的規則只當提醒。不下「合不合法」的結論。" },
     { names: ["影響", "改了什麼", "市場位置（高於／相同／低於）"], where: "商品開發分頁改了格子之後的「影響」視窗",
-      how: "同一個試算情境，改之前、改之後各算一次：改了哪些格子、每年費用率 1／3／5／10 年從多少變多少、哪些欄位的高於／相同／低於變了、新觸發與不再觸發的法規、最接近的競品換了誰。" },
-    { names: ["尚缺 n 欄", "去填費用"], where: "商品開發分頁每年費用率那一格",
+      how: "同一個試算情境，改之前、改之後各算一次：改了哪些格子、每年持有成本（持有 1／3／5／10 年後解約）從多少變多少、哪些欄位的高於／相同／低於變了、新觸發與不再觸發的法規、最接近的競品換了誰。" },
+    { names: ["尚缺 n 欄", "去填費用"], where: "商品開發分頁每年持有成本那一格",
       how: "草稿還缺幾項才能試算（保費費用率、帳戶管理費、解約費用、保單維護費、試算保費），按了跳到要填的那一格。" },
     { names: ["帳戶價值 ÷ 已繳保費", "帳戶價值比"], where: "比較表「客戶結果」",
       how: `${F.av_ratio}。格子的圓框 i 有那張的算式與範例條件（例如 60 歲男性、躉繳 USD 3 萬）；用 table_cell 查。` },
@@ -92,10 +92,10 @@ export function methods() {
     { names: ["免前置費用", "投資型條款機制", "免收前置費用", "前置費用中位數", "解約費用上限中位數"], where: "市場數據「投資型條款機制」",
       how: "每家公司資料庫裡的投資型商品：免收前置費用的占比（整數 %）、有提解／撥回、停利機制、加值給付的占比；前置費用與解約費用上限是有值的那些取中位數。" },
     { names: ["房貸借款人", "新承做房貸", "有房貸的人"], where: "市場數據", how: "金融聯合徵信中心公開資料：每個年齡層占新承做人數的比例、平均房貸金額、核貸成數，與存量借款人數。get_market_series 的 mortgage。" },
-    { names: ["商品張數", "銀行通路", "近期情報"], where: "競爭公司", how: "資料庫裡這家公司各險種的商品張數；銀行通路＝上架銀行去重後的家數；近期情報＝提到這家公司的全部情報則數（沒有限定時間）；「近 90 天新核准」數的是狀態為「新上市」的商品。" },
+    { names: ["商品張數", "銀行通路", "近期情報"], where: "競爭公司", how: "資料庫裡這家公司各險種的商品張數；銀行通路＝上架銀行去重後的家數；近期情報＝提到這家公司的全部情報則數（沒有限定時間）；「近 90 天新備查」數的是備查日在今天往前 90 天內的商品（跟商品資料庫、比較表的「新上市」標記同一個定義）。" },
     { names: ["新契約件數", "銷量趨勢"], where: "商品頁「銷量趨勢」", how: "這是模擬數據（畫面有標示），依商品編號產生的示範數字，不是真實銷量，不能引用。" },
     { names: ["費用試算", "fee_cost", "小助手的費用試算"], where: "小助手回答費用問題時",
-      how: "跟商品開發分頁同一套每年費用率，但預設躉繳 USD 100,000（使用者給保費、幣別就用使用者的）；parts 是只收那一項時的每年費用率，加值給付是全部減掉沒有加值給付（負的）。各項之間會互相影響，加起來約等於全部。" },
+      how: "跟商品開發分頁同一套每年持有成本，但預設躉繳 USD 100,000（使用者給保費、幣別就用使用者的）；parts 是只收那一項時的每年持有成本，加值給付是全部減掉沒有加值給付（負的）。各項之間會互相影響，加起來約等於全部。" },
   ];
 }
 const norm = (s) => String(s || "").normalize("NFKC").replace(/[\s（）()「」『』：:，,。？?！!、]/g, "").toLowerCase();
@@ -108,7 +108,7 @@ export function methodsIn(text, max = 4) {
 
 export const number_method = {
   name: "number_method", readOnly: true, maxChars: 8000,
-  description: "網站上算出來的數字是怎麼算的（程式的算法，跟畫面同一套）：每年費用率（標準化費用）與它為什麼會是負的、加值給付怎麼算進去、市場全距、最低／中位數／最高／中間一半、高於／相同／低於、各公司中位數、無法試算、帳戶管理費（10 年合計）、解約費用收取年數、最接近的競品、法規、影響、帳戶價值 ÷ 已繳保費、第 1 年損耗、第 10 年解約金比值、最好／最差、取位、只顯示差異、小助手的費用試算；首頁海報、市場數據卡片（保費收入、外幣保單占比、投資型商品供給、同業排名、利差、殖利率曲線、匯率變動、資產報酬、房貸）、競爭公司、商品頁的數字。name 寫畫面上的名稱或使用者的說法；對不到時回所有可查的名稱。只說算法；某一張的數字用 table_cell（比較表）或 market_position（商品開發分頁）。",
+  description: "網站上算出來的數字是怎麼算的（程式的算法，跟畫面同一套）：每年持有成本（使用者也可能說每年費用率、標準化費用；回答一律用每年持有成本）與它為什麼會是負的、加值給付怎麼算進去、市場全距、最低／中位數／最高／中間一半、高於／相同／低於、各公司中位數、無法試算、帳戶管理費（10 年合計）、解約費用收取年數、最接近的競品、法規、影響、帳戶價值 ÷ 已繳保費、第 1 年損耗、第 10 年解約金比值、最好／最差、取位、只顯示差異、小助手的費用試算；首頁海報、市場數據卡片（保費收入、外幣保單占比、投資型商品供給、同業排名、利差、殖利率曲線、匯率變動、資產報酬、房貸）、競爭公司、商品頁的數字。name 寫畫面上的名稱或使用者的說法；對不到時回所有可查的名稱。只說算法；某一張的數字用 table_cell（比較表）或 market_position（商品開發分頁）。",
   schema: { type: "object", additionalProperties: false, required: ["name"], properties: { name: { type: "string", maxLength: 200 } } },
   run({ name }) {
     const l = methodsIn(name);
@@ -146,13 +146,16 @@ export const table_cell = {
 
 // ---------- 商品開發分頁的市場位置 ----------
 // 畫面上的名稱（js/position.js 的 LABEL 與 PositionCore.FIELDS）→ 欄位鍵
-const PAGE_LABEL = { riy10: "每年費用率（10 年）", riy1: "每年費用率（1 年）", front_load_max: "保費費用率", acct_fee_total: "帳戶管理費（10 年合計）", surrender_y1: "解約費用（第 1 年）", surrender_years: "解約費用收取年數", maint_fee: "保單維護費（每月）", vul_paid_minus_withdrawn_floor: "身故給付不低於已繳保費", annuity_start_year: "最早開始領年金", issue_age_max: "最高投保年齡", free_switches: "每年免費轉換" };
+const PAGE_LABEL = { riy10: "每年持有成本（持有 10 年後解約）", riy1: "每年持有成本（持有 1 年後解約）", front_load_max: "保費費用率", acct_fee_total: "帳戶管理費（10 年合計）", surrender_y1: "解約費用率（逐年）", surrender_years: "解約費用收取年數", maint_fee: "保單維護費（每月）", vul_paid_minus_withdrawn_floor: "身故給付不低於已繳保費", annuity_start_year: "最早開始領年金", issue_age_max: "最高投保年齡", free_switches: "每年免費轉換" };
+// 舊的列名（F138、F139 改名前）：使用者照舊的叫法問也對得到
+const PAGE_ALIAS = { riy10: ["每年費用率（10 年）", "標準化費用（持有 10 年，每年）"], riy1: ["每年費用率（1 年）", "標準化費用（第 1 年就解約）"], surrender_y1: ["解約費用（第 1 年）"] };
 const labelOf = (f) => PAGE_LABEL[f.key] || f.label;
 export function fieldOf(text) {
   const t = norm(text), F = PC().FIELDS;
-  const exact = F.find((f) => f.key === text || norm(labelOf(f)) === t || norm(f.label) === t);
+  const exact = F.find((f) => f.key === text || norm(labelOf(f)) === t || norm(f.label) === t || (PAGE_ALIAS[f.key] || []).some((x) => norm(x) === t));
   if (exact) return exact;
-  if (/費用率|標準化費用|riy/i.test(t)) return F.find((f) => f.key === (/1年|第1年|一年/.test(t) ? "riy1" : "riy10"));
+  if (/解約費用.{0,2}第1年/.test(t)) return F.find((f) => f.key === "surrender_y1");
+  if (/持有成本|(?<!解約|保費|附加|管理)費用率|標準化費用|riy/i.test(t)) return F.find((f) => f.key === (/1年|第1年|一年/.test(t) ? "riy1" : "riy10"));
   return F.map((f) => [f, [labelOf(f), f.label].map(norm).filter((n) => t.includes(n) || n.includes(t)).sort((a, b) => b.length - a.length)[0]]).filter(([, n]) => n).sort((a, b) => b[1].length - a[1].length).map(([f]) => f)[0] || null;
 }
 const show = (f, v, cur) => (v == null ? null : v === true ? "有" : v === false ? "無" : Array.isArray(v) ? v.join("、") || "無" : f.unit === "ratio" ? (v * 100).toFixed(2) + "%" : f.unit === "%" ? +(+v).toFixed(3) + "%" : f.unit === "年" ? `${v} 年` : f.unit === "歲" ? `${v} 歲` : f.unit === "次" ? `${v} 次` : f.unit === "money" ? `${cur || ""} ${(+v).toLocaleString("en-US")}`.trim() : String(v));
@@ -172,7 +175,7 @@ function costStory(r, sc) {
 
 export const market_position = {
   name: "market_position", readOnly: true, maxChars: 12000,
-  description: "商品開發分頁「市場位置」那一欄的數字是怎麼來的（程式重算，跟畫面同一套）：field 寫畫面上的列名（每年費用率（10 年）、保費費用率、帳戶管理費（10 年合計）、解約費用（第 1 年）、保單維護費（每月）、最高投保年齡…）。回比較範圍（競品幾個系列、不含法巴與起點那個系列）、有值幾個、條款未載明／無法試算幾個（依公司）、最低與最高是哪幾張、中位數、中間一半、各系列由低到高（太多時只給兩端各 5 個）、起點商品的值與高於／相同／低於。每年費用率另外給最低、最高那幾張的拆項（parts：只收那一項時的費用率，加值給付是負的）與用到的費率、頁碼。type、premium、currency、base 沒給時照使用者眼前的畫面。",
+  description: "商品開發分頁「市場位置」那一欄的數字是怎麼來的（程式重算，跟畫面同一套）：field 寫畫面上的列名（每年持有成本（持有 10 年後解約）、保費費用率、帳戶管理費（10 年合計）、解約費用率（逐年，市場位置比第 1 年）、保單維護費（每月）、最高投保年齡…）。回比較範圍（競品幾個系列、不含法巴與起點那個系列）、有值幾個、條款未載明／無法試算幾個（依公司）、最低與最高是哪幾張、中位數、中間一半、各系列由低到高（太多時只給兩端各 5 個）、起點商品的值與高於／相同／低於。每年持有成本另外給最低、最高那幾張的拆項（parts：只收那一項時的費用率，加值給付是負的）與用到的費率、頁碼。type、premium、currency、base 沒給時照使用者眼前的畫面。",
   schema: { type: "object", additionalProperties: false, required: ["field"], properties: {
     field: { type: "string", maxLength: 40 }, type: { type: "string", enum: ["VA", "VUL", "VL"] }, base: { type: "string" }, premium: { type: "number", minimum: 1000 }, currency: { type: "string", enum: ["TWD", "USD", "EUR", "AUD", "JPY", "CNY"] } } },
   run(a, ctx) {
@@ -192,7 +195,7 @@ export const market_position = {
       const one = (q) => ({ id: q.u.cost_id && /^riy/.test(f.key) ? q.u.cost_id : q.u.id, company: CC.coName(q.u.s.company), name: q.u.s.name, value: val(q.v) });
       const ends = (v) => rows.filter((q) => Math.abs(q.v - v) <= 1e-9);
       const out = {
-        field: f.key === "riy10" ? `每年費用率（${sc.hold} 年）` : labelOf(f), type: P.TYPES[type], as_of: r.as_of, trial: /^riy/.test(f.key) ? `躉繳 ${sc.currency} ${fmt(sc.premium)}、帳戶 ${+(sc.r * 100).toFixed(4)}% 報酬、第 ${f.key === "riy1" ? 1 : sc.hold} 年末解約` : undefined,
+        field: f.key === "riy10" ? `每年持有成本（持有 ${sc.hold} 年後解約）` : labelOf(f), type: P.TYPES[type], as_of: r.as_of, trial: /^riy/.test(f.key) ? `躉繳 ${sc.currency} ${fmt(sc.premium)}、帳戶 ${+(sc.r * 100).toFixed(4)}% 報酬、第 ${f.key === "riy1" ? 1 : sc.hold} 年末解約` : undefined,
         scope: `${P.TYPES[type]}的競品系列 ${s.n} 個（法巴以外；同公司、同險種、名稱只差幣別或甲乙型的算一個系列；銀行上架或近 ${P.CONFIG.recent_years} 年有核備；不含起點那個系列${f.cur ? `；金額只跟 ${cur || "同幣別"} 的比` : ""}）`,
         known: s.n_known, [f.key.startsWith("riy") ? "cannot_compute" : "not_stated"]: s.n - s.n_known, ...(s.n > s.n_known ? { missing_by_company: Object.fromEntries(Object.entries(s.missing_by_company).map(([c, n]) => [CC.coName(c), n])) } : {}),
         range: rows.length ? `${val(rows[0].v)} – ${val(rows[rows.length - 1].v)}` : null,
@@ -215,14 +218,14 @@ export const market_position = {
 };
 
 // ---------- 草稿改了什麼、有什麼影響 ----------
-/** 持有 1–10 年每一年解約：原版、草稿被扣的錢與每年費用率（同 PositionCore.evaluate 的草稿試算） */
+/** 持有 1–10 年每一年解約：原版、草稿被扣的錢與每年持有成本（同 PositionCore.evaluate 的草稿試算） */
 function everyYear(base, draft, sc, m) {
   const P = PC(), at = (d, N) => { const s2 = { ...sc, hold: N, fx: m.fx }, set = P.val(d.cells.currencies) || []; return P.costOf({ fees: d.fees, surrender: P.val(d.cells.surrender_by_year), currencies: set.length ? set : [s2.currency], hold: d.hold, as_of: d.as_of, product_type: d.product_type }, s2); };
   const out = {};
   for (let N = 1; N <= 10; N++) {
     const a = at(base, N), b = at(draft, N); if (!a.computable || !b.computable || !a.riy || !b.riy) continue;
     const x = a.cost_amount[N], y = b.cost_amount[N], d = Math.round(y) - Math.round(x), sg = d > 0 ? "+" : d < 0 ? "-" : "", tw = b.currency !== sc.currency && b.premium ? (v) => (v / b.premium) * sc.premium : null;
-    out[`持有${N}年`] = { 原版: fmt(x), 草稿: fmt(y), 差: sg + fmt(Math.abs(d)), ...(tw ? { [`差_${sc.currency}`]: sg + fmt(Math.abs(tw(y - x))) } : {}), 每年費用率: { 原版: +(a.riy[N] * 100).toFixed(2), 草稿: +(b.riy[N] * 100).toFixed(2) } };
+    out[`持有${N}年`] = { 原版: fmt(x), 草稿: fmt(y), 差: sg + fmt(Math.abs(d)), ...(tw ? { [`差_${sc.currency}`]: sg + fmt(Math.abs(tw(y - x))) } : {}), 每年持有成本: { 原版: +(a.riy[N] * 100).toFixed(2), 草稿: +(b.riy[N] * 100).toFixed(2) } };
   }
   return out;
 }
@@ -252,7 +255,7 @@ const countsOf = (x) => { const p = x && (x.peers.position || x.peers.position_f
 const said = (c) => (c ? `比 ${c.高於} 個系列高、跟 ${c.相同} 個一樣、比 ${c.低於} 個低` : null);
 export const draft_impact = {
   name: "draft_impact", readOnly: true, maxChars: 14000,
-  description: "商品開發分頁：使用者的草稿跟原版（起點商品）比改了哪幾項（原版 → 草稿），以及影響：每一項在競品裡的位置怎麼變（有值幾個、最低／中位數／最高／中間一半、改前改後高於／相同／低於幾個、越高或越低對保戶越好）、費用試算怎麼變（持有 1／3／5／10 年的每年費用率與費用金額，原版 → 草稿）、法規檢核（新觸發、解除、跟這幾項有關的規則與還缺的資料）、最接近的競品怎麼變、改動成本、連帶要看的規格。全部由程式算，跟畫面同一套。問「我改的會有什麼影響」「這樣改好不好」時先呼叫。",
+  description: "商品開發分頁：使用者的草稿跟原版（起點商品）比改了哪幾項（原版 → 草稿），以及影響：每一項在競品裡的位置怎麼變（有值幾個、最低／中位數／最高／中間一半、改前改後高於／相同／低於幾個、越高或越低對保戶越好）、費用試算怎麼變（持有 1／3／5／10 年後解約的每年持有成本與費用金額，原版 → 草稿）、法規檢核（新觸發、解除、跟這幾項有關的規則與還缺的資料）、最接近的競品怎麼變、改動成本、連帶要看的規格。全部由程式算，跟畫面同一套。問「我改的會有什麼影響」「這樣改好不好」時先呼叫。",
   schema: { type: "object", additionalProperties: false, properties: { year: { type: "integer", minimum: 1, maximum: 10, description: "使用者問第幾年解約時帶這個年數，費用另外算這一年" } } },
   run(a, ctx) {
     try {
@@ -268,7 +271,7 @@ export const draft_impact = {
         const s = xa.peers, v = (x) => show(f, x, cur), ca = countsOf(xa), cb = countsOf(xb);
         const mk = f.kind === "number" ? { series: s.n, known: s.n_known, [/^riy/.test(k) ? "cannot_compute" : "not_stated"]: s.n - s.n_known, ...(s.min != null ? { lowest: v(s.min), median: v(s.median), highest: v(s.max) } : {}), ...(s.q1 != null ? { middle_half: `${v(s.q1)} – ${v(s.q3)}` } : {}) }
           : f.kind === "binary" ? { series: s.n, 有: s.yes, 無: s.no, 未載明: s.unknown } : { series: s.n };
-        return { field: k === "riy10" ? `每年費用率（${A.cost.hold || P.holdOf(sc)} 年）` : labelOf(f), from: xb ? v(xb.draft) ?? "空白" : null, to: v(xa.draft) ?? "空白", ...(BETTER[f.better] ? { better: BETTER[f.better] } : {}), market: mk,
+        return { field: k === "riy10" ? `每年持有成本（持有 ${A.cost.hold || P.holdOf(sc)} 年後解約）` : labelOf(f), from: xb ? v(xb.draft) ?? "空白" : null, to: v(xa.draft) ?? "空白", ...(BETTER[f.better] ? { better: BETTER[f.better] } : {}), market: mk,
           ...(cb ? { before: cb } : {}), ...(ca ? { after: ca } : {}), ...(cb || ca ? { meaning: [cb && `原版${said(cb)}`, ca && `草稿${said(ca)}`].filter(Boolean).join("；") } : {}) };
       };
       const moved = im.fields.filter((x) => !/^riy/.test(x.key)).map((x) => fieldPos(x.key)).filter(Boolean);
@@ -316,10 +319,10 @@ const sign = (s) => String(s).replace(/^[+-]/, "");
 function moneyAnswer(r, st, n) {
   const c = r.cost, a = c.every_year && c.every_year[`持有${n}年`];
   if (!a) return [`草稿無法試算第 ${n} 年解約的費用${c.after && c.after.length ? `：缺${c.after.join("、")}` : ""}。`];
-  const tw = a[`差_${c.home_currency}`], cur = c.currency, why = costWhy(st, n, r), p = a.每年費用率;
+  const tw = a[`差_${c.home_currency}`], cur = c.currency, why = costWhy(st, n, r), p = a.每年持有成本;
   const first = a.差 === "0" ? `第 ${n} 年末解約，客戶付的費用不變：原版、草稿都是 ${cur} ${a.草稿}。` : `第 ${n} 年末解約，客戶${a.差.startsWith("-") ? "少付" : "多付"} ${cur} ${sign(a.差)}${tw ? `（約 ${c.home_currency} ${sign(tw)}）` : ""}：原版這段期間被扣 ${cur} ${a.原版}，草稿 ${cur} ${a.草稿}。`;
   return [first,
-    `原因：${why.cost.length ? why.cost.join("；") : "這次沒有改費用"}；換算成每年費用率是 ${p.原版}% → ${p.草稿}%。${why.other.length ? `${why.other.join("、")}的修改不影響這個試算。` : ""}`,
+    `原因：${why.cost.length ? why.cost.join("；") : "這次沒有改費用"}；換算成每年持有成本是 ${p.原版}% → ${p.草稿}%。${why.other.length ? `${why.other.join("、")}的修改不影響這個試算。` : ""}`,
     `試算條件：${c.trial}、第 ${n} 年末解約；不含投資標的淨值內含的費用、保險成本與身故保證費用。`];
 }
 /** 沒問第幾年：持有 1–10 年哪幾年的費用變了 */
@@ -331,7 +334,7 @@ function moneyAll(r, st) {
   const each = moved.map(([y, a]) => { const tw = a[`差_${c.home_currency}`]; return `持有 ${y} 年解約${a.差.startsWith("-") ? "少付" : "多付"} ${cur} ${sign(a.差)}${tw ? `（約 ${c.home_currency} ${sign(tw)}）` : ""}`; });
   const why = moved.map(([y]) => costWhy(st, y, r).cost.join("；")), other = costWhy(st, moved[0][0], r).other;
   return [`${each.join("、")}${same.length ? `；持有 ${span(same)} 年解約不變` : ""}。`,
-    `原因：${[...new Set(why)].join("；")}；每年費用率 ${moved.map(([y, a]) => `持有 ${y} 年 ${a.每年費用率.原版}% → ${a.每年費用率.草稿}%`).join("、")}。${other.length ? `${other.join("、")}的修改不影響費用。` : ""}`,
+    `原因：${[...new Set(why)].join("；")}；每年持有成本 ${moved.map(([y, a]) => `持有 ${y} 年 ${a.每年持有成本.原版}% → ${a.每年持有成本.草稿}%`).join("、")}。${other.length ? `${other.join("、")}的修改不影響費用。` : ""}`,
     `試算條件：${c.trial}；不含投資標的淨值內含的費用、保險成本與身故保證費用。`];
 }
 const posWord = (x, known) => (!x ? "" : x.高於 === 0 && x.相同 === 0 ? `比 ${known} 個都低` : x.低於 === 0 && x.相同 === 0 ? `比 ${known} 個都高` : `比 ${x.高於} 個高、跟 ${x.相同} 個一樣、比 ${x.低於} 個低`);
@@ -348,7 +351,7 @@ export function impactAnswer(q, st) {
   if (named.length) r.market = named;
   if (!t.length) {   // 籠統的問題：一句總結，再列細節
     const c = r.cost, moved = Object.entries(c.every_year || {}).filter(([, x]) => x.差 !== "0"), nr = r.rules.new.length;
-    const head = [moved.length ? `持有 ${moved.map(([y]) => y.replace(/\D/g, "")).join("、")} 年解約的費用會變（${moved.map(([y, x]) => `持有 ${y.replace(/\D/g, "")} 年${x.差.startsWith("-") ? "少付" : "多付"} ${c.currency} ${sign(x.差)}，每年費用率 ${x.每年費用率.原版}% → ${x.每年費用率.草稿}%`).join("；")}），其他年數不變` : c.every_year ? "費用試算不變" : "",
+    const head = [moved.length ? `持有 ${moved.map(([y]) => y.replace(/\D/g, "")).join("、")} 年解約的費用會變（${moved.map(([y, x]) => `持有 ${y.replace(/\D/g, "")} 年${x.差.startsWith("-") ? "少付" : "多付"} ${c.currency} ${sign(x.差)}，每年持有成本 ${x.每年持有成本.原版}% → ${x.每年持有成本.草稿}%`).join("；")}），其他年數不變` : c.every_year ? "費用試算不變" : "",
       ...r.market.map((x) => `${x.field}變成${posWord(x.after, x.market.known) ? `在競品裡${posWord(x.after, x.market.known)}` : x.to}`), nr ? `法規檢核新觸發 ${nr} 條` : "法規檢核沒有新觸發"].filter(Boolean);
     return [`主要影響：${head.join("；")}。`, "", impactText(r)].join("\n");
   }
@@ -370,7 +373,7 @@ export function impactText(r) {
   const c = r.cost;
   if (c.per_year_pct) {
     const ys = Object.entries(c.per_year_pct), moved = ys.filter(([, x]) => x.差 !== 0);
-    L.push(`\n費用（${c.trial}，持有 N 年後解約的每年費用率）：${moved.length ? ys.map(([y, x]) => `${y.replace("持有", "持有 ").replace("年", " 年")} ${x.原版}% → ${x.草稿}%`).join("、") : `每年費用率不變（${ys.map(([y, x]) => `${y.replace("持有", "持有 ").replace("年", " 年")} ${x.草稿}%`).join("、")}）`}。`);
+    L.push(`\n費用（${c.trial}，持有 N 年後解約的每年持有成本）：${moved.length ? ys.map(([y, x]) => `${y.replace("持有", "持有 ").replace("年", " 年")} ${x.原版}% → ${x.草稿}%`).join("、") : `每年持有成本不變（${ys.map(([y, x]) => `${y.replace("持有", "持有 ").replace("年", " 年")} ${x.草稿}%`).join("、")}）`}。`);
     const cm = c.market, cheap = (x) => `${x.高於} 個比它便宜、${x.相同} 個一樣、${x.低於} 個比它貴`;
     if (cm && cm.after) L.push(cm.from === cm.to ? `${cm.field}沒變（${cm.to}），在可以試算的 ${cm.market.known} 個競品系列裡位置不變：${cheap(cm.after)}（中位數 ${cm.market.median}）。` : `${cm.field} ${cm.from} → ${cm.to}，在可以試算的 ${cm.market.known} 個競品系列裡，原版 ${cheap(cm.before)}；草稿 ${cheap(cm.after)}（中位數 ${cm.market.median}）。`);
   } else L.push(`\n費用：草稿無法試算${c.after && c.after.length ? `（缺${c.after.join("、")}）` : ""}。`);

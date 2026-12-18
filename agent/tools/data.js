@@ -15,18 +15,18 @@ const fmtMetric = (val, metric, p) => (val == null || isNaN(val) ? null : DR ? D
 const productRow = (p) => ({ id: p.id, company: p.co, name: p.name, line: p.line, line_name: LINES[p.line] || p.line, currency: p.cur, status: p.status, launch: launchOf(p),
   ...(p.declared != null ? { declared_rate: p.declared, declared_rate_display: fmtMetric(p.declared, "declared_rate", p), declared_month: p.declaredMonth } : {}), ...(p.banks && p.banks.length ? { banks: p.banks } : {}) });
 const match = (text, q) => !q || String(text || "").includes(q);
-// 上市年月（YYYY-MM）＝首次核准日的年月（p.approved，js/data-fixes.js 填，F117；沒有的用 p.launch）：「今年新出的」（F66）
+// 備查年月（YYYY-MM）＝觀測站登記的備查日的年月（p.approved，js/data-fixes.js 填，F117；沒有的用 p.launch）：「今年新出的」（F66）。2026-12-18 起畫面與工具說明都叫「備查」，不叫「上市」（F142，R27）；鍵名 launch、launched_from 不改
 export const launchOf = (p) => (p.approved ? p.approved.slice(0, 7) : /^\d{4}-\d\d/.test(p.launch || "") ? p.launch : null);
-export const LAUNCH = { type: "string", pattern: "^\\d{4}(-\\d{2})?$", description: "上市年月在這之後（含），YYYY 或 YYYY-MM" };
-export const LAUNCH_TO = { type: "string", pattern: "^\\d{4}(-\\d{2})?$", description: "上市年月在這之前（含），YYYY 或 YYYY-MM；「去年新出的」from、to 都寫去年" };
-/** 上市年月在 from 之後、to 之前（都含；to 寫 YYYY 時整年都算） */
+export const LAUNCH = { type: "string", pattern: "^\\d{4}(-\\d{2})?$", description: "備查年月在這之後（含），YYYY 或 YYYY-MM" };
+export const LAUNCH_TO = { type: "string", pattern: "^\\d{4}(-\\d{2})?$", description: "備查年月在這之前（含），YYYY 或 YYYY-MM；「去年新出的」from、to 都寫去年" };
+/** 備查年月在 from 之後、to 之前（都含；to 寫 YYYY 時整年都算） */
 export const launchedSince = (p, from, to) => { const l = String(launchOf(p) || ""); return (!from || l >= from) && (!to || (!!l && l.slice(0, to.length) <= to)); };
-/** 小助手問某段時間新出的：記下用上市年月篩過的（api/_agent/operate.js） */
+/** 小助手問某段時間新出的：記下用備查年月篩過的（api/_agent/operate.js） */
 export const markLaunch = (ctx, ids, from, to) => { if (ctx && ctx.launch && (from || to)) ids.forEach((id) => ctx.launch.ok.add(id)); };
 
 export const find_products = {
   name: "find_products", readOnly: true,
-  description: "依公司代碼、險種（inv 投資型、par 分紅、mort 房貸壽險、usd 美元利變）、幣別、關鍵字、上市年月篩選商品，回傳商品編號 P… 與基本欄位（launch 是上市年月）。「今年新出的」＝launched_from 寫今年（YYYY）；「去年新出的」＝launched_from、launched_to 都寫去年。",
+  description: "依公司代碼、險種（inv 投資型、par 分紅、mort 房貸壽險、usd 美元利變）、幣別、關鍵字、備查年月篩選商品，回傳商品編號 P… 與基本欄位（launch 是備查年月：保險公司向保險局報備的年月，不是實際開賣日；回答時一律寫「備查日」）。「今年新出的」＝launched_from 寫今年（YYYY）；「去年新出的」＝launched_from、launched_to 都寫去年。",
   schema: { type: "object", additionalProperties: false, properties: {
     company: { type: "string", description: "公司代碼，例如 cardif、cathay、fubon" }, line: { type: "string", enum: LINE_ENUM },
     currency: { type: "string", description: "例如 USD、TWD" }, query: { type: "string", description: "商品名稱關鍵字" }, launched_from: LAUNCH, launched_to: LAUNCH_TO,

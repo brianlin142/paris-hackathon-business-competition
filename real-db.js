@@ -21,7 +21,7 @@
 
   const products = D.PRODUCTS.map((p) => ({
     id: p.id, company_id: p.co, name: pname(p), line: LINE(p), currency: p.cur, channels: p.shelf ? ["bank"] : [],
-    status: p.status === "停售" ? "discontinued" : "on_sale", launch_date: p.approved || null,   /* 上市日＝首次核准日（js/data-fixes.js 填，F117） */ end_date: null,
+    status: p.status === "停售" ? "discontinued" : "on_sale", launch_date: p.approved || null,   /* 備查日＝觀測站登記的首次送審日期（js/data-fixes.js 填，F117；畫面叫「備查日」，F142） */ end_date: null,
     source_url: p.src || p.rateSrc || null, is_mock: false,
   }));
 

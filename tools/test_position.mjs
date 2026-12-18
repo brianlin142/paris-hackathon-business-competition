@@ -341,14 +341,29 @@ T("網頁的 API 跟核心算出同一份數字；草稿轉成 JSON 再傳回來
     assert.deepEqual(Object.keys(stNow).sort(), ["base_id", "patch", "scenario", "type"]); assert.deepEqual(Object.keys(stNow.scenario).sort(), ["age", "currency", "hold", "premium", "r", "sum_insured"]);
     assert.equal(w.R.positionHash(), hashOf(stNow)); assert.match(w.R.positionHash(), /^[0-9a-f]{12}$/);
   });
-  // F124 試算條件：使用者自己填投資報酬率、持有年數；「每年費用率」那列的 ⓘ 拿掉
+  // F124 試算條件：使用者自己填投資報酬率、持有年數；「每年持有成本」（原「每年費用率」）那列的 ⓘ 拿掉
   const toasts = []; w.R.toast = (m) => toasts.push(m);
   await put("r", "3"); await put("hold", "5"); const sc5 = plain(w.R.positionState()).scenario, h5 = box.h;
   const bad = box.querySelector('[data-k="hold"]'); bad.value = "11"; bad.onchange(); const after11 = plain(w.R.positionState()).scenario.hold;
   T("T60 畫面上方填投資報酬率、持有年數：存進試算條件、列名跟著變、沒有「標準化試算」的 ⓘ；填錯（持有 11 年）不改、跳提示；瀏覽器與伺服器的指紋一樣", () => {
-    assert.equal(sc5.r, 0.03); assert.equal(sc5.hold, 5); assert.ok(h5.includes("每年費用率（5 年）")); assert.ok(!h5.includes("標準化試算"));
+    assert.equal(sc5.r, 0.03); assert.equal(sc5.hold, 5); assert.ok(plainText(h5).replace(/\s+（/g, "（").includes("每年持有成本（持有 5 年後解約）") && !h5.includes("每年費用率")); assert.ok(!h5.includes("標準化試算"));
     assert.ok(/data-k="r" value="3"/.test(h5) && /data-k="hold" value="5"/.test(h5)); assert.equal(after11, 5); assert.equal(toasts.length, 1);
     assert.equal(w.R.positionHash(), hashOf(plain(w.R.positionState())));
+  });
+  // F138–F140（2026-12-18 業師回饋）：每年持有成本總結列、費用明細、解約費用率逐年、法規參考
+  const rs5 = plain(w.R.positionRules()), ruleN = rs5.results.length + rs5.reminders.length, closed5 = box.h, rowAt = (h, k) => h.split("<tr").find((x) => x.includes(`data-mk="${k}"`)) || "";
+  box.querySelector('[data-open="rules"]').onclick(); const open5 = box.h; box.querySelector('[data-open="rules"]').onclick();
+  T("畫面（F138–F140）：每年持有成本是總結列、ⓘ 用畫面上的試算條件；費用明細小標與縮排；解約費用率逐年寫；法規參考一組、預設收合，展開依觸發、缺資料、提醒、沒有觸發排，觸發的加標籤、沒有「觸發條件：」", () => {
+    const r10 = rowAt(h5, "riy10"); assert.ok(/class="cx-r pt-sum/.test(r10), r10.slice(0, 80));
+    assert.ok(r10.includes("假設投資報酬率為 3%、躉繳 TWD 1,500,000、持有 5 年後解約") && r10.includes("於第 5 年末解約時，扣除第 5 年之解約費用。"), r10.slice(0, 600));
+    const iSub = h5.indexOf('<tr class="pt-sub">'); assert.ok(iSub > h5.indexOf('data-mk="riy10"') && iSub < h5.indexOf('data-mk="front_load_max"') && h5.slice(iSub, iSub + 200).includes("費用明細"));
+    for (const k of ["front_load_max", "acct_fee_total", "surrender_y1", "surrender_years", "maint_fee"]) { const x = rowAt(h5, k); if (x) assert.ok(/pt-det/.test(x), k); }
+    assert.ok(!/pt-det/.test(rowAt(h5, "bonus")), "其他組不縮排");
+    const sr = plainText(rowAt(h5, "surrender_y1")).replace(/\s+（/g, "（"); assert.ok(sr.includes("解約費用率（逐年）") && /（第 1(–\d+)? 年）|（共 \d+ 年）| 無 /.test(sr), sr);
+    assert.ok(closed5.includes(`法規參考（${ruleN}）`) && !closed5.includes("pt-rule") && !/法規｜/.test(closed5));
+    const rows = open5.split("<tr").filter((x) => x.includes("pt-rule")), hit = rs5.results.filter((x) => x.result === "triggered").length;
+    assert.equal(rows.length, ruleN); assert.ok(!open5.includes("觸發條件：") && !open5.includes("pt-hit"));
+    assert.equal(rows.filter((x) => x.includes("pt-over")).length, hit); assert.ok(rows.slice(0, hit).every((x) => x.includes("pt-over")));
   });
   await put("r", "0"); await put("hold", "10");
   const store = {}; ctx.localStorage = { getItem: (k) => store[k] ?? null, setItem: (k, v) => { store[k] = String(v); } };
@@ -500,13 +515,13 @@ T("T61 試算條件（F124）：預設 0%、10 年是標準化試算；改成 3%
   const recA = { id: "a1", name: "草案A", letter: "A", at: "2026-12-15T01:00:00.000Z", type: "VA", base_id: "P402", patch: { premium_load_pct: 0.5 }, scenario: SC };
   const recB = { id: "b1", name: "低費用版", letter: "B", at: "2026-12-15T02:00:00.000Z", type: "VA", base_id: "P402", patch: { premium_load_pct: 0.5, maint_fee: null }, scenario: SC };
   const dt = plain((await API.compareDraftTable(["P402", "draft:b1", "draft:a1", "draft:zz"], { a1: recA, b1: recB })).data), cell = (k, id) => dt.groups.flatMap((g) => g.rows).find((r) => r.key === k).cells[id];
-  T("T70 原版＋草案比較表（F127）：原版最左、草案依字母排；改過的寫草案的值、沒改的沿用原版、草稿空白寫「未填」；讀不到的草案寫「此草案未儲存於本機」；有標準化每年費用率列", () => {
+  T("T70 原版＋草案比較表（F127）：原版最左、草案依字母排；改過的寫草案的值、沒改的沿用原版、草稿空白寫「未填」；讀不到的草案寫「此草案未儲存於本機」；有每年持有成本列（原「標準化每年費用率」，鍵名 draft_riy 不改）", () => {
     assert.deepEqual(dt.products.map((p) => p.id), ["P402", "draft:a1", "draft:b1", "draft:zz"]); assert.equal(dt.base_id, "P402"); assert.ok(dt.products[1].is_draft && dt.products[1].base_name);
     const f = cell("front_fee", "draft:a1"); assert.equal(f.draft, "changed"); assert.equal(f.display, "0.5%"); assert.equal(f.source.kind, "draft"); assert.equal(f.from, cell("front_fee", "P402").display);
     assert.equal(cell("loan_ratio", "draft:a1").draft, "same"); assert.equal(cell("loan_ratio", "draft:a1").display, cell("loan_ratio", "P402").display);
     assert.equal(cell("maint_fee", "draft:b1").display, "未填"); assert.equal(cell("maint_fee", "draft:b1").draft, "blank");
     assert.equal(cell("front_fee", "draft:zz").display, "此草案未儲存於本機，請匯入草稿檔"); assert.ok(dt.products[3].lost);
-    const fees = dt.groups.find((g) => g.id === "fees"); assert.equal(fees.rows[0].key, "draft_riy"); assert.equal(fees.rows[0].label, "標準化每年費用率（持有 1／3／5／10 年）");
+    const fees = dt.groups.find((g) => g.id === "fees"); assert.equal(fees.rows[0].key, "draft_riy"); assert.equal(fees.rows[0].label, "每年持有成本（持有 1／3／5／10 年後解約）");
     const ca = fees.rows[0].cells["draft:a1"], c0 = fees.rows[0].cells.P402; assert.ok(!ca.missing && !c0.missing, JSON.stringify([ca, c0])); assert.equal(ca.draft, "changed"); assert.ok(ca.value[3] < c0.value[3], "前收降到 0.5%，10 年的費用率要變低");
     const b402 = P.draftFrom(M, "P402"), own = P.costOf({ fees: b402.fees, surrender: P.val(b402.cells.surrender_by_year), currencies: P.val(b402.cells.currencies), hold: b402.hold, as_of: b402.as_of, product_type: b402.product_type }, Object.assign({}, SC, { fx: M.fx }));
     assert.ok(Math.abs(c0.value[3] - own.riy[10]) < 1e-12, "原版用規格定位同一套 costOf");
@@ -538,4 +553,9 @@ T("T73 享富足乙型、享富足外幣萬能：說明書範例照 2.5% 算、�
   for (const x of [a, b, c]) assert.ok(x.notes.some((t) => /照 2\.5% 算.*試算依條款/.test(t)), JSON.stringify(x.notes));
   assert.ok(!P.recordAv(M.byId.get("P402"), { premium: 1500000, currency: "TWD", r: 0, year: 5 }).notes.some((t) => /2\.5%/.test(t)), "新臺幣版的範例是對的，不加");
 });
+// ---------- 解約費用：第 N 年末解約扣第 N 年的費率（F139，2026-12-18 業師問） ----------
+const surOnly = (...xs) => PC.cost({ premium: 1500000, load_pct: 0, fixed_by_year: ten(), acct_by_year: ten(), surrender_by_year: ten(...xs) }, { curve: YEARS }).riy, zero = (x, what) => assert.ok(Math.abs(x) < 1e-12, `${what} 得到 ${x}，應為 0`);
+T("T74 只有第 3 年收 3% 解約費用：持有 3 年後解約有成本，持有 4–10 年都是 0", () => { const r = surOnly(0, 0, 3); assert.ok(r[3] > 0, String(r[3])); for (let y = 4; y <= 10; y++) zero(r[y], `持有 ${y} 年`); });
+T("T75 只有第 10 年收 3%：持有 6 年是 0；持有 10 年＝1 − 0.97^(1/10)（約 0.30%）", () => { const r = surOnly(0, 0, 0, 0, 0, 0, 0, 0, 0, 3); zero(r[6], "持有 6 年"); near(r[10], 1 - Math.pow(0.97, 1 / 10), 1e-9, "持有 10 年"); });
+T("T76 第 1–3 年都收 3%：持有 1、2、3 年後解約都有成本", () => { const r = surOnly(3, 3, 3); for (const y of [1, 2, 3]) assert.ok(r[y] > 0, `持有 ${y} 年 ${r[y]}`); });
 console.log(`\n${n - fails.length}/${n} 通過`); if (fails.length) process.exit(1);

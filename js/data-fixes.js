@@ -420,7 +420,7 @@
       p.src = url; done.push({ id: p.id, field: "src", was: null, now: url });
     }
     if (data && data.products && data.shelf) lineup(data, done);   // 上下架只對完整的爬蟲資料（有銀行貨架）做，測試用的假資料不動
-    // 上市日＝首次核准日（F117）：data/prospectus/first-approved.js（觀測站）要先載入；觀測站查不到的商品用條款第一版的日期
+    // 備查日（F117；2026-12-18 前叫上市日、首次核准日，F142）：data/prospectus/first-approved.js（觀測站）要先載入；觀測站查不到的商品用條款第一版的日期
     const FA = root.FIRST_APPROVED || globalThis.FIRST_APPROVED || {};
     for (const p of ps) { const d = FA[p.id] || ((p.versions || [])[0] || {}).d || null; if (d && p.approved !== d) p.approved = d; }
     return done;

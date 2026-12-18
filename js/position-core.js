@@ -30,7 +30,7 @@
         never: ["annuity_start_year", "rules.cooling_off_days"],
       },
       links: [
-        { when: "premium_load_pct", look: ["surrender_by_year", "acct_fee_by_year", "bonus"], note: "樣本裡保費費用 0% 的 10 張全部有解約費與帳管；每年費用率不一定降" },
+        { when: "premium_load_pct", look: ["surrender_by_year", "acct_fee_by_year", "bonus"], note: "樣本裡保費費用 0% 的 10 張全部有解約費與帳管；每年持有成本不一定降" },
         { when: "bonus", look: ["rules.bonus_source"], note: "R26：每年給的要第 5 年起，並寫明給付來源" },
         { when: "rules.target_load_by_year", look: ["R22", "R36"], note: "重算一五七三條上限；第 1 年 ≥50% 要舉例" },
         { when: "gmdb_va", look: ["rules.gmdb_fee_by_sex_age", "rules.gmdb_reduces", "rules.approval_method"], note: "R16、R17、R46：保證費表、依比例降低、走核准" },
@@ -318,11 +318,11 @@
   const num = (k) => (u) => { const v = amount(u.cells[k]); return v == null ? undefined : v; }, has = (k) => (u) => (!known(u.cells[k]) ? undefined : u.cells[k].state === "value"), cat = (k) => (u) => val(u.cells[k]) ?? undefined, money = (k) => (u) => { const c = u.cells[k]; if (!known(c)) return undefined; if (c.state === "none") return 0; const v = byCur(c.value, u.currency); return v == null ? undefined : v; };
   const riy = (N) => (u) => (u.cost && u.cost.computable && u.cost.riy ? round(u.cost.riy[N === "hold" ? u.cost.hold || CONFIG.riy.N : N], 12) : undefined);
   const FIELDS = [
-    { key: "riy10", label: "標準化費用（持有 10 年，每年）", kind: "number", unit: "ratio", better: "lower_is_better", group: "cost", get: riy("hold") },   // 鍵名不改（R4）：值是使用者填的持有年數那一年（F124，預設 10）
-    { key: "riy1", label: "標準化費用（第 1 年就解約）", kind: "number", unit: "ratio", better: "lower_is_better", group: "cost", get: riy(1) },
+    { key: "riy10", label: "每年持有成本（持有 10 年後解約）", kind: "number", unit: "ratio", better: "lower_is_better", group: "cost", get: riy("hold") },   // 鍵名不改（R4）：值是使用者填的持有年數那一年（F124，預設 10）
+    { key: "riy1", label: "每年持有成本（持有 1 年後解約）", kind: "number", unit: "ratio", better: "lower_is_better", group: "cost", get: riy(1) },
     { key: "front_load_max", label: "保費費用率（最高一級）", kind: "number", unit: "%", better: "lower_is_better", group: "cost", get: num("front_load_max") },
     { key: "acct_fee_total", label: "帳戶管理費（10 年合計）", kind: "number", unit: "%", better: "lower_is_better", group: "cost", get: num("acct_fee_total") },
-    { key: "surrender_y1", label: "解約費用（第 1 年）", kind: "number", unit: "%", better: "lower_is_better", group: "cost", get: num("surrender_y1") },
+    { key: "surrender_y1", label: "解約費用率（逐年）", kind: "number", unit: "%", better: "lower_is_better", group: "cost", get: num("surrender_y1") },
     { key: "surrender_years", label: "解約費用收幾年", kind: "number", unit: "年", better: "lower_is_better", group: "cost", get: num("surrender_years") },
     { key: "maint_fee", label: "保單維護費（每月）", kind: "number", unit: "money", better: "lower_is_better", cur: true, get: money("maint_fee") },
     { key: "bonus", label: "加值給付", kind: "binary", group: "guarantee", get: has("bonus") },
@@ -439,7 +439,7 @@
     const sc = Object.assign({ currency: "TWD", fx: market.fx }, scenario), me = draftUnit(draft, sc), base = draft.base_id && market.byId.get(draft.base_id), baseKey = base && [base.company, base.product_type, base.stem].join("|");
     const units = scopeOf(market, draft.product_type, sc.filters).filter((s) => s.series_id !== baseKey).map((s) => unitOf(s, sc, me.currency)), peers = units.filter((u) => !u.s.is_own);
     const similar = nearest(me, sc.include_own ? units : peers, draft.product_type), byU = new Map(units.map((u) => [u.id, u])); for (const x of similar.list) { const u = byU.get(x.id); x.side = sideOf(u, u.src); }
-    const N = holdOf(sc), fields = fieldsFor(draft.product_type).map((f) => { const x = f.get(me), c = draft.cells[f.key]; return { key: f.key, label: f.key === "riy10" ? `標準化費用（持有 ${N} 年，每年）` : f.label, kind: f.kind, unit: f.unit === "money" ? me.currency : f.unit || null, better: f.better || null, names: f.names || null, draft: x === undefined ? null : x, draft_state: x === undefined ? "unstated" : c ? c.state : "value", note: (c && c.note) || null, peers: statOf(f, peers, me), all: statOf(f, units, me) }; });
+    const N = holdOf(sc), fields = fieldsFor(draft.product_type).map((f) => { const x = f.get(me), c = draft.cells[f.key]; return { key: f.key, label: f.key === "riy10" ? `每年持有成本（持有 ${N} 年後解約）` : f.label, kind: f.kind, unit: f.unit === "money" ? me.currency : f.unit || null, better: f.better || null, names: f.names || null, draft: x === undefined ? null : x, draft_state: x === undefined ? "unstated" : c ? c.state : "value", note: (c && c.note) || null, peers: statOf(f, peers, me), all: statOf(f, units, me) }; });
     return {
       product_type: draft.product_type, type_name: TYPES[draft.product_type], base_id: draft.base_id, as_of: market.as_of, main_scope: "peers",
       market: { all: units.length, peers: peers.length, companies: uniq(units.map((u) => u.s.company)), records: sum(units.map((u) => u.s.record_ids.length)), status: countBy(units, (u) => u.s.status), coverage_note: `已收錄 ${market.companies.length} 家公司`, not_collected: market.unlisted, cost_computable: { all: units.filter((u) => u.cost.computable).length, peers: peers.filter((u) => u.cost.computable).length } },
@@ -479,7 +479,7 @@
   /** AI 的文字不能用時的替代句 */
   function templateText(r) {
     const f = r.fields.find((x) => x.key === "riy10"), p = f && f.peers.position;
-    return [r.cost.computable && r.cost.riy ? `持有 ${r.cost.hold || 10} 年的費用是每年 ${(r.cost.riy[r.cost.hold || 10] * 100).toFixed(2)}%。` : `無法試算：缺${(r.cost.missing_labels || ["資料"]).join("、")}。`,
+    return [r.cost.computable && r.cost.riy ? `持有 ${r.cost.hold || 10} 年後解約，每年持有成本為 ${(r.cost.riy[r.cost.hold || 10] * 100).toFixed(2)}%。` : `無法試算：缺${(r.cost.missing_labels || ["資料"]).join("、")}。`,
       p ? `可以試算的 ${f.peers.n_known} 個競品系列裡，${p.below} 個比草稿便宜、${p.equal} 個相同、${p.above} 個比草稿貴（另有 ${f.peers.n - f.peers.n_known} 個資料不足）。` : "", `資料日期 ${r.as_of}。`].filter(Boolean).join("");
   }
 

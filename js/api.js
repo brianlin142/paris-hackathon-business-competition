@@ -501,6 +501,10 @@
   }
   // policyFunds(pid) → 這張保單的標的清單（視窗的勾選清單）：{ policy_id, total, counts, funds:[{ id, name, type, type_name, cur, risk, manager }] }
   async function mockPolicyFunds(pid) { const docs = await compareDocs(); return ok(wrapCore(() => core().policyFunds(realProducts(), pid, { docs }))); }
+  // crossFunds(pids) → 跨商品標的比較的勾選清單（F137）：{ policies, funds:[{ id「保單:標的鍵」, name, type, type_name, cur, risk, manager, home, policies }] }；不到 2 張有標的資料回 bad_request
+  async function mockCrossFunds(pids) { const docs = await compareDocs(); return ok(wrapCore(() => core().crossFunds(realProducts(), pids, { docs }))); }
+  // crossFundsTable(picks, { policies, roundingMode }) → 跨商品標的比較表（F137）：picks 是「保單:標的鍵」，policies 是比較表上的保單
+  async function mockCrossFundsTable(picks, o = {}) { const docs = await compareDocs(); return ok(wrapCore(() => core().buildCrossFunds(realProducts(), o.policies, picks, { docs, roundingMode: o.roundingMode }))); }
   // similarProducts({ base, rule, limit, companies, kind }) → { rule, base_id, ids, total }；kind "funds" 找相似的投資標的（base 必填）
   function mockSimilarProducts(o = {}) { return ok(wrapCore(() => (o.kind === "funds" ? core().similarFunds(o) : core().similar(realProducts(), o)))); }
   // similarAttrs({ kind, base }) → 工作台可以勾的屬性 [{ key, label, value, available }]（F72）
@@ -543,6 +547,8 @@
     compareQuotes: route("compareQuotes", mockCompareQuotes, null),
     fundsTable: route("fundsTable", mockFundsTable, null),
     policyFunds: route("policyFunds", mockPolicyFunds, null),
+    crossFunds: route("crossFunds", mockCrossFunds, null),
+    crossFundsTable: route("crossFundsTable", mockCrossFundsTable, null),
     similarProducts: route("similarProducts", mockSimilarProducts, null),
     similarAttrs: route("similarAttrs", mockSimilarAttrs, null),
     similarSame: route("similarSame", mockSimilarSame, null),

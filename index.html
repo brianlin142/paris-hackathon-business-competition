@@ -502,7 +502,7 @@ mark.vf { background: var(--warn-soft); color: inherit; border-bottom: 2px solid
 }
 
 /* ---------- 商品資料庫：列表與詳細頁 ---------- */
-.filters.pfilters { grid-template-columns: minmax(0, 2fr) repeat(2, minmax(0, 1fr)) auto; }
+.filters.pfilters { grid-template-columns: minmax(0, 2fr) repeat(3, minmax(0, 1fr)) auto; }   /* 關鍵字、公司、險種、幣別（F144）、已追蹤 */
 /* 點欄名排序（F118）：箭頭朝下＝新到舊／Z 到 A，朝上＝舊到新／A 到 Z；沒排序的欄滑過時淡淡出現 */
 .th-s { display: inline-flex; align-items: center; gap: 6px; }
 .th-sort { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; display: inline-flex; align-items: center; border-radius: 4px; }
@@ -1231,6 +1231,9 @@ html[data-fs="l"] .cx { --cx-fs: 16px; }
 .cx-g.cx-sec th { background: var(--accent-soft) !important; border-top: 3px solid var(--accent); padding-top: 12px; padding-bottom: 12px; }
 .cx-g.cx-sec th span { color: var(--accent); font-size: 1em; }
 .cx-sec .cx-x { font-weight: 700; }
+.cx-g th span.cx-sec-h { display: inline-flex; align-items: center; gap: 18px; }
+.cx-xf { font: inherit; font-size: .92em; font-weight: 600; letter-spacing: 0; color: var(--accent); background: var(--surface); border: 1px solid var(--accent); border-radius: 999px; padding: 3px 12px; line-height: 1.4; cursor: pointer; white-space: nowrap; }   /* 跨商品比較標的（F137） */
+.cx-xf:hover, .cx-xf:focus-visible { background: var(--accent); color: var(--surface); }
 .cx-lk .cx-fl { color: var(--accent); font-weight: 600; white-space: nowrap; }
 .cx-lk:hover .cx-fl, .cx-lk:focus-visible .cx-fl { text-decoration: underline; text-underline-offset: 3px; }
 /* 標的比較視窗（F112）：頁面之上、側邊面板（#layer）與 PDF（#layer2）之下 */
@@ -1254,6 +1257,9 @@ body:has(#cxFx:not(:empty)) { overflow: hidden; }
 .cx-fx-n { flex: 1; min-width: 0; }
 .cx-fx-m { flex: none; color: var(--ink-2); font-size: 14px; }
 .cx-fx-l .empty { grid-column: 1 / -1; }
+.cx-fx-gh { grid-column: 1 / -1; margin: 14px 0 4px; padding: 0 10px 6px; border-bottom: 1px solid var(--line); font-size: 14px; font-weight: 700; color: var(--ink-2); }   /* 跨商品（F137）：依保單分組 */
+.cx-fx-gh:first-child { margin-top: 4px; }
+.cx-fx-both { color: var(--accent); cursor: help; }
 @media (max-width: 760px) { .cx-fx-l { grid-template-columns: 1fr; } .modal.cx-fx { width: 100%; height: 100%; border-radius: 0; } }
 .cx-rh { font-weight: 500; color: var(--ink); }
 .cx-r.diff .cx-rh { box-shadow: inset 3px 0 0 var(--warn); }
@@ -1269,6 +1275,9 @@ body:has(#cxFx:not(:empty)) { overflow: hidden; }
 .cx-c.k-mock .cx-v, .cx-c.k-assumption .cx-v { font-style: italic; color: var(--ink-2); }
 .cx-tag { display: inline-block; margin-left: 6px; padding: 0 6px; border-radius: 4px; border: 1px dashed var(--line-strong); color: var(--muted); font-size: 11px; font-style: normal; line-height: 1.6; vertical-align: .1em; white-space: nowrap; }
 .cx-tag.cx-sc { border-style: solid; border-color: var(--line); background: var(--surface-2); color: var(--ink-2); font-size: .8em; font-variant-numeric: tabular-nums; }
+.cx-new { display: inline-block; margin-left: 6px; padding: 0 7px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-size: 11px; font-weight: 600; line-height: 1.6; vertical-align: .1em; white-space: nowrap; cursor: help; }   /* 「新上市」標記（F143）：比較表欄頭、商品資料庫共用 */
+.cx-new:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.cx-h:has(.cx-new:is(:hover, :focus-visible)) .cx-hact { opacity: 0; visibility: hidden; }   /* 看標記的說明時，欄頭的按鈕不要一起跳出來 */
 .cx-scn { display: inline-block; min-width: 3.2em; font-weight: 700; color: var(--ink); }
 .cx-flash > * { animation: cxFlash 1.6s ease-out; }
 @keyframes cxFlash { 0%, 30% { box-shadow: inset 0 0 0 999px color-mix(in srgb, var(--accent) 18%, transparent); } 100% { box-shadow: inset 0 0 0 999px transparent; } }
@@ -1404,6 +1413,22 @@ body:has(#cxFx:not(:empty)) { overflow: hidden; }
 .pt-rule .pt-rq label { display: inline-flex; align-items: center; gap: 8px; color: var(--ink-2); }
 .pt-rule .pt-rq input, .pt-rule .pt-rq select { padding: 5px 9px; width: 9em; background: var(--surface); }
 .pt-hit { color: var(--warn-ink); }
+/* 費用組（F138）：第一列「每年持有成本」是由費用明細算出來的總結列：淡底色、數字大一級、下面一條分隔線；明細的列名縮排 */
+.pt-sum > th, .pt-sum > td { background: color-mix(in srgb, var(--surface-2) 70%, var(--surface)); }
+.cx-t .pt-sum > td.self { background: color-mix(in srgb, var(--accent-soft) 80%, var(--surface-2)); }
+.pt-sum > td:not(.pt-d) .cx-v { font-size: 1.15em; font-weight: 700; font-variant-numeric: tabular-nums; }
+.pt-t tr:has(+ .pt-sub) > * { border-bottom: 2px solid var(--line-strong); }
+.pt-sub th { width: auto !important; padding: 12px 14px 5px; }
+.pt-sub th span { position: sticky; left: 14px; font-size: .84em; font-weight: 600; letter-spacing: .04em; color: var(--muted); }
+.pt-det > th.cx-rh { padding-left: 30px; }
+.pt-rh { display: inline-flex; align-items: center; gap: 2px; max-width: 100%; }   /* 列名換行時，圓框 i 留在列名右邊 */
+.pt-nw { white-space: nowrap; }
+.cx-yr.pt-det > th { padding-left: 54px; }
+html.projecting .pt-t .pt-det > th.cx-rh { padding-left: 52px; }
+html.projecting .pt-t .cx-yr.pt-det > th { padding-left: 84px; }
+html.projecting .pt-sub th span { left: 24px; }
+/* 法規參考（F140）：超出規定的那一列只加淡黃標籤，不用紅字 */
+.pt-over { display: inline-block; margin-right: 8px; padding: 0 7px; border-radius: 4px; background: var(--warn-soft); color: var(--warn-ink); font-size: .82em; font-weight: 600; line-height: 1.7; white-space: nowrap; vertical-align: .05em; }
 .pt-t td.pt-ai { background: color-mix(in srgb, var(--accent-soft) 55%, var(--surface)); }
 .pt-t td.pt-ai::before { content: ""; position: absolute; left: 6px; top: 50%; width: 6px; height: 6px; margin-top: -3px; border-radius: 50%; background: var(--accent); }   /* AI 助手改的格子：小圓點＋底色，原值在圓框 i */
 .pt-menu { min-width: 240px; max-height: 60vh; overflow: auto; right: 0; left: auto !important; }
@@ -1566,7 +1591,7 @@ html.projecting .cx-proj-x { right: calc(var(--pj-x) + 64px); bottom: 23px; }
 html.projecting .asst-fab, html.projecting .asst { right: var(--pj-x); bottom: 20px; }
 html.projecting .asst { z-index: 71; }
 html.projecting .cx-t.dense { --cw: 260px; }
-html.projecting .cx-tag { font-size: 18px; }
+html.projecting .cx-tag, html.projecting .cx-new { font-size: 18px; }
 .cx-proj-x { position: fixed; right: 24px; bottom: 24px; z-index: 70; display: inline-flex; align-items: center; gap: 8px; font-size: 16px; padding: 11px 18px; border-radius: 999px; background: var(--surface); border: 1px solid var(--line-strong); box-shadow: 0 8px 24px rgba(0,0,0,.28); }
 .cx-proj-x:hover, .cx-proj-x:focus-visible { border-color: var(--accent); color: var(--accent); }
 

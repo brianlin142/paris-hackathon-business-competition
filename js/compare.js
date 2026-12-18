@@ -37,7 +37,7 @@
   document.documentElement.dataset.fs = R.fontSize();
 
   // ================= 頁面狀態 =================
-  const st = { tab: "ins", ids: [], wb: null, diff: false, blank: false, roundingMode: readRoundingMode(), coi: readCoi(), open: {}, chipsOpen: false, table: null, print: null, expOff: null, catalog: null };
+  const st = { tab: "ins", ids: [], wb: null, diff: false, blank: false, roundingMode: readRoundingMode(), coi: readCoi(), open: {}, chipsOpen: false, table: null, print: null, expOff: null, catalog: null, xf: null };   // xf：跨商品比較中的標的（F137）
   const hashOf = (o = {}) => {
     const q = new URLSearchParams();
     const tab = o.tab || st.tab, ids = o.ids || st.ids;
@@ -47,6 +47,7 @@
     const wb = o.wb === undefined ? (tab === st.tab ? st.wb : null) : o.wb;
     if (wb && ids && ids.length) q.set("wb", wb);
     if ((o.diff === undefined ? st.diff : o.diff)) q.set("diff", "1");
+    if (!Object.keys(o).length && tab === "ins" && st.xf) q.set("xf", st.xf);   // 跨商品標的比較開著（F137）：只在原地改網址時帶，換頁不帶
     const s = q.toString().replace(/%2C/g, ",").replace(/%3A/g, ":");
     return "#compare" + (s ? "?" + s : "");
   };
@@ -83,6 +84,8 @@
   };
   R.cellText = tv;   // 相似商品工作台的勾選項目也用同一份對照（F72）
   const val = (x) => `<span class="cx-v" data-i18n-skip>${esc(tv(x))}</span>`;
+  // 「新上市」標記（F143）：備查日在 90 天內（CompareCore.freshness）；滑鼠移上去看備查日與天數。商品資料庫用同一個樣式（js/pages.js）
+  const freshTag = (f) => (f ? `<span class="cx-new" tabindex="0" data-info="${esc(t("備查日 {d}（{n} 天前）", { d: f.date, n: f.days }))}">${t("新上市")}</span>` : "");
   const fmtTag = (k) => (k === "mock" ? `<span class="cx-tag">${t("模擬")}</span>` : k === "assumption" ? `<span class="cx-tag">${t("假設")}</span>` : "");
   const srcLabel = (s) => {
     if (!s) return "";
@@ -105,6 +108,7 @@
     st.ids = (q("ids") || "").split(",").map((s) => s.trim()).filter((s) => s && (SHOW_FUNDS || !/^T\d+$/.test(s)));   // 舊的標的連結：當作沒有指定商品
     st.wb = q("wb") || null;
     st.diff = q("diff") === "1";
+    st.xf = st.tab === "ins" && q("xf") ? q("xf") : null;
     st.blank = q("new") === "1" && st.tab !== "funds" && st.ids.length < CC.MIN;
     if (st.blank && st.tab === "ins") { st.table = null; st.diff = false; return draw(v); }
     if (st.tab === "ins" && st.ids.length < 2) return defaultPick(v);
@@ -284,6 +288,7 @@
       if (pm) await pm;
       if (!v.isConnected) return;
       drawTable(v);
+      if (st.tab === "ins" && st.xf && !fx) openCross(null, st.xf.split(","));   // 網址帶跨商品比較（F137）：重新整理後重開
       if (st.tab === "ins") {
         if (st.ids.some(isDraftId)) drawPick(v);   // 「加入」選單的「我的草案」要等表上的原版確定
         quotes();   // 先把原文段落資料讀進來，點格子時不用等
@@ -342,7 +347,7 @@
     // 草案欄（F127）：欄頭寫草案名稱與原版；沒有條款原文，改成「在規格定位開啟」
     const dhead = (p) => `<th scope="col" class="cx-h ${cls(p)}"><span class="cx-co" data-i18n-skip>${esc(p.lost ? t("草案") : PD().isDefault(p) ? t("草案{x}", { x: p.letter }) : p.name)}</span><span class="cx-name" tabindex="0">${t("原版")}：<span data-i18n-skip>${esc(p.base_name)}</span></span>${p.lost ? "" : `<div class="cx-hact"><button type="button" class="cx-hb" data-dopen="${esc(p.id)}">${ICON.doc}${t("在規格定位開啟")}</button></div>`}</th>`;
     const head = `<tr><th class="cx-corner" scope="col">${tableKind ? fmtTag(tableKind) : ""}</th>${ps.map((p) => p.is_draft ? dhead(p) : `<th scope="col" class="cx-h ${cls(p)}">
-        <span class="cx-co">${esc(t(p.company_name))}</span><span class="cx-name" tabindex="0">${esc(p.name)}</span>${acts(p)}</th>`).join("")}</tr>`;
+        <span class="cx-co">${esc(t(p.company_name))}${freshTag(p.fresh)}</span><span class="cx-name" tabindex="0">${esc(p.name)}</span>${acts(p)}</th>`).join("")}</tr>`;
     const text = (c) => (c.missing || c.na ? `<span class="cx-miss">${esc(t(c.display))}</span>` : val(c.display));
     const cell = (r, p) => {
       const c = r.cells[p.id], k = c.source.kind;
@@ -357,7 +362,7 @@
       return `<td class="cx-c num ${cls(p)} k-${c.source.kind}${dd(c)}" data-cell="${esc(r.key)}|${esc(p.id)}|${esc(x.id)}" tabindex="0">${text(c)}</td>`; }).join("")}</tr>`).join("");
     const rowHTML = (r) => {
       const open = !!st.open[r.key];
-      const label = `${esc(t(r.label))}${rk[r.key] && !tableKind ? fmtTag(rk[r.key]) : ""}`;
+      const label = `${esc(t(r.label))}${rk[r.key] && !tableKind ? fmtTag(rk[r.key]) : ""}${r.info && !st.print ? window.UI.info(t(r.info)) : ""}`;
       return `<tr class="cx-r ${r.differs ? "diff" : ""} ${r.subs ? "yearly" : ""}"><th scope="row" class="cx-rh">${r.subs ? `<button type="button" class="cx-x" data-open="${esc(r.key)}" aria-expanded="${open}">${ICON.caret}<span>${label}</span></button>` : `<span>${label}</span>`}</th>${ps.map((p) => cell(r, p)).join("")}</tr>${r.subs && open ? subRows(r) : ""}`;
     };
     // 每張都沒有值的列收在最下面一列，點了才展開：資料少的險種也看得到重點（R21：展開後照舊每格寫「條款未載明」，匯出也照舊列出）
@@ -367,8 +372,8 @@
       const rows = g.rows.filter((r) => (st.print || !st.diff || r.differs) && !(noValue(r) && none.push(r)));
       if (!rows.length) continue;
       if (g.section) {
-        const open = !!(st.print || st.open[SEC(g)]);
-        body += `<tr class="cx-g cx-sec"><th colspan="${ps.length + 1}" scope="rowgroup"><span><button type="button" class="cx-x" data-open="${SEC(g)}" aria-expanded="${open}">${ICON.caret}${esc(t(g.label))}</button></span></th></tr>`;
+        const open = !!(st.print || st.open[SEC(g)]), xf = g.id === "funds" && st.tab === "ins" && !st.print && crossIds(T).length >= CC.MIN;   // 跨商品比較標的（F137）：2 張以上保單有標的資料才有
+        body += `<tr class="cx-g cx-sec"><th colspan="${ps.length + 1}" scope="rowgroup"><span class="cx-sec-h"><button type="button" class="cx-x" data-open="${SEC(g)}" aria-expanded="${open}">${ICON.caret}${esc(t(g.label))}</button>${xf ? `<button type="button" class="cx-xf" id="cxXf">${t("跨商品比較標的")} →</button>` : ""}</span></th></tr>`;
         if (open) body += rows.map(rowHTML).join("");
         continue;
       }
@@ -392,6 +397,7 @@
     wrap.querySelectorAll("[data-dopen]").forEach((b) => (b.onclick = () => { const p = ps.find((x) => x.id === b.dataset.dopen); if (!p || !R.positionOpen) return; R.positionOpen(p.id.slice(PD().DRAFT_ID.length)); go({ tab: "dev", ids: [p.draft_of] }); }));
     wrap.querySelectorAll("[data-clause]").forEach((b) => (b.onclick = () => { const p = ps.find((x) => x.id === b.dataset.clause), d = p.docs || {}; openPdf({ pid: p.id, doc: "clause", page: 1, url: d.registry || d.clause, name: `${t("條款")}｜${p.name}` }); }));
     wrap.querySelectorAll("[data-open]").forEach((b) => (b.onclick = () => toggleRows(v, b)));
+    const xb = wrap.querySelector("#cxXf"); if (xb) xb.onclick = () => openCross(xb);
     wrap.querySelectorAll("[data-cell]").forEach((td) => {
       const open = () => { const [key, pid, ...sub] = td.dataset.cell.split("|"); openCell(key, pid, sub.length ? sub.join("|") : null); };
       td.onclick = open; td.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); open(); } };
@@ -514,7 +520,7 @@
     const sub = subId == null ? null : (row.subs || []).find((x) => x.id === subId), c = sub ? CC.subCell(row.cells[pid], sub) : row.cells[pid];
     let s = c.source; const k = s.kind, seq = (openSeq += 1), has = !c.missing && !c.na, lang = curLang();
     // 沒有自帶段落的條款欄位（解約、後收費用以外）讀原文段落資料（F71）；段落在條款還是說明書、第幾頁，以它為準
-    if (!doc && st.tab === "ins" && k === "clause" && has && !s.excerpt && !c.coi) {   // 保險成本選了別的年齡（F135）：原文段落標的是 45 歲那一列，不用，只開到那一頁
+    if (!doc && st.tab === "ins" && k === "clause" && has && !s.excerpt && !c.coi && !c.nohl) {   // 保險成本選了別的年齡（F135）：原文段落標的是 45 歲那一列，不用，只開到那一頁；備查日不是最新一版的日期（F142，nohl）同理
       const all = await quotes(), q = all[pid] && all[pid][key] && Object.assign({ doc: "clause" }, all[pid][key]), u = q && p.docs && (q.doc === "cost" || q.doc === "registry" ? s.url : p.docs[q.doc] || (q.doc === "clause" && p.docs.registry));
       if (seq !== openSeq) return;   // 等資料時又點了別格：只開最後點的
       if (u && q.doc === "registry") s = Object.assign({}, s, q);   // 網址已經指到觀測站那一個分頁、那幾個字
@@ -668,21 +674,20 @@
   let fx = null;
   const fxEl = () => document.getElementById("cxFx") || document.body.appendChild(Object.assign(document.createElement("div"), { id: "cxFx" }));
   const busy = (id) => { const x = document.getElementById(id); return !!(x && x.innerHTML); };
-  function closeFunds() {
+  function closeFunds(nav = false) {
     if (!fx) return;
-    const back = fx.back; fx = null; fxEl().innerHTML = "";
+    const back = fx.back, cross = fx.cross; fx = null; fxEl().innerHTML = "";
+    if (cross && st.xf) { st.xf = null; if (!nav) replaceUrl(); }   // 跨商品比較（F137）：網址拿掉 xf；換頁時（nav）網址已經是新的，不能再改
     window.scrollTo(window.scrollX, back.y);
     if (back.el && back.el.isConnected) back.el.focus({ preventScroll: true });
   }
   // Esc：上面還有側邊面板或 PDF 時先關那個（js/core.js），沒有了才關視窗
   document.addEventListener("keydown", (e) => { if (e.key === "Escape" && fx && !busy("layer") && !busy("layer2")) { e.stopPropagation(); closeFunds(); } }, true);
-  window.addEventListener("hashchange", () => { if (fx) { fx.back.y = window.scrollY; closeFunds(); } });   // 換頁（小助手、上一頁）時一起關
+  window.addEventListener("hashchange", () => { if (fx) { fx.back.y = window.scrollY; closeFunds(true); } });   // 換頁（小助手、上一頁）時一起關
 
-  async function openFunds(pid, from) {
-    const p = st.table && st.table.products.find((x) => x.id === pid); if (!p) return;
-    fx = { pid, name: p.name, back: { y: window.scrollY, el: from || document.activeElement }, list: null, type: "all", picked: [], chosen: null, q: "", diff: false, none: false, table: null, seq: 0 };
-    const title = `${esc(t(p.company_name))}｜<span data-i18n-skip>${esc(p.name)}</span>　${t("連結投資標的比較")}`;
-    fxEl().innerHTML = `<div class="scrim" data-fx-close></div><section class="modal cx-fx" role="dialog" aria-modal="true" aria-label="${esc(`${t(p.company_name)}｜${p.name} ${t("連結投資標的比較")}`)}">
+  // 視窗的外框：標題、類型、加入、只顯示差異、字體大小（同一張保單的 F112、跨商品的 F137 共用）
+  function fxShell(title, label) {
+    fxEl().innerHTML = `<div class="scrim" data-fx-close></div><section class="modal cx-fx" role="dialog" aria-modal="true" aria-label="${esc(label)}">
       <div class="sheet-h"><h2>${title}</h2><button class="btn icon-btn ghost" type="button" data-fx-close aria-label="${t("關閉")}">✕</button></div>
       <div class="cx-bar cx-fx-bar"><div class="seg cx-fs cx-fx-ty" role="group" aria-label="${t("類型")}"></div>
         <div class="cx-bar-r"><button class="btn" type="button" id="cxFxAdd" hidden>${ICON.plus}${t("加入")}</button>
@@ -690,19 +695,45 @@
           <div class="seg cx-fs" role="group" aria-label="${t("字體大小")}">${FS.slice(0, 3).map((k) => `<button type="button" data-fs-set="${k}" aria-pressed="${R.fontSize() === k}">${t(FS_NAME[k])}</button>`).join("")}</div></div></div>
       <div class="cx-fx-b" id="cxFxB">${window.UI.loadingHTML()}</div></section>`;
     const el = fxEl();
-    el.querySelectorAll("[data-fx-close]").forEach((b) => (b.onclick = closeFunds));
+    el.querySelectorAll("[data-fx-close]").forEach((b) => (b.onclick = () => closeFunds()));
     el.querySelectorAll("[data-fs-set]").forEach((b) => (b.onclick = () => R.setFontSize(b.dataset.fsSet)));
     el.querySelector("#cxFxDiff").onchange = (e) => { fx.diff = e.target.checked; fxDraw(); };
-    el.querySelector("#cxFxAdd").onclick = () => { fx.picked = fx.chosen.slice(); fx.chosen = null; fx.table = null; fxDraw(); };
+    el.querySelector("#cxFxAdd").onclick = () => { fx.picked = fx.chosen.slice(); fx.chosen = null; fx.table = null; fxUrl(); fxDraw(); };
     el.querySelector(".sheet-h [data-fx-close]").focus();
+    return el;
+  }
+  const fxState = (o) => Object.assign({ cross: false, pids: null, back: { y: window.scrollY, el: document.activeElement }, list: null, type: "all", picked: [], chosen: null, q: "", diff: false, none: false, table: null, seq: 0 }, o);
+  async function openFunds(pid, from) {
+    const p = st.table && st.table.products.find((x) => x.id === pid); if (!p) return;
+    fx = fxState({ pid, name: p.name, back: { y: window.scrollY, el: from || document.activeElement } });
+    const el = fxShell(`${esc(t(p.company_name))}｜<span data-i18n-skip>${esc(p.name)}</span>　${t("連結投資標的比較")}`, `${t(p.company_name)}｜${p.name} ${t("連結投資標的比較")}`);
     try { fx.list = (await API.policyFunds(pid)).data; }
     catch (e) { if (fx && fx.pid === pid) el.querySelector("#cxFxB").innerHTML = window.UI.errorHTML(e); return; }
     if (!fx || fx.pid !== pid) return;
     if (fx.list.total <= CC.FUND_MAX) fx.chosen = fx.list.funds.map((f) => f.id);
     fxDraw();
   }
+
+  // ================= 跨商品標的比較（F137） =================
+  // 比較表上 2 張以上保單有標的資料時，「投資標的」區塊的標題列多一顆「跨商品比較標的 →」。清單是各保單標的的聯集、依保單分組，同一檔只出現一次；
+  // 勾 2–10 檔比較。比較中的標的寫進網址 xf=保單:標的,…（replaceState，不觸發重畫），重新整理後重開；關掉視窗或回去挑標的就拿掉
+  const crossIds = (T = st.table) => { const r = T && T.groups.flatMap((g) => g.rows).find((x) => x.key === "funds"); return r ? T.products.filter((p) => !p.is_draft && r.cells[p.id] && r.cells[p.id].link === "funds").map((p) => p.id) : []; };
+  const fxUrl = () => { const xf = fx && fx.cross && fx.chosen ? fx.chosen.join(",") : null; if (xf === st.xf) return; st.xf = xf; replaceUrl(); };
+  async function openCross(from, want) {
+    const pids = crossIds(); if (pids.length < CC.MIN) return;
+    fx = fxState({ cross: true, pids, pid: null, name: null, back: { y: window.scrollY, el: from || document.activeElement } });
+    const me = fx, el = fxShell(t("跨商品投資標的比較"), t("跨商品投資標的比較"));
+    try { fx.list = (await API.crossFunds(pids)).data; }
+    catch (e) { if (fx === me) el.querySelector("#cxFxB").innerHTML = window.UI.errorHTML(e); return; }
+    if (fx !== me) return;
+    const ids = (want || []).map((x) => (fx.list.funds.find((f) => f.id === x || f.alts.includes(x)) || {}).id).filter(Boolean);   // 網址帶的：比較表上的保單順序變了，標的鍵可能是別張保單的那一份
+    if (ids.length) fx.chosen = [...new Set(ids)].slice(0, CC.FUND_MAX);
+    else if (fx.list.total <= CC.FUND_MAX) fx.chosen = fx.list.funds.map((f) => f.id);
+    fxUrl(); fxDraw();
+  }
   const fxOf = (id) => fx.list.funds.find((f) => f.id === id);
   const fxPool = () => (fx.chosen ? fx.chosen.map(fxOf) : fx.list.funds);
+  const plName = (id) => { const x = fx.list.policies && fx.list.policies.find((q) => q.id === id); return x ? `${t(x.company_name)}｜${x.name}` : id; };
   // 類型：數字是目前這一批（比較中的或整張保單）裡有幾檔；沒有的不能按
   function fxTypes() {
     const pool = fxPool(), n = (k) => (k === "all" ? pool.length : pool.filter((f) => f.type === k).length);
@@ -733,20 +764,23 @@
     };
     const paint = () => {
       const q = fx.q.trim().toLowerCase(), hit = fx.list.funds.filter((f) => (fx.type === "all" || f.type === fx.type) && (!q || `${f.name} ${f.manager || ""}`.toLowerCase().includes(q)));
-      list.innerHTML = hit.length ? hit.map((f) => `<label><input type="checkbox" value="${esc(f.id)}" ${fx.picked.includes(f.id) ? "checked" : ""}><span class="cx-fx-n" data-i18n-skip>${esc(f.name)}</span>
-        <span class="cx-fx-m">${esc(t(f.type_name))}${f.cur ? `・${esc(f.cur)}` : ""}${f.risk != null ? `・RR${f.risk}` : ""}</span></label>`).join("") : `<div class="empty">${t("沒有符合的標的")}</div>`;
+      const item = (f) => `<label><input type="checkbox" value="${esc(f.id)}" ${fx.picked.includes(f.id) ? "checked" : ""}><span class="cx-fx-n" data-i18n-skip>${esc(f.name)}</span>
+        <span class="cx-fx-m">${esc(t(f.type_name))}${f.cur ? `・${esc(f.cur)}` : ""}${f.risk != null ? `・RR${f.risk}` : ""}${fx.cross && f.policies.length > 1 ? `・<span class="cx-fx-both" data-info="${esc(f.policies.map(plName).join("\n"))}">${t("{n} 張保單可連結", { n: f.policies.length })}</span>` : ""}</span></label>`;
+      // 跨商品（F137）：依保單分組，同一檔放在第一張有它的保單底下
+      const body = !fx.cross ? hit.map(item).join("") : fx.list.policies.map((pl) => { const fs = hit.filter((f) => f.home === pl.id); return fs.length ? `<h3 class="cx-fx-gh">${esc(t(pl.company_name))}｜<span data-i18n-skip>${esc(pl.name)}</span>（${fs.length}）</h3>${fs.map(item).join("")}` : ""; }).join("");
+      list.innerHTML = body || `<div class="empty">${t("沒有符合的標的")}</div>`;
       list.querySelectorAll("input").forEach((x) => (x.onchange = () => { fx.picked = x.checked ? fx.picked.concat(x.value) : fx.picked.filter((id) => id !== x.value); sync(); }));
       sync();
     };
     inp.oninput = () => { fx.q = inp.value; paint(); };
-    go.onclick = () => { fx.chosen = fx.picked.slice(); fx.type = "all"; fxDraw(); };
+    go.onclick = () => { fx.chosen = fx.picked.slice(); fx.type = "all"; fxUrl(); fxDraw(); };
     paint();
   }
   async function fxTable() {
     const B = fxEl().querySelector("#cxFxB"), ids = fx.chosen.filter((id) => fx.type === "all" || fxOf(id).type === fx.type), seq = (fx.seq += 1);
     if (!fx.table || fx.table._ids !== ids.join()) {
       B.innerHTML = window.UI.loadingHTML();
-      try { fx.table = Object.assign((await API.fundsTable(ids, { policy: fx.pid, roundingMode: st.roundingMode })).data, { _ids: ids.join() }); }
+      try { fx.table = Object.assign((await (fx.cross ? API.crossFundsTable(ids, { policies: fx.pids, roundingMode: st.roundingMode }) : API.fundsTable(ids, { policy: fx.pid, roundingMode: st.roundingMode }))).data, { _ids: ids.join() }); }
       catch (e) { if (fx && seq === fx.seq) B.innerHTML = window.UI.errorHTML(e); return; }
       if (!fx || seq !== fx.seq) return;
     }
@@ -760,13 +794,15 @@
     }
     if (none.length) body += `<tr class="cx-g cx-none"><th colspan="${ps.length + 1}" scope="rowgroup"><span><button type="button" class="cx-x" id="cxFxNone" aria-expanded="${fx.none}">${ICON.caret}${t("條款未載明（{n}）", { n: none.length })}</button></span></th></tr>${fx.none ? none.map(rowHTML).join("") : ""}`;
     if (!body) body = `<tr><td colspan="${ps.length + 1}"><div class="empty">${t("這幾檔的欄位都一樣")}</div></td></tr>`;
-    const head = `<tr><th class="cx-corner" scope="col"></th>${ps.map((p) => `<th scope="col" class="cx-h"><span class="cx-co">${esc(t(p.company_name))}</span><span class="cx-name" data-i18n-skip>${esc(p.name)}</span></th>`).join("")}</tr>`;
+    // 跨商品（F137）：欄頭上面一行是類型與來自哪張保單；2 張以上寫「2 張保單」，滑鼠移上去看名稱
+    const from = (p) => (!fx.cross ? "" : p.policies.length > 1 ? `・<span class="cx-fx-both" tabindex="0" data-info="${esc(p.policies.map((x) => `${t(x.company_name)}｜${x.name}`).join("\n"))}">${t("{n} 張保單", { n: p.policies.length })}</span>` : `・<span data-i18n-skip>${esc(p.policies[0].name)}</span>`);
+    const head = `<tr><th class="cx-corner" scope="col"></th>${ps.map((p) => `<th scope="col" class="cx-h"><span class="cx-co">${esc(t(p.company_name))}${from(p)}</span><span class="cx-name" data-i18n-skip>${esc(p.name)}</span></th>`).join("")}</tr>`;
     const old = B.querySelector(".cx"), keep = old && { top: old.scrollTop, left: old.scrollLeft };
     B.innerHTML = `<div class="cx" style="--n:${ps.length};--lab:${labelEm(T)}"><table class="cx-t ${ps.length >= 9 ? "dense" : ""}"><thead>${head}</thead><tbody>${body}</tbody></table></div>`;
     if (keep) { const box = B.querySelector(".cx"); box.scrollTop = keep.top; box.scrollLeft = keep.left; }
     const nb = B.querySelector("#cxFxNone"); if (nb) nb.onclick = () => { fx.none = !fx.none; fxTable(); };
     B.querySelectorAll("[data-fxc]").forEach((td) => {
-      const open = () => { const [key, id] = td.dataset.fxc.split("|"); openCell(key, id, null, T, { pid: fx.pid, name: fx.name }); };
+      const open = () => { const [key, id] = td.dataset.fxc.split("|"), x = T.products.find((q) => q.id === id); openCell(key, id, null, T, fx.cross ? { pid: x.rep.id, name: x.rep.name } : { pid: fx.pid, name: fx.name }); };   // 跨商品：開值取自的那份說明書
       td.onclick = open; td.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); open(); } };
     });
   }

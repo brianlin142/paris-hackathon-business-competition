@@ -1,7 +1,7 @@
 /* api/_agent/operate.js — 小助手（F67）給 agent 的準備：句子裡有挑選條件（保本、不收費用、成數最高…）時，開比較表的商品一定要先用比較表欄位篩過。
  *   prepareOperate(request) → runAgent 的參數 { ctx }。ctx.filter：{ ok:Set 篩過的編號, desc }；list_candidates 篩了就記進去，ui_action 的 open_compare、add_products 檢查。
  *   模型有時只照公司、險種拿最像的幾張，沒有條件的商品就混進去了（2026-12-14 實測），所以由程式擋。
- *   問某段時間新出的（今年新出的、去年新上市的，F66）：ctx.launch：{ ok:Set 用上市年月篩過的編號, named:Set 使用者點名的商品 }；
+ *   問某段時間新出的（今年新出的、去年新上市的，F66）：ctx.launch：{ ok:Set 用備查年月篩過的編號, named:Set 使用者點名的商品 }；
  *   list_candidates、find_products 帶 launched_from／launched_to 篩了就記進 ok，開比較表只能放 ok 或 named 裡的（2026-12-15：原本只靠 skill 提示）。
  *   使用者正在看的畫面（page，F66）：{ tab:"ins"|"funds"|"dev", ids:[表上的商品], none?:[表格最下面「條款未載明（n）」收起來的欄位名稱], base?:商品開發草稿的起點, ask?:問問題 }。
  *   pageNote(page) 寫成一段「畫面」說明接在問題後面（「這張表」「表上」指的是哪幾張）；ask 時先跑一次 compare_table（prefetch），問費用再加 fee_cost，模型一輪就能回答。
@@ -26,7 +26,7 @@ export const namedIn = (request) => new Set(site().products.filter((p) => { cons
 const ID = /^P\d{2,5}$/, FEE_Q = /費|便宜|貴|成本|划算|收回|吃掉|扣/;
 // 問數字怎麼來的；商品開發分頁問市場位置
 const HOW_Q = /怎麼(算|來|計算|得|會)|算出|算法|公式|計算方式|依據|根據什麼|從哪|哪裡來|哪來|什麼意思|代表什麼|是什麼|為什麼|為何|負的|負值|負數|-\s*\d/;
-const DEV_Q = /全距|市場位置|最低|最高|中位數|中間一半|高於|低於|相同|費用率|無法試算|幾個系列/;
+const DEV_Q = /全距|市場位置|最低|最高|中位數|中間一半|高於|低於|相同|費用率|持有成本|無法試算|幾個系列/;
 // 商品開發分頁問草稿改動的影響（F132）
 const CHANGE_Q = /改|影響|草稿|草案|這樣|調整|變動|差別|差多少|會怎樣|好不好|問題|風險|取捨|代價|值得|結果/;
 /** 問題裡提到比較表的哪一列（最長的列名優先） */
@@ -92,7 +92,7 @@ export const prepareOperate = (request, page) => {
     out.request = q + pageNote(pg);
     (out.ctx = out.ctx || {}).page = pg;
     if (pg.ask && pg.tab !== "dev" && pg.ids.length >= 2) {
-      pre.push({ tool: "compare_table", args: { ids: pg.ids } }, ...(FEE_Q.test(q.replace(/(已繳|累計|應繳|躉繳|追加)?保費(?!費用)/g, "")) ? [{ tool: "fee_cost", args: { ids: pg.ids } }] : []));   // 問費用：連標準化費用試算一起算好（非投資型沒有結果，會略過）
+      pre.push({ tool: "compare_table", args: { ids: pg.ids } }, ...(FEE_Q.test(q.replace(/(已繳|累計|應繳|躉繳|追加)?保費(?!費用)/g, "")) ? [{ tool: "fee_cost", args: { ids: pg.ids } }] : []));   // 問費用：連每年持有成本試算一起算好（非投資型沒有結果，會略過）
       const row = HOW_Q.test(q) && rowIn(q, pg.ids); if (row) pre.push({ tool: "table_cell", args: { ids: pg.ids, field: row } });   // 問某一列的數字怎麼來的
     }
     if (pg.ask && pg.changes && CHANGE_Q.test(q)) pre.push({ tool: "draft_impact", args: yearIn(q) ? { year: yearIn(q) } : {} });

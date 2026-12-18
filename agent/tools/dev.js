@@ -89,7 +89,7 @@ export function scopeOf(r) {
 
 export const dev_draft_state = {
   name: "dev_draft_state", readOnly: true,
-  description: "讀目前的草稿：每格的值、標準化費用、市場位置、最接近的競品、規則、資料範圍與日期。回答草稿的問題前先呼叫。",
+  description: "讀目前的草稿：每格的值、每年持有成本、市場位置、最接近的競品、規則、資料範圍與日期。回答草稿的問題前先呼叫。",
   schema: { type: "object", additionalProperties: false, properties: {} },
   run(args, ctx) {
     const st = state(ctx), { draft } = draftOf(st), r = evaluateState(st), base = st.base_id && market().byId.get(st.base_id);
@@ -185,7 +185,7 @@ function thin(lists, max) {
 const wordsOf = (key) => (CFG().words.find(([, k]) => k === key) || [[]])[0].concat(SHORT[key] ? [SHORT[key]] : []);
 export const dev_enumerate = {
   name: "dev_enumerate", readOnly: true,
-  description: "由目標反推：使用者給目標（每年費用率 riy10 不超過 max%，或排進市場最低的 rank_lowest_k 名）和可以動的欄位（1–3 個），程式在步距與範圍內列舉（最多 500 組），回達標的組合（最多 6 組，走版本表）。目標不能指定某一張競品。可以動哪幾個欄位、用多少保費試算沒說清楚時，先問使用者。",
+  description: "由目標反推：使用者給目標（每年持有成本 riy10 不超過 max%，或排進市場最低的 rank_lowest_k 名）和可以動的欄位（1–3 個），程式在步距與範圍內列舉（最多 500 組），回達標的組合（最多 6 組，走版本表）。目標不能指定某一張競品。可以動哪幾個欄位、用多少保費試算沒說清楚時，先問使用者。",
   schema: { type: "object", additionalProperties: false, required: ["target", "open"], properties: {
     target: { type: "object", additionalProperties: false, required: ["metric"], properties: { metric: { type: "string", enum: ["riy10"] }, max: { type: "number", minimum: 0 }, rank_lowest_k: { type: "integer", minimum: 1 }, than_id: { type: "string", description: "不要用：目標不能指定某一張競品" } } },
     open: { type: "array", minItems: 1, maxItems: 3, items: { type: "string" } },
@@ -194,7 +194,7 @@ export const dev_enumerate = {
   run(args, ctx) {
     const st = state(ctx), W = work(ctx), C = CFG(), t = args.target || {}, req = String(st.request || "");
     if (t.than_id || /^P\d+$/.test(String(t.metric))) return { error: "目標不能指定某一張競品（不對齊、不錨定特定商品）；改用費用率上限或市場排名" };
-    if (t.max == null && t.rank_lowest_k == null) return { error: "目標要給 max（每年費用率上限 %）或 rank_lowest_k（排進最低幾名），先問使用者" };
+    if (t.max == null && t.rank_lowest_k == null) return { error: "目標要給 max（每年持有成本上限 %）或 rank_lowest_k（排進最低幾名），先問使用者" };
     const sc = { ...scenarioOf(st), ...(args.scenario || {}) }; if (!(sc.premium > 0)) return { error: "沒有保費不能試算，先問使用者用多少保費" };
     const open = [...new Set(args.open || [])], { draft } = draftOf(st);
     for (const k of open) {
@@ -263,7 +263,7 @@ export const dev_review = {
     const fieldFact = (f, st2) => `「${f.label}」：已收錄的競品系列裡 ${st2.better} 個比草稿有利、${st2.worse} 個比草稿不利（共 ${st2.n} 個有資料）`;
     if (role === "manager") {
       const f10 = F("riy10"), s10 = f10 && standing(f10);
-      if (r.cost.computable && s10) add({ kind: "cost_position", ref: "D0", fact: "每年費用率（第 10 年）：" + fieldFact(f10, s10).replace(/^「[^」]+」：/, ""), angle: "費用位置怎麼解釋" });
+      if (r.cost.computable && s10) add({ kind: "cost_position", ref: "D0", fact: `每年持有成本（持有 ${r.cost.hold || 10} 年後解約）：` + fieldFact(f10, s10).replace(/^「[^」]+」：/, ""), angle: "費用位置怎麼解釋" });
       if (!r.cost.computable) add({ kind: "cannot", ref: "D0", fact: "草稿還不能試算，缺：" + r.cost.missing_labels.join("、"), angle: "什麼時候補齊" });
       for (const f of r.fields.filter((x) => !/^riy/.test(x.key))) { const z = standing(f); if (z && (z.weak || z.strong)) add({ kind: z.weak ? "weak" : "strong", ref: f.key, fact: fieldFact(f, z), angle: z.weak ? "為什麼這格比多數競品不利" : "這格比多數競品有利，成本怎麼吸收" }); }
       if (r.similar.list.length) add({ kind: "similar", ref: r.similar.list[0].id, fact: "最接近的競品：" + r.similar.list.map((x) => x.name).join("、"), angle: "跟最接近的幾張差在哪" });
@@ -291,7 +291,7 @@ export const dev_review = {
 
 // ---------- 解釋（E） ----------
 const PARTS = [["load", "保費費用率"], ["acct", "帳戶管理費"], ["maint", "保單維護費"], ["surrender", "解約費用"], ["bonus", "加值給付"]];
-/** 草稿的費用一次換一項成對方的值，重算 10 年每年費用率 */
+/** 草稿的費用一次換一項成對方的值，重算持有 10 年後解約的每年持有成本 */
 export function swapCost(draft, other, sc) {
   const P = PC(), V = P.val, curs = V(draft.cells.currencies) || [sc.currency || "TWD"];
   const base = { fees: JSON.parse(JSON.stringify(draft.fees)), surrender: V(draft.cells.surrender_by_year), currencies: curs, hold: draft.hold, product_type: draft.product_type };

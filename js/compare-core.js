@@ -179,6 +179,15 @@
 
   // ---------- 來源 ----------
   // better：low 越低越有利、high 越高越有利、yes「有」比較有利、null 不比
+  // 「新上市」標記（F143）：備查日（p.approved，商品資料庫叫 launch_date）在今天往前 NEW_DAYS 天內（工程預設 90 天，README 待決定）。
+  // today：YYYY-MM-DD，省略用執行當下的日期（瀏覽器的本地日期）；回傳 { date, days } 或 null。商品資料庫與比較表欄頭共用
+  const NEW_DAYS = 90, YMD = /^\d{4}-\d{2}-\d{2}$/;
+  const localDay = () => { const d = new Date(), z = (n) => String(n).padStart(2, "0"); return `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}`; };
+  function freshness(p, today) {
+    const d = p && (p.approved || p.launch_date), now = YMD.test(today || "") ? today : localDay(); if (!YMD.test(d || "")) return null;
+    const days = Math.round((Date.parse(now + "T00:00:00Z") - Date.parse(d + "T00:00:00Z")) / 864e5);
+    return days >= 0 && days <= NEW_DAYS ? { date: d, days } : null;
+  }
   const lastVer = (p) => (p.versions || []).reduce((m, v) => (v && v.d && v.d > m ? v.d : m), "") || null;   // 目前條款的日期（最新版本）
   const clauseSrc = (p, meta) => source("clause", `${coName(p.co)}商品條款`, { url: p.src, as_of: lastVer(p) || (meta && meta.today) });
   const shelfSrc = (p, meta) => source("clause", "銀行官網上架清單", { url: p.src || null, as_of: meta && meta.today });
@@ -282,10 +291,20 @@
     const x = f && f.code; if (!x) return [codeOf(p)].filter(Boolean);
     return [...new Set([x.display].concat((x.detail || []).map((d) => d[1])))].filter((s) => /^[A-Za-z0-9+]+$/.test(s || ""));
   }
+  /** 備查日（F142，R27）：跟商品資料庫、「新上市」標記同一個日期＝p.approved（觀測站登記的初次送審核准、核備或備查日期；觀測站查不到的是條款第一版的日期，F117）。
+   *  點開看條款各版本的日期與文號。原本這一列是「本版上市日」＝條款最新一版的日期（約三分之一是逕修或修正，不是備查）。
+   *  來源：條款的版本紀錄（每張的備查日都在條款列的版本裡）；備查日不是最新一版時不畫螢光筆（nohl：原文段落標的是最新一版） */
   function launchCell(p, c) {
-    if (fieldOf(c, "launch")) return fieldCell(c, "launch");
-    const v = (p.versions || []).filter((x) => x && x.d).slice().sort((a, b) => b.d.localeCompare(a.d)), m = textCell((v[0] || {}).d || p.launch, c.base);
-    return m.missing ? missCell(c, "launch") : Object.assign(m, v.length > 1 ? { detail: v.map((x) => [x.d, x.c || ""]) } : {});
+    const f = fieldOf(c, "launch"), d = p.approved;
+    const vers = (p.versions || []).filter((x) => x && x.d).slice().sort((a, b) => b.d.localeCompare(a.d)).map((x) => [x.d, x.c || ""]);
+    if (!d) {   // 沒有備查日（資料不完整的測試商品）：照舊用條款的日期
+      if (f) return fieldCell(c, "launch");
+      const m = textCell((vers[0] || [])[0] || p.launch, c.base);
+      return m.missing ? missCell(c, "launch") : Object.assign(m, vers.length > 1 ? { detail: vers } : {});
+    }
+    const latest = f ? f.value : (vers[0] || [])[0], src = f ? docSrc(c, Object.assign({}, f, latest === d ? {} : { excerpt: undefined, hl: undefined })) : c.base;
+    const detail = f && f.detail ? f.detail : vers;
+    return Object.assign(textCell(d, src), { value: d }, detail.length ? { detail } : {}, latest !== d ? { nohl: true } : {});
   }
   // 給付項目：各家叫法不同，先歸成同一種再看是不是每張都有；每張依法都有的（變額年金返還帳戶價值、壽險身故與完全失能…）不列
   const COVER = [[/保證(?:最低)?身故/, "保證身故"], [/身故|喪葬/, "身故"], [/完全失能/, "完全失能"], [/祝壽|滿期/, "祝壽"], [/帳戶價值之返還|返還保單帳戶價值/, "返還"], [/未支領/, "未支領"], [/^年金(?:給付)?$/, "年金"]];
@@ -327,6 +346,24 @@
     if (type === "money") { const cs = [...new Set(fs.map((f) => f.cur).filter(Boolean))]; return Object.assign(textCell(cs.length > 3 ? `${cs.slice(0, 3).join("、")} 等 ${cs.length} 種` : cs.join("、") || `${fs.length} ${unit}`, src), { detail: fs.map((f) => [f.name, f.cur || "—"]) }); }
     return Object.assign(textCell(`${group3(String(fs.length))} ${unit}`, src), { value: fs.length }, type === "managed" ? { detail: fs.map((f) => [f.name, f.manager || "—"]) } : {});
   };
+  // 類全委撥回／再投入（F136，業師 2026-12-16：原本條款寫的「現金／再投入」是聯集，看不出差別）：數說明書全委帳戶表的帳戶，一個帳戶＝表上一列；
+  // 同一檔代操分撥回版、再投入版時各算一個。依序判斷：名稱寫再投入的 → 再投入；名稱寫撥回的 → 撥回；名稱看不出來看說明書的撥回欄（payout.has）；都沒有 → 未載明（不猜）。
+  // 法巴條款寫明：名稱標「撥現」的現金給付、標「轉投入」的撥回金額再投入該標的。撥回給付到停泊帳戶算撥回（工程預設，README 待決定）
+  const REINVEST_RE = /轉投入|再投入|累積|不撥回|不配息/, PAYOUT_RE = /撥現|撥回|提解|提減|月配|配息|現金/;
+  const PAYOUT_SIDE = { payout: "撥回", reinvest: "再投入", unknown: "未載明" };
+  function payoutSide(f) {
+    const n = String(f.name || ""), has = f.payout && f.payout.has;
+    return REINVEST_RE.test(n) ? "reinvest" : PAYOUT_RE.test(n) ? "payout" : has === true ? "payout" : has === false ? "reinvest" : "unknown";
+  }
+  /** 撥回 N 個｜再投入 M 個（一邊沒有寫「無」；判斷不了的加「｜未載明 K 個」）；沒有全委帳戶寫「無」；點開列出每個帳戶歸哪一邊。
+   *  nohl：compare-quotes.json 的 payout 原文段落標的是條款的給付方式（舊的格子），不是這一格，開說明書那一頁就好 */
+  function payoutSplitCell(p, c) {
+    const L = c.funds; if (!L) return missCell(c, "payout");
+    const ms = L.funds.filter((f) => f.type === "managed"); if (!ms.length) return textCell("無", fundDoc(c, L.funds[0].page));
+    const sides = ms.map((f) => [f, payoutSide(f)]), n = (k) => sides.filter(([, x]) => x === k).length, part = (k) => (n(k) ? `${n(k)} 個` : "無");
+    const display = `撥回 ${part("payout")}｜再投入 ${part("reinvest")}${n("unknown") ? `｜未載明 ${n("unknown")} 個` : ""}`;
+    return Object.assign(textCell(display, fundDoc(c, ms[0].page)), { nohl: true, counts: { payout: n("payout"), reinvest: n("reinvest"), unknown: n("unknown") }, detail: sides.map(([f, x]) => [f.name, PAYOUT_SIDE[x]]) });
+  }
   /** 通路報酬：一家照抄；多家寫最小到最大（「無」算 0）；展開每家一行 */
   function rebateCell(p, c) {
     const rb = c.funds && c.funds.rebates; if (!rb || !rb.length) return missCell(c, "fund_rebate");
@@ -356,8 +393,8 @@
     row("min_amount", "最低保費／保額", { cell: (p, c) => orOld(c, "min_amount", {}, () => textCell(p.min, c.base)) }),
     row("coverage_end", "保險期間", { na: (p) => isVA(p) || layerOf(p) === "annuity" }),
     row("std_premium", "年繳保費", { na: (p) => ["inv", "annuity"].includes(layerOf(p)), skip: (env) => env.only === "mortgage" }),   // 房貸壽險自己一組時改放在專屬層（每百萬保額，緊貼給付項目）
-    row("status", "銷售狀態", { cell: (p, c) => textCell(p.status, c.base) }),
-    row("launch", "本版上市日", { cell: launchCell }),
+    // 「銷售狀態」列停用（F143）：停售的商品本來就不收錄，每一張都是銷售中；「新上市」改成欄頭的標記（freshness）
+    row("launch", "備查日", { cell: launchCell, info: "保險公司向保險局報備之日期，非實際開賣日。" }),   // 原「本版上市日」（F142）
     row("banks", "上架銀行", { cell: (p, c) => { const m = textCell((p.banks || []).join("、"), c.shelf); return m.missing && fieldOf(c, "banks") ? fieldCell(c, "banks") : m; } }),
   ] };
   const R_ = {   // 好幾層共用的列：同一個 key 同一個寫法
@@ -396,7 +433,7 @@
       // 投資標的（F111）：跟上面保單本身的列分開（section）；四個檔數列大家都「無」時不出現（hideNone）。舊的「連結標的」組改成這一組，id 不改
       { id: "funds", label: "投資標的", section: true, rows: [
         ...FUND_KINDS.map((k) => row("fund_n_" + k, FUND_KIND_NAME[k], { hideNone: true, cell: fundCountCell(k) })),
-        row("payout", "類全委撥回", { cell: (p, c) => orOld(c, "payout", {}, () => yesCell(p.feat && p.feat.dist, "有", c.base)) }), Object.assign({}, R_.declared, { label: "貨幣帳戶宣告利率" }),
+        row("payout", "類全委撥回／再投入", { hideNone: true, cell: payoutSplitCell }), Object.assign({}, R_.declared, { label: "貨幣帳戶宣告利率" }),   // F136：原「類全委撥回」照抄條款的給付方式（現金／再投入／停泊帳戶），改數說明書的帳戶；鍵名不改
         row("fund_rebate", "通路報酬", { cell: rebateCell }), row("funds", "標的比較", { cell: fundLinkCell }),
       ] },
     ],
@@ -560,6 +597,7 @@
     };
     const table = assemble("insurance", ps.map((p) => ({ id: p.id, name: p.short && p.auto ? p.short : p.name, full_name: p.name, company: p.co, company_name: coName(p.co), line: p.line, line_name: LINES[p.line] || p.line,
       layer: layerOf(p), premium_structure: premiumStructure(p, fieldsOf(p.id)), is_self: isSelf(p), cur_class: curClass(p.cur), src: p.src || null, as_of: lastVer(p) || meta.today || null, is_mock: false,
+      filed: p.approved || null, fresh: freshness(p, opts.today),   // 備查日、「新上市」標記（F142、F143）
       docs: { clause: srcOf(p), registry: registryOf(p), prospectus: (prosOf(p.id) || {}).url || null } })),
     groups, cellOf, baseId, opts, meta, roundingMode);
     return Object.assign(table, { layer: only, layer_name: only ? LAYERS[only] : null, coi });
@@ -643,6 +681,60 @@
     return Object.assign(table, { policy: { id: pid, name: p.name, company: p.co, company_name: coName(p.co) }, total: L.funds.length });
   }
 
+  // ---------- 跨商品標的比較（F137，業師 2026-12-16）：比較表上幾張保單的標的放進同一張標的比較表 ----------
+  // 「A 商品有甲乙丙、B 商品有丙丁戊，要比甲、丙、戊」：清單是各保單標的的聯集；同一檔標的只出現一次（fund-links.json 沒有 ISIN，用名稱判斷，見 sameFund）。
+  // 一檔標的的鍵＝「保單:標的鍵」（第一張有它的保單＋那張保單說明書裡的標的鍵），網址 xf= 也用這個；同名的別張保單照樣算「可連結的保單」。
+  // 欄位的值用說明書資料日最新的那一份（同日取比較表上排前面的保單），來源連到那份說明書；通路報酬是保單層級的協議，依保單分行照抄，不合併。
+  // 同一檔：名稱相同（全形半形、空白不算）；貨幣帳戶是各家保險公司自己的帳戶，名稱一樣（「美元貨幣帳戶」）也只在同一家公司裡算同一個
+  const sameFund = (f, p) => (f.type === "money" ? p.co + "|" : "") + String(f.name || "").normalize("NFKC").replace(/\s+/g, "");
+  const policyName = (p) => (p.short && p.auto ? p.short : p.name);
+  /** 比較表上的保單 → 同名標的歸成一組：[{ key, recs:[{ p, f }] }]，依保單順序、各保單說明書的順序；不到 2 張有標的資料丟 bad_request */
+  function crossPool(products, pids, docs) {
+    const ps = [...new Set((pids || []).map(String))].map((id) => (products || []).find((x) => x.id === id)).filter(Boolean);
+    const have = ps.map((p) => [p, fundLinks(docs, p.id)]).filter(([, L]) => L);
+    if (have.length < MIN) throw err("bad_request", "跨商品比較標的要 2 張以上有標的資料的保單");
+    const by = new Map();
+    for (const [p, L] of have) for (const f of L.funds) { const k = sameFund(f, p); let g = by.get(k); if (!g) by.set(k, (g = { key: k, recs: [] })); if (!g.recs.some((r) => r.p.id === p.id)) g.recs.push({ p, f }); }
+    return { have, groups: [...by.values()] };
+  }
+  const repOf = (g) => g.recs.reduce((a, r) => (String(r.f.as_of || "") > String(a.f.as_of || "") ? r : a), g.recs[0]);   // 資料日最新的那一份
+  /** 視窗的勾選清單：{ policies:[{ id, name, company, company_name, total }], total, funds:[{ id「保單:標的鍵」, alts 同名各保單的鍵, name, type, type_name, cur, risk, manager, home 放在哪張保單底下, policies:[保單編號] }] } */
+  function crossFunds(products, pids, opts = {}) {
+    const { have, groups } = crossPool(products, pids, opts.docs);
+    return { policies: have.map(([p, L]) => ({ id: p.id, name: policyName(p), company: p.co, company_name: coName(p.co), total: L.funds.length })), total: groups.length,
+      funds: groups.map((g) => { const h = g.recs[0], f = repOf(g).f; return { id: `${h.p.id}:${h.f.id}`, alts: g.recs.map((r) => `${r.p.id}:${r.f.id}`), name: f.name, type: f.type, type_name: FUND_KIND_NAME[f.type], cur: f.cur || null, risk: f.risk == null ? null : f.risk, manager: f.manager || null, home: h.p.id, policies: g.recs.map((r) => r.p.id) }; }) };
+  }
+  /** 跨商品標的比較表。pids：比較表上的保單；picks：「保單:標的鍵」1–FUND_MAX 檔（同名的算一檔）；opts：{ docs, roundingMode }。
+   *  每一欄多帶 policies（可連結的保單）與 rep（值取自哪張保單的說明書）；最上面一列「可連結的保單」 */
+  function buildCrossFunds(products, pids, picks, opts = {}) {
+    if (!Array.isArray(picks)) throw err("bad_request", "picks 要是「保單:標的」的陣列");
+    const { have, groups: pool } = crossPool(products, pids, opts.docs), byRec = new Map();
+    for (const g of pool) for (const r of g.recs) byRec.set(`${r.p.id}:${r.f.id}`, g);
+    const miss = picks.filter((x) => !byRec.has(String(x)));
+    if (miss.length) throw err("not_found", "不是比較表上保單的標的 " + miss.join("、"));
+    const seen = new Set(), chosen = [];
+    for (const x of picks) { const g = byRec.get(String(x)); if (!seen.has(g.key)) { seen.add(g.key); chosen.push([String(x), g]); } }
+    if (!chosen.length || chosen.length > FUND_MAX) throw err("bad_request", `請選 1–${FUND_MAX} 檔`);
+    const roundingMode = opts.roundingMode === "unified" ? "unified" : "company", docs = opts.docs || {};
+    const pros = (pid) => { const x = docs.prospectus && docs.prospectus[pid]; return x && x.status === "ok" && x.url ? x : null; };
+    const cols = chosen.map(([id, g]) => { const r = repOf(g), c0 = { p: r.p, pros: pros(r.p.id) }, f = r.f;
+      return { id, g, f, c: Object.assign({ co: r.p.co, cc: curClass(f.cur), roundingMode }, c0, { base: fundDoc(c0, f.page, f.as_of), fees: fundDoc(c0, f.page_fees, f.as_of),
+        links: g.recs.map((x) => ({ id: x.p.id, name: policyName(x.p), company_name: coName(x.p.co), rebate: x.f.rebate_text })) }) }; });
+    const byId = new Map(cols.map((x) => [x.id, x]));
+    const linkRow = { key: "policies", label: "可連結的保單", cell: (f, c) => Object.assign(textCell(c.links.map((l) => l.name).join("、"), c.base), { detail: c.links.map((l) => [l.company_name, l.name]) }) };
+    const rebateRow = { key: "rebate", label: "通路報酬", na: moneyNA((f) => f.rebate_text), cell: (f, c) => {
+      const l = c.links.filter((x) => !blank(x.rebate)), texts = [...new Set(l.map((x) => String(x.rebate).trim()))];
+      if (!l.length) return missingCell(null, c.base);
+      return Object.assign(textCell(texts.length === 1 ? texts[0] : l.map((x) => `${x.name}：${x.rebate}`).join("／"), c.base), { detail: l.map((x) => [x.name, x.rebate]) });
+    } };
+    const fs = cols.map((x) => x.f), groups = FUND_GROUPS_REAL.map((g) => Object.assign({}, g, { rows: (g.id === "basic" ? [linkRow].concat(g.rows) : g.rows).map((r) => (r.key === "rebate" ? rebateRow : r)).filter((r) => !(r.na && fs.every(r.na))) }));
+    const table = assemble("funds", cols.map(({ id, f, c }) => ({ id, name: f.name, full_name: f.name, company: null, company_name: FUND_KIND_NAME[f.type], type: f.type, is_self: false,
+      cur_class: curClass(f.cur), src: c.pros ? c.pros.url : null, as_of: f.as_of || null, is_mock: false, page: f.page, docs: { prospectus: c.pros ? c.pros.url : null },
+      policies: c.links.map((l) => ({ id: l.id, name: l.name, company_name: l.company_name })), rep: { id: c.p.id, name: policyName(c.p) } })),
+    groups, (row, x) => { const { f, c } = byId.get(x.id); return row.na && row.na(f) ? naCell(c.base) : row.cell(f, c); }, null, opts, { today: cols.map((x) => x.f.as_of || "").sort().pop() || null }, roundingMode);
+    return Object.assign(table, { cross: { policies: have.map(([p]) => p.id) } });   // 有標的資料的保單，照比較表的順序
+  }
+
   /** 停用（F113）：投資標的比較表（模擬資料）。ids：T01…；opts 同 build。 */
   function buildFunds(ids, opts = {}) {
     ids = pickIds(ids, opts.max || MAX);
@@ -703,7 +795,7 @@
           }
         }
       }
-      return judge(Object.assign({ key: def.key, label: def.label, unit: def.unit || null, better: def.better || null, yearly: !!def.yearly, subs: subsOf(def, cells), cells }, def.layer ? { layer: def.layer } : {}, def.applies_to ? { applies_to: def.applies_to } : {}), ids, cells, baseId);
+      return judge(Object.assign({ key: def.key, label: def.label, unit: def.unit || null, better: def.better || null, yearly: !!def.yearly, subs: subsOf(def, cells), cells }, def.layer ? { layer: def.layer } : {}, def.applies_to ? { applies_to: def.applies_to } : {}, def.info ? { info: def.info } : {}), ids, cells, baseId);   // info：列名旁圓框 i 的說明
     }).filter(Boolean) })).filter((g) => g.rows.length);
     const rule = opts.rule && typeof opts.rule === "object" ? opts.rule : null;
     const companyRules = kind === "insurance" && DR() ? DR().listCompanyProfiles(items.map((p) => p.company)) : [];
@@ -1124,7 +1216,7 @@
 
   root.CompareCore = {
     MAX, MIN, YEARS, MISSING_TEXT, KINDS, COMPANIES, LINES, ROUNDING, FORMULAS, FORMULA_LABEL, LAYERS, RETIRED, NA_TEXT, DEFAULT_CRITERIA, DEFAULT_FUND_CRITERIA, FUNDS, FUND_TYPES, CRIT_LABEL, FUND_KINDS, FUND_KIND_NAME, FUND_MAX, FUND_GROUPS_REAL,
-    curClass, round, coName, productCodes, surrenderSchedule, layerOf, invKind, premiumStructure, groupsFor, subCell, build, coiWho, coiLabel, buildFunds, fundLinks, policyFunds, buildPolicyFunds, similar, similarFunds, ruleDescribe, matches, attrList, ATTR_KEYS: ATTRS.map((a) => ({ key: a.key, label: a.label })), sameAs, withExtra,
+    curClass, round, coName, productCodes, NEW_DAYS, freshness, payoutSide, surrenderSchedule, layerOf, invKind, premiumStructure, groupsFor, subCell, build, coiWho, coiLabel, buildFunds, fundLinks, policyFunds, buildPolicyFunds, crossFunds, buildCrossFunds, similar, similarFunds, ruleDescribe, matches, attrList, ATTR_KEYS: ATTRS.map((a) => ({ key: a.key, label: a.label })), sameAs, withExtra,
     exportSheets, pickRows, sourceDocs, compact, findCompanies, findLine, hasCondition,
     fmtNum: (v, metric, ctx, unit) => numCell(v, metric, ctx, unit, null).display,   // 草案欄（js/position-drafts.js）跟原版欄同一套取位
   };

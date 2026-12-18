@@ -3,7 +3,7 @@
 import { readFileSync } from "node:fs";
 import { resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
-import "../../data/prospectus/first-approved.js";   // 上市日＝首次核准日，data-fixes 要用（F117）
+import "../../data/prospectus/first-approved.js";   // 備查日（觀測站的首次送審日期），data-fixes 要用（F117、F142）
 import "../../js/data-fixes.js";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");

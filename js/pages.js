@@ -60,9 +60,10 @@
 
   // ================= 商品清單 =================
   // 篩選：關鍵字（js/search.js：名稱、公司、險種、幣別、編號）、公司、險種、全部／已追蹤（帳戶 → 追蹤與通知裡追蹤的公司）；每頁 30 筆；勾選 2–10 張可並排比較
-  const pf = { q: "", company: "", line: "", follow: "", sort: "", page: 1 };
+  const pf = { q: "", company: "", line: "", cur: "", follow: "", sort: "", page: 1 };   // cur：幣別篩選（F144）
   // 結果的排序（F115；F118 改成點欄名排序，使用者 2026-12-15）：pf.sort 是「欄:asc|desc」，空字串＝預設順序。
-  // 點一欄先排一個方向（上市日新到舊，其他 A 到 Z），再點同一欄反過來；沒有值的一律排最後；同值依上市日新到舊，再維持預設順序（Array.sort 是穩定排序）
+  // 點一欄先排一個方向（備查日新到舊，其他 A 到 Z），再點同一欄反過來；沒有值的一律排最後；同值依備查日新到舊，再維持預設順序（Array.sort 是穩定排序）
+  // 2026-12-18：「上市日」改叫「備查日」（F142，鍵名 launch 不改）；「狀態」欄拿掉（F143，status 的排序留著不用）
   const SORT_VAL = { co: (p) => p.company_name, name: (p) => p.name, line: (p) => U.lineName(p.line), cur: (p) => p.currency,
     ch: (p) => (p.channels || []).map((c) => t(CHANNEL[c] || c)).join("、"), launch: (p) => p.launch_date, status: (p) => t(STATUS[p.status] || p.status) };
   const SORT_FIRST = { launch: "desc" };
@@ -70,7 +71,13 @@
   const sortRows = (rows, s) => { const [k, d] = String(s || "").split(":"); if (!SORT_VAL[k]) return rows; const f = cmpBy(k, d === "desc" ? -1 : 1), g = cmpBy("launch", -1); return rows.slice().sort((a, b) => f(a, b) || (k === "launch" ? 0 : g(a, b))); };
   const nextSort = (cur, k) => { const [ck, cd] = String(cur || "").split(":"); const first = SORT_FIRST[k] || "asc"; return `${k}:${ck === k ? (cd === "asc" ? "desc" : "asc") : first}`; };
   // 其他頁面帶篩選條件進商品資料庫（例如競爭公司的「看全部」、利率頁的公司列）
-  R.productFilter = (o) => Object.assign(pf, { q: "", company: "", line: "", follow: "", page: 1 }, o);
+  R.productFilter = (o) => Object.assign(pf, { q: "", company: "", line: "", cur: "", follow: "", page: 1 }, o);
+  // 幣別（F144）：多幣別商品的 currency 是「USD／EUR／AUD」，含選的幣別就算
+  const curList = (p) => String(p.currency || "").split(/[／/、,，\s]+/).map((x) => x.trim()).filter((x) => /^[A-Z]{3}$/.test(x));
+  const CUR_FIRST = ["TWD", "USD"];
+  const curOrder = (a, b) => (CUR_FIRST.indexOf(a) + 1 || 99) - (CUR_FIRST.indexOf(b) + 1 || 99) || a.localeCompare(b, "en");
+  // 「新上市」標記（F143）：跟比較表欄頭同一個（CompareCore.freshness：備查日 90 天內）
+  const freshTag = (p) => { const f = window.CompareCore && window.CompareCore.freshness(p); return f ? `<span class="cx-new" tabindex="0" data-info="${esc(t("備查日 {d}（{n} 天前）", { d: f.date, n: f.days }))}">${t("新上市")}</span>` : ""; };
   // 比較表「加入」的放大鏡回到這裡：其他篩選照上次的，打了字才換關鍵字
   R.productSearch = (q) => { if (q) Object.assign(pf, { q, page: 1 }); };
   R.ROUTES.products = (v) => {
@@ -79,6 +86,7 @@
         <div class="field f-q"><label for="pfQ">${t("關鍵字")}</label><input id="pfQ" type="search" value="${esc(pf.q)}" placeholder="${t("輸入公司、商品名稱或代碼，例如：國泰 美元")}"></div>
         <div class="field"><label for="pfCo">${t("公司")}</label><select id="pfCo"><option value="">${t("全部公司")}</option></select></div>
         <div class="field"><label for="pfLine">${t("險種")}</label><select id="pfLine"><option value="">${t("全部險種")}</option>${Object.keys(API.LINES).map((k) => `<option value="${k}" ${pf.line === k ? "selected" : ""}>${esc(U.lineName(k))}</option>`).join("")}</select></div>
+        <div class="field"><label for="pfCur">${t("幣別")}</label><select id="pfCur"><option value="">${t("全部幣別")}</option></select></div>
         <div class="field"><span class="flabel" id="pfFollowL">${t("已追蹤公司")}</span><div class="seg seg-lg" role="group" aria-labelledby="pfFollowL">${[["", "全部"], ["followed", "已追蹤"]].map(([k, label]) => `<button type="button" data-follow="${k}" aria-pressed="${pf.follow === k}">${t(label)}</button>`).join("")}</div></div>
       </div>
       <section class="card list-card"><div id="pList"></div><div id="pPager"></div></section>`;
@@ -86,11 +94,14 @@
     API.listProducts({}).then((r) => {
       const cos = [...new Map(r.data.map((p) => [p.company_id, p.company_name])).entries()].sort((a, b) => (a[0] === "cardif" ? -1 : b[0] === "cardif" ? 1 : 0));
       v.querySelector("#pfCo").insertAdjacentHTML("beforeend", cos.map(([id, n]) => `<option value="${esc(id)}" ${pf.company === id ? "selected" : ""}>${esc(n)}</option>`).join(""));
+      const curs = [...new Set(r.data.flatMap(curList))].sort(curOrder);
+      v.querySelector("#pfCur").insertAdjacentHTML("beforeend", curs.map((c) => `<option value="${c}" ${pf.cur === c ? "selected" : ""}>${c}</option>`).join(""));
     }).catch(() => {});
     v.querySelector("#pfQ").onfocus = () => SEARCH.load();
     v.querySelector("#pfQ").oninput = (e) => { pf.q = e.target.value.trim(); pf.page = 1; loadProducts(v); };
     v.querySelector("#pfCo").onchange = (e) => { pf.company = e.target.value; pf.page = 1; loadProducts(v); };
     v.querySelector("#pfLine").onchange = (e) => { pf.line = e.target.value; pf.page = 1; loadProducts(v); };
+    v.querySelector("#pfCur").onchange = (e) => { pf.cur = e.target.value; pf.page = 1; loadProducts(v); };
     v.querySelector("#pList").addEventListener("click", (e) => { const b = e.target.closest("[data-sort]"); if (!b) return; pf.sort = nextSort(pf.sort, b.dataset.sort); pf.page = 1; loadProducts(v); });
     v.querySelectorAll("[data-follow]").forEach((b) => (b.onclick = () => { pf.follow = b.dataset.follow; pf.page = 1; v.querySelectorAll("[data-follow]").forEach((x) => x.setAttribute("aria-pressed", String(x === b))); loadProducts(v); }));
     v.querySelector("#pPager").onclick = (e) => { const b = e.target.closest("[data-page]"); if (!b) return; pf.page = +b.dataset.page; loadProducts(v); v.querySelector("#pList").scrollIntoView({ block: "start", behavior: "smooth" }); };
@@ -119,6 +130,7 @@
     if (pf.line) q.line = pf.line;
     U.loadInto(el, async () => {
       let rows = (await API.listProducts(q)).data.slice().sort((a, b) => (isSelf(b) ? 1 : 0) - (isSelf(a) ? 1 : 0) || a.line.localeCompare(b.line));
+      if (pf.cur) rows = rows.filter((p) => curList(p).includes(pf.cur));
       if (pf.q) await SEARCH.load();
       if (pf.q) rows = SEARCH.rank(rows, pf.q, (p) => ({ id: p.id, name: p.name, co: p.company_id, co_name: p.company_name, line: p.line, cur: p.currency }));   // 最像的排前面（F87）
       // 已追蹤：讀「追蹤與通知」的追蹤清單（R.followMap，跟著登入帳號）
@@ -133,10 +145,10 @@
       const pg = R.paginate(rows, pf.page, 30); pf.page = pg.page;
       pager.innerHTML = R.pagerHTML(pg);
       if (!rows.length) return `<div class="empty">${t("沒有符合條件的商品")}</div>`;
-      return `<div class="tw tw-plain"><table class="t t-lg"><thead><tr><th><span class="sr">${t("選取比較")}</span></th>${th("co", "公司")}${th("name", "商品")}${th("line", "險種")}${th("cur", "幣別")}${th("ch", "通路")}${th("launch", "上市日", U.info(t("上市日指首次核准日")))}${th("status", "狀態")}</tr></thead><tbody>${pg.rows.map((p) =>
+      return `<div class="tw tw-plain"><table class="t t-lg"><thead><tr><th><span class="sr">${t("選取比較")}</span></th>${th("co", "公司")}${th("name", "商品")}${th("line", "險種")}${th("cur", "幣別")}${th("ch", "通路")}${th("launch", "備查日", U.info(t("保險公司向保險局報備之日期，非實際開賣日。")))}</tr></thead><tbody>${pg.rows.map((p) =>
         `<tr class="${isSelf(p) ? "self" : ""}"><td><input type="checkbox" data-pick="${esc(p.id)}" aria-label="${t("選取")} ${esc(p.name)}" ${picked.includes(p.id) ? "checked" : ""}></td>
-          <td>${m(p.company_name)}</td><td><a href="#product?id=${encodeURIComponent(p.id)}">${m(p.name)}</a></td><td>${m(U.lineName(p.line))}</td><td>${m(p.currency)}</td>
-          <td>${esc((p.channels || []).map((c) => t(CHANNEL[c] || c)).join("、"))}</td><td class="tnum">${U.fmtDate(p.launch_date)}</td><td>${esc(t(STATUS[p.status] || p.status))}</td></tr>`).join("")}</tbody></table></div>`;
+          <td>${m(p.company_name)}</td><td><a href="#product?id=${encodeURIComponent(p.id)}">${m(p.name)}</a>${freshTag(p)}</td><td>${m(U.lineName(p.line))}</td><td>${m(p.currency)}</td>
+          <td>${esc((p.channels || []).map((c) => t(CHANNEL[c] || c)).join("、"))}</td><td class="tnum">${U.fmtDate(p.launch_date)}</td></tr>`).join("")}</tbody></table></div>`;
     }, (box) => box.querySelectorAll("[data-pick]").forEach((c) => (c.onchange = () => {
       if (c.checked) { pick(c.dataset.pick); if (picked.length === MAXPICK) box.querySelectorAll("[data-pick]").forEach((x) => (x.checked = picked.includes(x.dataset.pick))); }
       else picked.splice(picked.indexOf(c.dataset.pick), 1);
@@ -193,8 +205,8 @@
     btn.onclick = () => { pick(p.id); R.toast(t("已加入比較清單（{n} 張）", { n: picked.length })); sync(); };
     sync();
     drawSales(sales, p);
-    // 原本標題下方的標籤（險種、幣別、銷售狀態、上市日、自家）改放在規格表最上面
-    const base = [["公司", p.company_name], ["自家／競品", isSelf(p) ? t("法巴自家商品") : t("競品")], ["險種", U.lineName(p.line)], ["幣別", p.currency], ["銷售狀態", t(STATUS[p.status] || p.status)], ["上市日", U.fmtDate(p.launch_date)]];
+    // 原本標題下方的標籤（險種、幣別、備查日、自家）改放在規格表最上面；2026-12-18 拿掉「銷售狀態」（F143）、「上市日」改「備查日」（F142）
+    const base = [["公司", p.company_name], ["自家／競品", isSelf(p) ? t("法巴自家商品") : t("競品")], ["險種", U.lineName(p.line)], ["幣別", p.currency], ["備查日", U.fmtDate(p.launch_date)]];
     const specCtx = { company: p.company_id, currency: p.currency };
     const DR = window.DecimalRules;
     const isEn = window.I18N && window.I18N.lang === "en";

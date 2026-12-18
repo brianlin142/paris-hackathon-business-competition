@@ -306,6 +306,10 @@ window.I18N_EN = {
   "選取": "Select",
   "幣別": "Currency",
   "上市日": "Launched", "排序": "Sort", "預設": "Default", "上市日指首次核准日": "Launch date means the date the product was first approved",
+  // 業師 12/16 建議（F142–F144）
+  "備查日": "Filing date", "保險公司向保險局報備之日期，非實際開賣日。": "The date the insurer filed the product with the Insurance Bureau, not the actual launch date.",
+  "新上市": "New", "備查日 {d}（{n} 天前）": "Filed {d} ({n} days ago)", "全部幣別": "All currencies",
+  "跨商品比較標的": "Compare funds across policies", "跨商品投資標的比較": "Fund comparison across policies", "{n} 張保單可連結": "Available in {n} policies", "{n} 張保單": "{n} policies", "可連結的保單": "Available in policies",
   "狀態": "Status",
   "銷售中": "On sale",
   "停售": "Discontinued",
@@ -841,6 +845,7 @@ window.I18N_EN = {
   "{d}，一年前 {v}（新台幣升值 {c}%）": "{d}; {v} a year ago (TWD up {c}%)",
   // 競爭公司側欄
   "資料庫收錄 {n} 張商品（{by}），近 90 天新核准 {f} 張。": "{n} products in the database ({by}); {f} newly approved in the last 90 days.",
+  "資料庫收錄 {n} 張商品（{by}），近 90 天新備查 {f} 張。": "{n} products in the database ({by}); {f} newly filed in the last 90 days.",
   "資料庫收錄 {n} 張商品（{by}）。": "{n} products in the database ({by}).",
   "在 {b}有商品上架。": "Products on the shelf at {b}.",
   "{m} 美元利變宣告利率中位數 {v}%（{n} 張）。": "{m} USD declared-rate median {v}% ({n} products).",
@@ -1343,7 +1348,7 @@ Object.assign(window.I18N_EN, {
   "保險成本（45 歲男，每月每萬元）": "Cost of insurance (male 45, monthly per 10,000)", "身故保證費用": "Death guarantee fee", "轉換": "Switching", "解約與提領": "Surrender & withdrawal", "保單借款成數": "Policy loan ratio",
   "保障與給付": "Coverage & benefits", "身故保障下限": "Death benefit floor", "最低比率套用": "Minimum ratio applied", "保額規則": "Sum assured rule", "提領對保額": "Withdrawal effect on sum assured", "範例停效年齡": "Lapse age in example", "給付項目": "Benefits",
   "年金化": "Annuitization", "最短累積期": "Min. accumulation period", "年金化年齡": "Annuitization age", "保證期間": "Guarantee period", "年金金額上下限": "Annuity amount limits", "年金金額調整": "Annuity adjustment", "未支領年金餘額": "Unpaid annuity balance",
-  "給付頻率": "Payment frequency", "最高給付年齡": "Max. payout age", "帳戶類型限制": "Account type limits", "連結標的": "Linked funds", "連結投資標的": "Linked investments", "類全委撥回": "Managed-account payout", "貨幣帳戶宣告利率": "Money-market declared rate",
+  "給付頻率": "Payment frequency", "最高給付年齡": "Max. payout age", "帳戶類型限制": "Account type limits", "連結標的": "Linked funds", "連結投資標的": "Linked investments", "類全委撥回／再投入": "Managed-account payout / reinvest", "類全委撥回": "Managed-account payout", "貨幣帳戶宣告利率": "Money-market declared rate",
   "結果": "Outcome", "（解約金＋已領）÷ 已繳保費": "(Surrender value + received) ÷ premiums paid", "保本年": "Break-even on premiums", "利率": "Rates", "預定利率": "Assumed interest rate", "增值回饋分享金給付方式": "Bonus share option", "分享金計算基礎": "Bonus share basis", "預定附加費用率": "Assumed expense loading",
   "條件": "Terms", "身故保險金計算方式": "Death benefit calculation", "祝壽／滿期保險金": "Maturity benefit", "還本起始": "Survival benefit start", "還本比率": "Survival benefit ratio", "高保額折扣": "Large-sum discount", "分期給付": "Instalment payout", "附加給付": "Extra benefits", "外幣收付": "Foreign currency handling", "減額繳清／展期": "Reduced paid-up / extended term",
   "第 10 年解約金比值（計息）": "Year-10 surrender ratio (with interest)", "成本分析原文": "Cost analysis", "觀測站原文": "Registry page", "打開商品 DM": "Open product brochure", "打開官網頁面": "Open official page", "DM 原文": "Brochure text", "官網原文": "Official document text", "條款與商品說明書都沒有貨幣帳戶": "Neither the policy terms nor the prospectus has a money account", "保險商品成本分析": "Product cost analysis",
@@ -1401,6 +1406,8 @@ Object.assign(window.I18N_EN, {
 });
 // 格子內容的片語（js/compare.js 的 tv 用）：依序替換；換完還有中文就整句維持原文，不會半中半英
 window.I18N_CELLS = [
+  // 類全委撥回／再投入（F136）：「撥回 4 個｜再投入 3 個｜未載明 1 個」；整句對照，放在最前面（後面的「無」會先被換掉一半）
+  [/^撥回 (\d+ 個|無)｜再投入 (\d+ 個|無)(?:｜未載明 (\d+) 個)?$/g, (m, a, b, c) => [`Payout ${a === "無" ? "none" : a.replace(" 個", "")}`, `reinvest ${b === "無" ? "none" : b.replace(" 個", "")}`, c && `not stated ${c}`].filter(Boolean).join(" | ")], [/^再投入$/g, "Reinvest"], [/^撥回$/g, "Payout"],
   // 商品 DM 與官網補的值（F93）；要排在最前面，後面的片語才不會先換掉一半
   [/永豐銀行/g, "Bank SinoPac"], [/高雄銀行/g, "Bank of Kaohsiung"], [/玉山銀行/g, "E.SUN Bank"], [/彰化銀行/g, "Chang Hwa Bank"], [/瑞興銀行/g, "Taipei Star Bank"], [/台新銀行/g, "Taishin Bank"], [/王道銀行/g, "O-Bank"], [/國泰世華銀行/g, "Cathay United Bank"], [/台灣企銀/g, "Taiwan Business Bank"], [/兆豐銀行/g, "Mega Bank"], [/上海商銀/g, "SCSB"],
   [/無（無貨幣帳戶）/g, "None (no money account)"], [/^(−\d%)：/g, "$1: "], [/([\d]+) 歲已歸零/g, "account at zero at age $1"], [/^不適用$/g, "Not applicable"], [/^第一期 /g, "First payment "], [/^躉繳 (?=NT|USD)/g, "Single "], [/^年繳保費 (?=NT|USD)/g, "Annual premium "], [/^之後每次$/g, "Each later payment"],
@@ -1486,8 +1493,12 @@ Object.assign(window.I18N_EN, {
   "保費費用率、保單維護費：條款沒寫，用說明書 0% 報酬的範例驗算確認沒有收": "Premium charge and policy fee: not in the policy terms; the prospectus example at 0% return confirms they are not charged",
   "保單維護費：條款沒寫，用說明書 0% 報酬的範例驗算確認沒有收": "Policy fee: not in the policy terms; the prospectus example at 0% return confirms it is not charged",
   "條款與說明書寫的不一樣（條款 30%／說明書 50%）": "Policy terms and prospectus differ (terms 30% / prospectus 50%)",
-  "每年費用率": "Annual cost rate", "每年費用率（10 年）": "Annual cost rate (10 yrs)", "每年費用率（{n} 年）": "Annual cost rate ({n} yrs)", "投資報酬率": "Investment return", "持有": "Hold", "年後解約": "yrs, then surrender", "投資報酬率請填 -50 到 50": "Enter an investment return from -50 to 50", "持有年數請填 1 到 10": "Enter a holding period from 1 to 10 years", "每年費用率（1 年）": "Annual cost rate (1 yr)", "持有 {n} 年": "Held {n} yrs", "首年保費費用率": "Year 1 premium charge", "逐年解約費率": "Surrender charge by year",
-  "帳戶管理費（10 年合計）": "Account fee (10-yr total)", "解約費用（第 1 年）": "Surrender charge (year 1)", "解約費用收取年數": "Years with surrender charge", "保單維護費（每月）": "Policy fee (monthly)",
+  "每年持有成本": "Annual holding cost", "每年持有成本（持有 10 年後解約）": "Annual holding cost (surrender after 10 yrs)", "每年持有成本（持有 {n} 年後解約）": "Annual holding cost (surrender after {n} yrs)", "投資報酬率": "Investment return", "持有": "Hold", "年後解約": "yrs, then surrender", "投資報酬率請填 -50 到 50": "Enter an investment return from -50 to 50", "持有年數請填 1 到 10": "Enter a holding period from 1 to 10 years", "每年持有成本（持有 1 年後解約）": "Annual holding cost (surrender after 1 yr)", "持有 {n} 年後解約": "Surrender after {n} yrs", "首年保費費用率": "Year 1 premium charge", "逐年解約費率": "Surrender charge by year",
+  "帳戶管理費（10 年合計）": "Account fee (10-yr total)", "解約費用率（逐年）": "Surrender charge (by year)", "{x}（第 1 年）": "{x} (year 1)", "{x}（第 1–{n} 年）": "{x} (years 1–{n})", "{x}…（共 {n} 年）": "{x}… ({n} yrs)",
+  "費用明細": "Charge details", "市場位置以第 1 年的費率比較。": "Market position compares the year-1 rate.",
+  "假設投資報酬率為 {r}%、躉繳 {cur} {p}、持有 {n} 年後解約，將保費費用、帳戶管理費、保單維護費與解約費用合計（扣除加值給付）後，換算為平均每年減少的報酬率（年化）。": "Assuming a {r}% investment return, a single premium of {cur} {p} and surrender after {n} years: premium charges, account fees, policy fees and the surrender charge are added up (less any bonus) and expressed as the average annual reduction in return.",
+  "於第 {n} 年末解約時，扣除第 {n} 年之解約費用。": "Surrendering at the end of year {n} deducts the year-{n} surrender charge.", "數值依下方費用明細試算，非保險公司提供之數字。": "Calculated from the charge details below; not a figure provided by the insurer.",
+  "未計入投資標的本身的費用、保險成本、身故保證費用與匯率變動。": "Excludes the charges inside the investment funds, cost of insurance, death guarantee charges and exchange-rate changes.", "解約費用收取年數": "Years with surrender charge", "保單維護費（每月）": "Policy fee (monthly)",
   "最低一級": "Lowest tier", "{n} 起": "From {n}", "%／月": "%/mo", "{n} 年": "{n} yrs", "{n} 歲": "Age {n}", "{n} 次": "{n} times", "歲": "yrs old", "次": "times", "週年": "anniversary", "第 {n} 週年": "Anniversary {n}",
   "高於 {n}": "Above {n}", "相同 {n}": "Same {n}", "低於 {n}": "Below {n}", "不同 {n}": "Other {n}", "有 {n}": "Yes {n}", "無 {n}": "No {n}", "{n} 個系列": "{n} series", "草稿高於": "Draft is above", "草稿相同": "Draft is the same", "草稿低於": "Draft is below", "中間一半": "Middle half", "各公司中位數": "Median by company", "各系列": "By series",
   "保證與給付": "Guarantees & benefits", "幣別與投保": "Currency & issue rules", "身故給付不低於已繳保費": "Death benefit at least premiums paid", "每年免費轉換": "Free switches per year", "最早開始領年金": "Earliest annuity start", "保險期間到幾歲": "Covered to age", "費用型態": "Charge structure",
@@ -1495,7 +1506,7 @@ Object.assign(window.I18N_EN, {
   "從第幾年開始": "Starts in year", "每年給": "Paid per year", "甲型": "Type A", "乙型": "Type B", "丙型": "Type C", "丁型": "Type D", "戊型": "Type E", "單一型": "Single type",
   "改了什麼": "What changed", "市場位置（高於／相同／低於）": "Market position (above / same / below)", "空白": "Blank", "新觸發的法規": "Newly triggered rules", "不再觸發的法規": "Rules no longer triggered", "新進前 3 名的競品": "New in the top 3 closest", "掉出前 3 名的競品": "Dropped out of the top 3", "第 {n} 頁": "Page {n}",
   // 法規檢核
-  "缺資料": "Data missing", "提醒": "Reminders", "沒有觸發": "Not triggered", "觸發條件：{x}": "Triggered when: {x}", "條文": "Text", "沒有規定": "No rule", "條文還沒跟原文核對，先當提醒": "Not yet checked against the original text; treat as a reminder", "算出來 {a}%，最低 {b}%": "Calculated {a}%, minimum {b}%",
+  "缺資料": "Data missing", "提醒": "Reminders", "沒有觸發": "Not triggered", "法規參考（{n}）": "Regulatory reference ({n})", "可能不符": "May not comply", "條文": "Text", "沒有規定": "No rule", "條文還沒跟原文核對，先當提醒": "Not yet checked against the original text; treat as a reminder", "算出來 {a}%，最低 {b}%": "Calculated {a}%, minimum {b}%",
   "到達年齡": "Attained age", "保額（{c}）": "Sum assured ({c})",
   "死亡給付除以（保單帳戶價值＋本次預定投資保費）低於該年齡的最低比率。": "Death benefit divided by (account value + premium to be invested) is below the minimum ratio for that age.",
   "繳費或申請變更基本保額時，沒有檢查最低比率（含這次要繳的保費）。": "The minimum ratio is not checked at premium payment or when the basic sum insured is changed (including the premium being paid).",
@@ -1565,7 +1576,7 @@ Object.assign(window.I18N_EN, {
   "例如：前收試 0%、1%、2%": "e.g. try premium charge 0%, 1%, 2%", "問 AI 助手": "Ask the AI assistant",
   "要試幾個版本、改哪一格，或問為什麼，直接說。修改都會先列出來，勾選確認才會改。": "Ask to try versions, change a field, or explain why. Changes are listed first and only applied after you tick and confirm.",
   "修改提議": "Proposed changes", "套用版本 {id}": "Apply version {id}", "套用": "Apply", "全部放棄": "Discard all", "確認修改（{n}）": "Confirm changes ({n})", "已套用（{n}）": "Applied ({n})", "已放棄": "Discarded", "已取消": "Cancelled",
-  "草稿已變更，請重算": "The draft has changed. Please ask again.", "出處：{x}": "Source: {x}", "只改這一項：每年費用率 {a} → {b}": "This change alone: annual cost rate {a} → {b}", "每年費用率 {a} → {b}": "Annual cost rate {a} → {b}", "已收到": "Received",
+  "草稿已變更，請重算": "The draft has changed. Please ask again.", "出處：{x}": "Source: {x}", "只改這一項：每年持有成本 {a} → {b}": "This change alone: annual holding cost {a} → {b}", "每年持有成本 {a} → {b}": "Annual holding cost {a} → {b}", "已收到": "Received",
   "新觸發的規則": "Newly triggered rules", "新觸發的規則：{x}": "Newly triggered rules: {x}", "後期改動成本高": "Costly to change late", "要一起看：{x}": "Also check: {x}", "目前的草稿": "Current draft",
   "標準化試算：投資報酬當 0%，持有 10 年後解約，只算條款寫的費用。": "Standardised illustration: 0% investment return, surrendered after 10 years, only charges stated in the policy terms.",
   "程式查證有疑問：": "The automatic check flagged:", "讀草稿": "Reading draft", "試算版本": "Calculating versions", "準備修改": "Preparing changes", "整理說明": "Writing answer", "列舉組合": "Enumerating combinations", "整理提問": "Preparing questions", "查條款": "Searching terms", "讀條款": "Reading terms", "找商品": "Finding products",
@@ -1580,6 +1591,6 @@ Object.assign(window.I18N_EN, {
   "檔案格式不符": "The file format does not match", "已匯入 {n} 份草稿": "Imported {n} drafts", "無法儲存：瀏覽器的儲存空間已滿或已停用": "Unable to save: browser storage is full or disabled",
   "原版已不收錄": "Original no longer listed", "原版已不收錄，無法開啟此草案": "The original is no longer listed; this draft cannot be opened", "原版": "Original",
   "在規格定位開啟": "Open in Specs", "查看規格定位": "View in Specs", "沿用原版": "Same as original", "我的草案": "My drafts", "未填": "Not filled", "草案自填": "Entered in draft",
-  "此草案未儲存於本機，請匯入草稿檔": "This draft is not saved on this device. Please import the draft file.", "標準化每年費用率（持有 1／3／5／10 年）": "Standardized annual cost (held 1/3/5/10 years)",
+  "此草案未儲存於本機，請匯入草稿檔": "This draft is not saved on this device. Please import the draft file.", "每年持有成本（持有 1／3／5／10 年後解約）": "Annual holding cost (surrender after 1/3/5/10 yrs)",
   "依條款費用表試算": "Calculated from the policy fee tables", "（草案）": " (draft)",
 });

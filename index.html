@@ -1648,7 +1648,13 @@ html.projecting .cx-tag, html.projecting .cx-new { font-size: 18px; }
 .asst[hidden] { display: none; }
 .asst.big { width: min(760px, calc(100vw - 48px)); height: calc(100vh - 48px); max-height: none; }
 .asst.big .asst-log { padding: 20px 24px; gap: 12px; }
-.asst.big .asst-m { max-width: 80%; font-size: 16px; line-height: 1.6; }
+.asst.big .asst-m { max-width: 80%; font-size: 18px; line-height: 1.65; padding: 12px 18px; }   /* 放大視窗時字也放大（2026-12-18 使用者要求） */
+.asst.big .asst-h b { font-size: 18px; }
+.asst.big .asst-ex button { font-size: 16px; padding: 9px 16px; }
+.asst.big .asst-f { padding: 14px 16px; gap: 10px; }
+.asst.big .asst-f input { font-size: 17px; padding: 13px 16px; }
+.asst.big .asst-mic, .asst.big .asst-go { width: 48px; height: 48px; }
+.asst.big .asst-ok { width: 22px; height: 22px; margin-top: 3px; }
 @keyframes asstIn { from { opacity: 0; transform: translateY(10px) scale(.98); } to { opacity: 1; transform: none; } }
 .asst-h { display: flex; align-items: center; gap: 10px; padding: 14px 14px 12px 18px; border-bottom: 1px solid var(--line); }
 .asst-h b { font-size: 16px; flex: 1; }

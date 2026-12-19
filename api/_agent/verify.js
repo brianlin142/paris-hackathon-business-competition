@@ -64,3 +64,52 @@ export function sourcesOf(answer, passages) {
   }
   return out.slice(0, 6);
 }
+
+/** 小助手回答的底線（2026-12-19）：結論句（第一句）整句、其他句子裡引用的數字，各配到原文的那一小段 → [{ text, id, doc, page, quote, want }]。
+ *  text 是畫面上（拿掉 [P…] 之後）要畫底線的字；quote 是條款那一段（前端在 PDF 那一頁找這段字），want 是那段裡要用螢光筆畫的數字（原文的寫法，例如「五十%」）。
+ *  passages 同 sourcesOf。配不到原文的不畫：不能讓人點了跳到不相干的地方。 */
+const UNIT = "(?:%|％|歲|保單週年日|保單年度|週年|年|次|元|萬元|萬|倍|日|天|個月)";
+const tokRe = () => new RegExp(`\\d[\\d,]*(?:\\.\\d+)?\\s*${UNIT}?`, "g");
+const rawRe = /\d[\d,]*(?:\.\d+)?|[零〇○Ｏ一二兩三四五六七八九十百千萬]+(?:點[零〇○一二三四五六七八九]+)?/g;
+const numOf = (t) => { const m = String(t).match(/\d[\d,]*(?:\.\d+)?/); return m ? String(+m[0].replace(/,/g, "")) : null; };
+const rawNum = (t) => (/\d/.test(t) ? String(+t.replace(/,/g, "")) : String(+cnNum(t)));
+export function marksOf(answer, passages) {
+  if (!passages || !passages.length) return [];
+  const strip = (s) => s.replace(/\s*\[[A-Z]{1,2}-?[A-Za-z0-9_-]+\]/g, "").trim();
+  const bi = (s) => { const t = String(s).replace(REF, " ").replace(/[^\p{Script=Han}\d.%]/gu, ""), g = new Set(); for (let i = 0; i + 2 <= t.length; i++) g.add(t.slice(i, i + 2)); return g; };
+  const over = (a, b) => { let n = 0; for (const x of a) if (b.has(x)) n++; return n; };
+  const parts = []; for (const p of String(answer || "").split(/(?<=[。！？!?\n])/)) { const lead = parts.length ? (p.match(/^\s*(?:\[[^\]]+\]\s*)+/) || [""])[0] : ""; if (lead) parts[parts.length - 1] += lead; const rest = p.slice(lead.length); if (rest.replace(REF, "").trim()) parts.push(rest); }
+  const cited = [...new Set([...String(answer).matchAll(/\[(P\d+)\]/g)].map((m) => m[1]))];
+  // 一段原文切成句子（條款一句一句、表格一列一列）；太短的接下一句，PDF 裡才找得到
+  const segs = (t) => { const out = []; for (const x of String(t).split(/(?<=[。；;])|\n/)) { const y = x.trim(); if (!y) continue; if (out.length && out[out.length - 1].length < 14) out[out.length - 1] += y; else out.push(y); } return out; };
+  // 原文裡同一個數字、而且單位一樣（「5 年」不配「5%」，「3%」不配「三、」）→ 原文的寫法（給螢光筆找字）
+  const unitOf = (t) => (String(t).match(/(%|％|保單週年日|保單年度|週年|年|次|萬元|元|萬|倍|日|天|個月|歲)$/) || [])[1] || "";
+  const UNIT_AFTER = { "%": /^\s*[%％]/, "％": /^\s*[%％]/, 年: /^\s*(?:個)?(?:保單)?(?:年|週年|年度)/, 保單年度: /^\s*(?:個)?(?:保單)?年度/, 週年: /^\s*(?:保單)?週年/, 保單週年日: /^\s*(?:保單)?週年/, 元: /^\s*(?:元|萬)/, 萬元: /^\s*萬/, 萬: /^\s*萬/, 日: /^\s*[日天]/, 天: /^\s*[日天]/ };
+  const want = (seg, tok) => { const n = numOf(tok), u = unitOf(tok), re = u ? UNIT_AFTER[u] || new RegExp(`^\\s*${u}`) : /^(?![\d.])/;
+    for (const m of seg.matchAll(rawRe)) { if (rawNum(m[0]) !== n) continue; const rest = seg.slice(m.index + m[0].length), pct = (u === "%" || u === "％") && /百分之$/.test(seg.slice(0, m.index));
+      if (!pct && !re.test(rest)) continue; const after = rest.match(/^\s*[%％]/); return m[0] + (after ? after[0].trim() : ""); }
+    return null; };
+  const out = [];
+  parts.forEach((s, k) => {
+    const ids = [...new Set([...s.matchAll(/\[(P\d+)\]/g)].map((m) => m[1]))], pool = passages.filter((p) => p.text && (ids.length ? ids.includes(p.id) : !cited.length || cited.includes(p.id)));   // 這句沒寫出處：用整個回答引用過的段落（都沒寫就用查到的全部），配不到夠像的那一句就不畫
+    if (!pool.length) return;
+    // 數字（拿掉 [P…] 但保留位置）；每個數字記下它後面緊接的出處，配原文時先找那一張
+    const blank = s.replace(/\[[A-Z]{1,2}-?[A-Za-z0-9_-]+\]/g, (m) => " ".repeat(m.length)), refAt = [...s.matchAll(/\[(P\d+)\]/g)].map((m) => [m.index, m[1]]);
+    const g = bi(s), found = [...blank.matchAll(tokRe())].map((m) => ({ t: m[0].trim(), id: (refAt.find(([i]) => i > m.index) || [])[1], tight: refAt.some(([i]) => i >= m.index + m[0].length && i <= m.index + m[0].length + 2), near: blank.slice(0, m.index).replace(/\s+/g, "").slice(-14) + blank.slice(m.index).replace(/\s+/g, "").slice(0, m[0].replace(/\s+/g, "").length + 14) })).filter(({ t }) => (numOf(t) && (!/^\d$/.test(numOf(t)) || /\D$/.test(t))) || /[%％]/.test(t)), toks = found.map((x) => x.t);
+    // 每一段原文的每一句打分：跟這句話相近的字越多越好，有這句話的數字再加分
+    let best = null, top = 0;
+    for (const p of pool) for (const seg of segs(p.text)) { const n = toks.filter((t) => want(seg, t)).length, sc = over(g, bi(seg)) + 6 * n; if (sc > top) { top = sc; best = { p, seg }; } }
+    if (!best || top < 6) return;
+    const text = strip(s).replace(/[。！？!?]$/, "");
+    if (k === 0) { const n = toks.map((t) => want(best.seg, t)).find(Boolean); out.push({ text, id: best.p.id, doc: best.p.doc, page: best.p.page, quote: best.seg, want: n || text }); return; }   // 沒有數字：用這句話找原文裡一樣的詞（PEN.words），再擴成整句
+    // 其他句子：只畫數字，每個數字配它自己那一句原文
+    // 數字前後各 14 個字（拿掉出處與空白後）跟原文那一句要有兩個以上相同的詞（只算中文字）：「保費費用 3%」不能配到解約費用表裡的 3%
+    const han = (x) => { const t = String(x).replace(/[^\p{Script=Han}]/gu, ""), o = new Set(); for (let i = 0; i + 2 <= t.length; i++) o.add(t.slice(i, i + 2)); return o; };
+    for (const { t, id, near, tight } of found) {
+      const own = pool.filter((p) => p.id === id);
+      let hit = null; for (const p of own.length ? own : pool) { for (const seg of segs(p.text)) { const w = want(seg, t); if (w) { const sc = over(han(near), han(seg)); if (!hit || sc > hit.sc) hit = { p, seg, w, sc }; } } }
+      if (hit && hit.sc >= (tight && own.length ? 1 : 2)) out.push({ text: t, id: hit.p.id, doc: hit.p.doc, page: hit.p.page, quote: hit.seg, want: hit.w });
+    }
+  });
+  return out.slice(0, 12);
+}

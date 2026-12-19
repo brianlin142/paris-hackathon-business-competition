@@ -236,13 +236,14 @@
 
   function draw() {
     const el = doc.getElementById("asstLog"); if (!el) return;
-    el.innerHTML = log.length ? log.map((m) => m.who === "me"
+    el.innerHTML = log.length ? log.map((m, mi) => m.who === "me"
       ? `<div class="asst-m me">${esc(m.text)}</div>`
-      : `<div class="asst-m bot ${m.kind || ""}">${m.kind === "act" ? `<span class="asst-ok">${ICON.ok}</span>` : ""}<span>${esc(R.refText(m.text))}</span></div>${m.chips ? chipsHTML(m.chips) : ""}${m.src && m.src.length ? srcHTML(m.src) : ""}`).join("")
+      : `<div class="asst-m bot ${m.kind || ""}">${m.kind === "act" ? `<span class="asst-ok">${ICON.ok}</span>` : ""}<span>${m.marks && m.marks.length ? markHTML(m.text, m.marks, mi) : esc(R.refText(m.text))}</span></div>${m.chips ? chipsHTML(m.chips) : ""}${m.src && m.src.length && !(m.marks && m.marks.length) ? srcHTML(m.src) : ""}`).join("")
       + (busy ? `<div class="asst-m bot wait"><i></i><i></i><i></i></div>` : "")
       : chipsHTML(EXAMPLES);
     el.querySelectorAll("[data-ex]").forEach((b) => (b.onclick = () => ask(b.dataset.ex)));
     el.querySelectorAll("[data-src]").forEach((b) => (b.onclick = () => openSrc(b.dataset.src)));
+    el.querySelectorAll("[data-cite]").forEach((b) => (b.onclick = () => { const [i, k] = b.dataset.cite.split("|"), m = log[+i]; if (m && m.marks) openCite(m.marks[+k]); }));
     el.scrollTop = el.scrollHeight;
   }
   // 回答引用的條款、說明書原文（2026-12-18）：「原文：豐祿人生 條款第 6 頁」，點了在網站的 PDF 檢視器開到那一頁
@@ -252,6 +253,22 @@
   function openSrc(v) {
     const [id, doc, page] = String(v).split("|"), p = R.prod ? R.prod(id) : null; if (!R.openClausePdf || !p) return;
     R.openClausePdf({ pid: id, doc, page: +page || 1, url: doc === "clause" ? p.src : null, name: `${t(DOC_NAME[doc] || "條款")}｜${p.name}` });
+  }
+  // 回答裡的結論句與引用的數字畫底線（2026-12-19）：點了在網站的 PDF 檢視器開到原文那一句，螢光筆畫出來（同比較表的條款原文，F80／F123）
+  // marks 照回答的順序：每一段在剩下的字裡找，找不到就不畫（不讓底線落在不對的地方）
+  function markHTML(text, marks, mi) {
+    const s = R.refText(text); let at = 0, out = "";
+    marks.forEach((x, k) => { const w = R.refText(String((x && x.text) || "")).trim(), i = w ? s.indexOf(w, at) : -1; if (i < 0) return; out += `${esc(s.slice(at, i))}<button type="button" class="asst-cite" data-cite="${mi}|${k}">${esc(w)}</button>`; at = i + w.length; });
+    return out + esc(s.slice(at));
+  }
+  let quotesP = null;
+  const quotes = () => (quotesP = quotesP || API.compareQuotes().then((r) => r.data || {}, () => { quotesP = null; return {}; }));
+  // 比較表那一格（quick.js 的 field）：用比較表事先算好的螢光筆位置；條款段落（模型回答）：在那一頁找原文那一句，只畫 want
+  async function openCite(x) {
+    const p = x && R.prod ? R.prod(x.id) : null; if (!p || !R.openClausePdf) return;
+    let doc = x.doc || "clause", page = +x.page || 1, hl = null, find = x.quote || null, want = x.want || null;
+    if (x.field) { const q = ((await quotes())[x.id] || {})[x.field]; if (q && q.page) { doc = q.doc || "clause"; page = q.page; hl = q.hl || null; find = q.excerpt || null; want = null; } }
+    R.openClausePdf({ pid: x.id, doc, page, url: doc === "clause" ? p.src : null, name: `${t(DOC_NAME[doc] || "條款")}｜${p.name}`, hl, find, want });
   }
   const chipsHTML = (list) => `<div class="asst-ex">${list.map((x) => `<button type="button" data-ex="${esc(x)}">${esc(t(x))}</button>`).join("")}</div>`;
 
@@ -476,6 +493,9 @@
   function cite(fin, vf) {
     const src = (fin.sources || []).filter((x) => x && /^P\d+$/.test(x.id) && DOC_NAME[x.doc] && x.page > 0), last = [...log].reverse().find((m) => m.who === "bot");
     if (src.length && last) last.src = src;
+    const marks = (fin.marks || []).filter((x) => x && /^P\d+$/.test(x.id) && x.text);   // 結論句與數字的底線（markHTML）：掛在顯示回答的那一則
+    const host = marks.length && [...log].reverse().find((m) => m.who === "bot" && R.refText(m.text).includes(R.refText(marks[0].text).trim()));
+    if (host) host.marks = marks;
     const nums = [...new Set(((vf && vf.flagged) || []).flatMap((f) => (f.problems || []).map((x) => (String(x).match(/^數字 (\S+) 在這次的工具結果裡找不到/) || [])[1]).filter(Boolean)))];
     if (nums.length) say(t("這幾個數字在查到的資料裡找不到，請核對：{list}", { list: nums.slice(0, 6).join("、") }), "none");
     else draw();

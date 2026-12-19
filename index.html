@@ -1707,6 +1707,9 @@ html.projecting .cx-tag, html.projecting .cx-new { font-size: 18px; }
 .asst-ex { display: flex; flex-wrap: wrap; gap: 8px; }
 .asst-ex button { border: 1px solid var(--line-strong); background: var(--surface); color: var(--ink); border-radius: 999px; padding: 7px 13px; font-size: 14px; cursor: pointer; text-align: left; }
 .asst-ex button:hover { border-color: var(--accent); color: var(--accent); }
+.asst-cite { all: unset; cursor: pointer; text-decoration: underline; text-decoration-color: var(--accent); text-decoration-thickness: 1.5px; text-underline-offset: 3px; }   /* 小助手回答的結論句與數字：點了開原文那一句（螢光筆） */
+.asst-cite:hover { color: var(--accent); }
+.asst-cite:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 2px; }
 .asst-f { display: flex; gap: 8px; align-items: center; padding: 12px; border-top: 1px solid var(--line); }
 .asst-f input { flex: 1; min-width: 0; padding: 11px 14px; font-size: 15px; border-radius: 12px; border: 1px solid var(--line-strong); background: var(--surface); color: var(--ink); }
 .asst-f input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent); }

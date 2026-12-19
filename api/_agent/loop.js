@@ -11,7 +11,7 @@ import { clamp, validate } from "./schema.js";
 import { loadAll, catalog } from "./skills.js";
 import { OUTPUTS, TABLE_FROM } from "./outputs.js";
 import { site } from "./data.js";
-import { verify, sourcesOf } from "./verify.js";
+import { verify, sourcesOf, marksOf } from "./verify.js";
 
 export const BUDGET = { toolCalls: 12, tokens: 60000, ms: 240000 }; // 工程預設
 export const MAX_RESULT_CHARS = 8000;                                // 每個工具結果交給模型的上限（工程預設）
@@ -196,9 +196,10 @@ export async function runAgent({ request, skill, complete = defaultComplete, reg
   if (done) result = done.result;
   const check = done ? done.check : verify(outName === "research" ? result.answer || "" : textOf(result), refs, evidence.join("\n"));
   const sources = outName === "operate" ? sourcesOf(textOf(result), passages) : [];   // 小助手：答案引用的條款、說明書在哪一頁，前端做成「原文」按鈕
+  const marks = outName === "operate" ? marksOf(String((result && result.reply) || ""), passages) : [];   // 小助手：結論句與引用的數字畫底線，點了開原文那一句（螢光筆）
   const table = TABLE_FROM[outName] && lastResult[TABLE_FROM[outName]]; // 程式算的表（比較表、受影響商品），前端直接畫
   const final = { type: "final", skill: active ? active.name : DEFAULT_SKILL, output: outName, result, ...(formatErrors.length ? { format_errors: formatErrors } : {}),
-    ...(table ? { data: table } : {}), ...(drafts.length ? { drafts } : {}), ...(actions.length ? { actions } : {}), ...(proposals.length ? { proposals } : {}), ...(versions.length ? { versions, versions_base: versionsBase } : {}), ...(Object.keys(refInfo).length ? { ref_info: refInfo } : {}), ...(sources.length ? { sources } : {}), tool_calls: calls, rounds, tokens, ms: Date.now() - t0, provider: last && last.provider, model: last && last.model, refs: [...refs] };
+    ...(table ? { data: table } : {}), ...(drafts.length ? { drafts } : {}), ...(actions.length ? { actions } : {}), ...(proposals.length ? { proposals } : {}), ...(versions.length ? { versions, versions_base: versionsBase } : {}), ...(Object.keys(refInfo).length ? { ref_info: refInfo } : {}), ...(sources.length ? { sources } : {}), ...(marks.length ? { marks } : {}), tool_calls: calls, rounds, tokens, ms: Date.now() - t0, provider: last && last.provider, model: last && last.model, refs: [...refs] };
   emit(final);
   emit({ type: "verify", ...check });
   return { ...final, verify: check, steps, messages };

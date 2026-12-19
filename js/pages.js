@@ -245,7 +245,7 @@
     const ruleNote = coProf && hasNumericRule
       ? `<p class="note" style="margin-top:8px">${esc(isEn ? `${coProf.nameEn}: ${coProf.summaryEn}` : `${coProf.nameZh}：${coProf.summaryZh}`)}</p>`
       : "";
-    spec.innerHTML = `<table class="t kv-t"><tbody>${base.map(([k, val]) => `<tr><th scope="row">${esc(t(k))}</th><td>${esc(val)}</td></tr>`).join("")}${Object.entries(p.latest_specs || {}).map(([k, val]) => `<tr><th scope="row">${esc(t(U.SPEC_LABEL[k] || k))}</th><td${specTip(k, val)}>${esc(U.specValue(val, k, specCtx))}</td></tr>`).join("")}</tbody></table>${ruleNote}`;
+    spec.innerHTML = `<table class="t kv-t"><tbody>${base.map(([k, val, info]) => `<tr><th scope="row">${esc(t(k))}${info ? U.info(info) : ""}</th><td>${esc(val)}</td></tr>`).join("")}${Object.entries(p.latest_specs || {}).map(([k, val]) => `<tr><th scope="row">${esc(t(U.SPEC_LABEL[k] || k))}</th><td${specTip(k, val)}>${esc(U.specValue(val, k, specCtx))}</td></tr>`).join("")}</tbody></table>${ruleNote}`;
     const vs = p.versions || [];
     // 原始文件是條款 PDF 的在網站裡的檢視器開（F121）；宣告利率網頁照舊另開分頁
     const isClause = (u) => !!(R.openClausePdf && R.prod && (R.prod(p.id) || {}).src === u);
@@ -255,6 +255,9 @@
         ${prev ? `<div><button class="btn sm" type="button" data-ver="${esc(prev.id)}|${esc(x.id)}" aria-expanded="false">${t("查看與上一版差異")}</button><div class="ver-diff" hidden></div></div>` : `<div class="small muted">${t("第一版")}</div>`}</li>`;
     }).join("")}</ol>` : `<div class="empty">${t("沒有版本紀錄")}</div>`;
     ver.querySelectorAll("[data-doc]").forEach((b) => (b.onclick = () => R.openClausePdf({ pid: p.id, doc: "clause", page: 1, url: b.dataset.doc, name: `${t("條款")}｜${p.name}` })));
+    // 保發中心銷售狀態、核備日期與文號（F158）：照保發中心「保險商品查詢資料庫」，沒對到這張就寫「保發中心查無」；出處寫在圓框 i
+    const tii = p.tii, tiiInfo = tii && tii.source ? t("資料來源：{src}，{d} 查詢。", { src: t(tii.source.title), d: tii.source.as_of }) : "";
+    base.push(["保發中心銷售狀態", tii && tii.status ? t(tii.status) : t("保發中心查無"), tiiInfo], ["核備日期與文號", tii && tii.appr_no ? `${tii.appr_no}${tii.appr_date ? `（${tii.appr_date}）` : ""}` : t("保發中心查無"), tiiInfo]);
     ver.querySelectorAll("[data-ver]").forEach((b) => (b.onclick = () => {
       const box = b.nextElementSibling, open = box.hidden;
       box.hidden = !open; b.setAttribute("aria-expanded", String(open)); b.textContent = t(open ? "收合差異" : "查看與上一版差異");

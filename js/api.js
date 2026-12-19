@@ -146,10 +146,11 @@
     return db().product_versions.filter((v) => v.product_id === pid)
       .sort((a, b) => a.captured_at.localeCompare(b.captured_at));
   }
-  function mockGetProduct(id) {
+  // 商品頁的保發中心銷售狀態、核備日期與文號（F158）：跟比較表同一份 data/tii/tii-status.json
+  async function mockGetProduct(id) {
     const p = db().products.find((x) => x.id === id) || fail("not_found", "找不到商品 " + id);
-    const versions = versionsOf(id);
-    return ok({ ...p, company_name: companyName(p.company_id), versions,
+    const versions = versionsOf(id), T = (await compareDocs()).tii, tii = T && T[id] ? Object.assign({}, T[id], { source: T._meta }) : null;
+    return ok({ ...p, company_name: companyName(p.company_id), versions, tii,
       latest_specs: versions.length ? versions[versions.length - 1].specs : null,
       events: db().events.filter((e) => e.product_ids.includes(id)).map(toCard) });
   }
@@ -451,7 +452,7 @@
   let statsP = null;
   async function mockMarketStats() { const s = await (statsP = statsP || getJSON("data/market/stats.json")); if (!s) { statsP = null; fail("data_missing", "讀不到市場業績統計"); } return ok(s); }
   // fund-links.json（F110）：每張投資型保單可以連結的標的（說明書照抄）；managed-accounts.json（F146）：全委帳戶的平台資料
-  const compareDocs = () => (docsP = docsP || Promise.all([getJSON("data/clauses/clauses.json"), getJSON("data/prospectus/prospectus.json"), compareFields(), getJSON("data/prospectus/insinfo-links.json"), getJSON("data/clauses/insinfo.json"), getJSON("data/fund-links.json"), getJSON("data/market/managed-accounts.json")]).then(([clauses, prospectus, fields, registry, registryPdf, funds, managed]) => ({ clauses, prospectus, fields, registry, registryPdf, funds, managed })));
+  const compareDocs = () => (docsP = docsP || Promise.all([getJSON("data/clauses/clauses.json"), getJSON("data/prospectus/prospectus.json"), compareFields(), getJSON("data/prospectus/insinfo-links.json"), getJSON("data/clauses/insinfo.json"), getJSON("data/fund-links.json"), getJSON("data/market/managed-accounts.json"), getJSON("data/tii/tii-status.json")]).then(([clauses, prospectus, fields, registry, registryPdf, funds, managed, tii]) => ({ clauses, prospectus, fields, registry, registryPdf, funds, managed, tii })));
   // compareQuotes() → { 商品編號: { 欄位 key: { doc?, page, excerpt, hl } } }：其他條款欄位的原文段落（F71）。檔案比較大，跟比較表分開讀
   // compare-quotes.json（F76，跟 compare-fields.json 同一次產生）優先；沒有的欄位用 quotes.json，舊 key 對到新 key
   const QUOTE_KEY = { pay: "pay_term", distribution: "payout" };

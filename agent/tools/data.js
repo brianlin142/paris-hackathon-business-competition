@@ -1,7 +1,7 @@
 /* agent/tools/data.js — 查網站結構化資料的工具（F44，全部唯讀）。數字由程式從 real-data.js 算出來，回傳一律帶網站編號（refs）。
  * 編號：商品 P…、新聞 N…、法規 G…、市場數據 M-<項目>（例如 M-rates、M-ust10、M-premium）。 */
 import "../../js/decimal-rules.js";
-import { site, LINES } from "../../api/_agent/data.js";
+import { site, LINES, docs } from "../../api/_agent/data.js";
 
 const DR = globalThis.DecimalRules;
 const LINE_ENUM = Object.keys(LINES);
@@ -58,6 +58,9 @@ export const get_product = {
     if (p.surrMax != null) formatted.surrender_max = fmtMetric(p.surrMax, "surrender_rate", p);
     if (Object.keys(formatted).length) out.formatted = formatted;
     if (DR && DR.COMPANY_PROFILES[p.co]) out.decimal_rule_summary = DR.COMPANY_PROFILES[p.co].summaryZh;
+    // 保發中心銷售狀態、核備日期與文號（F158）：照保發中心；沒對到這張就不給
+    const T = docs().tii, t = T && T[p.id];
+    if (t) out.tii = { status: t.status, approval_no: t.appr_no, approval_date: t.appr_date, tii_name: t.tii_name, source: T._meta.title, as_of: T._meta.as_of };
     return { product: out, refs: [p.id] };
   },
 };

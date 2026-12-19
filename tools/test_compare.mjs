@@ -801,7 +801,7 @@ else {
   const ci = row(real(["P529", "P625"]), "coi").cells.P529;
   check("CP21 保險成本換算：國泰 P529 原文每年每萬元 27.796 → 每月 2.32", ci.display === "USD 2.32" && Math.abs(ci.value - 27.796 / 12) < 1e-6 && /27\.796/.test(ci.formula));
   const flat = all.flatMap((tt) => tt.groups.flatMap((g) => g.rows.flatMap((r) => Object.values(r.cells).map((c) => [r, c]))));
-  check("CP21 276 張投資型：沒有模擬、假設；缺值的 value 是 null，顯示「條款未載明」", flat.every(([r, c]) => c.display !== "無" || ["front_fee", "account_fee", "maint_fee", "switch_fee", "surrender_schedule"].includes(r.key)) && flat.every(([, c]) => c.source.kind === "clause" && c.display && !/undefined|NaN/.test(c.display) && (!c.missing || (c.value === null && c.display === "條款未載明"))));
+  check("CP21 276 張投資型：沒有模擬、假設；缺值的 value 是 null，顯示「條款未載明」", flat.every(([r, c]) => c.display !== "無" || ["front_fee", "account_fee", "maint_fee", "switch_fee", "surrender_schedule"].includes(r.key)) && flat.every(([r, c]) => c.source.kind === "clause" && c.display && !/undefined|NaN/.test(c.display) && (!c.missing || (c.value === null && c.display === (/^tii_/.test(r.key) ? "保發中心查無" : "條款未載明")))));   // 保發中心的兩列（F158）缺值寫「保發中心查無」
   check("CP21 文字格沒有取位規則，有取位規則的格子原始數值都是數字", flat.every(([, c]) => !c.rounding || [].concat(c.value).every((v) => typeof v === "number")) && flat.filter(([r]) => ["currency", "pay_term", "status"].includes(r.key)).every(([, c]) => !c.rounding));
   const su = flat.filter(([r, c]) => r.key === "surrender_schedule" && c.cells && c.cells.every((x) => typeof x.value === "number")).map(([, c]) => c);
   check("CP21 解約費率：顯示的年數＝逐年陣列最後一個大於 0 的年度", su.length > 200 && su.every((c) => { const n = c.value.map((v) => v > 0).lastIndexOf(true) + 1; return c.display === "無" ? n === 0 : n === 10 ? /10 年內都收/.test(c.display) : c.display.endsWith(`收 ${n} 年`); }));
@@ -1432,6 +1432,27 @@ else {
   const cjs69 = readFileSync(resolve(ROOT, "js/compare.js"), "utf8");
   check("CP69 舊連結帶到已移出的商品：比較表先拿掉再開、提示張數，不整張載入失敗", /gone = new Set\(\[\]\.concat\(RD\.retired \|\| \[\], RD\.dropped \|\| \[\]\)/.test(cjs69) && /已停售或不再收錄，已從比較表拿掉/.test(cjs69));
   check("CP69 重複套用不會再移；測試用的假資料（沒有銀行貨架）不動", globalThis.DATA_FIXES.apply(Y).length === 0 && Y.products.length === 368 && globalThis.DATA_FIXES.apply({ products: [{ id: "P436", name: "x" }] }).every((f) => f.field !== "stopped"));
+}
+// ---------- CP80–CP83 保發中心銷售狀態、核備日期與文號（F158） ----------
+{
+  const J = (f) => JSON.parse(readFileSync(resolve(ROOT, f), "utf8")), TS = J("data/tii/tii-status.json"), TP = J("data/tii/tii-products.json").products;
+  check("CP80 data/tii/tii-status.json：每張的銷售狀態、核備日期、文號、保發中心名稱跟 tii-products.json 一樣；_meta 有出處與查詢日", Object.keys(TP).every((id) => TS[id] && TS[id].status === TP[id].status && TS[id].appr_no === TP[id].appr_no && TS[id].appr_date === TP[id].appr_date && TS[id].tii_name === TP[id].tii_name)
+    && Object.keys(TS).length === Object.keys(TP).length + 1 && /insprod\.tii\.org\.tw/.test(TS._meta.url) && TS._meta.as_of === "2026-12-19");
+  const docs = { fields: J("data/compare-fields.json"), tii: TS }, T = CC.build(X.products, ["P400", "P776"], { meta: X.meta, docs });
+  const g = T.groups.find((x) => x.rows.some((r) => r.key === "launch")), keys = g.rows.map((r) => r.key), at = (k) => g.rows.find((r) => r.key === k);
+  const s4 = at("tii_status").cells.P400, f4 = at("tii_filing").cells.P400, m = at("tii_status").cells.P776;
+  check("CP81 比較表「備查日」後面多「保發中心銷售狀態」「核備日期與文號」：值照保發中心，來源是保發中心資料庫與查詢日，點開看得到保發中心的商品名稱", keys.indexOf("tii_status") === keys.indexOf("launch") + 1 && keys.indexOf("tii_filing") === keys.indexOf("launch") + 2
+    && s4.display === "未停售" && f4.display === "巴黎壽字第1150001599號（2026-07-15）" && s4.source.label === "保險事業發展中心 保險商品查詢資料庫" && s4.source.url === "https://insprod.tii.org.tw/" && s4.source.as_of === "2026-12-19" && f4.detail[0][1] === TS.P400.tii_name && at("tii_status").info);
+  const noFile = CC.build(X.products, ["P400", "P401"], { meta: X.meta, docs: { fields: docs.fields } });
+  check("CP81 保發中心沒對到的商品（P776）、沒讀到檔案時：值是 null，寫「保發中心查無」，不填別的", m.missing && m.value === null && m.display === "保發中心查無" && at("tii_filing").cells.P776.display === "保發中心查無"
+    && noFile.groups.flatMap((x) => x.rows).filter((r) => /^tii_/.test(r.key)).every((r) => Object.values(r.cells).every((c) => c.missing && c.display === "保發中心查無")));
+  const DT = await import("../agent/tools/data.js"), gp = DT.get_product.run({ id: "P400" }).product.tii;
+  const ct = tools.REGISTRY && tools.REGISTRY.get("compare_table").run({ ids: ["P400", "P401"] }), crow = ct && ct.table && ct.table.rows.find((r) => r.field === "保發中心銷售狀態");
+  check("CP82 小助手：get_product 帶保發中心銷售狀態、文號、核備日期與出處；compare_table 也有這兩列（跟網頁同一份）；沒對到的不給", gp && gp.status === "未停售" && gp.approval_no === TS.P400.appr_no && gp.approval_date === "2026-07-15" && gp.as_of === "2026-12-19"
+    && !DT.get_product.run({ id: "P776" }).product.tii && (!tools.REGISTRY || (crow && crow.values.P400 === "未停售")), JSON.stringify(crow));
+  const api = readFileSync(resolve(ROOT, "js/api.js"), "utf8"), pg = readFileSync(resolve(ROOT, "js/pages.js"), "utf8"), vc = J("vercel.json");
+  check("CP83 網頁：比較表與商品頁讀同一份 tii-status.json；商品頁規格表多兩列、出處在圓框 i；Vercel 的 agent 函式帶這個檔", /getJSON\("data\/tii\/tii-status\.json"\)/.test(api) && /async function mockGetProduct[\s\S]{0,400}\(await compareDocs\(\)\)\.tii/.test(api)
+    && /\["保發中心銷售狀態", tii && tii\.status/.test(pg) && /\["核備日期與文號", tii && tii\.appr_no/.test(pg) && /info \? U\.info\(info\)/.test(pg) && /data\/tii\/tii-status\.json/.test(vc.functions["api/agent.js"].includeFiles));
 }
 console.log(`\n${pass} 通過，${bad} 失敗`);
 process.exit(bad ? 1 : 0);

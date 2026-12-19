@@ -307,6 +307,12 @@
     const detail = f && f.detail ? f.detail : vers;
     return Object.assign(textCell(d, src), { value: d }, detail.length ? { detail } : {}, latest !== d ? { nohl: true } : {});
   }
+  /** 保發中心銷售狀態、核備日期與文號（F158）：data/tii/tii-status.json（scripts/export_tii_status.py；保險事業發展中心保險商品查詢資料庫）。
+   *  照保發中心印的；沒有讀到檔案或保發中心沒對到這張商品，寫「保發中心查無」。保發中心的檔案連結要先過驗證碼，來源只連到資料庫首頁 */
+  const tiiSrc = (c) => source("clause", (c.tiiMeta && c.tiiMeta.title) || "保險事業發展中心 保險商品查詢資料庫", { url: (c.tiiMeta && c.tiiMeta.url) || null, as_of: (c.tiiMeta && c.tiiMeta.as_of) || null });
+  const tiiCell = (c, val) => { const s = tiiSrc(c), v = c.tii && val(c.tii); return v ? Object.assign(textCell(v, s), c.tii.tii_name ? { detail: [["保發中心商品名稱", c.tii.tii_name]] } : {}) : missingCell(null, s, "保發中心查無"); };
+  const tiiStatusCell = (p, c) => tiiCell(c, (t) => t.status);
+  const tiiFilingCell = (p, c) => tiiCell(c, (t) => (t.appr_no ? `${t.appr_no}${t.appr_date ? `（${t.appr_date}）` : ""}` : null));
   // 給付項目：各家叫法不同，先歸成同一種再看是不是每張都有；每張依法都有的（變額年金返還帳戶價值、壽險身故與完全失能…）不列
   const COVER = [[/保證(?:最低)?身故/, "保證身故"], [/身故|喪葬/, "身故"], [/完全失能/, "完全失能"], [/祝壽|滿期/, "祝壽"], [/帳戶價值之返還|返還保單帳戶價值/, "返還"], [/未支領/, "未支領"], [/^年金(?:給付)?$/, "年金"]];
   const COVER_STD = { va: ["身故", "返還", "未支領", "年金"], life: ["身故", "完全失能", "祝壽", "返還"] };
@@ -396,6 +402,8 @@
     row("std_premium", "年繳保費", { na: (p) => ["inv", "annuity"].includes(layerOf(p)), skip: (env) => env.only === "mortgage" }),   // 房貸壽險自己一組時改放在專屬層（每百萬保額，緊貼給付項目）
     // 「銷售狀態」列停用（F143）：停售的商品本來就不收錄，每一張都是銷售中；「新上市」改成欄頭的標記（freshness）
     row("launch", "備查日", { cell: launchCell, info: "保險公司向保險局報備之日期，非實際開賣日。" }),   // 原「本版上市日」（F142）
+    row("tii_status", "保發中心銷售狀態", { cell: tiiStatusCell, info: "保險事業發展中心「保險商品查詢資料庫」的標示；所有版本皆停售才標示「已停售」。" }),   // F158
+    row("tii_filing", "核備日期與文號", { cell: tiiFilingCell, info: "保險事業發展中心「保險商品查詢資料庫」登載的最新一版核備文號與核備日期。" }),   // F158
     row("banks", "上架銀行", { cell: (p, c) => { const m = textCell((p.banks || []).join("、"), c.shelf); return m.missing && fieldOf(c, "banks") ? fieldCell(c, "banks") : m; } }),
   ] };
   const R_ = {   // 好幾層共用的列：同一個 key 同一個寫法
@@ -590,7 +598,8 @@
     const batch = { common: coverCommon(ps, fieldsOf) }, { only, groups } = groupsFor(ps), coi = coiWho(opts.coi);
     for (const g of groups) for (const r of g.rows) if (r.key === "coi") r.label = coiLabel(coi);
     const ctx = new Map(ps.map((p) => [p.id, { p, co: p.co, cc: curClass(p.cur), roundingMode, base: baseSrc(p, meta), shelf: shelfSrc(p, meta), sur: surrenderSchedule(p, clauseOf(p.id), fieldsOf(p.id) && fieldsOf(p.id).surrender_schedule),
-      clause: clauseOf(p.id), pros: prosOf(p.id), src: srcOf(p), registry: (docs.registry && docs.registry[p.id]) || null, registryPdf: pdfOf(p), fields: fieldsOf(p.id), conflicts: conflicts[p.id] || [], batch, funds: fundLinks(docs, p.id), coi }]));
+      clause: clauseOf(p.id), pros: prosOf(p.id), src: srcOf(p), registry: (docs.registry && docs.registry[p.id]) || null, registryPdf: pdfOf(p), fields: fieldsOf(p.id), conflicts: conflicts[p.id] || [], batch, funds: fundLinks(docs, p.id), coi,
+      tii: (docs.tii && docs.tii[p.id]) || null, tiiMeta: (docs.tii && docs.tii._meta) || null }]));
     const cellOf = (def, it) => {
       const p = byId.get(it.id), c = ctx.get(it.id);
       if (notFor(def, p, c)) return naCell(c.base);

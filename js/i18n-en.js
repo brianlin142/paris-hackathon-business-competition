@@ -972,6 +972,17 @@ window.I18N_EN = {
   "分享給團隊": "Share with team",
   "指派成任務": "Assign as task",
   "下載 Excel": "Download Excel",
+  // 保發中心銷售狀態與核備文號（F158）
+  "保發中心銷售狀態": "Sales status (TII)",
+  "核備日期與文號": "Filing no. and date",
+  "未停售": "On sale",
+  "已停售": "Discontinued",
+  "保發中心查無": "Not found in TII database",
+  "保發中心商品名稱": "Product name in TII database",
+  "保險事業發展中心 保險商品查詢資料庫": "Taiwan Insurance Institute product database",
+  "保險事業發展中心「保險商品查詢資料庫」的標示；所有版本皆停售才標示「已停售」。": "As shown in the Taiwan Insurance Institute product database; marked \"Discontinued\" only when every version has stopped selling.",
+  "保險事業發展中心「保險商品查詢資料庫」登載的最新一版核備文號與核備日期。": "Filing number and date of the latest version, as listed in the Taiwan Insurance Institute product database.",
+  "資料來源：{src}，{d} 查詢。": "Source: {src}, retrieved {d}.",
   // 精算用匯出（F149–F153）
   "{n} 張商品已停售或不再收錄，已從比較表拿掉": "{n} product(s) discontinued or no longer covered were removed from the table",
   "觀測站解約金例表": "Public info site cash value table",

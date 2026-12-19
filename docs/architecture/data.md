@@ -188,6 +188,19 @@ CSV（全部有 `is_mock` bool 欄）：
 
 進 git 的：`data/prospectus/insinfo.json`（索引）、`insinfo-links.json`（`{編號: 商品頁網址}`）、`data/clauses/insinfo.json`（`{編號: "data/clauses/insinfo/P741.pdf"}`，沒有官網條款的商品，加上官網條款抓不下來的富邦投資型 19 張，F88）。同一個資料夾的 `{編號}-cost.pdf` 是「保險商品成本分析」附件（F89），不進索引，`compare-fields.json` 的 `doc: "cost"` 直接用這個路徑。附件是 Word 的 44 份是轉檔（P688、P707、P792、P794–P796 是 F114 轉的）：LibreOffice 無介面模式用 fontconfig 找字型、不套設定檔的字型替換表，所以 (1) `--convert-to fodt`，(2) 把 .fodt 裡的新細明體、細明體、標楷體等字型名稱直接換成 Songti TC、Heiti TC，(3) 用 `FONTCONFIG_FILE` 指到一份列了 `/System/Library/Fonts`、`/System/Library/Fonts/Supplemental` 的 fonts.conf，再 `--convert-to pdf`（少一步中文都會整片空白，轉完一定要看畫面、`pdffonts` 要看到中文字型），再用 `fetch_insinfo.py --publish-costs --converted <資料夾>` 放進來；只有公式、沒有比值表的不放。
 
+### 3.9a 觀測站解約金例表 `data/insinfo-cv.json`（進 git；F154）
+
+`python3 scripts/export_cv_table.py` 從本機 `prospectus.db` 的 `insinfo_cv_table`、`insinfo_products` 產生；不手改。超過 2 MB 要改成依商品拆檔（現在 0.4 MB）。
+
+```
+{ "_meta": { generated_by, source, products, rows, excluded: [幣別待確認的商品], ambiguous: [同一條件印了兩種數字的商品] },
+  "P677": { url（觀測站分頁）, as_of（最近一次備查日，沒有就是第一次）,
+    groups: [ { sex, pay_period, term, pay_pattern, basis, sum_insured, currency, condition, rows: [[age, policy_year, reserve, surrender_value], …] } ] } }
+```
+
+- 值照觀測站印的；同一個條件、年齡、保單年度完全重複的列只留一列；印了兩種數字的商品整張不出（`ambiguous`）。
+- 讀的程式：`js/api.js` `cvTable()`（匯出時才讀）→ `js/compare-core.js` `actuarialRows(table, { cv })`、`actuarialSheets()` 的「欄位說明」。
+
 ### 3.10 條款資料 `data/clauses/clauses.json`、`data/clauses/quotes.json`（進 git；F68、F71）
 
 `tools/extract_clauses.mjs` 從條款 PDF（`data/clauses/pdf/`，不進 git）產生。網頁 `js/api.js` 與 agent `api/_agent/data.js` 讀它，傳給 `CompareCore.build(…, { docs: { clauses, prospectus } })`。

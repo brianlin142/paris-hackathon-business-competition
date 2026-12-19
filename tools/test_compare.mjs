@@ -1403,5 +1403,18 @@ else {
   check("CP67 小助手照做（投資標的表回沒有精算用格式）；agent 的 ui_action 也可以選 actuarial、csv",
     /if \(format === "actuarial" \|\| format === "csv"\)/.test(ajs) && /投資標的比較表沒有精算用格式/.test(ajs) && /enum: \["xlsx", "pdf", "actuarial", "csv"\]/.test(tool));
 }
+// ---------- CP68 觀測站解約金例表進長表（F154） ----------
+{
+  const J = (f) => JSON.parse(readFileSync(resolve(ROOT, f), "utf8")), CV = J("data/insinfo-cv.json"), docs = { fields: J("data/compare-fields.json") };
+  const T = CC.build(X.products, ["P679", "P677"], { meta: X.meta, docs }), rows = CC.actuarialRows(T, { cv: CV }), g = CV.P679.groups[0], r0 = g.rows[0];
+  const res = rows.filter((o) => o.product_id === "P679" && o.item_key === "cv_table_reserve"), sv = rows.filter((o) => o.product_id === "P679" && o.item_key === "cv_table_surrender");
+  check("CP68 data/insinfo-cv.json：依商品分組、只留數字與條件；幣別待確認的 3 張與同一條件印了兩種數字的不出；沒有重複的列", CV._meta.excluded.join() === "P680,P684,P752" && !CV.P680 && CV._meta.ambiguous.every((id) => !CV[id])
+    && Object.entries(CV).filter(([k]) => k !== "_meta").every(([, v]) => v.groups.every((x) => new Set(x.rows.map((y) => y[0] + "|" + y[1])).size === x.rows.length)) && /life5-1-5\.aspx/.test(CV.P679.url) && /^\d{4}-\d{2}-\d{2}$/.test(CV.P679.as_of));
+  check("CP68 長表多 cv_table_reserve、cv_table_surrender：帶性別、年齡、保單年度，繳費年期等放「方案」、保額放「範例條件」，數值照觀測站",
+    res.length === CV.P679.groups.reduce((a, x) => a + x.rows.length, 0) && res.length === sv.length && res[0].age === r0[0] && res[0].policy_year === r0[1] && res[0].value === r0[2] && sv[0].value === r0[3]
+    && res[0].sex === g.sex.replace(/性$/, "") && res[0].plan === [g.pay_period, g.term, g.pay_pattern, g.basis].join("｜") && res[0].example_condition.startsWith(`保額 ${g.sum_insured}（${g.currency}）`) && res[0].source_doc === "觀測站" && res[0].unit === "金額");
+  check("CP68 沒給例表資料、或只勾了別的欄位時不出；欄位說明寫出不列的原因", !CC.actuarialRows(T).some((o) => /^cv_table/.test(o.item_key)) && !CC.actuarialRows(T, { cv: CV, only: ["front_fee"] }).some((o) => /^cv_table/.test(o.item_key))
+    && CC.actuarialSheets(T, { cv: CV }).find((s) => s.name === "欄位說明").rows.some((r) => r[0] === "觀測站解約金例表" && /幣別待確認的 3 張/.test(r[2])));
+}
 console.log(`\n${pass} 通過，${bad} 失敗`);
 process.exit(bad ? 1 : 0);

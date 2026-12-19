@@ -517,8 +517,11 @@
   // compareExport(table, { title, exported_at, only: [欄位 key]（不給就是全部，F92） }) → R.exportXLSX 用的 sheets（原始數值、逐年、來源、說明）
   function mockCompareExport(table, o = {}) { return ok(wrapCore(() => core().exportSheets(table, Object.assign({ site: new URL(".", location.href).href }, o)))); }
   // actuarialExport(table, { only, exported_at, t, tv }) → 精算用 Excel 的 sheets（長表、寬表、IRR、欄位說明；F149–F151）；actuarialCSV(table, 同上) → 長表 CSV 文字（含 BOM）
-  function mockActuarialExport(table, o = {}) { return ok(wrapCore(() => core().actuarialSheets(table, Object.assign({ site: new URL(".", location.href).href }, o)))); }
-  function mockActuarialCSV(table, o = {}) { return ok(wrapCore(() => core().actuarialCSV(table, Object.assign({ site: new URL(".", location.href).href }, o)))); }
+  // 觀測站解約金例表 data/insinfo-cv.json（F154，約 0.4 MB）：匯出時才讀；讀不到就沒有例表的列
+  let cvP = null;
+  const cvTable = () => (cvP = cvP || getJSON("data/insinfo-cv.json"));
+  async function mockActuarialExport(table, o = {}) { const cv = await cvTable(); return ok(wrapCore(() => core().actuarialSheets(table, Object.assign({ site: new URL(".", location.href).href, cv }, o)))); }
+  async function mockActuarialCSV(table, o = {}) { const cv = await cvTable(); return ok(wrapCore(() => core().actuarialCSV(table, Object.assign({ site: new URL(".", location.href).href, cv }, o)))); }
   // compareCatalog() → 比較表挑商品用的清單：{ products:[{id,name,company,company_name,line,line_name,cur,sub,src,is_self}], funds:[] }
   // funds 原本是模擬標的 T01–T16，停用（F113）：一律空陣列（鍵留著，舊程式不會壞）
   function mockCompareCatalog() {

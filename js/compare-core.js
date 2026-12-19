@@ -1210,6 +1210,8 @@
   ];
   const ACT_SRC = { clause: "保單條款", prospectus: "商品說明書", cost: "保險商品成本分析", registry: "觀測站" };
   const ACT_AV = [["example_paid", "paid", "說明書範例：累計已繳保費"], ["example_av", "av", "說明書範例：帳戶價值"], ["example_cv", "cv", "說明書範例：解約金"]];
+  // 觀測站解約金例表（F154）：data/insinfo-cv.json（scripts/export_cv_table.py）。勾了這幾列（或沒有勾選）才出；繳費年期、保險期間、期滿方式、含不含生存金放「方案」，保額放「範例條件」
+  const CV_KEYS = ["cv_ratio", "par_surrender_ratio", "surrender_value"], ACT_CV = [["cv_table_reserve", 2, "觀測站解約金例表：保單價值準備金"], ["cv_table_surrender", 3, "觀測站解約金例表：解約金"]];
   /** 文件印的一個數字（「7.5%」「USD 3,500」「NT$5萬」「6 年」）→ { v, unit }；不是單一數字回 null。比率換成小數 */
   function actNum(text) {
     const m = String(text == null ? "" : text).trim().match(/^(NT\$|[A-Z]{3} )?([−-]?)(\d[\d,]*(?:\.\d+)?)(萬|億)?\s*(%| 年| 歲| 元)?$/); if (!m) return null;
@@ -1266,7 +1268,7 @@
     return { irr: per === 12 ? Math.pow(1 + r, 12) - 1 : r, flows, per };
   }
   /** 精算用長表（F149）：比較表的每一格變成一列以上，回傳物件陣列（鍵是 ACT_COLS 的英文代碼，沒有的值是 null）。
-   *  opts：{ only 只出這些列的 key（F92 的勾選）, site 網站網址, t 介面文字翻譯, tv 格子文字翻譯 } */
+   *  opts：{ only 只出這些列的 key（F92 的勾選）, site 網站網址, t 介面文字翻譯, tv 格子文字翻譯, cv data/insinfo-cv.json（F154，沒給就沒有例表的列） } */
   function actuarialRows(table, opts = {}) {
     const full = table; if (opts.only) table = pickRows(table, opts.only);
     const L = opts.t || ((s) => s), V = opts.tv || ((s) => s), abs = (u) => (u && opts.site && !/^https?:/.test(u) ? opts.site + u : u || null);
@@ -1310,6 +1312,13 @@
           const ds = (c.detail || []).filter((d) => d[0] !== "範例條件"), dn = ds.map((d) => actNum(d[1]));
           if (ds.length && r.key !== "coi" && dn.every(Boolean)) ds.forEach((d, i) => put({ plan: V(d[0]), value: dn[i].v, unit: dn[i].unit ? L(dn[i].unit) : null, status: L("數值"), raw_text: V(d[1]) }));
         }
+      }
+      // 觀測站解約金例表（F154）：一個條件、年齡、保單年度兩列（保單價值準備金、解約金）
+      const cv = !p.is_draft && opts.cv && opts.cv[p.id] && (!opts.only || opts.only.some((k) => CV_KEYS.includes(k))) ? opts.cv[p.id] : null;
+      if (cv) for (const g of cv.groups) {
+        const plan = V([g.pay_period, g.term, g.pay_pattern, g.basis].filter(Boolean).join("｜")), cond = V(`${L("保額")} ${g.sum_insured}（${g.currency}）${g.condition ? `；${g.condition}` : ""}`), sex = L(String(g.sex || "").replace(/性$/, ""));
+        for (const [age, year, ...vals] of g.rows) for (const [k, i, label] of ACT_CV) out.push(Object.assign({}, base, { item_key: k, item: L(label), policy_year: year, pay_count: null, age, sex, plan, scenario: null, value: vals[i - 2], value_min: null, value_max: null,
+          unit: L("金額"), status: L("數值"), raw_text: String(vals[i - 2]), example_condition: cond, source_doc: L("觀測站"), page: null, filing_no: null, as_of: cv.as_of || null, url: cv.url || null }));
       }
     }
     return out;
@@ -1369,6 +1378,9 @@
       [L("比率"), "", L("比率以小數表示（7.5% → 0.075）"), ""],
       [L("寬表"), "", L("依繳費次數收費的商品只在長表；沒有逐年數字的商品不列"), ""],
       [L("IRR"), "", L("保費在保單年度年初繳（月繳在月初），解約金是該保單年度年末的值；IRR 只計已繳保費與解約金，不含撥回、部分提領；各家範例的年齡、性別、保費不同，只能並列，不能直接說誰好；說明書未印出逐年繳費金額的不算"), ""],
+      ...(opts.cv && opts.cv._meta ? (() => { const m = opts.cv._meta, nm = (ids) => table.products.filter((p) => ids.includes(p.id)).map((p) => V(p.name)), a = nm(m.excluded || []), b = nm(m.ambiguous || []);
+        return [[L("觀測站解約金例表"), "", L("保單價值準備金與解約金照觀測站印的；繳費年期、保險期間、期滿方式、含不含生存金放「方案」，保額放「範例條件」。幣別待確認的 {a} 張、同一條件印了兩種數字的 {b} 張先不列", { a: (m.excluded || []).length, b: (m.ambiguous || []).length })
+          + (a.length || b.length ? L("（這張表上：{x}）", { x: a.concat(b).join("、") }) : ""), ""]]; })() : []),
       [L("資料日期"), "", asOf, ""], ...(opts.exported_at ? [[L("匯出時間"), "", opts.exported_at, ""]] : []),
     ]) });
     return out.map(fit);

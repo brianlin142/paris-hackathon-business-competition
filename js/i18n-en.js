@@ -973,6 +973,11 @@ window.I18N_EN = {
   "指派成任務": "Assign as task",
   "下載 Excel": "Download Excel",
   // 精算用匯出（F149–F153）
+  "觀測站解約金例表": "Public info site cash value table",
+  "觀測站解約金例表：保單價值準備金": "Public info site cash value table: policy reserve",
+  "觀測站解約金例表：解約金": "Public info site cash value table: surrender value",
+  "保單價值準備金與解約金照觀測站印的；繳費年期、保險期間、期滿方式、含不含生存金放「方案」，保額放「範例條件」。幣別待確認的 {a} 張、同一條件印了兩種數字的 {b} 張先不列": "Policy reserves and surrender values as printed on the public info site; payment term, coverage period, maturity pattern and survival-benefit basis are in \"Plan\", sum assured is in \"Example\". {a} products with an unconfirmed currency and {b} products that print two different numbers for the same condition are not listed",
+  "（這張表上：{x}）": " (in this table: {x})",
   "投資標的比較表沒有精算用格式": "The fund comparison table has no actuarial format",
   "已下載長表 CSV（{n} 個欄位）": "Downloaded the long-format CSV ({n} fields)",
   "已開啟精算用 Excel 預覽（{n} 個欄位）": "Opened the actuarial Excel preview ({n} fields)",

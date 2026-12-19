@@ -68,7 +68,7 @@
     if (f.kind === "category") { const same = f.draft ? s.counts[f.draft] || 0 : 0; return f.draft ? seg([["eq", same, t("相同 {n}", { n: same })], ["", s.n_known - same, t("不同 {n}", { n: s.n_known - same })]]) : esc(top(Object.entries(s.counts).map(([k, n]) => [t(f.names[k]), n]))); }
     if (f.kind === "set") return `<span data-i18n-skip>${esc(top(Object.entries(s.items).map(([k, n]) => [t(k), n])))}</span>`;
     const v = s.values ? s.values.map((x) => x.value) : [s.min, s.max], a = Math.min(...v), b = Math.max(...v);
-    const rg = [t("{t}險類市場全距", { t: t((TYPES.find(([k]) => k === S.type) || [, ""])[1]) }), a === b ? money(f, a) : `${money(f, a)} – ${money(f, b)}`], p = s.position || s.position_few;   // 全距：滑鼠移到長條上，從長條右邊滑出來
+    const rg = [t("{t}險類市場全距", { t: t((TYPES.find(([k]) => k === S.type) || [, ""])[1]) }), a === b ? money(f, a) : `${money(f, a)} – ${money(f, b)}`], p = s.position || s.position_few;   // 全距：滑鼠移到這一列，從長條右邊滑出來
     return seg(p ? [["lo", p.below, t("高於 {n}", { n: p.below })], ["eq", p.equal, t("相同 {n}", { n: p.equal })], ["", p.above, t("低於 {n}", { n: p.above })]] : [["", s.n_known, t("{n} 個系列", { n: s.n_known })]], rg);
   }
   const top = (l) => l.sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k, n]) => `${k} ${n}`).join("・");

@@ -555,4 +555,5 @@ const surOnly = (...xs) => PC.cost({ premium: 1500000, load_pct: 0, fixed_by_yea
 T("T74 只有第 3 年收 3% 解約費用：持有 3 年後解約有成本，持有 4–10 年都是 0", () => { const r = surOnly(0, 0, 3); assert.ok(r[3] > 0, String(r[3])); for (let y = 4; y <= 10; y++) zero(r[y], `持有 ${y} 年`); });
 T("T75 只有第 10 年收 3%：持有 6 年是 0；持有 10 年＝1 − 0.97^(1/10)（約 0.30%）", () => { const r = surOnly(0, 0, 0, 0, 0, 0, 0, 0, 0, 3); zero(r[6], "持有 6 年"); near(r[10], 1 - Math.pow(0.97, 1 / 10), 1e-9, "持有 10 年"); });
 T("T76 第 1–3 年都收 3%：持有 1、2、3 年後解約都有成本", () => { const r = surOnly(3, 3, 3); for (const y of [1, 2, 3]) assert.ok(r[y] > 0, `持有 ${y} 年 ${r[y]}`); });
+T("T77 險類市場全距：游標在這一列任何地方就滑出來（2026-12-19：原本只認 26px 高的長條，偏一點就不出來）", () => { const h = readFileSync(new URL("../index.html", import.meta.url), "utf8"); assert.ok(/\.pt-t \.cx-r:hover \.pt-rg/.test(h)); assert.ok(!/\.pt-seg:hover \+ \.pt-rg/.test(h)); });
 console.log(`\n${n - fails.length}/${n} 通過`); if (fails.length) process.exit(1);

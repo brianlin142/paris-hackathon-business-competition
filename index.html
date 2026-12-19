@@ -535,6 +535,17 @@ table.t-lg { font-size: 15px; }
 .pd-stats div { background: var(--surface-2); border-radius: 10px; padding: 14px 16px; display: flex; flex-direction: column; gap: 2px; }
 .pd-stats span { font-size: 14px; color: var(--ink-2); }
 .pd-stats b { font-size: 22px; font-variant-numeric: tabular-nums; }
+/* 商品頁圖表改版（F160–F162）：公司業績標題旁的「非本商品銷量」、投資標的組成的堆疊長條 */
+.pd-sales-sub { font-size: 15px; font-weight: 500; color: var(--ink-2); margin-left: 12px; }
+.pd-fr { display: grid; grid-template-columns: 7em minmax(0, 1fr); column-gap: 16px; row-gap: 8px; align-items: center; margin-top: 18px; }
+.pd-fr-l { font-size: 15px; font-weight: 600; }
+.pd-fb { display: flex; height: 30px; border-radius: 6px; overflow: hidden; gap: 2px; }
+.pd-fb span { display: flex; align-items: center; justify-content: center; min-width: 3px; font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; cursor: default; }
+.pd-fl { grid-column: 2; display: flex; flex-wrap: wrap; gap: 6px 18px; list-style: none; margin: 0; padding: 0; font-size: 15px; color: var(--ink-2); }
+.pd-fl i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; vertical-align: 0; }
+.pd-funds-f { display: flex; justify-content: flex-end; margin-top: 20px; }
+.pd-funds-sheet .t { font-size: 15px; }
+.pd-funds-sheet td:nth-child(n+2):nth-child(-n+4) { white-space: nowrap; }
 table.kv-t { font-size: 15px; }
 .kv-t th[scope=row] { width: 40%; color: var(--ink-2); font-weight: 500; background: none; white-space: nowrap; font-size: 15px; padding-left: 0; }
 .kv-t td { padding-right: 0; }

@@ -1703,4 +1703,14 @@ Object.assign(window.I18N_EN, {
   "近 36 個月的月報酬（月底淨值＋當月每單位撥回）÷ 上月底淨值 − 1，取標準差 × √12": "Monthly returns over the last 36 months ((month-end NAV + that month's per-unit payouts) ÷ previous month-end NAV − 1); standard deviation × √12",
   "近一年每日淨值（撥回日把每單位撥回金額加回去）從高點往下的最大跌幅": "Largest peak-to-trough decline in daily NAV over the last year (per-unit payouts added back on payout dates)",
   "單一商品的銷量不公開；公司層級的每月初年度保費與市占，在商品頁的「業績趨勢」": "Sales of individual products are not published. Company-level monthly first-year premium and market share are under “Sales performance” on the product page.",
+  // 2026-12-19 商品頁圖表改版（F160–F164）
+  "單一商品的銷量不公開；該公司同一險別的每月初年度保費與市占，在商品頁下方的「公司業績」": "Sales of individual products are not published. The company's monthly first-year premium and market share for the same line are under “Company sales” at the bottom of the product page.",
+  "每年持有成本（持有 10 年後解約）": "Annual holding cost (surrender after 10 years)",
+  "持有 1 至 10 年後解約的每年持有成本": "Annual holding cost for surrender after 1 to 10 years", "無法試算：條款未載明{x}": "Cannot calculate: the policy terms do not state {x}",
+  "每年持有成本＝持有 N 年後解約，平均每年被條款所列費用扣除的比率。持有年數愈長，前期費用攤得愈薄。算法與商品開發分頁相同。": "Annual holding cost = the average yearly share deducted by the fees in the policy terms when surrendering after N years. The longer the holding period, the thinner the up-front fees are spread. Same method as the Product development tab.",
+  "投資標的組成": "Investment option mix", "依說明書所列可連結之投資標的統計；風險等級為投資標的發行機構或保險公司揭露之 RR 等級，未揭露者列為未載明。": "Counts of the investment options linkable under the prospectus. Risk level is the RR rating disclosed by the issuer or the insurer; options without one are listed as not disclosed.",
+  "可連結投資標的（資料日期 {d}）": "Linkable investment options (as of {d})", "標的類型": "Type", "未載明": "Not disclosed",
+  "查看全部標的": "View all options", "可連結投資標的（{n}）": "Linkable investment options ({n})", "{n} 檔（{p}）": "{n} options ({p})",
+  "公司業績": "Company sales", "非本商品銷量": "Not this product's sales", "{m} {co}{line}初年度保費等價（全公司合計）": "{m} {co} {line} first-year premium equivalent (company total)",
+  "本區為該公司同一險別全部商品合計之每月初年度保費等價（保險事業發展中心速報），以及全業界每月初年度保費（投資型／傳統型）。單一商品之銷量未公開，本區數字非本商品銷量。": "This section shows the monthly first-year premium equivalent of all the company's products in the same line (Taiwan Insurance Institute flash report), and industry-wide monthly first-year premium (investment-linked / traditional). Sales of individual products are not published; these figures are not this product's sales.",
 });

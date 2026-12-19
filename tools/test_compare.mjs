@@ -1405,6 +1405,21 @@ else {
     && ft.indexOf('t("匯出 Excel")') < ft.indexOf('t("匯出 CSV")') && ft.indexOf('t("匯出 CSV")') < ft.indexOf('t("匯出 PDF")')
     && ft.includes('data-exp="${T.kind === "funds" ? "xlsx" : "actuarial"}"') && ft.includes('${T.kind === "funds" ? "" : `<button class="btn lg" type="button" data-exp="csv">'));
 }
+// ---------- CP85–CP87 商品頁圖表改版（F160–F164，2026-12-19） ----------
+{
+  const gjs = readFileSync(resolve(ROOT, "js/pages.js"), "utf8"), ajs = readFileSync(resolve(ROOT, "js/assistant.js"), "utf8"), nb = readFileSync(resolve(ROOT, "agent/tools/numbers.js"), "utf8"), ch = readFileSync(resolve(ROOT, "charts.js"), "utf8");
+  const tpl = (gjs.match(/R\.ROUTES\.product = \(v\) => \{[\s\S]*?loadProduct\(v, id\);/) || [""])[0];
+  check("CP85 商品頁版面：主列左邊「每年持有成本」、右邊最新規格；下面依序投資標的組成 → 公司業績（標題旁「非本商品銷量」）→ 相關新聞；不在規格定位市場的商品公司業績搬到主列左邊",
+    /<div class="pd-grid"><section class="card pd-cost" id="pdCostCard">/.test(tpl) && tpl.indexOf('id="pdFundsCard" hidden') > tpl.indexOf("pd-side") && tpl.indexOf('id="pdSalesCard"') > tpl.indexOf('id="pdFundsCard"') && tpl.indexOf("相關新聞") > tpl.indexOf('id="pdSalesCard"')
+    && /\$\{t\("公司業績"\)\}/.test(tpl) && /<span class="pd-sales-sub">\$\{t\("非本商品銷量"\)\}<\/span>/.test(tpl) && !/t\("業績趨勢"\)/.test(tpl)
+    && /if \(!has && costCard\.isConnected\) \{ costCard\.replaceWith\(salesCard\); drawSales\(sales, salesTab, p, true\); \}/.test(gjs) && /初年度保費等價（全公司合計）/.test(gjs));
+  check("CP86 每年持有成本：API.holdCostCurve 持有 1～10 年、大數字是持有 10 年、圖下持有 1／3／5 年；試算條件（costOf 的 label）放圓框 i；算不出來寫缺什麼、不畫圖；說明框標題「持有 N 年後解約」",
+    /API\.holdCostCurve\(p\.id\)/.test(gjs) && /f2\(pct\(10\)\)/.test(gjs) && /\[1, 3, 5\]\.map/.test(gjs) && /info = \[c\.label\]\.concat\(c\.notes \|\| \[\]\)/.test(gjs) && /無法試算：條款未載明\{x\}/.test(gjs)
+    && /tipLabels: YEARS\.map/.test(gjs) && /\(o\.tipLabels \|\| o\.labels\)\[i\]/.test(ch));
+  check("CP87 投資標的組成：三條堆疊長條（標的類型、風險等級含未載明、計價幣別前 5 種＋其他＋未載明），沒有標的資料不顯示；「查看全部標的」在側邊面板列出每一檔；小助手與 numbers.js 改說「公司業績」、加兩條算法",
+    /bar\(t\("標的類型"\), kinds\)\}\$\{bar\(t\("風險等級"\), risks\)\}\$\{bar\(t\("計價幣別"\), curSegs\)\}/.test(gjs) && /curs\.slice\(0, 5\)/.test(gjs) && /e\.code !== "not_found"/.test(gjs) && /id="pdFundsAll">\$\{t\("查看全部標的"\)\}/.test(gjs) && /R\.openSheet\(\{ title: t\("可連結投資標的（\{n\}）", \{ n \}\)/.test(gjs)
+    && /在商品頁下方的「公司業績」/.test(ajs) && /names: \["業績趨勢", "公司業績"/.test(nb) && /names: \["商品頁每年持有成本"/.test(nb) && /names: \["投資標的組成"\]/.test(nb));
+}
 // ---------- CP67 小助手聽得懂「精算用」（F155） ----------
 {
   const pa = (q) => globalThis.AssistantParse(q) || {}, ajs = readFileSync(resolve(ROOT, "js/assistant.js"), "utf8"), tool = readFileSync(resolve(ROOT, "agent/tools/compare.js"), "utf8");

@@ -10,7 +10,7 @@
 | `core.js` | 全站核心 `window.R` | 狀態 `window.S`（localStorage `radar-state-v1`，`R.save`、`R.reset`）；資料存取 `R.allNews`、`R.allProducts`、`R.news`、`R.prod`、`R.reg`、`R.co`、`R.coName`；編號換名稱（商品 F116、新聞與法規 F119）`R.refTitle(id)`、`R.refName(id)`、`R.refText(text)`（純文字用；`R.pidName`、`R.pidText` 是舊名字；`R.md` 用同一套，出處 `R.citeHTML` 顯示商品名稱、新聞與法規標題）；AI `R.AI`（`init`、`run`〔`docs` 請伺服器先附條款段落，F84〕、`ready`〔連線檢查完的 Promise〕、`setCode`、`setModel`；`R.AI.version` 是伺服器回報的程式版本；`R.AI.providers` 供應商順序、`R.AI.last` 最近一次實際用的供應商與模型、`R.AI.providerLine()` 顯示在 AI 狀態與 AI 設定）；給 AI 的資料清單 `R.ctxNews`、`R.ctxProducts`、`R.ctxProductsShort`（精簡，F85）、`R.ctxCompanies`、`R.ctxRegs`；匯出 `R.exportXLSX`（`R.buildXLSX` 用 ExcelJS 排版，F91）、`R.previewXLSX`（先預覽再下載，比較表用，F94）、`R.exportPPTX`（目前沒有入口）、`R.saveFile`；彈窗 `R.openSheet`、`R.openTop`、`R.textModal`、`R.toast`；追蹤 `R.follow`、`R.unfollow`；通知 `R.notifications`、`R.renderBell`；留言 `R.collabBlock`；路由 `R.ROUTES`、`R.NAV`、`R.renderNav`、`R.route`、`R.go`、`R.param`；全站搜尋 `R.search`；`R.ROUTES.rates` 轉到 `#market?item=rates`；`R.buildXLSX` 的格子可以帶 `fill`（六碼色碼，草案欄底色用，F127），`R.previewXLSX` 照著畫底色；`R.buildXLSX` 的格子可以是公式 `{ f: "=…", v, fmt }`（有公式時 `calcProperties.fullCalcOnLoad`），工作表 `nowrap` 不換行（F149–F151）；`R.previewXLSX(檔名, sheets, { limit })` 每張只畫前 limit 列、標題旁的資訊圖示寫出總列數，表格照欄寬排、百分比格式照檔案顯示（F152） |
 | `auth.js` | 登入、密碼、權限、個人帳戶資料 | `R.authBoot`（先打 `auth/status` 決定伺服器或本機模式）、`R.acct`（帳號讀寫的唯一入口）、`R.session`、`R.account`、`R.can`、`R.perm`、`R.logout`、`R.pwDialog`、`R.resetPw`、`R.applyTheme`、`R.applyPrefs`、`R.authToken`；本機模式密碼用 SHA-256；錯 5 次鎖 30 秒 |
 | `boot.js` | 啟動與頂部工具列 | 通知與帳戶下拉面板、AI 設定視窗 `R.aiSheet`（顯示供應商順序與最近一次用的供應商）、語言切換 |
-| `charts.js` | 手寫 SVG 圖表 | `R.lineChart`、`R.columns`、`R.hbar`、`R.scatter`、`R.rangePlot`、`R.spark`、`R.barsRef`、`R.tip`（tooltip；`show(html, x, y, fade)` 的 `fade` 淡入、`hide()` 淡出，圓框 i 用） |
+| `charts.js` | 手寫 SVG 圖表 | `R.lineChart`（`tipLabels`：說明框標題跟 x 軸標籤不同時用，F160）、`R.columns`、`R.hbar`、`R.scatter`、`R.rangePlot`、`R.spark`、`R.barsRef`、`R.tip`（tooltip；`show(html, x, y, fade)` 的 `fade` 淡入、`hide()` 淡出，圓框 i 用） |
 | `data.js` | 網站資料集骨架 `window.RADAR_DATA` | `LINES`（`inv`／`par`／`mort`／`usd`）、`CATS`、`COMPANIES`、`TEAM`、`SOURCES`；原本的模擬 `PRODUCTS`、`NEWS`、`MARKET`、`RATES`、`FUNDS`、`IDEAS` 會被 `real-merge.js` 換掉 |
 | `real-data.js` | 爬蟲匯出的真實資料 `window.REAL_DATA` | 自動產生，**不可手改**；快照 2026-10-26 12:49；欄位見 3.2 |
 | `real-data-en.js` | 爬蟲資料的英文 `window.I18N_DATA_EN` | `tools/translate-data.mjs` 產生，對應快照 2026-10-19 15:52；譯文可手改，下次執行會保留 |
@@ -133,6 +133,7 @@
 | `docs/plan-業師1216修改.md` | 業師 12/16 網站建議（F136–F144）的計畫：變更文件編號與實際編號對照、程式位置、做法與工程預設、順序、待決定 | 2026-12-18 |
 | `docs/plan-保發中心商品資料.md` | 保發中心商品資料（`data/tii/`）整合的計畫：資料內容、費率表分析、五個步驟（F157 已停售移出完成）、整合時的判斷 | |
 | `docs/plan-精算用匯出.md` | 精算用匯出（F149–F155）的計畫：編號對照（變更文件 F145–F151 → F149–F155、R54 → R29）、資料從比較表哪裡來、改哪些檔案、IRR 繳費方式判斷、步驟、整合時的判斷 | 2026-12-19 |
+| `docs/plan-商品頁圖表改版.md` | 商品頁圖表改版（F160–F164）的計畫：編號對照（變更文件 F157–F161 → F160–F164、R55 → R30）、版面規則四種情況、步驟、整合時的判斷（享富足乙型的數字是 USD 100,000 的結果、「查看全部標的」改側邊面板） | 2026-12-19 |
 | `docs/plan-資料擴充.md` | 資料擴充（F145–F148）的計畫：市場業績統計、投資型連結標的、官網資訊公開、銀保架上清單，共同原則與每項的來源、檔案、網站連動 | 2026-12-19 |
 | `docs/plan-規格定位草案比較表.md` | 規格定位草案存檔與原版＋草案比較表（F125–F130）的計畫：步驟與檔案、存檔庫格式、欄位對照表、工程預設；附錄是既有畫面的口語文字清單（R26，等 Chris 看） | 2026-12-16 |
 | `docs/plan-投資標的比較.md` | 投資標的比較（F110–F113）的計畫：步驟、抽取方法、資料格式、工程預設、測試 | 2026-12-15 |

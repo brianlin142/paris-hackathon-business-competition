@@ -239,14 +239,14 @@
   /** 試算條件（F124，使用者在商品開發分頁自己填）：r 帳戶年毛報酬（0.03 是 3%，-50%～50%）、hold 持有幾年後解約（1～10）；沒給用 CONFIG.riy */
   const rateOf = (sc) => { const r = sc && sc.r != null && sc.r !== "" ? +sc.r : NaN; return Number.isFinite(r) && r >= -0.5 && r <= 0.5 ? r : CONFIG.riy.r; };
   const holdOf = (sc) => { const n = sc && sc.hold != null && sc.hold !== "" ? +sc.hold : NaN; return Number.isInteger(n) && n >= 1 && n <= 10 ? n : CONFIG.riy.N; };
-  /** 一張商品或草稿的試算。x：{ fees, surrender, currencies, hold, page 出處 }；scenario：{ premium, currency, fx, r, hold } */
+  /** 一張商品或草稿的試算。x：{ fees, surrender, currencies, hold, page 出處 }；scenario：{ premium, currency, fx, r, hold, curve? }（curve：要算的持有年數，1～10；商品頁的逐年曲線用，F163；沒給就是 1／3／5／10 年加 hold） */
   function costOf(x, scenario) {
     const sc = scenario || {}, from = sc.currency || "TWD", no = (keys) => ({ computable: false, missing: keys, missing_labels: keys.map((k) => FEE_NAMES[k]) });
     if (!(sc.premium > 0)) return no(["premium"]);
     const curs = (x.currencies || []).filter((c) => c !== FX_UNSPECIFIED), cur = curs.includes(from) ? from : curs.includes("USD") ? "USD" : curs[0]; if (!cur) return no(["fx"]);
     const premium = convert(sc.premium, from, cur, sc.fx); if (premium == null) return no(["fx"]);
     const inp = feeInput(x.fees || {}, x.surrender, premium, cur, x.hold); if (inp.missing) return no(inp.missing);
-    const c = CONFIG.riy, r = rateOf(sc), N = holdOf(sc), res = COST().cost(inp.input, { r, N: c.N, curve: [...c.curve, N] }), conv = cur === from ? "" : `（${from} ${fmt(sc.premium)} 依 ${sc.fx.as_of} 匯率換算，${sc.fx.source}）`;
+    const c = CONFIG.riy, r = rateOf(sc), N = holdOf(sc), curve = Array.isArray(sc.curve) && sc.curve.length ? [...new Set([...sc.curve, N])] : [...c.curve, N], res = COST().cost(inp.input, { r, N: c.N, curve }), conv = cur === from ? "" : `（${from} ${fmt(sc.premium)} 依 ${sc.fx.as_of} 匯率換算，${sc.fx.source}）`;
     const out = { computable: true, currency: cur, premium: round(premium, 2), r, hold: N, riy: res.riy, cost_amount: res.cost_amount, cost_ratio: res.cost_ratio, lapsed: res.lapsed, protection_riy: null, notes: inp.notes,
       label: `${r === CONFIG.riy.r && N === CONFIG.riy.N ? "標準化試算" : "試算"}：躉繳 ${cur} ${fmt(premium)}${conv}、帳戶毛報酬 ${round(r * 100, 4)}%、持有 ${N} 年於第 ${N} 保單年度末解約；依${x.as_of ? " " + x.as_of + " " : ""}條款費用表；不含投資標的淨值內含費用（含類全委帳戶管理費）、保險成本、身故保證費用、匯率變動；非保險公司提供之試算數據。`,
       inputs_used: ["load", "acct", "maint", "bonus"].filter((k) => (x.fees || {})[k]).map((k) => ({ key: k, doc: x.fees[k].doc || null, page: x.fees[k].page || null })) };

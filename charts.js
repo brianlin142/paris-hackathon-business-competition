@@ -26,7 +26,8 @@
   };
   R.nice = nice;
 
-  // Line chart. opts: {labels, series:[{name,color,values,strong}], yFmt, height, yMin, yMax, unit, width, legend, big}
+  // Line chart. opts: {labels, series:[{name,color,values,strong}], yFmt, height, yMin, yMax, unit, width, legend, big, tipLabels}
+  // tipLabels：游標說明框的標題（跟 x 軸標籤不同時用，例如軸上「3 年」、說明框「持有 3 年後解約」）
   // width：畫布寬度（全寬圖表用 1000 左右，字才不會被放得太大）；legend:false 不畫圖例（只留線尾的名稱）；big：字放大
   R.lineChart = (el, o) => {
     // 三條線以上：圖例可以勾選要看哪幾條（隱藏的記在 el 上，切換期間、放大重畫時保留）
@@ -86,7 +87,7 @@
       const i = idxAt(ev);
       xh.setAttribute("x1", x(i)); xh.setAttribute("x2", x(i)); xh.setAttribute("visibility", "visible");
       const rows = o.series.map((s) => ({ s, v: s.values[i] })).filter((r) => r.v != null).sort((a, b) => b.v - a.v);   // 那個月沒有資料的序列不列
-      R.tip.show(`<b>${esc(o.labels[i])}</b>${rows.map((r) => `<div class="r"><span><i style="background:${r.s.color}"></i>${esc(r.s.name)}</span><span class="tnum">${esc(fmt(r.v))}${esc(o.unit || "")}</span></div>`).join("")}`, ev.clientX, ev.clientY);
+      R.tip.show(`<b>${esc((o.tipLabels || o.labels)[i])}</b>${rows.map((r) => `<div class="r"><span><i style="background:${r.s.color}"></i>${esc(r.s.name)}</span><span class="tnum">${esc(fmt(r.v))}${esc(o.unit || "")}</span></div>`).join("")}`, ev.clientX, ev.clientY);
     });
     svg.querySelector(".hit").addEventListener("mouseleave", () => { xh.setAttribute("visibility", "hidden"); R.tip.hide(); });
   };

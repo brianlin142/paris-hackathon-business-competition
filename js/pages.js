@@ -166,21 +166,26 @@
   }
 
   // ================= 商品詳細 =================
-  // 版面：左邊業績趨勢（主角，F145），右邊最新規格＋版本紀錄，最下面相關新聞（近一個月）
+  // 版面（2026-12-19 商品頁圖表改版，F160–F162；R30）：左邊每年持有成本（主角，只跟這張商品有關），右邊最新規格＋版本紀錄；
+  // 下面依序投資標的組成（沒有標的資料不顯示）→ 公司業績（原「業績趨勢」F145，公司＋險別的整體業績，標「非本商品銷量」）→ 相關新聞（近一個月）。
+  // 不在規格定位市場的商品（非投資型）沒有每年持有成本，公司業績搬到主列左邊
   R.ROUTES.product = (v) => {
     const id = R.param("id");
     v.innerHTML = `<div class="ph"><div><h1 id="pdH">${t("商品")}</h1></div>
       <div class="acts">${backBtn()}<button class="btn" type="button" id="pdPick" hidden>${t("加入比較")}</button><a class="btn primary" id="pdGo" href="#compare" hidden>${t("建立比較表")}</a></div></div>
-      <div class="pd-grid"><section class="card pd-sales"><div class="card-h"><h2>${t("業績趨勢")}${U.info(t("單一商品的銷量未公開。本區呈現該公司同一險別的每月初年度保費等價（保險事業發展中心速報），以及全業界每月初年度保費（投資型／傳統型），皆為一手統計。"))}</h2><div class="seg" role="group" aria-label="${t("業績趨勢")}" id="pdSalesTab"></div></div><div id="pdSales"></div></section>
+      <div class="pd-grid"><section class="card pd-cost" id="pdCostCard"><div class="card-h"><h2>${t("每年持有成本")}${U.info(t("每年持有成本＝持有 N 年後解約，平均每年被條款所列費用扣除的比率。持有年數愈長，前期費用攤得愈薄。算法與商品開發分頁相同。"))}</h2></div><div id="pdCost"></div></section>
         <section class="card pd-side"><h2 class="pd-h">${t("最新規格")}</h2><div id="pdSpec"></div><h2 class="pd-h pd-h2">${t("版本紀錄")}</h2><div id="pdVer"></div></section></div>
+      <section class="card pd-funds" id="pdFundsCard" hidden><div class="card-h"><h2>${t("投資標的組成")}${U.info(t("依說明書所列可連結之投資標的統計；風險等級為投資標的發行機構或保險公司揭露之 RR 等級，未揭露者列為未載明。"))}</h2></div><div id="pdFunds"></div></section>
+      <section class="card pd-sales" id="pdSalesCard"><div class="card-h"><h2>${t("公司業績")}${U.info(t("本區為該公司同一險別全部商品合計之每月初年度保費等價（保險事業發展中心速報），以及全業界每月初年度保費（投資型／傳統型）。單一商品之銷量未公開，本區數字非本商品銷量。"))}<span class="pd-sales-sub">${t("非本商品銷量")}</span></h2><div class="seg" role="group" aria-label="${t("公司業績")}" id="pdSalesTab"></div></div><div id="pdSales"></div></section>
       <section class="card"><div class="card-h"><h2>${t("相關新聞")}</h2><span class="muted small">${t("近一個月")}</span></div><div id="pdEv"></div></section>`;
     loadProduct(v, id);
   };
-  // 業績趨勢（F145，取代模擬銷量）：data/market/stats.json，計算在 js/market-stats.js；單一商品的銷量不公開，畫公司層級與全業界
+  // 公司業績（F145 的「業績趨勢」，2026-12-19 改名、搬到下方獨立一區，F162）：data/market/stats.json，計算在 js/market-stats.js；單一商品的銷量不公開，畫公司層級與全業界。
+  // main：搬到主列左邊（非投資型商品）時圖高 360，在下方時 260
   const ym = (m) => `${m.slice(2, 4)}/${m.slice(5, 7)}`;
   const yi = (v) => (v == null ? "—" : U.num(Math.round(v / 1e7) / 10));   // 元 → 億元，一位小數
   const f1 = (v) => (Math.round(v * 10) / 10).toLocaleString("en-US");   // 圖上的億元：一位小數
-  async function drawSales(el, tabs, p) {
+  async function drawSales(el, tabs, p, main) {
     const MS = window.MarketStats;
     let S;
     try { S = (await API.marketStats()).data; } catch (e) { el.innerHTML = U.errorHTML(e); return; }
@@ -193,23 +198,73 @@
       tabs.innerHTML = views.length > 1 ? views.map(([k, l]) => `<button type="button" data-sv="${k}" aria-pressed="${cur === k}">${esc(l)}</button>`).join("") : "";
       tabs.querySelectorAll("[data-sv]").forEach((b) => (b.onclick = () => { cur = b.dataset.sv; draw(); }));
       if (cur === "co") {
-        el.innerHTML = `<div class="pd-kpi"><span class="pd-big tnum">${yi(cv.last)}<small>${t("億元")}</small></span><span class="pd-kpi-l">${t("{m} 初年度保費等價", { m: ym(cv.last_month) })}</span>${cv.mom == null ? "" : `<span class="tnum ${cv.mom >= 0 ? "up" : "down"}">${cv.mom >= 0 ? "▲" : "▼"} ${Math.abs(cv.mom)}% ${t("較上月")}</span>`}</div><div id="pdChart"></div>
+        el.innerHTML = `<div class="pd-kpi"><span class="pd-big tnum">${yi(cv.last)}<small>${t("億元")}</small></span><span class="pd-kpi-l">${t("{m} {co}{line}初年度保費等價（全公司合計）", { m: ym(cv.last_month), co: cv.name, line: t(cv.line_name) })}</span>${cv.mom == null ? "" : `<span class="tnum ${cv.mom >= 0 ? "up" : "down"}">${cv.mom >= 0 ? "▲" : "▼"} ${Math.abs(cv.mom)}% ${t("較上月")}</span>`}</div><div id="pdChart"></div>
           <div class="pd-stats"><div><span>${t("今年累計（{n} 個月）", { n: cv.ytd_months })}</span><b>${yi(cv.ytd)} ${t("億元")}</b></div><div><span>${t("市占率")}</span><b>${cv.ytd_share == null ? "—" : cv.ytd_share + "%"}</b></div><div><span>${t("排名")}</span><b>${cv.rank ? t("第 {r} 名／{n} 家", { r: cv.rank, n: cv.of }) : "—"}</b></div></div>`;
-        R.lineChart(el.querySelector("#pdChart"), { labels: cv.months.map(ym), series: [{ name: t("初年度保費等價"), short: " ", values: cv.values.map((v) => (v == null ? null : Math.round(v / 1e7) / 10)), color: "var(--accent)", strong: true }], area: true, height: 360, unit: t(" 億元"), yMin: 0, yFmt: f1, aria: t("每月初年度保費等價") });
+        R.lineChart(el.querySelector("#pdChart"), { labels: cv.months.map(ym), series: [{ name: t("初年度保費等價"), short: " ", values: cv.values.map((v) => (v == null ? null : Math.round(v / 1e7) / 10)), color: "var(--accent)", strong: true }], area: true, height: main ? 360 : 260, width: main ? 600 : 1000, unit: t(" 億元"), yMin: 0, yFmt: f1, aria: t("每月初年度保費等價") });
       } else {
         const tot = (a) => a.reduce((x, v) => x + (v || 0), 0), last12 = (a) => a.slice(-12);
         const share = tot(last12(iv.inv)) / (tot(last12(iv.inv)) + tot(last12(iv.trad))) * 100;
         el.innerHTML = `<div class="pd-kpi"><span class="pd-big tnum">${U.num(Math.round(iv.inv[iv.inv.length - 1] / 100))}<small>${t("億元")}</small></span><span class="pd-kpi-l">${t("{m} 投資型初年度保費（全業界）", { m: ym(iv.months[iv.months.length - 1]) })}</span></div><div id="pdChart"></div>
           <div class="pd-stats"><div><span>${t("近 12 個月投資型")}</span><b>${U.num(Math.round(tot(last12(iv.inv)) / 100))} ${t("億元")}</b></div><div><span>${t("近 12 個月傳統型")}</span><b>${U.num(Math.round(tot(last12(iv.trad)) / 100))} ${t("億元")}</b></div><div><span>${t("投資型占比")}</span><b>${Math.round(share * 10) / 10}%</b></div></div>`;
         const yv = (a) => a.map((v) => (v == null ? null : Math.round(v / 10) / 10));
-        R.lineChart(el.querySelector("#pdChart"), { labels: iv.months.map(ym), series: [{ name: t("投資型"), values: yv(iv.inv), color: "var(--accent)", strong: true }, { name: t("傳統型"), values: yv(iv.trad), color: "var(--ink-3)" }], height: 360, unit: t(" 億元"), yMin: 0, yFmt: (v) => U.num(Math.round(v)), aria: t("全業界每月初年度保費") });
+        R.lineChart(el.querySelector("#pdChart"), { labels: iv.months.map(ym), series: [{ name: t("投資型"), values: yv(iv.inv), color: "var(--accent)", strong: true }, { name: t("傳統型"), values: yv(iv.trad), color: "var(--ink-3)" }], height: main ? 360 : 260, width: main ? 600 : 1000, unit: t(" 億元"), yMin: 0, yFmt: (v) => U.num(Math.round(v)), aria: t("全業界每月初年度保費") });
       }
     };
     draw();
   }
+  // 每年持有成本曲線（F160）：API.holdCostCurve（F163，躉繳 TWD 1,500,000、0%，持有 1～10 年），算法跟商品開發分頁同一套；
+  // 試算條件與不含的費用（costOf 的 label）收在大數字旁的圓框 i。算不出來寫缺什麼、不畫圖；扣到失效畫到失效前一年。不在規格定位市場的回 false
+  const YEARS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
+  async function drawCost(box, p) {
+    let c;
+    try { c = (await API.holdCostCurve(p.id)).data; } catch (e) { box.innerHTML = U.errorHTML(e); return true; }
+    if (!c.computable && (c.missing || []).includes("record")) return false;
+    if (!box.isConnected) return true;
+    const isEn = window.I18N && window.I18N.lang === "en";
+    if (!c.computable) { box.innerHTML = `<div class="empty">${t("無法試算：條款未載明{x}", { x: (c.missing_labels || []).filter(Boolean).map((x) => t(x)).join(isEn ? ", " : "、") })}</div>`; return true; }
+    const end = c.lapsed ? Math.ceil(c.lapsed.month / 12) : 11, pct = (y) => (y < end && c.riy[y] != null ? Math.round(c.riy[y] * 10000) / 100 : null), f2 = (x) => (x == null ? "—" : x.toFixed(2) + "%");
+    const vals = YEARS.map(pct), info = [c.label].concat(c.notes || []).join("\n");
+    box.innerHTML = `<div class="pd-kpi"><span class="pd-big tnum">${f2(pct(10))}</span><span class="pd-kpi-l">${t("每年持有成本（持有 10 年後解約）")}</span>${U.info(info)}</div><div id="pdCostChart"></div>
+      <div class="pd-stats">${[1, 3, 5].map((y) => `<div><span>${t("持有 {n} 年後解約", { n: y })}</span><b>${f2(pct(y))}</b></div>`).join("")}</div>`;
+    const nums = vals.filter((x) => x != null);
+    R.lineChart(box.querySelector("#pdCostChart"), { labels: YEARS.map((y) => t("{n} 年", { n: y })), tipLabels: YEARS.map((y) => t("持有 {n} 年後解約", { n: y })),
+      series: [{ name: t("每年持有成本"), short: " ", values: vals, color: "var(--accent)", strong: true }], height: 300, unit: "%", yMin: Math.min(0, ...nums), yFmt: (x) => x.toFixed(2), legend: false, aria: t("持有 1 至 10 年後解約的每年持有成本") });
+    return true;
+  }
+  // 投資標的組成（F161）：API.policyFunds 的可連結標的，三條 100% 堆疊長條（類型、RR 等級、計價幣別）；沒有標的資料整張卡不顯示。
+  // 「查看全部標的」在側邊面板列出每一檔（名稱、類型、幣別、風險等級、管理機構）。比較表的標的比較視窗 openFunds 綁在比較表的狀態上，商品頁叫不到；
+  // 連到只放這張商品的比較表也不行（不到 2 張時比較表會自動補相似商品）
+  const RISK_MIX = [25, 42, 60, 80, 100];
+  async function drawFunds(card, p) {
+    let F;
+    try { F = (await API.policyFunds(p.id)).data; } catch (e) { if (e && e.code !== "not_found") { card.hidden = false; card.querySelector("#pdFunds").innerHTML = U.errorHTML(e); } return; }
+    if (!card.isConnected || !F || !F.total) return;
+    const CC = window.CompareCore, isEn = window.I18N && window.I18N.lang === "en", none = t("未載明"), grey = "var(--line-strong)", n = F.total;
+    const kinds = CC.FUND_KINDS.map((k, i) => ({ label: t(CC.FUND_KIND_NAME[k]), n: F.counts[k] || 0, color: `var(--s${i + 1})`, fg: "#fff" }));
+    const rr = (x) => { const k = typeof x === "number" ? x : parseInt(String(x == null ? "" : x).replace(/\D/g, ""), 10); return k >= 1 && k <= 5 ? k : null; };
+    const risks = [1, 2, 3, 4, 5].map((k) => ({ label: "RR" + k, n: F.funds.filter((f) => rr(f.risk) === k).length, color: `color-mix(in srgb, var(--accent) ${RISK_MIX[k - 1]}%, var(--surface))`, fg: RISK_MIX[k - 1] >= 60 ? "var(--accent-ink)" : "var(--ink)" }))
+      .concat({ label: none, n: F.funds.filter((f) => rr(f.risk) == null).length, color: grey, fg: "var(--ink)" });
+    const byCur = new Map(); F.funds.forEach((f) => { if (f.cur) byCur.set(f.cur, (byCur.get(f.cur) || 0) + 1); });
+    const curs = [...byCur].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])), top = curs.slice(0, 5), rest = curs.slice(5).reduce((s, x) => s + x[1], 0);
+    const curSegs = top.map(([c, k], i) => ({ label: c, n: k, color: `var(--s${i + 1})`, fg: "#fff" })).concat({ label: t("其他"), n: rest, color: "var(--s7)", fg: "#fff" }, { label: none, n: F.funds.filter((f) => !f.cur).length, color: grey, fg: "var(--ink)" });
+    const share = (k) => `${Math.round((k / n) * 1000) / 10}%`, cnt = (k) => (isEn ? `${k}` : `${k}（${share(k)}）`);
+    const bar = (name, segs) => { segs = segs.filter((s) => s.n > 0); return `<div class="pd-fr"><span class="pd-fr-l">${esc(name)}</span><div class="pd-fb" role="img" aria-label="${esc(name + "：" + segs.map((s) => `${s.label} ${s.n}`).join("、"))}">${segs.map((s) => `<span style="flex:${s.n};background:${s.color};color:${s.fg}" data-tip="${esc(`${s.label}|${s.n}|${share(s.n)}`)}">${s.n / n >= 0.06 ? s.n : ""}</span>`).join("")}</div>
+      <ul class="pd-fl">${segs.map((s) => `<li><i style="background:${s.color}"></i>${esc(s.label)} <span class="tnum">${isEn ? `${s.n} (${share(s.n)})` : cnt(s.n)}</span></li>`).join("")}</ul></div>`; };
+    card.querySelector("#pdFunds").innerHTML = `<div class="pd-kpi"><span class="pd-big tnum">${n}<small>${t("檔")}</small></span><span class="pd-kpi-l">${t("可連結投資標的（資料日期 {d}）", { d: F.as_of || "—" })}</span></div>
+      ${bar(t("標的類型"), kinds)}${bar(t("風險等級"), risks)}${bar(t("計價幣別"), curSegs)}
+      <div class="pd-funds-f"><button class="btn" type="button" id="pdFundsAll">${t("查看全部標的")}</button></div>`;
+    card.querySelector("#pdFundsAll").onclick = () => R.openSheet({ title: t("可連結投資標的（{n}）", { n }), cls: "pd-funds-sheet", body: `<table class="t"><thead><tr><th scope="col">${t("名稱")}</th><th scope="col">${t("類型")}</th><th scope="col">${t("幣別")}</th><th scope="col">${t("風險等級")}</th><th scope="col">${t("管理機構")}</th></tr></thead>
+      <tbody>${F.funds.map((f) => `<tr><td data-i18n-skip>${esc(f.name)}</td><td>${esc(t(f.type_name))}</td><td>${esc(f.cur || none)}</td><td>${rr(f.risk) ? "RR" + rr(f.risk) : esc(none)}</td><td data-i18n-skip>${esc(f.manager || "—")}</td></tr>`).join("")}</tbody></table>` });
+    card.querySelectorAll("[data-tip]").forEach((s) => {
+      s.addEventListener("mousemove", (ev) => { const [l, k, sh] = s.dataset.tip.split("|"); R.tip.show(`<b>${esc(l)}</b><div class="tnum">${esc(t("{n} 檔（{p}）", { n: k, p: sh }))}</div>`, ev.clientX, ev.clientY); });
+      s.addEventListener("mouseleave", R.tip.hide);
+    });
+    card.hidden = false;
+  }
   async function loadProduct(v, id) {
     const spec = v.querySelector("#pdSpec"), ver = v.querySelector("#pdVer"), evs = v.querySelector("#pdEv"), sales = v.querySelector("#pdSales"), salesTab = v.querySelector("#pdSalesTab");
-    [spec, ver, evs, sales].forEach((el) => (el.innerHTML = U.loadingHTML()));
+    const cost = v.querySelector("#pdCost");
+    [spec, ver, evs, sales, cost].forEach((el) => (el.innerHTML = U.loadingHTML()));
     let p;
     try {
       if (!id) throw { code: "bad_request", message: t("網址缺少商品 id") };
@@ -217,7 +272,7 @@
     } catch (err) {
       spec.innerHTML = U.errorHTML(err);
       spec.querySelector("[data-retry]").onclick = () => loadProduct(v, id);
-      ver.innerHTML = evs.innerHTML = sales.innerHTML = "";
+      ver.innerHTML = evs.innerHTML = sales.innerHTML = cost.innerHTML = "";
       return;
     }
     if (!v.isConnected) return;
@@ -227,7 +282,9 @@
     btn.hidden = false;
     btn.onclick = () => { pick(p.id); R.toast(t("已加入比較清單（{n} 張）", { n: picked.length })); sync(); };
     sync();
-    drawSales(sales, salesTab, p);
+    const costCard = v.querySelector("#pdCostCard"), salesCard = v.querySelector("#pdSalesCard");
+    drawCost(cost, p).then((has) => { if (!has && costCard.isConnected) { costCard.replaceWith(salesCard); drawSales(sales, salesTab, p, true); } else drawSales(sales, salesTab, p, false); });
+    drawFunds(v.querySelector("#pdFundsCard"), p);
     // 原本標題下方的標籤（險種、幣別、備查日、自家）改放在規格表最上面；2026-12-18 拿掉「銷售狀態」（F143）、「上市日」改「備查日」（F142）
     const base = [["公司", p.company_name], ["自家／競品", isSelf(p) ? t("法巴自家商品") : t("競品")], ["險種", U.lineName(p.line)], ["幣別", p.currency], ["備查日", U.fmtDate(p.launch_date)]];
     const specCtx = { company: p.company_id, currency: p.currency };

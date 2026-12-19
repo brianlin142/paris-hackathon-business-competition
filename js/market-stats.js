@@ -1,5 +1,5 @@
 /* js/market-stats.js — 市場業績統計的計算（F145）：資料是 data/market/stats.json（scripts/fetch_market_stats.py 產生）。
- * 商品頁的「業績趨勢」與 agent 的 market_stats 工具共用這一份，數字才會一樣。
+ * 商品頁的「公司業績」（原「業績趨勢」，F162）與 agent 的 market_stats 工具共用這一份，數字才會一樣。
  * 單一商品的銷量不公開：這裡只有公司層級（各公司每月初年度保費等價 FYPE、每年保費收入）與全業界（每月初年度保費、通路）。
  * 沒有 import／export，瀏覽器與 Node 共用（同 js/compare-core.js）。 */
 (function (root) {

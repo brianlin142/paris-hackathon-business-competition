@@ -556,4 +556,27 @@ T("T74 只有第 3 年收 3% 解約費用：持有 3 年後解約有成本，持
 T("T75 只有第 10 年收 3%：持有 6 年是 0；持有 10 年＝1 − 0.97^(1/10)（約 0.30%）", () => { const r = surOnly(0, 0, 0, 0, 0, 0, 0, 0, 0, 3); zero(r[6], "持有 6 年"); near(r[10], 1 - Math.pow(0.97, 1 / 10), 1e-9, "持有 10 年"); });
 T("T76 第 1–3 年都收 3%：持有 1、2、3 年後解約都有成本", () => { const r = surOnly(3, 3, 3); for (const y of [1, 2, 3]) assert.ok(r[y] > 0, `持有 ${y} 年 ${r[y]}`); });
 T("T77 險類市場全距：游標在這一列任何地方就滑出來（2026-12-19：原本只認 26px 高的長條，偏一點就不出來）", () => { const h = readFileSync(new URL("../index.html", import.meta.url), "utf8"); assert.ok(/\.pt-t \.cx-r:hover \.pt-rg/.test(h)); assert.ok(!/\.pt-seg:hover \+ \.pt-rg/.test(h)); });
+// ---------- 商品頁每年持有成本曲線（F160、F163，2026-12-19 商品頁圖表改版） ----------
+T("T78 享富足乙型帶 curve 1～10（躉繳 TWD 1,500,000、0%）：逐年 10 個值，第 1 年 8.96%、第 3 年 2.44%、第 10 年 0.23%（含條款的保費費用 1.5%）", () => {
+  const r = P.recordCost(M.byId.get("P400"), { ...SC, r: 0, fx: M.fx, curve: YEARS });
+  assert.ok(r.computable); assert.deepEqual(Object.keys(r.riy).map(Number).sort((a, b) => a - b), YEARS);
+  near(r.riy[1] * 100, 8.96, .005, "持有 1 年"); near(r.riy[3] * 100, 2.44, .005, "持有 3 年"); near(r.riy[10] * 100, 0.23, .005, "持有 10 年");
+});
+T("T79 不帶 curve 時跟改之前一樣（只有 1、3、5、10 年）；帶 curve 時 1／3／5／10 年的值跟不帶一樣（商品開發分頁、fee_cost 不受影響）", () => {
+  let k = 0;
+  for (const [id, rec] of M.byId) {
+    const a = P.recordCost(rec, { ...SC, fx: M.fx }); if (!a.computable) continue;
+    const b = P.recordCost(rec, { ...SC, fx: M.fx, curve: YEARS });
+    assert.deepEqual(Object.keys(a.riy).map(Number).sort((x, y) => x - y), [1, 3, 5, 10], id);
+    for (const y of [1, 3, 5, 10]) assert.equal(b.riy[y], a.riy[y], `${id} 持有 ${y} 年`);
+    assert.equal(b.label, a.label, id); k++;
+  }
+  assert.ok(k >= 190, String(k));
+});
+T("T80 商品頁的 API：holdCostCurve 預設躉繳 TWD 1,500,000、0%，curve 1～10；不在規格定位市場的回 computable:false", () => {
+  const api = readFileSync(new URL("../js/api.js", import.meta.url), "utf8");
+  assert.ok(/async function mockHoldCostCurve\(pid, sc = \{\}\) \{ const m = await posMarket\(\), rec = m\.byId\.get\(pid\); return ok\(rec \? pos\(\)\.recordCost\(rec, Object\.assign\(\{ premium: 1500000, currency: "TWD", r: 0 \}, sc, \{ fx: m\.fx, curve: \[1, 2, 3, 4, 5, 6, 7, 8, 9, 10\] \}\)\) : \{ computable: false, missing: \["record"\] \}\); \}/.test(api));
+  assert.ok(/holdCostCurve: route\("holdCostCurve", mockHoldCostCurve, null\)/.test(api));
+  assert.equal(M.byId.get("P999999"), undefined);
+});
 console.log(`\n${n - fails.length}/${n} 通過`); if (fails.length) process.exit(1);

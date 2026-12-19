@@ -293,6 +293,28 @@ CSV（全部有 `is_mock` bool 欄）：
 - 跨商品標的比較（F137）：同一檔＝`name` NFKC、去空白後相同（貨幣帳戶加公司代碼，不跨公司併）；比較表網址的 `xf=保單:標的鍵,…`（`保單:標的鍵` 是清單第一張有它的保單那一份；別張保單的鍵也認得，`alts`）。
 - 讀的程式：`js/compare-core.js` `fundLinks()`（網頁經 `js/api.js`、agent 經 `api/_agent/data.js`）。
 
+### 3.16 市場業績統計 `data/market/stats.json`（進 git；F145）
+
+`python3 scripts/fetch_market_stats.py` 產生（`--offline` 不連網、用 `data/market/raw/` 與快取重建）；不手改。全部是公司層級或全業界的一手統計，**單一商品的銷量不公開，沒有收**。
+
+```
+{ "meta": { built, note },
+  "fype_monthly": { title, unit: "新臺幣元", basis, source: { name, url, page, made, files, note }, months: ["2026-01", …],
+      lines: { life, accident, health, annuity, total },
+      series: { "_market"｜公司代碼｜統計表名稱: { name, id｜null, life: [每月], accident, health, annuity, total } } },
+  "industry_fyp_monthly": { unit: "百萬元", basis, source: { name, url, valid }, months, all: { life, accident, health, annuity }, inv: { life, annuity }, trad: { life, annuity } },
+  "channel_annual": { unit: "百萬元", basis, source, years, columns: ["保費收入合計", "保險業務員", "保險代理人", …], lines: { life｜…: { "2025": { 欄: 值 } } } },
+  "company_premium_annual": { unit: "千元", basis, source, years, companies: { 代碼｜名稱: { name, id, years: { "2025": { life, accident, health, annuity, individual, group, total } } } } },
+  "liaroc_latest": { period: { roc_year, year, to_month }, fyp: { columns, trad, inv, total: [本期, 去年同期, 成長率] }, channel_fyp: { columns, rows: { 保費收入, 比率（％）, 個人壽險, … } }, source } }
+```
+
+- `fype_monthly`：保發中心「人壽保險業初年度保費等價標準統計速報表」（https://pivot.tii.org.tw/lifesta/FYPE_Report.xls）。FYPE＝躉繳與彈性繳保費以 10% 計、定期繳 100%，跟壽險公會新聞稿的「初年度保費」不同。網站只留最新一期（當年 1 月到最近一個月），所以每期原檔存進 `data/market/raw/`，重建時月份合併、新的蓋舊的。17 家以外的公司（臺銀、三商美邦、宏泰、中華郵政）用統計表名稱當鍵；`_market` 是全業界合計。2026-11 那期 21 家、2026-01 至 11 月。
+- `industry_fyp_monthly`：保發中心「壽險互動式統計資訊查詢平台」的業務統計與投資型業務統計（月報、依險別、首年度保費收入），2021-01 起；公開版沒有公司別；`trad`＝`all`−`inv`。
+- `channel_annual`：同一個平台的「來源別保費收入」（年報，保費收入合計，不分初年度），2021 起。銀行保險多經「保險代理人」。
+- `company_premium_annual`：保發中心「人壽保險業公司別保費收入（一）」PDF（`https://www.tii.org.tw/report_test/4040/PDF4040_{年}.pdf`），2019 起；個人險加團體險。改名前的名稱對到現在的代碼（中國人壽 → kgi、康健人壽 → chubb）。
+- `liaroc_latest`：壽險公會「壽險業業績統計」最新一期（`https://www.lia-roc.org.tw/attachments/490/download`；robots.txt 只擋 `/storage/`），初年度保費的傳統型／投資型與來源別（壽險公司本身、銀行經代保代、傳統經代），不含非保險合約。
+- 讀的程式：`js/market-stats.js`（網頁經 `js/api.js` `marketStats()`、agent 經 `api/_agent/data.js` `market("stats")`）。
+
 ## 規格定位草稿檔（F129，2026-12-16）
 
 「管理草稿」視窗匯出的檔案，檔名 `規格定位草稿_YYYYMMDD-HHmm.json`，只在使用者電腦之間搬，網站不存：

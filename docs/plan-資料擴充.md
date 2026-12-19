@@ -1,0 +1,38 @@
+# 計畫：資料擴充（F145–F148）
+
+使用者 2026-12-19：資料缺漏要補完整，整理成小助手查得到的資料，並跟網站連動；慢慢做，抓不到的要多試幾條路再放棄。保發中心商品資料庫（總帳）由另一個 session 做，這裡不碰；新的資料都用公司代碼與商品名稱當鍵，對方補進來的商品自然接得上。
+
+## 共同原則
+
+- 新資料放 `data/market/`（`vercel.json` 的 agent `includeFiles` 已含 `data/market/*.json`），每個值帶來源網址、文件、頁碼或分頁、資料日期（R21）。
+- 網頁經 `js/api.js`、agent 經 `api/_agent/data.js`，計算放共用模組（像 `js/market-stats.js`），兩邊數字一樣。
+- agent 拿到的金額先換好單位（億元、%），查證器（`api/_agent/verify.js`）要求數字逐字出現在工具結果。
+- 抓網頁：同網域至少間隔 1 秒、遵守 robots.txt、原檔快取在不進 git 的 `cache/`；需要驗證碼的網站不硬抓，記下來。
+
+## F145 市場業績統計（完成）
+
+見 PROGRESS 2026-12-19。每月保發中心更新 FYPE 速報後重跑 `scripts/fetch_market_stats.py` 並 commit。
+
+## F146 投資型連結標的的一手資料
+
+1. 盤點 `data/fund-links.json` 的全委帳戶（`type: "managed"`）：名稱、代操投信、幣別，數量與公司分布。
+2. 找來源：投信投顧公會（SITCA）的全權委託投資帳戶資料、各保險公司的投資標的／淨值頁（法巴、國泰、富邦、凱基、台灣人壽…）、基金資訊觀測站；先確認哪個有撥回紀錄、淨值歷史、費用。
+3. 寫 `scripts/fetch_managed_accounts.py` → `data/market/managed-accounts.json`：`{ 帳戶鍵: { name, insurer, manager, cur, fees, payouts[{ date, rate }], nav[{ date, nav }], source } }`，用 NFKC 名稱對到 `fund-links.json` 的標的鍵。
+4. 網站：比較表全委帳戶的面板與跨商品標的比較加撥回率、波動；agent 工具 `managed_account`。
+
+## F147 保險公司官網資訊公開
+
+1. 宣告利率歷史：`REAL_DATA.rates` 只有 7 個月、只到現售；找各公司「宣告利率」公開頁（含停售商品）抓 24–36 個月 → `data/market/declared-rates.json`。
+2. 分紅保單紅利實現率：各公司資訊公開的「分紅保險商品紅利實現率」表 → `data/market/dividend-realization.json`。
+3. DM／說明書門檻（高保費折減、最低保費、免體檢額度）：先從已有的 `data/prospectus/prospectus.db` 與 `data/web-pdf/` 用關鍵字找頁，再對原文寫進來。
+4. 網站：商品頁與比較表的對應列；agent 工具查得到。
+
+## F148 銀保通路架上清單
+
+1. 逐家看中信、國泰世華、台北富邦、玉山、台新、星展、滙豐、渣打的保險商品頁（有的要 JS 才出現，用瀏覽器看網路請求找 API）。
+2. 寫 `scripts/fetch_bank_shelf.py` → `data/market/bank-shelf.json`，格式跟 `REAL_DATA.shelf.banks[]` 一樣（`{ id, name, count, by_company, items[{ co, insurer, product, line, currency }] }`），網頁與 agent 讀的時候併進既有三家。
+3. 網站：市場頁銀行通路、商品頁「哪些銀行在賣」。
+
+## AI 可檢索
+
+每份新資料都有 agent 工具或併進既有工具；文件型的（DM、紅利實現率說明）考慮加進 `tools/build_rag.mjs`。

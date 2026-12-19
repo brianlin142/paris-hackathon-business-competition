@@ -25,3 +25,6 @@ data/clauses/pdf/
 
 # 商品 DM、官網 PDF 原檔只在本機（tools/web_pdf.mjs 下載；只有 data/web-pdf.json 進 git，F121）
 data/web-pdf/
+
+# 市場業績統計的網頁與 PDF 快取（scripts/fetch_market_stats.py；只有 data/market/stats.json 與 raw/ 的 FYPE 速報原檔進 git，F145）
+data/market/cache/

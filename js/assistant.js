@@ -34,8 +34,8 @@
     const s = String(text || "").trim();
     if (!s) return null;
     const C = CC();
-    // 1. 資料庫沒有的事：同業銷量、業績、市占
-    if (/銷量|銷售量|賣(了)?多少|業績|市占|市佔/.test(s)) return { type: "not_found", topic: "銷量" };
+    // 1. 銷量、業績、市占（F145）：單一商品的銷量不公開，公司層級與全業界的業績統計交給 agent 的 market_stats 回答
+    if (/銷量|銷售量|賣(了)?多少|業績|市占|市佔|FYP|初年度保費|新契約保費/i.test(s)) return { type: "market" };
     // 2. 投影（「不用投影了」「別投影」也是關）
     if (/(結束|離開|關掉|關閉|退出|取消|停止|不用|不要|別|先不)投影|投影.{0,3}(結束|關掉|關閉|不用|不要)/.test(s)) return { type: "projection", on: false };
     if (/投影/.test(s)) return { type: "projection", on: true };
@@ -93,7 +93,8 @@
    *  回傳 true＝規則做；names：商品名稱清單。純函式，CP11 測 */
   function useRules(text, it, names = []) {
     if (!it) return false;
-    if (it.type === "not_found") return true;                 // 同業銷量、客戶名單：直接說沒有
+    if (it.type === "not_found") return true;                 // 客戶名單：直接說沒有
+    if (it.type === "market") return false;                   // 業績統計：問 AI（market_stats）
     if (isQuestion(text)) return false;
     if (String(text).split(/[，,。；;！!？?\n]/).filter((x) => x.replace(/^(好|嗯|那|然後|再|麻煩|請|幫我)+/, "").trim().length >= 2).length >= 2) return false;   // 「…，再…」：不只一件事
     return !complex(text, names);
@@ -357,6 +358,7 @@
   async function run(it, q) {
     const C = CC();
     if (it.type === "not_found") return say(t("資料庫沒有這項資料"), "none");
+    if (it.type === "market") return say(t("單一商品的銷量不公開；公司層級的每月初年度保費與市占，在商品頁的「業績趨勢」"), "none");   // AI 沒回應時
     if (it.type === "font") { R.setFontSize(it.value); return say(t("字體已調成{n}", { n: t({ s: "小", m: "中", l: "大" }[it.value]) }), "act"); }
     if (it.type === "go") { R.go(it.page); return say(t("已打開「{n}」", { n: t(PAGE_NAME[it.page] || it.page) }), "act"); }
     if (it.type === "funds" && !ctl().hasFunds) return say(t("投資標的在比較表最下面：點開「投資標的」，再點「建立此產品投資標的比較表」"), "none");   // 模擬的標的停用（F113）；真實標的在投資型比較表的「投資標的」組（F111）

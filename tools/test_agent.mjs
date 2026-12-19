@@ -2,6 +2,7 @@
  * 對應 docs/changes/README變更_20261127_第三份_知識庫與Agent.md 第 6 節。目前：AG04 供應商切換＋模型出口（F42）的其他行為。
  * AG01–AG03、AG05、SK01、SK02 之後做 F43–F45 時加在這裡。全部用假的 fetch（固定腳本）。 */
 for (const k of ["AI_PROVIDERS", "GEMINI_API_KEY", "GEMINI_MODEL", "GEMINI_MODEL_QUICK", "NVIDIA_API_KEY", "NVIDIA_MODEL", "NVIDIA_MODEL_QUICK", "GROQ_API_KEY", "GROQ_MODEL", "OLLAMA_API_KEY", "OLLAMA_MODEL", "OLLAMA_MODEL_QUICK", "OLLAMA_MODEL_VISION", "OLLAMA_THINK", "OLLAMA_MODELS", "ANTHROPIC_API_KEY", "ACCESS_CODE"]) delete process.env[k];
+import { readFileSync } from "node:fs";
 const P = await import("../api/_ai/providers.js");
 const ai = await import("../api/ai.js");
 
@@ -162,7 +163,17 @@ const { validate } = await import("../api/_agent/schema.js");
 const agentApi = await import("../api/agent.js");
 
 // ---------- 工具（F44）：每個都有測試、回傳帶網站編號 ----------
-check("工具註冊表：30 個工具（2026-12-13 加 search_docs、read_doc；2026-12-15 加商品開發的 6 個 dev_、小助手的 fee_cost、數字怎麼來的 number_method、table_cell、market_position；2026-12-16 加草稿改動的影響 draft_impact），都有 schema 與描述，資料工具都是唯讀", TOOLS.length === 30 && TOOLS.every((t) => t.schema && t.description && t.readOnly === true));
+// MS01 市場業績統計（F145）：market_stats 的數字跟商品頁同一份計算（js/market-stats.js），金額是億元、帶出處 M-fyp
+{
+  const ms = REGISTRY.get("market_stats"), r = ms.run({ company: "cardif", line: "annuity" }), S = JSON.parse(readFileSync(new URL("../data/market/stats.json", import.meta.url), "utf8"));
+  const v = globalThis.MarketStats.companyView(S, "cardif", "annuity"), c = r.company && r.company[0];
+  check("MS01 market_stats：法巴年金的今年累計、市占、排名跟 companyView 一樣，金額換成億元", c && c.ytd_yi === Math.round(v.ytd / 1e7) / 10 && c.ytd_share_pct === v.ytd_share && c.rank === v.rank && r.refs.includes("M-fyp"));
+  check("MS01 market_stats：每段都有來源與口徑（FYPE 不是公會的初年度保費）", c && /保險事業發展中心/.test(c.source) && /10%/.test(c.basis) && /公會/.test(r.liaroc.source) && r.industry_fyp.monthly_yi.length === 24);
+  check("MS01 market_stats：不給公司只回全業界；不在速報表的代碼被 schema 擋", Array.isArray(r.annual_premium) && !ms.run({}).company && !ms.schema.properties.company.enum.includes("xxx"));
+  const fyp = S.fype_monthly, mk = fyp.series._market, sumCo = fyp.months.map((_, i) => Object.entries(fyp.series).filter(([k]) => k !== "_market").reduce((n, [, x]) => n + (x.total[i] || 0), 0));
+  check("MS01 資料：每個月各公司小計加起來＝全業界合計（差 < 0.1%）", sumCo.every((n, i) => Math.abs(n - mk.total[i]) / mk.total[i] < 0.001));
+}
+check("工具註冊表：31 個工具（2026-12-13 加 search_docs、read_doc；2026-12-15 加商品開發的 6 個 dev_、小助手的 fee_cost、數字怎麼來的 number_method、table_cell、market_position；2026-12-16 加草稿改動的影響 draft_impact；2026-12-19 加市場業績統計 market_stats），都有 schema 與描述，資料工具都是唯讀", TOOLS.length === 31 && TOOLS.every((t) => t.schema && t.description && t.readOnly === true));
 let tr = T.find_products.run({ line: "usd", limit: 5 });
 check("find_products：依險種篩選，回傳 P… 編號", tr.total > 0 && tr.products.length === 5 && tr.products.every((p) => p.line === "usd" && /^P\d+/.test(p.id)) && tr.refs.length === 5);
 const pid = tr.products[0].id;
@@ -269,7 +280,7 @@ check("SK02 使用者在介面直接選 skill → 全文放進 context、只給�
 // ---------- api/agent.js ----------
 keys(FAKE);
 let ag = await (await agentApi.GET(new Request("http://x/api/agent"))).json();
-check("GET /api/agent：列出 skill 與工具、預算", ag.ok && ag.skills.some((s) => s.name === "research") && ag.tools.length === 30 && ag.budget.toolCalls === 12);
+check("GET /api/agent：列出 skill 與工具、預算", ag.ok && ag.skills.some((s) => s.name === "research") && ag.tools.length === 31 && ag.budget.toolCalls === 12);
 const agentPost = async (body, headers = {}) => {
   const r = await agentApi.POST(new Request("http://x/api/agent", { method: "POST", headers: { "content-type": "application/json", ...headers }, body: JSON.stringify(body) }));
   return { status: r.status, lines: r.status === 200 ? (await r.text()).trim().split("\n").map((l) => JSON.parse(l)) : [await r.json()] };

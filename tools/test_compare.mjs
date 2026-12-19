@@ -240,7 +240,7 @@ check("CP11 「放大字」→ 字體大；「字小一點」→ 小", pa("放�
 check("CP11 「匯出 PDF」→ pdf；「匯出 Excel」→ xlsx", pa("匯出 PDF").format === "pdf" && pa("匯出 Excel").format === "xlsx" && pa("幫我列印").format === "pdf");
 check("CP11 「投影」→ 開；「結束投影」→ 關", pa("投影").on === true && pa("結束投影").on === false);
 check("CP11 「找相似商品」→ 打開工作台；有說條件就帶進去", pa("找相似商品").type === "workbench" && pa("找相似商品").text === "" && pa("找可以附加醫療險的相似商品").text === "找可以附加醫療險的相似商品" && parse("用精算的規則") === null && pa("跟國泰相似的投資型拉出來比").type === "open");
-check("CP11 同業銷量 → 資料庫沒有（不交給 AI 亂編）", pa("國泰這張賣了多少").type === "not_found" && pa("同業銷量排名").type === "not_found");
+check("CP11 銷量、市占 → 交給 agent 的 market_stats（F145；不再直接回資料庫沒有）", pa("國泰這張賣了多少").type === "market" && pa("同業銷量排名").type === "market" && pa("安聯今年 FYP 市占多少").type === "market");
 check("CP11 在比較表上「加入安聯」→ 加入；不在比較表時當成開新的比較表", pa("加入安聯", { onCompare: true }).type === "add" && pa("加入安聯", { onCompare: true }).companies[0] === "allianz" && pa("加入安聯").type === "open");
 check("CP11 「拿掉凱基」→ 移除凱基", pa("拿掉凱基").type === "remove" && pa("拿掉凱基").companies[0] === "kgi");
 check("CP11 「投資標的」→ 開投資標的比較；「回首頁」→ 換頁", pa("比一下投資標的").type === "funds" && pa("回首頁").type === "go" && pa("回首頁").page === "home");
@@ -375,8 +375,8 @@ else {
 // ---------- CP11 小助手：先讀完整句再分工（2026-12-15「最底下『投資標的』出現『條款未載明（4）』是什麼意思？」被規則當成打開投資標的） ----------
 {
   const U = (s) => globalThis.AssistantUseRules(s, globalThis.AssistantParse(s, { onCompare: true }), []);
-  const ai = ["最底下『投資標的』出現『條款未載明（4）』是什麼意思？", "最底下投資標的出現條款未載明4是什麼意思", "只看差異，再匯出 PDF", "等一下要投影給主管看，幫我切成投影的樣子", "解約費用是多少", "這句規則聽不懂的話"];
-  const rules = ["看投資標的", "投資標的", "只看解約費用", "這張表存成 Excel 給我", "放大字", "好，放大字", "帶我去看最近的法規", "把凱基的拿掉", "國泰去年美元利變賣了多少張？", "把我們的台幣投資型跟國泰、凱基的拉出來比"];
+  const ai = ["最底下『投資標的』出現『條款未載明（4）』是什麼意思？", "最底下投資標的出現條款未載明4是什麼意思", "只看差異，再匯出 PDF", "等一下要投影給主管看，幫我切成投影的樣子", "解約費用是多少", "這句規則聽不懂的話", "國泰去年美元利變賣了多少張？"];
+  const rules = ["看投資標的", "投資標的", "只看解約費用", "這張表存成 Excel 給我", "放大字", "好，放大字", "帶我去看最近的法規", "把凱基的拿掉", "把我們的台幣投資型跟國泰、凱基的拉出來比"];
   check("CP11 問問題、一句有兩段要求的交給 AI；整句就是一個簡單指令的規則直接做", ai.every((s) => !U(s)) && rules.every(U), JSON.stringify({ ai: ai.filter(U), rules: rules.filter((s) => !U(s)) }));
 }
 

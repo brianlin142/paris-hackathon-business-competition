@@ -1593,4 +1593,14 @@ Object.assign(window.I18N_EN, {
   "在規格定位開啟": "Open in Specs", "查看規格定位": "View in Specs", "沿用原版": "Same as original", "我的草案": "My drafts", "未填": "Not filled", "草案自填": "Entered in draft",
   "此草案未儲存於本機，請匯入草稿檔": "This draft is not saved on this device. Please import the draft file.", "每年持有成本（持有 1／3／5／10 年後解約）": "Annual holding cost (surrender after 1/3/5/10 yrs)",
   "依條款費用表試算": "Calculated from the policy fee tables", "（草案）": " (draft)",
+  // 2026-12-19 商品頁業績趨勢（F145）
+  "業績趨勢": "Sales performance", "{co}・{line}": "{co} · {line}", "{m} 初年度保費等價": "{m} first-year premium equivalent",
+  "{m} 投資型初年度保費（全業界）": "{m} investment-linked first-year premium (industry)", "今年累計（{n} 個月）": "Year to date ({n} months)",
+  "傳統型": "Traditional", "全業界・投資型／傳統型": "Industry · investment-linked / traditional", "全業界每月初年度保費": "Industry monthly first-year premium",
+  "初年度保費等價": "First-year premium equivalent", "市占率": "Market share", "投資型占比": "Investment-linked share", "排名": "Rank",
+  "此公司未列於業績統計表": "This company is not listed in the sales statistics", "每月初年度保費等價": "Monthly first-year premium equivalent",
+  "第 {r} 名／{n} 家": "No. {r} of {n}", "近 12 個月傳統型": "Traditional, last 12 months", "近 12 個月投資型": "Investment-linked, last 12 months",
+  "人壽保險": "Life insurance", "年金保險": "Annuity", "健康保險": "Health insurance", "傷害保險": "Accident insurance", "全部險別": "All lines",
+  "單一商品的銷量未公開。本區呈現該公司同一險別的每月初年度保費等價（保險事業發展中心速報），以及全業界每月初年度保費（投資型／傳統型），皆為一手統計。": "Sales of individual products are not published. This section shows the company's monthly first-year premium equivalent for the same line (Taiwan Insurance Institute flash report) and the industry's monthly first-year premium (investment-linked / traditional), all from primary statistics.",
+  "單一商品的銷量不公開；公司層級的每月初年度保費與市占，在商品頁的「業績趨勢」": "Sales of individual products are not published. Company-level monthly first-year premium and market share are under “Sales performance” on the product page.",
 });

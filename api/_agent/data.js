@@ -24,4 +24,8 @@ export function docs() {
   if (!_docs) _docs = { clauses: readJSON("data/clauses/clauses.json"), prospectus: readJSON("data/prospectus/prospectus.json"), fields: readJSON("data/compare-fields.json"), registry: readJSON("data/prospectus/insinfo-links.json"), registryPdf: readJSON("data/clauses/insinfo.json"), funds: readJSON("data/fund-links.json") };
   return _docs;
 }
+// 市場資料（F145–）：data/market/*.json（scripts/fetch_market_stats.py 等產生）。檔案不在就回 null
+const _market = {};
+export const market = (name) => (name in _market ? _market[name] : (_market[name] = readJSON("data/market/" + name + ".json")));
+export const setMarket = (name, v) => { _market[name] = v; };
 export const LINES = { inv: "投資型", par: "分紅", mort: "房貸壽險", usd: "美元利變／年金" };

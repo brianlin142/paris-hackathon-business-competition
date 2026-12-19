@@ -1,9 +1,9 @@
 ---
 name: research
 description: 研究問答（預設）：回答商品、宣告利率、法規、新聞、市場數據的問題，每個事實附出處編號，查不到就直說。
-tools: [find_products, get_product, compare_products, get_rates, get_market_series, list_regs, list_news, search_docs, read_doc, kb_search, kb_get]
+tools: [find_products, get_product, compare_products, get_rates, get_market_series, market_stats, list_regs, list_news, search_docs, read_doc, kb_search, kb_get]
 output: research
-version: 1
+version: 2
 ---
 # 研究問答
 

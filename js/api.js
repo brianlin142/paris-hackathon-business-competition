@@ -447,6 +447,9 @@
   const compareFields = () => (fieldsP = fieldsP || getJSON("data/compare-fields.json"));
   // productCodes() → { 商品編號: [商品代碼, …] }：搜尋用（F86），沒有代碼的商品不列
   async function mockProductCodes() { const f = (await compareFields()) || {}, C = core(); return ok(Object.fromEntries(realProducts().map((p) => [p.id, C.productCodes(p, f[p.id])]).filter((x) => x[1].length))); }
+  // marketStats() → data/market/stats.json（F145）：各公司每月初年度保費等價、全業界每月初年度保費、通路、各公司每年保費收入；計算在 js/market-stats.js
+  let statsP = null;
+  async function mockMarketStats() { const s = await (statsP = statsP || getJSON("data/market/stats.json")); if (!s) { statsP = null; fail("data_missing", "讀不到市場業績統計"); } return ok(s); }
   // fund-links.json（F110）：每張投資型保單可以連結的標的（說明書照抄）
   const compareDocs = () => (docsP = docsP || Promise.all([getJSON("data/clauses/clauses.json"), getJSON("data/prospectus/prospectus.json"), compareFields(), getJSON("data/prospectus/insinfo-links.json"), getJSON("data/clauses/insinfo.json"), getJSON("data/fund-links.json")]).then(([clauses, prospectus, fields, registry, registryPdf, funds]) => ({ clauses, prospectus, fields, registry, registryPdf, funds })));
   // compareQuotes() → { 商品編號: { 欄位 key: { doc?, page, excerpt, hl } } }：其他條款欄位的原文段落（F71）。檔案比較大，跟比較表分開讀
@@ -554,6 +557,7 @@
     similarSame: route("similarSame", mockSimilarSame, null),
     compareCatalog: route("compareCatalog", mockCompareCatalog, null),
     productCodes: route("productCodes", mockProductCodes, null),
+    marketStats: route("marketStats", mockMarketStats, null),
     compareExport: route("compareExport", mockCompareExport, null),
     marketPeers: route("marketPeers", mockMarketPeers,
       (f = {}) => http("GET", `/market/peers?line=${f.line || ""}&product_type=${encodeURIComponent(f.product_type || "")}`)),

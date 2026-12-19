@@ -157,35 +157,49 @@
   }
 
   // ================= 商品詳細 =================
-  // 版面：左邊銷量趨勢（主角），右邊最新規格＋版本紀錄，最下面相關新聞（近一個月）
+  // 版面：左邊業績趨勢（主角，F145），右邊最新規格＋版本紀錄，最下面相關新聞（近一個月）
   R.ROUTES.product = (v) => {
     const id = R.param("id");
     v.innerHTML = `<div class="ph"><div><h1 id="pdH">${t("商品")}</h1></div>
       <div class="acts">${backBtn()}<button class="btn" type="button" id="pdPick" hidden>${t("加入比較")}</button><a class="btn primary" id="pdGo" href="#compare" hidden>${t("建立比較表")}</a></div></div>
-      <div class="pd-grid"><section class="card pd-sales"><div class="card-h"><h2>${t("銷量趨勢")}</h2><span class="muted small">${t("模擬數據")}</span></div><div id="pdSales"></div></section>
+      <div class="pd-grid"><section class="card pd-sales"><div class="card-h"><h2>${t("業績趨勢")}${U.info(t("單一商品的銷量未公開。本區呈現該公司同一險別的每月初年度保費等價（保險事業發展中心速報），以及全業界每月初年度保費（投資型／傳統型），皆為一手統計。"))}</h2><div class="seg" role="group" aria-label="${t("業績趨勢")}" id="pdSalesTab"></div></div><div id="pdSales"></div></section>
         <section class="card pd-side"><h2 class="pd-h">${t("最新規格")}</h2><div id="pdSpec"></div><h2 class="pd-h pd-h2">${t("版本紀錄")}</h2><div id="pdVer"></div></section></div>
       <section class="card"><div class="card-h"><h2>${t("相關新聞")}</h2><span class="muted small">${t("近一個月")}</span></div><div id="pdEv"></div></section>`;
     loadProduct(v, id);
   };
-  // 模擬銷量：以商品 id 當種子，同一張商品每次看到的數字都一樣（之後接法巴內部銷售資料）
-  function mockSales(p) {
-    let h = 0; for (const c of p.id) h = (h * 31 + c.charCodeAt(0)) >>> 0;
-    const rnd = () => ((h = (h * 1664525 + 1013904223) >>> 0) / 4294967296);
-    const base = isSelf(p) ? 260 + rnd() * 520 : 120 + rnd() * 380, trend = (rnd() - 0.4) * 0.05;
-    const end = new Date(R.D.TODAY + "T00:00:00");
-    return Array.from({ length: 12 }, (_, i) => {
-      const d = new Date(end.getFullYear(), end.getMonth() - 12 + i, 1);
-      return { label: `${d.getFullYear() % 100}/${String(d.getMonth() + 1).padStart(2, "0")}`, v: Math.round(base * (1 + trend * i) * (0.85 + rnd() * 0.3)) };
-    });
-  }
-  function drawSales(el, p) {
-    const pts = mockSales(p), last = pts[pts.length - 1].v, prev = pts[pts.length - 2].v, mom = Math.round(((last - prev) / prev) * 1000) / 10;
-    el.innerHTML = `<div class="pd-kpi"><span class="pd-big tnum">${U.num(last)}<small>${t("件")}</small></span><span class="pd-kpi-l">${t("{m} 新契約件數", { m: pts[pts.length - 1].label })}</span><span class="tnum ${mom >= 0 ? "up" : "down"}">${mom >= 0 ? "▲" : "▼"} ${Math.abs(mom)}% ${t("較上月")}</span></div><div id="pdChart"></div>
-      <div class="pd-stats"><div><span>${t("近 12 個月合計")}</span><b>${U.num(pts.reduce((a, x) => a + x.v, 0))} ${t("件")}</b></div><div><span>${t("月平均")}</span><b>${U.num(Math.round(pts.reduce((a, x) => a + x.v, 0) / pts.length))} ${t("件")}</b></div><div><span>${t("最高月份")}</span><b>${esc(pts.reduce((a, x) => (x.v > a.v ? x : a)).label)}</b></div></div>`;
-    R.lineChart(el.querySelector("#pdChart"), { labels: pts.map((x) => x.label), series: [{ name: t("新契約件數"), short: " ", values: pts.map((x) => x.v), color: "var(--accent)", strong: true }], area: true, height: 360, unit: t(" 件"), yMin: 0, aria: t("近 12 個月銷量趨勢") });
+  // 業績趨勢（F145，取代模擬銷量）：data/market/stats.json，計算在 js/market-stats.js；單一商品的銷量不公開，畫公司層級與全業界
+  const ym = (m) => `${m.slice(2, 4)}/${m.slice(5, 7)}`;
+  const yi = (v) => (v == null ? "—" : U.num(Math.round(v / 1e7) / 10));   // 元 → 億元，一位小數
+  const f1 = (v) => (Math.round(v * 10) / 10).toLocaleString("en-US");   // 圖上的億元：一位小數
+  async function drawSales(el, tabs, p) {
+    const MS = window.MarketStats;
+    let S;
+    try { S = (await API.marketStats()).data; } catch (e) { el.innerHTML = U.errorHTML(e); return; }
+    if (!el.isConnected || !MS) return;
+    const line = MS.lineOf((R.prod && R.prod(p.id)) || p), cv = MS.companyView(S, p.company_id, line), iv = MS.industryView(S, 36);
+    const views = [cv && ["co", t("{co}・{line}", { co: cv.name, line: t(cv.line_name) })], iv && ["mk", t("全業界・投資型／傳統型")]].filter(Boolean);
+    if (!views.length) { el.innerHTML = `<div class="empty">${t("此公司未列於業績統計表")}</div>`; tabs.innerHTML = ""; return; }
+    let cur = views[0][0];
+    const draw = () => {
+      tabs.innerHTML = views.length > 1 ? views.map(([k, l]) => `<button type="button" data-sv="${k}" aria-pressed="${cur === k}">${esc(l)}</button>`).join("") : "";
+      tabs.querySelectorAll("[data-sv]").forEach((b) => (b.onclick = () => { cur = b.dataset.sv; draw(); }));
+      if (cur === "co") {
+        el.innerHTML = `<div class="pd-kpi"><span class="pd-big tnum">${yi(cv.last)}<small>${t("億元")}</small></span><span class="pd-kpi-l">${t("{m} 初年度保費等價", { m: ym(cv.last_month) })}</span>${cv.mom == null ? "" : `<span class="tnum ${cv.mom >= 0 ? "up" : "down"}">${cv.mom >= 0 ? "▲" : "▼"} ${Math.abs(cv.mom)}% ${t("較上月")}</span>`}</div><div id="pdChart"></div>
+          <div class="pd-stats"><div><span>${t("今年累計（{n} 個月）", { n: cv.ytd_months })}</span><b>${yi(cv.ytd)} ${t("億元")}</b></div><div><span>${t("市占率")}</span><b>${cv.ytd_share == null ? "—" : cv.ytd_share + "%"}</b></div><div><span>${t("排名")}</span><b>${cv.rank ? t("第 {r} 名／{n} 家", { r: cv.rank, n: cv.of }) : "—"}</b></div></div>`;
+        R.lineChart(el.querySelector("#pdChart"), { labels: cv.months.map(ym), series: [{ name: t("初年度保費等價"), short: " ", values: cv.values.map((v) => (v == null ? null : Math.round(v / 1e7) / 10)), color: "var(--accent)", strong: true }], area: true, height: 360, unit: t(" 億元"), yMin: 0, yFmt: f1, aria: t("每月初年度保費等價") });
+      } else {
+        const tot = (a) => a.reduce((x, v) => x + (v || 0), 0), last12 = (a) => a.slice(-12);
+        const share = tot(last12(iv.inv)) / (tot(last12(iv.inv)) + tot(last12(iv.trad))) * 100;
+        el.innerHTML = `<div class="pd-kpi"><span class="pd-big tnum">${U.num(Math.round(iv.inv[iv.inv.length - 1] / 100))}<small>${t("億元")}</small></span><span class="pd-kpi-l">${t("{m} 投資型初年度保費（全業界）", { m: ym(iv.months[iv.months.length - 1]) })}</span></div><div id="pdChart"></div>
+          <div class="pd-stats"><div><span>${t("近 12 個月投資型")}</span><b>${U.num(Math.round(tot(last12(iv.inv)) / 100))} ${t("億元")}</b></div><div><span>${t("近 12 個月傳統型")}</span><b>${U.num(Math.round(tot(last12(iv.trad)) / 100))} ${t("億元")}</b></div><div><span>${t("投資型占比")}</span><b>${Math.round(share * 10) / 10}%</b></div></div>`;
+        const yv = (a) => a.map((v) => (v == null ? null : Math.round(v / 10) / 10));
+        R.lineChart(el.querySelector("#pdChart"), { labels: iv.months.map(ym), series: [{ name: t("投資型"), values: yv(iv.inv), color: "var(--accent)", strong: true }, { name: t("傳統型"), values: yv(iv.trad), color: "var(--ink-3)" }], height: 360, unit: t(" 億元"), yMin: 0, yFmt: (v) => U.num(Math.round(v)), aria: t("全業界每月初年度保費") });
+      }
+    };
+    draw();
   }
   async function loadProduct(v, id) {
-    const spec = v.querySelector("#pdSpec"), ver = v.querySelector("#pdVer"), evs = v.querySelector("#pdEv"), sales = v.querySelector("#pdSales");
+    const spec = v.querySelector("#pdSpec"), ver = v.querySelector("#pdVer"), evs = v.querySelector("#pdEv"), sales = v.querySelector("#pdSales"), salesTab = v.querySelector("#pdSalesTab");
     [spec, ver, evs, sales].forEach((el) => (el.innerHTML = U.loadingHTML()));
     let p;
     try {
@@ -204,7 +218,7 @@
     btn.hidden = false;
     btn.onclick = () => { pick(p.id); R.toast(t("已加入比較清單（{n} 張）", { n: picked.length })); sync(); };
     sync();
-    drawSales(sales, p);
+    drawSales(sales, salesTab, p);
     // 原本標題下方的標籤（險種、幣別、備查日、自家）改放在規格表最上面；2026-12-18 拿掉「銷售狀態」（F143）、「上市日」改「備查日」（F142）
     const base = [["公司", p.company_name], ["自家／競品", isSelf(p) ? t("法巴自家商品") : t("競品")], ["險種", U.lineName(p.line)], ["幣別", p.currency], ["備查日", U.fmtDate(p.launch_date)]];
     const specCtx = { company: p.company_id, currency: p.currency };

@@ -973,6 +973,11 @@ window.I18N_EN = {
   "指派成任務": "Assign as task",
   "下載 Excel": "Download Excel",
   // 精算用匯出（F149–F153）
+  "投資標的比較表沒有精算用格式": "The fund comparison table has no actuarial format",
+  "已下載長表 CSV（{n} 個欄位）": "Downloaded the long-format CSV ({n} fields)",
+  "已開啟精算用 Excel 預覽（{n} 個欄位）": "Opened the actuarial Excel preview ({n} fields)",
+  "已下載長表 CSV": "Downloaded the long-format CSV",
+  "已開啟精算用 Excel 預覽": "Opened the actuarial Excel preview",
   "匯出精算用 Excel": "Export actuarial Excel",
   "匯出長表 CSV": "Export long-format CSV",
   "精算用": "Actuarial",

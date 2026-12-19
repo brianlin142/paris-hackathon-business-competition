@@ -41,7 +41,8 @@
     if (/投影/.test(s)) return { type: "projection", on: true };
     // 3. 匯出（匯出的是比較表；名單、個資不是我們有的東西）
     if (/(客戶|保戶).{0,4}(名單|資料|名冊|個資)/.test(s)) return { type: "not_found", topic: "客戶名單" };
-    if (/匯出|下載|輸出|存成|列印|印出|印成|export/i.test(s)) return { type: "export", format: /pdf|列印|印/i.test(s) ? "pdf" : "xlsx" };
+    // 精算用（F155）：「匯出給精算」「匯出長表」→ 精算用 Excel；「要 CSV」→ 長表 CSV
+    if (/匯出|下載|輸出|存成|列印|印出|印成|export|csv/i.test(s)) return { type: "export", format: /csv/i.test(s) ? "csv" : /精算|長表/.test(s) ? "actuarial" : /pdf|列印|印/i.test(s) ? "pdf" : "xlsx" };
     // 4. 只看差異
     if (/(取消|關掉|關閉|不要)只(看|顯示)差異|(顯示|看)(全部|所有)(欄位)?/.test(s)) return { type: "diff", on: false };
     if (/只(看|顯示).{0,2}(差異|不同|不一樣)|差異就好|有差的/.test(s)) return { type: "diff", on: true };
@@ -78,8 +79,8 @@
   // ================= 規則做不完整的句子 =================
   // 要先查商品才知道開哪幾張：上市時間（今年新出的）、問有哪幾張（F66）
   const ASKS = /今年|去年|新出|新上市|新推出|剛推出|最近(推出|上市)|新商品|哪幾張|哪些商品|有幾張/;
-  const EXPORT_WORDS = /匯出|下載|輸出|存成|列印|印出|印成|export|excel|pdf/i;
-  const KINDS = [/只(看|顯示|列|留).{0,3}(差異|不同|不一樣)|有差的/, /匯出|下載|輸出|存成|列印|印出|印成|export/i, /投影/, /字.{0,6}(大|小)|放大|縮小/];
+  const EXPORT_WORDS = /匯出|下載|輸出|存成|列印|印出|印成|export|excel|pdf|csv/i;
+  const KINDS = [/只(看|顯示|列|留).{0,3}(差異|不同|不一樣)|有差的/, /匯出|下載|輸出|存成|列印|印出|印成|export|csv/i, /投影/, /字.{0,6}(大|小)|放大|縮小/];
   // 商品名稱的專名：拿掉幣別與險種用語，「享富足外幣變額年金保險」→「享富足」
   const coreOf = (n) => String(n || "").replace(/^(法商)?.{2,6}人壽/, "").replace(/^(外幣計價|新臺幣計價|美元|外幣)+/, "").split(/外幣|美元|澳幣|新臺幣|台幣|變額|萬能|利率變動|分紅|不分紅|年金|終身|壽險|保險|定期|[(（－–-]/)[0];
   // 問問題：要的是答案，不是畫面動作（「解釋年金化年齡」「解約費用是多少」「哪張借款成數最高？」）
@@ -408,6 +409,12 @@
   // 匯出：句子裡說了只要哪些欄位，就只匯出那些（預覽直接看到）。回傳要顯示的一句話
   async function doExport(format, q, fields) {
     const T = ctl().table(), keys = T ? exportKeys(q, T.groups.filter((g) => g.id !== "ai"), fields) : null;
+    if (format === "actuarial" || format === "csv") {   // 精算用（F155）；投資標的表沒有精算用格式
+      if (T && T.kind === "funds") return t("投資標的比較表沒有精算用格式");
+      await ctl().exportAs(format, keys || undefined);
+      const csv = format === "csv";
+      return keys ? t(csv ? "已下載長表 CSV（{n} 個欄位）" : "已開啟精算用 Excel 預覽（{n} 個欄位）", { n: keys.length }) : t(csv ? "已下載長表 CSV" : "已開啟精算用 Excel 預覽");
+    }
     await ctl().exportAs(format, keys || undefined);
     const pdf = format === "pdf";
     return keys ? t(pdf ? "已開啟列印（PDF，{n} 個欄位）" : "已開啟 Excel 預覽（{n} 個欄位）", { n: keys.length }) : t(pdf ? "已開啟列印（PDF）" : "已開啟 Excel 預覽");

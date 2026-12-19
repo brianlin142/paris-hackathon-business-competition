@@ -1395,5 +1395,13 @@ else {
   check("CP66 商品資料庫「匯出精算資料（n）」：勾 1 張以上可以按、0 張不能按；用比較表同一個建表函式（API.compareTable，min 1）",
     /id="pAct" disabled>/.test(gjs) && /act\.disabled = !n;/.test(gjs) && /R\.exportActuarial\("actuarial", \(await API\.compareTable\(picked\.slice\(\), \{ min: 1 \}\)\)\.data\)/.test(gjs) && /min: o\.min, coi: o\.coi \}/.test(api));
 }
+// ---------- CP67 小助手聽得懂「精算用」（F155） ----------
+{
+  const pa = (q) => globalThis.AssistantParse(q) || {}, ajs = readFileSync(resolve(ROOT, "js/assistant.js"), "utf8"), tool = readFileSync(resolve(ROOT, "agent/tools/compare.js"), "utf8");
+  check("CP67 「匯出給精算」「匯出長表」→ 精算用 Excel；「要 CSV」「匯出長表 CSV」→ 長表 CSV；「匯出 PDF」「匯出 Excel」照舊",
+    pa("匯出給精算").format === "actuarial" && pa("匯出長表").format === "actuarial" && pa("要 CSV").format === "csv" && pa("匯出長表 CSV").format === "csv" && pa("匯出 PDF").format === "pdf" && pa("匯出 Excel").format === "xlsx" && pa("交辦給精算").type !== "export");
+  check("CP67 小助手照做（投資標的表回沒有精算用格式）；agent 的 ui_action 也可以選 actuarial、csv",
+    /if \(format === "actuarial" \|\| format === "csv"\)/.test(ajs) && /投資標的比較表沒有精算用格式/.test(ajs) && /enum: \["xlsx", "pdf", "actuarial", "csv"\]/.test(tool));
+}
 console.log(`\n${pass} 通過，${bad} 失敗`);
 process.exit(bad ? 1 : 0);

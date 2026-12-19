@@ -58,7 +58,7 @@ const ACTIONS = {
   only_diff: "只看有差異的欄位（value on／off）",
   font: "字體大小（value：s 小、m 中、l 大、xl 投影）",
   projection: "投影模式（value on／off）",
-  export: "匯出（format：xlsx 或 pdf；fields：使用者說只要某些欄位或分組時，照他的說法寫，例如 [\"利率\"]、[\"客戶結果\"]，程式對到比較表的欄位）",
+  export: "匯出（format：xlsx 或 pdf；使用者說要給精算、長表時用 actuarial（精算用 Excel），說要 CSV 時用 csv；fields：使用者說只要某些欄位或分組時，照他的說法寫，例如 [\"利率\"]、[\"客戶結果\"]，程式對到比較表的欄位）",
   go: "換頁（page：home、intel、regs、market、products、companies、assistant、chartlab、library、collab）",
 };
 const PAGES = ["home", "intel", "regs", "market", "products", "companies", "assistant", "chartlab", "library", "collab", "watch", "account"];
@@ -118,7 +118,7 @@ export const ui_action = {
   description: "操作網站畫面（不改資料）。action：" + Object.entries(ACTIONS).map(([k, v]) => `${k}＝${v}`).join("；") + "。每個動作呼叫一次；結果會顯示給使用者看。",
   schema: { type: "object", additionalProperties: false, required: ["action"], properties: {
     action: { type: "string", enum: Object.keys(ACTIONS) }, ids: { type: "array", maxItems: CC.MAX, items: { type: "string" } }, company: { type: "string" },
-    value: { type: "string", enum: ["on", "off", "s", "m", "l", "xl"] }, format: { type: "string", enum: ["xlsx", "pdf"] }, fields: { type: "array", maxItems: 12, items: { type: "string", maxLength: 20 } }, page: { type: "string", enum: PAGES } } },
+    value: { type: "string", enum: ["on", "off", "s", "m", "l", "xl"] }, format: { type: "string", enum: ["xlsx", "pdf", "actuarial", "csv"] }, fields: { type: "array", maxItems: 12, items: { type: "string", maxLength: 20 } }, page: { type: "string", enum: PAGES } } },
   run(a, ctx) {
     const ids = a.ids || [], bad = ids.filter((id) => !exists(id));
     if (bad.length) return { error: "找不到商品 " + bad.join("、"), refs: [] };

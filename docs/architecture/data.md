@@ -374,6 +374,26 @@ managed-history.json
 - `fund_keys`：說明書（`fund-links.json`）的全委帳戶用代碼或 NFKC 名稱（拿掉「（全權委託帳戶之資產撥回機制來源可能為本金）」等警語、各種破折號當成一樣）對到；富邦也用群組名稱對。2026-12-19：727 個說明書標的鍵對到 711 個。
 - 讀的程式：`js/compare-core.js` `managedOf()`、`MANAGED_ROWS`（網頁經 `js/api.js` `compareDocs()`、agent 比較表工具經 `api/_agent/data.js` `docs()`）；`agent/tools/market.js` `managed_account`。
 
+### 3.18 宣告利率歷史 `data/market/declared-rates.json`、`declared-rates-history.json`（進 git；F147）
+
+`python3 scripts/fetch_declared_rates.py` 產生（`--offline` 只用 `data/market/cache/rates/` 的快取；`--co 公司` 只抓一家再跟舊檔合併）；不手改。來源是 12 家公司官網的宣告利率頁（`COMPANIES`；網址記在各公司的 `source`），原台新人壽商品（併入新光）是新光官網的每月 PDF（`pdftotext -bbox` 依欄位座標讀表）。
+
+```
+declared-rates.json（網頁與小助手讀；只留最近 36 個月有值的商品）
+{ "_meta": { built, start: "2022-01", latest, months: ["2024-01", …, "2026-12"], note, status_basis, cur_basis, history_file,
+             companies: [代碼…], missing: ["taiwanlife 2024-04：第 8 頁讀不到", …], not_covered: { 代碼: { name, reason } },
+             summary: { usd, twd, count: { 代碼: { 現售, 停售, 未知, 貨幣帳戶, 宣告中 } } } },
+  "companies": { 代碼: { name, source: { name, url, api?, also? }, n, n_all, latest,
+    products: { 商品鍵: { name, code, kind, cur, status: "現售"|"停售"|null, status_from: "官網"|"保發中心"|null, last, declaring, v: [對齊 months 的 %｜null], bonus?: [同上] } } } } }
+declared-rates-history.json（只有小助手 history=true 時讀）：同樣的公司與商品，但 rates 是 { "YYYY-MM": % }，從 2022-01 起全部月份。
+```
+
+- 值照抄官網（年利率 %），null＝那個月官網沒有這張商品的宣告。商品鍵是官網險種代碼；沒有代碼的用名稱；新光的原台新商品是 `TS|代碼`，指標變額型的換算年利率另存 `TS|代碼|IVL`；法巴是投資型保單的貨幣帳戶（`MADI|幣別`，kind＝貨幣帳戶）。
+- `status`：官網自己標示的（新光的停賣日、全球人壽名稱的「停售商品」、富邦有印幣別的列）記 `status_from: "官網"`；其餘用名稱對保發中心商品資料庫（`data/tii/tii-products.json` 未停售＋`tii-not-in-site.json`）：對得到是現售、對不到是停售，記 `status_from: "保發中心"`（名稱先 NFKC、拿掉公司前綴、括號與尾巴帶英文字母的代碼，第二層再拿掉「增額」、「壽險」當成「保險」）；貨幣帳戶與保發中心沒有清單的公司（元大）是 null。
+- `cur`：官網有印的用官網；其餘依名稱的幣別字樣，只寫「外幣」的記 FX，都沒寫的當新臺幣（`cur_basis` 寫明不是官網欄位）。
+- `not_covered`：合作金庫人壽（官網利率看板的 API 對程式回 Access Denied，不繞過）、安達、保誠、安聯（官網沒有利變商品的宣告利率表）。
+- 讀的程式：`js/declared-rates.js`（網頁經 `js/api.js` `declaredRates()`：商品頁「宣告利率歷史」、市場數據「各公司宣告利率（36 個月）」；agent 經 `api/_agent/data.js` `market("declared-rates")`／`market("declared-rates-history")`：`agent/tools/market.js` `declared_rates`）。
+
 ## 規格定位草稿檔（F129，2026-12-16）
 
 「管理草稿」視窗匯出的檔案，檔名 `規格定位草稿_YYYYMMDD-HHmm.json`，只在使用者電腦之間搬，網站不存：

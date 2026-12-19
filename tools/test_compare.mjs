@@ -1478,5 +1478,34 @@ else {
   check("CP83 網頁：比較表與商品頁讀同一份 tii-status.json；商品頁規格表多兩列、出處在圓框 i；Vercel 的 agent 函式帶這個檔", /getJSON\("data\/tii\/tii-status\.json"\)/.test(api) && /async function mockGetProduct[\s\S]{0,400}\(await compareDocs\(\)\)\.tii/.test(api)
     && /\["保發中心銷售狀態", tii && tii\.status/.test(pg) && /\["核備日期與文號", tii && tii\.appr_no/.test(pg) && /info \? U\.info\(info\)/.test(pg) && /data\/tii\/tii-status\.json/.test(vc.functions["api/agent.js"].includeFiles));
 }
+// ---------- CP90–CP92 宣告利率歷史（F147） ----------
+{
+  await import("../js/declared-rates.js");
+  const DR = globalThis.DeclaredRates, J = (f) => JSON.parse(readFileSync(resolve(ROOT, f), "utf8")), D = J("data/market/declared-rates.json"), H = J("data/market/declared-rates-history.json"), M = D._meta.months, n = M.length;
+  const prods = Object.entries(D.companies).flatMap(([co, c]) => Object.entries(c.products).map(([k, p]) => ({ co, k, p })));
+  check("CP90 declared-rates.json：最近 36 個月、每張的值對齊月份、都是 0–10 的數字或 null、至少一個月有值；現售／停售都有依據，貨幣帳戶與沒有清單的公司是 null",
+    n === 36 && M[n - 1] === D._meta.latest && prods.every(({ p }) => p.v.length === n && p.v.every((x) => x === null || (typeof x === "number" && x >= 0 && x <= 10)) && p.v.some((x) => x != null))
+    && prods.every(({ p }) => ((p.status ?? null) === null && (p.status_from ?? null) === null) || (["現售", "停售"].includes(p.status) && ["官網", "保發中心"].includes(p.status_from)))
+    && prods.filter(({ p }) => p.kind === "貨幣帳戶").every(({ p }) => (p.status ?? null) === null) && Object.values(D.companies).every((c) => c.source && /^https:\/\//.test(c.source.url)), prods.length);
+  const same = prods.filter(({ co, k }) => H.companies[co] && H.companies[co].products[k]).slice(0, 400);
+  check("CP90 history 檔跟 36 個月的檔同一份：每個月的值一樣；未收錄的公司（合庫、安達、保誠、安聯）有原因、不在資料裡",
+    same.length === 400 && same.every(({ co, k, p }) => M.every((m, i) => (H.companies[co].products[k].rates[m] ?? null) === p.v[i]))
+    && ["tcblife", "chubb", "pru", "allianz"].every((c) => D._meta.not_covered[c] && D._meta.not_covered[c].reason && !D.companies[c]));
+  const [a1] = DR.keys("國泰人壽美智守護利率變動型美元終身保險（定期給付型）"), [b1] = DR.keys("美智守護利率變動型美元終身保險(定期給付型)");
+  check("CP91 名稱比對：公司前綴、全半形括號、尾巴帶英文字母的險種代碼拿掉；「(104)」這種是名稱的一部分不拿；第二層「增額」「壽險」放寬",
+    a1 === b1 && DR.keys("某某利率變動型終身壽險(UISDWLB)")[0] === DR.keys("某某利率變動型終身壽險")[0] && DR.keys("鑫利(104)利率變動型年金")[0] !== DR.keys("鑫利利率變動型年金")[0]
+    && DR.keys("美利增額終身壽險")[1] === DR.keys("美利終身保險")[1]);
+  const P683 = X.products.find((p) => p.id === "P683"), v = DR.productView(D, P683.co, P683.name), raw = v && D.companies.cathay.products[v.key];
+  check("CP91 productView：網站商品 P683 對到國泰官網商品，最新值、最低最高、調整紀錄都從 v 算出來", v && raw && v.latest === raw.v[n - 1] && v.min === Math.min(...raw.v.filter((x) => x != null)) && v.max === Math.max(...raw.v.filter((x) => x != null))
+    && v.changes.every((c) => raw.v[M.indexOf(c.month)] === c.to && c.from !== c.to) && v.status === raw.status);
+  const mv = DR.marketView(D, "USD"), cur = prods.filter(({ p }) => p.kind !== "貨幣帳戶" && p.cur === "USD" && p.status === "現售" && p.v[n - 1] != null).map(({ p }) => p.v[n - 1]);
+  check("CP91 marketView：全市場現售中位數＝現售美元商品最新月的中位數；宣告張數少於 5 的公司不列；公司依中位數由高到低", mv.market_med_current === DR.median(cur) && mv.market_n_current === cur.length
+    && mv.companies.every((c) => c.latest_n >= 5) && mv.companies.every((c, i) => i === 0 || mv.companies[i - 1].latest >= c.latest));
+  const api = readFileSync(resolve(ROOT, "js/api.js"), "utf8"), pg = readFileSync(resolve(ROOT, "js/pages.js"), "utf8"), vm = readFileSync(resolve(ROOT, "views-market.js"), "utf8"), html = readFileSync(resolve(ROOT, "index.html"), "utf8"), en = readFileSync(resolve(ROOT, "js/i18n-en.js"), "utf8");
+  check("CP92 網頁：API.declaredRates 讀同一份檔；商品頁「宣告利率歷史」用 productView、對不到整塊隱藏；市場數據「各公司宣告利率」卡進頁才讀；index.html 在 market-stats.js 後載入；英文字典有這些字",
+    /getJSON\("data\/market\/declared-rates\.json"\)/.test(api) && /declaredRates: route\("declaredRates"/.test(api) && /window\.DeclaredRates/.test(pg) && /DRM\.productView\(S, p\.company_id, p\.name\)/.test(pg) && /id="pdRate" hidden/.test(pg)
+    && /id: "declared"/.test(vm) && /loadDeclared\(\)/.test(vm) && html.indexOf("js/declared-rates.js") > html.indexOf("js/market-stats.js") && html.includes('<script src="js/declared-rates.js"></script>')
+    && ["宣告利率歷史", "官網宣告利率", "調整次數", "各公司宣告利率（36 個月）", "現售中位數", "本月調升／調降"].every((k) => en.includes(`"${k}":`)));
+}
 console.log(`\n${pass} 通過，${bad} 失敗`);
 process.exit(bad ? 1 : 0);

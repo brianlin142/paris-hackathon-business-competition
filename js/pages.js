@@ -176,6 +176,7 @@
       <div class="pd-grid"><section class="card pd-cost" id="pdCostCard"><div class="card-h"><h2>${t("每年持有成本")}${U.info(t("每年持有成本＝持有 N 年後解約，平均每年被條款所列費用扣除的比率。持有年數愈長，前期費用攤得愈薄。算法與商品開發分頁相同。"))}</h2></div><div id="pdCost"></div></section>
         <section class="card pd-side"><h2 class="pd-h">${t("最新規格")}</h2><div id="pdSpec"></div><h2 class="pd-h pd-h2">${t("版本紀錄")}</h2><div id="pdVer"></div></section></div>
       <section class="card pd-funds" id="pdFundsCard" hidden><div class="card-h"><h2>${t("投資標的組成")}${U.info(t("依說明書所列可連結之投資標的統計；風險等級為投資標的發行機構或保險公司揭露之 RR 等級，未揭露者列為未載明。"))}</h2></div><div id="pdFunds"></div></section>
+      <section class="card pd-rate" id="pdRate" hidden><div class="card-h"><h2>${t("宣告利率歷史")}<span id="pdRateInfo"></span></h2><a class="btn sm" id="pdRateSrc" target="_blank" rel="noopener" hidden>${t("官網宣告利率")}</a></div><div id="pdRateBody"></div></section>
       <section class="card pd-sales" id="pdSalesCard"><div class="card-h"><h2>${t("公司業績")}${U.info(t("本區為該公司同一險別全部商品合計之每月初年度保費等價（保險事業發展中心速報），以及全業界每月初年度保費（投資型／傳統型）。單一商品之銷量未公開，本區數字非本商品銷量。"))}<span class="pd-sales-sub">${t("非本商品銷量")}</span></h2><div class="seg" role="group" aria-label="${t("公司業績")}" id="pdSalesTab"></div></div><div id="pdSales"></div></section>
       <section class="card"><div class="card-h"><h2>${t("相關新聞")}</h2><span class="muted small">${t("近一個月")}</span></div><div id="pdEv"></div></section>`;
     loadProduct(v, id);
@@ -261,6 +262,30 @@
     });
     card.hidden = false;
   }
+  // 宣告利率歷史（F147）：data/market/declared-rates.json，計算在 js/declared-rates.js；對得到官網宣告利率的利變商品才顯示這一塊
+  async function drawRates(box, p) {
+    const DRM = window.DeclaredRates;
+    if (!DRM || !box) return;
+    let S;
+    try { S = (await API.declaredRates()).data; } catch (e) { return; }   // 讀不到就不顯示
+    if (!box.isConnected) return;
+    const r = DRM.productView(S, p.company_id, p.name);
+    if (!r || r.latest == null) return;
+    const DR = window.DecimalRules, fr = (x) => (x == null ? "—" : DR ? DR.formatMetric(x, "declared_rate", { company: p.company_id, currency: p.currency }) : x.toFixed(2) + "%");
+    const last = r.changes[r.changes.length - 1];
+    const stTip = r.status_from === "官網" ? t("銷售狀態依{co}官網標示。", { co: t(r.company) }) : r.status_from === "保發中心" ? t("銷售狀態依保險事業發展中心商品資料庫（{d}）。", { d: S._meta.built.slice(0, 10) }) : t("官網與保險事業發展中心皆未載明銷售狀態。");
+    const span = r.months.length - Math.max(0, r.months.indexOf(r.first_month));   // 從第一個有值的月份算起（新商品不到 36 個月）
+    box.querySelector("#pdRateInfo").innerHTML = U.info(t("{co}官網公布的每月宣告利率，最近 {n} 個月（{a}–{b}）。官網商品名稱：{name}。{st}", { co: t(r.company), n: span, a: ym(r.first_month || r.months[0]), b: ym(r.months[r.months.length - 1]), name: r.name, st: stTip }));
+    const src = box.querySelector("#pdRateSrc");
+    if (r.source && r.source.url) { src.href = r.source.url; src.hidden = false; }
+    box.querySelector("#pdRateBody").innerHTML = `<div class="pd-kpi"><span class="pd-big tnum">${esc(fr(r.latest))}</span><span class="pd-kpi-l">${t("{m} 宣告利率", { m: ym(r.latest_month) })}</span>${last ? `<span class="tnum ${last.to > last.from ? "up" : "down"}">${t("{m} 由 {a} 調為 {b}", { m: ym(last.month), a: fr(last.from), b: fr(last.to) })}</span>` : ""}</div>
+      <div class="pd-stats"><div><span>${t("銷售狀態")}</span><b>${esc(t(r.status || "未載明"))}</b></div><div><span>${t("{n} 個月區間", { n: span })}</span><b class="tnum">${r.min === r.max ? esc(fr(r.min)) : `${esc(fr(r.min))}–${esc(fr(r.max))}`}</b></div><div><span>${t("調整次數")}</span><b class="tnum">${r.changes.length}</b></div></div>
+      <div id="pdRateChart"></div>`;
+    const f0 = r.months.indexOf(r.first_month), vals = r.values.slice(f0), nums = vals.filter((x) => x != null), lo = Math.min(...nums), hi = Math.max(...nums);   // 從第一個有宣告的月份畫起
+    R.lineChart(box.querySelector("#pdRateChart"), { labels: r.months.slice(f0).map(ym), series: [{ name: t("宣告利率"), short: " ", values: vals, color: "var(--accent)", strong: true }],
+      width: 1000, height: 280, unit: "%", yFmt: (x) => fr(x).replace("%", ""), yMin: Math.floor((lo - 0.25) * 4) / 4, yMax: Math.ceil((hi + 0.25) * 4) / 4, legend: false });
+    box.hidden = false;
+  }
   async function loadProduct(v, id) {
     const spec = v.querySelector("#pdSpec"), ver = v.querySelector("#pdVer"), evs = v.querySelector("#pdEv"), sales = v.querySelector("#pdSales"), salesTab = v.querySelector("#pdSalesTab");
     const cost = v.querySelector("#pdCost");
@@ -285,8 +310,12 @@
     const costCard = v.querySelector("#pdCostCard"), salesCard = v.querySelector("#pdSalesCard");
     drawCost(cost, p).then((has) => { if (!has && costCard.isConnected) { costCard.replaceWith(salesCard); drawSales(sales, salesTab, p, true); } else drawSales(sales, salesTab, p, false); });
     drawFunds(v.querySelector("#pdFundsCard"), p);
+    drawRates(v.querySelector("#pdRate"), p);
     // 原本標題下方的標籤（險種、幣別、備查日、自家）改放在規格表最上面；2026-12-18 拿掉「銷售狀態」（F143）、「上市日」改「備查日」（F142）
     const base = [["公司", p.company_name], ["自家／競品", isSelf(p) ? t("法巴自家商品") : t("競品")], ["險種", U.lineName(p.line)], ["幣別", p.currency], ["備查日", U.fmtDate(p.launch_date)]];
+    // 保發中心銷售狀態、核備日期與文號（F158）：照保發中心「保險商品查詢資料庫」，沒對到這張就寫「保發中心查無」；出處寫在圓框 i
+    const tii = p.tii, tiiInfo = tii && tii.source ? t("資料來源：{src}，{d} 查詢。", { src: t(tii.source.title), d: tii.source.as_of }) : "";
+    base.push(["保發中心銷售狀態", tii && tii.status ? t(tii.status) : t("保發中心查無"), tiiInfo], ["核備日期與文號", tii && tii.appr_no ? `${tii.appr_no}${tii.appr_date ? `（${tii.appr_date}）` : ""}` : t("保發中心查無"), tiiInfo]);
     const specCtx = { company: p.company_id, currency: p.currency };
     const DR = window.DecimalRules;
     const isEn = window.I18N && window.I18N.lang === "en";
@@ -312,9 +341,6 @@
         ${prev ? `<div><button class="btn sm" type="button" data-ver="${esc(prev.id)}|${esc(x.id)}" aria-expanded="false">${t("查看與上一版差異")}</button><div class="ver-diff" hidden></div></div>` : `<div class="small muted">${t("第一版")}</div>`}</li>`;
     }).join("")}</ol>` : `<div class="empty">${t("沒有版本紀錄")}</div>`;
     ver.querySelectorAll("[data-doc]").forEach((b) => (b.onclick = () => R.openClausePdf({ pid: p.id, doc: "clause", page: 1, url: b.dataset.doc, name: `${t("條款")}｜${p.name}` })));
-    // 保發中心銷售狀態、核備日期與文號（F158）：照保發中心「保險商品查詢資料庫」，沒對到這張就寫「保發中心查無」；出處寫在圓框 i
-    const tii = p.tii, tiiInfo = tii && tii.source ? t("資料來源：{src}，{d} 查詢。", { src: t(tii.source.title), d: tii.source.as_of }) : "";
-    base.push(["保發中心銷售狀態", tii && tii.status ? t(tii.status) : t("保發中心查無"), tiiInfo], ["核備日期與文號", tii && tii.appr_no ? `${tii.appr_no}${tii.appr_date ? `（${tii.appr_date}）` : ""}` : t("保發中心查無"), tiiInfo]);
     ver.querySelectorAll("[data-ver]").forEach((b) => (b.onclick = () => {
       const box = b.nextElementSibling, open = box.hidden;
       box.hidden = !open; b.setAttribute("aria-expanded", String(open)); b.textContent = t(open ? "收合差異" : "查看與上一版差異");

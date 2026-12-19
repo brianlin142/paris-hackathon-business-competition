@@ -186,7 +186,23 @@ const agentApi = await import("../api/agent.js");
   check("MS02 依撥回率由高到低、依波動由低到高；公司篩選；別名代碼（富邦 FBA2）找得到所屬帳戶", top.every((v, i) => i === 0 || top[i - 1] >= v) && low.every((v, i) => i === 0 || low[i - 1] <= v)
     && ma.run({ company: "kgi", limit: 20 }).accounts.every((r) => r.公司 === "凱基人壽") && ma.run({ query: "FBA2" }).total === 1 && /試算/.test(ma.run({}).note));
 }
-check("工具註冊表：32 個工具（2026-12-13 加 search_docs、read_doc；2026-12-15 加商品開發的 6 個 dev_、小助手的 fee_cost、數字怎麼來的 number_method、table_cell、market_position；2026-12-16 加草稿改動的影響 draft_impact；2026-12-19 加市場業績統計 market_stats、全委帳戶 managed_account），都有 schema 與描述，資料工具都是唯讀", TOOLS.length === 32 && TOOLS.every((t) => t.schema && t.description && t.readOnly === true));
+// MS03 宣告利率歷史（F147）：declared_rates 的值照抄 declared-rates.json，用網站商品編號對得到官網名稱，未收錄的公司回原因
+{
+  const dr = REGISTRY.get("declared_rates"), D = JSON.parse(readFileSync(new URL("../data/market/declared-rates.json", import.meta.url), "utf8"));
+  const pr = dr.run({ product_id: "P683", months: 6 }), c = pr.宣告利率, M = D._meta.months;
+  const raw = c && D.companies.cathay.products[c.代碼];
+  check("MS03 declared_rates：網站商品 P683 對到國泰官網商品，最新值跟資料檔一樣、近 6 個月逐月照抄、帶出處 M-declared",
+    c && c.公司 === "國泰人壽" && raw && c.最新宣告利率 === raw.v[M.length - 1].toFixed(2) + "%" && c["近6個月"].length === 6 && c["近6個月"].every((r) => r.宣告利率 === raw.v[M.indexOf(r.月份)]) && pr.refs.includes("M-declared") && pr.refs.includes("P683"));
+  const st = dr.run({ status: "停售", company: "transglobe", limit: 3 });
+  check("MS03 停售商品也查得到，現售／停售有依據", st.符合張數 > 0 && st.商品.every((x) => x.銷售狀態 === "停售" && x.銷售狀態依據 !== "未載明"));
+  const mk = dr.run({}), co = dr.run({ company: "cathay" });
+  check("MS03 全市場回各公司中位數（張數太少的公司不列）；只給公司回各幣別；未收錄的公司回原因不回數字",
+    mk.各公司.length >= 5 && /^\d\.\d{2}%$/.test(mk.現售中位數) && co.公司 === "國泰人壽" && co.各幣別.length >= 1 && co.現售 + co.停售 + co.未載明狀態 === co.商品張數
+    && /Access Denied/.test(dr.run({ company: "tcblife" }).未收錄原因) && !dr.run({ company: "tcblife" }).最新月份 && !dr.schema.properties.company.enum.includes("xxx"));
+  const h = dr.run({ query: c.代碼 || c.官網商品名稱, company: "cathay", history: true });
+  check("MS03 history=true 時多回 36 個月以前的月份（declared-rates-history.json）", h.商品.length >= 1 && (!h.商品[0].更早月份 || h.商品[0].更早月份.every((r) => r.月份 < M[0])));
+}
+check("工具註冊表：33 個工具（2026-12-13 加 search_docs、read_doc；2026-12-15 加商品開發的 6 個 dev_、小助手的 fee_cost、數字怎麼來的 number_method、table_cell、market_position；2026-12-16 加草稿改動的影響 draft_impact；2026-12-19 加市場業績統計 market_stats、全委帳戶 managed_account、宣告利率歷史 declared_rates），都有 schema 與描述，資料工具都是唯讀", TOOLS.length === 33 && TOOLS.every((t) => t.schema && t.description && t.readOnly === true));
 let tr = T.find_products.run({ line: "usd", limit: 5 });
 check("find_products：依險種篩選，回傳 P… 編號", tr.total > 0 && tr.products.length === 5 && tr.products.every((p) => p.line === "usd" && /^P\d+/.test(p.id)) && tr.refs.length === 5);
 const pid = tr.products[0].id;
@@ -293,7 +309,7 @@ check("SK02 使用者在介面直接選 skill → 全文放進 context、只給�
 // ---------- api/agent.js ----------
 keys(FAKE);
 let ag = await (await agentApi.GET(new Request("http://x/api/agent"))).json();
-check("GET /api/agent：列出 skill 與工具、預算", ag.ok && ag.skills.some((s) => s.name === "research") && ag.tools.length === 32 && ag.budget.toolCalls === 12);
+check("GET /api/agent：列出 skill 與工具、預算", ag.ok && ag.skills.some((s) => s.name === "research") && ag.tools.length === 33 && ag.budget.toolCalls === 12);
 const agentPost = async (body, headers = {}) => {
   const r = await agentApi.POST(new Request("http://x/api/agent", { method: "POST", headers: { "content-type": "application/json", ...headers }, body: JSON.stringify(body) }));
   return { status: r.status, lines: r.status === 200 ? (await r.text()).trim().split("\n").map((l) => JSON.parse(l)) : [await r.json()] };

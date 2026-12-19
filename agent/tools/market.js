@@ -1,9 +1,13 @@
 /* agent/tools/market.js — 市場業績統計（F145，唯讀）：各公司每月初年度保費等價（FYPE）、全業界每月初年度保費（投資型／傳統型）、
  * 通路別、各公司每年保費收入。資料是 data/market/stats.json，計算跟商品頁「業績趨勢」同一份（js/market-stats.js）。
  * 單一商品的銷量不公開：問某張商品賣多少，回答要說只有公司層級的數字。編號：M-fyp（市場業績統計）。
- * managed_account（F146）：全委帳戶（類全委）的平台資料 data/market/managed-accounts.json：代操機構、費用、淨值、含／不含撥回報酬、撥回紀錄、程式算的撥回率與波動。編號：M-acct。 */
+ * managed_account（F146）：全委帳戶（類全委）的平台資料 data/market/managed-accounts.json：代操機構、費用、淨值、含／不含撥回報酬、撥回紀錄、程式算的撥回率與波動。編號：M-acct。
+ * declared_rates（F147）：各公司官網宣告利率最近 36 個月（data/market/declared-rates.json，含停售商品；2022 年起的在 declared-rates-history.json），
+ *   計算跟商品頁「宣告利率歷史」、市場數據「各公司宣告利率」同一份（js/declared-rates.js）。編號：M-declared。 */
 import "../../js/market-stats.js";
-import { market } from "../../api/_agent/data.js";
+import "../../js/declared-rates.js";
+import "../../js/decimal-rules.js";
+import { market, site } from "../../api/_agent/data.js";
 
 const MS = globalThis.MarketStats;
 const CO = Object.keys(MS.CO_NAME);
@@ -74,4 +78,78 @@ export const managed_account = {
   },
 };
 
-export default [market_stats, managed_account];
+// ---------- 宣告利率歷史（F147） ----------
+const DRM = globalThis.DeclaredRates;
+const RCO = Object.keys(DRM.CO_NAME);
+const DEC = globalThis.DecimalRules;
+const pc = (x, co) => (x == null ? null : DEC ? DEC.formatMetric(x, "declared_rate", { company: co, mode: co ? undefined : "unified" }) : `${x}%`);   // 宣告利率固定 2 位小數（網站同一套取位）
+function rateCard(v, n, hist) {
+  const months = v.months, vals = v.values, from = Math.max(0, months.length - n);
+  const series = [];
+  for (let i = from; i < months.length; i++) if (vals[i] != null) series.push({ 月份: months[i], 宣告利率: vals[i] });
+  const older = hist ? Object.entries(hist.rates || {}).filter(([m]) => m < months[0]).map(([m, x]) => ({ 月份: m, 宣告利率: x })) : [];
+  return {
+    公司: v.company, 官網商品名稱: v.name, 代碼: v.code, 類別: v.kind || "利率變動型", 幣別: v.cur_name, 銷售狀態: v.status || "未載明",
+    銷售狀態依據: v.status_from === "官網" ? "官網標示" : v.status_from === "保發中心" ? "保險事業發展中心商品資料庫（名稱比對未停售商品）" : "未載明",
+    最新宣告利率: pc(v.latest, v.co), 最新月份: v.latest_month, 最新月份仍在宣告: v.declaring,
+    [`近${months.length}個月最低`]: pc(v.min, v.co), [`近${months.length}個月最高`]: pc(v.max, v.co), 調整次數: v.changes.length,
+    調整紀錄: v.changes.slice(-12).map((c) => ({ 月份: c.month, 由: pc(c.from, v.co), 調為: pc(c.to, v.co) })),
+    [`近${n}個月`]: series, ...(older.length ? { 更早月份: older } : {}),
+    ...(v.bonus ? { 加值利率: v.bonus.map((x, i) => (x == null ? null : { 月份: months[i], 加值利率: x })).filter(Boolean).slice(-n) } : {}),
+    來源: v.source ? v.source.url : null,
+  };
+}
+export const declared_rates = {
+  name: "declared_rates", readOnly: true,
+  description: "各公司官網公布的利率變動型商品（利變壽險、利變年金、萬能壽險）與貨幣帳戶的每月宣告利率，最近 36 個月，含停售商品，並標示現售／停售。"
+    + "可以查某張商品的宣告利率歷史與每次調整（query 給商品名稱或代碼，或 product_id 給網站商品編號）、某家公司各幣別的中位數與現售／停售張數（只給 company）、"
+    + "全市場某幣別各公司中位數排名（都不給）。history=true 時多回 2022 年起的更早月份。問宣告利率、利變、調升調降、停售商品利率時用。",
+  schema: { type: "object", additionalProperties: false, properties: {
+    query: { type: "string", description: "商品名稱的一部分或官網險種代碼" },
+    product_id: { type: "string", pattern: "^P\\d+$", description: "網站商品編號（P…），用名稱對到官網宣告利率" },
+    company: { type: "string", enum: RCO, description: "公司代碼" },
+    status: { type: "string", enum: ["現售", "停售"], description: "只看現售或停售" },
+    currency: { type: "string", enum: ["USD", "TWD", "AUD", "CNY", "JPY", "EUR", "FX"], description: "幣別（FX＝名稱只寫外幣）；市場排名預設 USD" },
+    months: { type: "integer", minimum: 1, maximum: 36, description: "每張商品回最近幾個月，預設 12" },
+    history: { type: "boolean", description: "要不要多回 2022 年起、36 個月以前的月份" },
+    limit: { type: "integer", minimum: 1, maximum: 20, description: "最多回幾張商品，預設 8" } } },
+  run({ query, product_id, company, status, currency, months = 12, history = false, limit = 8 }) {
+    const D = market("declared-rates");
+    if (!D) return { error: "沒有宣告利率資料（data/market/declared-rates.json）", refs: [] };
+    const meta = D._meta, nc = meta.not_covered || {}, refs = ["M-declared"];
+    const H = history ? market("declared-rates-history") : null;
+    const histOf = (co, key) => (H && H.companies[co] && H.companies[co].products[key]) || null;
+    const base = { 資料月份: `${meta.months[0]}～${meta.months[meta.months.length - 1]}`, 資料說明: "各公司官網宣告利率頁的一手資料（年利率 %）；現售／停售依官網標示或保險事業發展中心商品資料庫；幣別依官網或商品名稱判斷" };
+    if (company && nc[company]) return Object.assign(base, { 公司: nc[company].name, 未收錄原因: nc[company].reason, refs });
+    if (product_id) {
+      const p = (site().products || []).find((x) => x.id === product_id);
+      if (!p) return Object.assign(base, { error: `網站沒有商品 ${product_id}`, refs });
+      if (nc[p.co]) return Object.assign(base, { 商品: p.name, 公司: nc[p.co].name, 未收錄原因: nc[p.co].reason, refs: refs.concat(p.id) });
+      const v = DRM.productView(D, p.co, p.name);
+      if (!v) return Object.assign(base, { 商品: p.name, 結果: "官網宣告利率頁找不到這張商品（可能不是利率變動型商品，或官網名稱不同）", refs: refs.concat(p.id) });
+      return Object.assign(base, { 網站商品: p.name, 宣告利率: rateCard(v, months, histOf(p.co, v.key)), refs: refs.concat(p.id) });
+    }
+    if (query || status) {
+      const hits = DRM.search(D, { q: query, co: company, status, cur: currency });
+      hits.sort((a, b) => (b.p.status === "現售") - (a.p.status === "現售") || (b.p.declaring === true) - (a.p.declaring === true));
+      const out = hits.slice(0, limit).map((h) => rateCard(DRM.view(D, h.co, h.key, h.p), hits.length <= 2 ? months : Math.min(months, 6), hits.length <= 2 ? histOf(h.co, h.key) : null));
+      return Object.assign(base, { 符合張數: hits.length, 列出: out.length, 商品: out, refs });
+    }
+    if (company) {
+      const cv = DRM.companyView(D, company);
+      if (!cv) return Object.assign(base, { error: `宣告利率資料沒有 ${DRM.CO_NAME[company] || company}`, refs });
+      const n = cv.months.length;
+      return Object.assign(base, { 公司: cv.name, 最新月份: cv.latest, 商品張數: cv.count.all, 現售: cv.count.current, 停售: cv.count.stopped, 未載明狀態: cv.count.unknown,
+        最新月份仍在宣告: cv.count.declaring, 貨幣帳戶: cv.count.money, 本月調升: cv.moves.up, 本月調降: cv.moves.down, 本月持平: cv.moves.same,
+        各幣別: cv.series.filter((x) => !currency || x.cur === currency).map((x) => ({ 幣別: x.cur_name, 張數: x.products, 最新月中位數: pc(x.med[n - 1], company), 最新月現售中位數: pc(x.med_current[n - 1], company),
+          最新月宣告張數: x.n[n - 1], 每月中位數: cv.months.map((m, i) => ({ 月份: m, 中位數: x.med[i], 現售中位數: x.med_current[i] })).slice(-months) })),
+        來源: cv.source ? cv.source.url : null, refs });
+    }
+    const mv = DRM.marketView(D, currency || "USD");
+    return Object.assign(base, { 幣別: mv.cur_name, 最新月份: mv.latest_month, 現售中位數: pc(mv.market_med_current), 現售張數: mv.market_n_current, 全部中位數: pc(mv.market_med), 全部張數: mv.market_n, 最高: pc(mv.market_max),
+      各公司: mv.companies.map((c) => ({ 公司: c.name, 現售中位數: c.latest_current == null ? (c.count.unknown ? "未載明（沒有現售／停售資料）" : null) : pc(c.latest_current), 全部中位數: pc(c.latest), 最低: pc(c.min), 最高: pc(c.max), 宣告張數: c.latest_n, 本月調升: c.moves.up, 本月調降: c.moves.down })),
+      未收錄: Object.values(nc).map((x) => `${x.name}：${x.reason}`), 說明: `最新月宣告張數少於 ${mv.min_n} 張的公司不列（中位數不穩）；跨公司比較統一取 2 位小數`, refs });
+  },
+};
+
+export default [market_stats, managed_account, declared_rates];

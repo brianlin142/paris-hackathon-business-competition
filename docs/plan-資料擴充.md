@@ -25,6 +25,9 @@
 ## F147 保險公司官網資訊公開
 
 1. 宣告利率歷史：`REAL_DATA.rates` 只有 7 個月、只到現售；找各公司「宣告利率」公開頁（含停售商品）抓 24–36 個月 → `data/market/declared-rates.json`。
+   - **完成（2026-12-19）**，見 PROGRESS。各公司的抓法（`scripts/fetch_declared_rates.py` `COMPANIES`）：國泰 JSON API（全部月份一次）、凱基逐商品 API、台灣人壽逐月 HTML 表格（每月 30 多頁）、南山逐月分頁、富邦逐月 API（投資型年金有印幣別）、新光逐商品（有開賣／停賣日）＋原台新商品每月 PDF、友邦 `api.CreditRate` 表單 POST、遠雄 `showInterestRateDate.html` 表單 POST、全球 `mediaAPI`（session_key 從官網 `js/config.js` 讀）、第一金逐商品 API、元大一次回全部歷史、法巴貨幣帳戶依幣別。
+   - 抓不到的：合作金庫人壽 `/api/rate/declared-rate` 對程式回 Access Denied（規則：網站擋就停，不繞過）；安達只有貨幣帳戶的當月利率、保誠與安聯沒有利變商品，記在 `_meta.not_covered`。
+   - 維護：每月初各公司公布新利率後重跑（約 2 小時；`--co` 只補一家），commit 兩個 json。
 2. 分紅保單紅利實現率：各公司資訊公開的「分紅保險商品紅利實現率」表 → `data/market/dividend-realization.json`。
 3. DM／說明書門檻（高保費折減、最低保費、免體檢額度）：先從已有的 `data/prospectus/prospectus.db` 與 `data/web-pdf/` 用關鍵字找頁，再對原文寫進來。
 4. 網站：商品頁與比較表的對應列；agent 工具查得到。

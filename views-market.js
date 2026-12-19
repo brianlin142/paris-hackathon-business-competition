@@ -98,6 +98,13 @@
     return list.filter(Boolean);
   };
 
+  // 宣告利率歷史（F147）：第一次進市場數據頁時讀 data/market/declared-rates.json，讀到後重畫這一頁
+  let declaredP = null;
+  const ym2 = (m) => `${m.slice(2, 4)}/${m.slice(5, 7)}`;
+  const loadDeclared = () => {
+    if (declaredP || !window.API || !window.API.declaredRates) return;
+    declaredP = window.API.declaredRates().then((r) => { D.DECLARED = r.data; if (R.current() === "market") R.route(); }).catch(() => {});
+  };
   // ---------- 利率與商品條款（原「利率」頁，併入市場數據）----------
   const rateItems = () => {
     const X = D.RATES_REAL, out = [], pctOf = (n, d) => (d ? Math.round((n / d) * 100) : 0);
@@ -115,6 +122,34 @@
         },
         sheets: () => [{ name: "宣告利率分布", rows: [["公司", "張數", "最低%", "25%", "中位數%", "75%", "最高%"], ...X.dist.map((d) => [R.coName(d.co), d.n, roundMetric(d.min, "declared_rate", { company: d.co }), roundMetric(d.p25, "declared_rate", { company: d.co }), roundMetric(d.med, "declared_rate", { company: d.co }), roundMetric(d.p75, "declared_rate", { company: d.co }), roundMetric(d.max, "declared_rate", { company: d.co })])] },
           { name: "中位數趨勢", rows: [["公司", ...D.RATE_MONTHS], ...D.RATES.map((r) => [R.coName(r.co), ...r.v])] }] });
+    }
+    // 各公司宣告利率（F147）：各公司官網宣告利率頁最近 36 個月，含停售商品；data/market/declared-rates.json 進市場數據頁時才讀（loadDeclared），計算在 js/declared-rates.js
+    const Y = D.DECLARED, DRM = window.DeclaredRates;
+    if (!Y) loadDeclared();
+    else if (DRM) {
+      const mv = DRM.marketView(Y, "USD"), months = Y._meta.months, fr = (x) => (x == null ? "—" : fmtMetric(x, "declared_rate", { mode: "unified" }));
+      const cos = Object.keys(Y.companies).length, top = mv.companies.filter((c) => c.latest_current != null).sort((a, b) => b.latest_current - a.latest_current)[0];
+      const notCovered = Object.values(Y._meta.not_covered || {}).map((x) => T(x.name)).join(SEP());
+      let mode = "current";
+      out.push({ id: "declared", title: "各公司宣告利率（36 個月）", big: fr(mv.market_med_current), months, span: 36,
+        sub: T("{m} 美元利變現售商品中位數（{n} 張）；{c} 家官網、含停售商品", { m: ym2(mv.latest_month), n: mv.market_n_current, c: cos }),
+        chartTitle: "各公司美元利變宣告利率中位數",
+        note: T("{m} 美元利變商品現售中位數 {a}（{n} 張），連同停售仍在宣告的商品中位數 {b}（{k} 張）；現售中位數最高的是{top}（{t}）。", { m: ym2(mv.latest_month), a: fr(mv.market_med_current), n: mv.market_n_current, b: fr(mv.market_med), k: mv.market_n, top: top ? T(top.name) : "—", t: top ? fr(top.latest_current) : "—" })
+          + (notCovered ? T("未收錄：{x}（原因見來源說明）。", { x: notCovered }) : ""),
+        src: esc(T("各公司官網宣告利率頁（{n} 家）；現售／停售依官網標示或保險事業發展中心商品資料庫", { n: cos })), upd: ym2(Y._meta.latest),
+        draw: (el, sel, onZoom) => {
+          const a = months.indexOf(sel[0]), b = months.indexOf(sel[sel.length - 1]) + 1;
+          el.innerHTML = `<div class="seg" role="group" aria-label="${T("商品範圍")}" id="decSeg">${[["current", "現售商品"], ["all", "全部宣告中商品"]].map(([k, l]) => `<button type="button" data-dm="${k}" aria-pressed="${mode === k}">${T(l)}</button>`).join("")}</div><div id="decC"></div>
+            <div class="tw tw-plain"><table class="t t-lg"><thead><tr><th>${T("公司")}</th><th class="num">${T("現售中位數")}</th><th class="num">${T("全部中位數")}</th><th class="num">${T("最低–最高")}</th><th class="num">${T("宣告中（美元）")}</th><th class="num">${T("現售")}</th><th class="num">${T("停售")}</th><th class="num">${T("本月調升／調降")}</th></tr></thead>
+            <tbody>${mv.companies.map((c) => `<tr class="click" data-dco="${c.co}"><td>${esc(T(c.name))}</td><td class="num">${fr(c.latest_current)}</td><td class="num">${fr(c.latest)}</td><td class="num">${c.min === c.max ? fr(c.min) : `${fr(c.min)}–${fr(c.max)}`}</td><td class="num">${c.latest_n}</td><td class="num">${c.count.current || (c.count.unknown ? "—" : 0)}</td><td class="num">${c.count.stopped || (c.count.unknown ? "—" : 0)}</td><td class="num">${c.moves.up}／${c.moves.down}</td></tr>`).join("")}</tbody></table></div>`;
+          const series = mv.companies.map((c, i) => ({ name: T(c.name), short: R.coName(c.co), values: (mode === "current" ? c.med_current : c.med).slice(a, b), color: `var(--s${(i % 8) + 1})`, strong: c.co === "cardif" }));
+          const allV = series.flatMap((x) => x.values).filter((x) => x != null);
+          R.lineChart(el.querySelector("#decC"), { labels: sel.map(ym2), series, yFmt: (x) => fr(x).replace("%", ""), unit: "%", yMin: Math.floor((Math.min(...allV) - 0.1) * 10) / 10, yMax: Math.ceil((Math.max(...allV) + 0.1) * 10) / 10, width: 1000, height: 380, big: true, onZoom });
+          el.querySelectorAll("[data-dm]").forEach((x) => (x.onclick = () => { mode = x.dataset.dm; R.$("[data-dm]", el) && el.querySelectorAll("[data-dm]").forEach((y) => y.setAttribute("aria-pressed", String(y.dataset.dm === mode))); const s2 = mv.companies.map((c, i) => ({ name: T(c.name), short: R.coName(c.co), values: (mode === "current" ? c.med_current : c.med).slice(a, b), color: `var(--s${(i % 8) + 1})`, strong: c.co === "cardif" })); const v2 = s2.flatMap((z) => z.values).filter((z) => z != null); R.lineChart(el.querySelector("#decC"), { labels: sel.map(ym2), series: s2, yFmt: (z) => fr(z).replace("%", ""), unit: "%", yMin: Math.floor((Math.min(...v2) - 0.1) * 10) / 10, yMax: Math.ceil((Math.max(...v2) + 0.1) * 10) / 10, width: 1000, height: 380, big: true, onZoom }); }));
+          el.querySelectorAll("[data-dco]").forEach((tr) => (tr.onclick = () => { R.productFilter({ company: tr.dataset.dco, line: "usd_interest" }); R.go("products"); }));   // 點公司：到商品資料庫看該公司的美元利變商品
+        },
+        sheets: () => [{ name: "各公司宣告利率", rows: [["公司", "現售中位數%", "全部中位數%", "最低%", "最高%", "宣告中（美元）", "現售", "停售", "本月調升", "本月調降", "來源"], ...mv.companies.map((c) => [T(c.name), c.latest_current, c.latest, c.min, c.max, c.latest_n, c.count.current, c.count.stopped, c.moves.up, c.moves.down, (c.source && c.source.url) || ""])] },
+          { name: "現售中位數趨勢", rows: [["公司", ...months], ...mv.companies.map((c) => [T(c.name), ...c.med_current])] }, { name: "全部中位數趨勢", rows: [["公司", ...months], ...mv.companies.map((c) => [T(c.name), ...c.med])] }] });
     }
     const mech = D.COMPANIES.map((c) => { const ps = R.allProducts().filter((p) => p.auto && p.line === "inv" && p.co === c.id); return { co: c.id, self: c.self, n: ps.length, free: ps.filter((p) => p.premCharge === 0).length, dist: ps.filter((p) => p.feat.dist).length, stop: ps.filter((p) => p.feat.stop).length, bonus: ps.filter((p) => p.feat.bonus).length, front: R.median(ps.map((p) => p.premCharge)), surr: R.median(ps.map((p) => p.surrMax)) }; }).filter((m) => m.n).sort((a, b) => (b.self ? 1 : 0) - (a.self ? 1 : 0) || b.n - a.n);
     const me0 = mech.find((m) => m.self);

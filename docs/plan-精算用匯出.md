@@ -33,7 +33,7 @@
 
 | 檔案 | 改什麼 |
 |---|---|
-| `core.js` | `R.buildXLSX()`：格子 `{ f: "=公式", v: 算好的值, fmt }` 寫成 Excel 公式（`{ formula, result }`），workbook 設 `calcProperties.fullCalcOnLoad`；`R.previewXLSX(filename, sheets, { limit })`：每張工作表只畫前 `limit` 列，上方寫「預覽前 300 列，下載的檔案包含全部 {n} 列」 |
+| `core.js` | `R.buildXLSX()`：格子 `{ f: "=公式", v: 算好的值, fmt }` 寫成 Excel 公式（`{ formula, result }`），workbook 設 `calcProperties.fullCalcOnLoad`；`R.previewXLSX(filename, sheets, { limit })`：每張工作表只畫前 `limit` 列，標題旁的資訊圖示寫「預覽前 300 列，下載的檔案包含全部 {n} 列」 |
 | `js/compare-core.js` | `coiCell` 帶 `ages`、`surrenderCell` 帶 `plans`／`pay`；新增純函式 `actuarialRows(table, opts)`、`actuarialSheets(table, opts)`（長表、寬表_解約費率、寬表_帳戶管理費、寬表_保險成本_男／女、IRR、IRR_現金流、欄位說明）、`actuarialCSV(table, opts)`、`illustrationIRR(cell)`（繳費方式判斷與 IRR 數值） |
 | `js/api.js` | `actuarialExport(table, opts)` → sheets；`actuarialCSV(table, opts)` → 文字；`compareTable` 收 `min`（#products 勾 1 張也能建表） |
 | `js/compare.js` | `openExport()` 底部多「匯出精算用 Excel」（主要）、「匯出長表 CSV」（文字按鈕）；`exportAs("actuarial"｜"csv", keys)`；投資標的表不出現 |

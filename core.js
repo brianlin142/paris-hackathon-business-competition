@@ -527,25 +527,26 @@ ${[...groups].map(([k, v]) => k + "\n" + v.join("\n")).join("\n")}${rest.length 
     } catch (e) { return R.saveFile(filename.replace(/\.xlsx$/, ".csv"), "﻿" + csv, csv); }
   };
   /** 先預覽再下載（使用者 2026-12-15：跟 PDF 一樣先看得到）：每張工作表一個分頁，照匯出檔的標題列、表頭、分組橫幅與合併儲存格畫成表格；按「下載 Excel」才產生檔案。
-   *  o.limit：每張工作表只畫前幾列資料（精算用長表可能上萬列，F152），表上方寫預覽了幾列、檔案有幾列；下載的檔案照樣是全部 */
+   *  o.limit：每張工作表只畫前幾列資料（精算用長表可能上萬列，F152），預覽了幾列、檔案有幾列寫在標題旁的資訊圖示；下載的檔案照樣是全部 */
   R.previewXLSX = (filename, sheets, o = {}) => {
     const list = (sheets || []).filter((s) => s && (s.rows || []).length); if (!list.length) return R.exportXLSX(filename, sheets);
+    const limOf = (s) => (o.limit && s.rows.length > o.limit + 1 ? o.limit : 0);
+    const limText = list.filter(limOf).map((s) => `${list.length > 1 ? `${s.name}：` : ""}${T("預覽前 {k} 列，下載的檔案包含全部 {n} 列", { k: limOf(s), n: s.rows.length - 1 })}`).join("\n");
     const table = (s) => {
       const kinds = s.kinds || s.rows.map((_, i) => (i ? "" : "head")), cols = s.cols || [], skip = new Set(), span = new Map();
       for (const [r1, c1, r2, c2] of s.merges || []) { span.set(`${r1},${c1}`, [r2 - r1 + 1, c2 - c1 + 1]); for (let i = r1; i <= r2; i++) for (let j = c1; j <= c2; j++) if (i !== r1 || j !== c1) skip.add(`${i},${j}`); }
       const width = s.rows.reduce((a, r) => Math.max(a, r.length), 0);
       const px = Array.from({ length: width }, (_, j) => Math.round((cols[j] || 14) * 7.5)), colg = `<colgroup>${px.map((w) => `<col style="width:${w}px">`).join("")}</colgroup>`;
-      const lim = o.limit && s.rows.length > o.limit + 1 ? o.limit : 0, rows = lim ? s.rows.slice(0, lim + 1) : s.rows;
-      const note = lim ? `<p class="xp-lim">${T("預覽前 {k} 列，下載的檔案包含全部 {n} 列", { k: lim, n: s.rows.length - 1 })}</p>` : "";
+      const lim = limOf(s), rows = lim ? s.rows.slice(0, lim + 1) : s.rows;
       const body = rows.map((r, i) => `<tr class="xp-${kinds[i] || "cell"}">${r.map((c, j) => {
         if (skip.has(`${i},${j}`)) return "";
         const o = cellO(c), sp = span.get(`${i},${j}`), pf = typeof o.v === "number" && /^0(?:\.(0+))?%$/.exec(o.fmt || ""), v = o.v == null ? "" : pf ? `${(o.v * 100).toFixed(pf[1] ? pf[1].length : 0)}%` : String(o.v);   // 百分比格式照檔案顯示（IRR 0.00%）
         const txt = o.link ? `<a href="${esc(o.link)}" target="_blank" rel="noopener noreferrer">${esc(v || o.link)}</a>` : esc(v);
         return `<td${sp ? ` rowspan="${sp[0]}" colspan="${sp[1]}"` : ""}${o.muted ? ' class="xp-mute"' : ""}${o.fill && /^[0-9A-F]{6}$/i.test(o.fill) ? ` style="background:#${o.fill};color:#1c2422"` : ""}>${txt}</td>`;
       }).join("")}</tr>`).join("");
-      return `${note}<table class="xp-t${s.nowrap ? " xp-nowrap" : ""}" style="width:${px.reduce((x, y) => x + y, 0)}px">${colg}<tbody>${body}</tbody></table>`;   // 照欄寬排、超出就橫向捲動（不壓縮成框的寬度）
+      return `<table class="xp-t${s.nowrap ? " xp-nowrap" : ""}" style="width:${px.reduce((x, y) => x + y, 0)}px">${colg}<tbody>${body}</tbody></table>`;   // 照欄寬排、超出就橫向捲動（不壓縮成框的寬度）
     };
-    R.openSheet({ title: `${T("預覽")}｜${esc(filename)}`, modal: true, cls: "cx-exp xp", body: `
+    R.openSheet({ title: `${T("預覽")}｜${esc(filename)}`, head: limText && window.UI ? window.UI.info(limText) : "", modal: true, cls: "cx-exp xp", body: `
       ${list.length > 1 ? `<div class="xp-tabs"><div class="seg seg-lg" role="tablist">${list.map((s, i) => `<button type="button" role="tab" data-xp="${i}" aria-selected="${!i}" aria-pressed="${!i}">${esc(s.name)}</button>`).join("")}</div></div>` : ""}
       <div class="xp-box" tabindex="0">${table(list[0])}</div>
       <div class="cx-exp-ft"><button class="btn lg" type="button" data-close>${T("取消")}</button><button class="btn lg primary" type="button" data-xp-dl>${T("下載 Excel")}</button></div>`,

@@ -973,6 +973,7 @@ window.I18N_EN = {
   "指派成任務": "Assign as task",
   "下載 Excel": "Download Excel",
   // 精算用匯出（F149–F153）
+  "{n} 張商品已停售或不再收錄，已從比較表拿掉": "{n} product(s) discontinued or no longer covered were removed from the table",
   "觀測站解約金例表": "Public info site cash value table",
   "觀測站解約金例表：保單價值準備金": "Public info site cash value table: policy reserve",
   "觀測站解約金例表：解約金": "Public info site cash value table: surrender value",

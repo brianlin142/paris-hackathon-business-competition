@@ -28,3 +28,6 @@ data/web-pdf/
 
 # 市場業績統計的網頁與 PDF 快取（scripts/fetch_market_stats.py；只有 data/market/stats.json 與 raw/ 的 FYPE 速報原檔進 git，F145）
 data/market/cache/
+
+# 保發中心費率表、商品內容說明原檔只在本機（說明見 data/tii/README.md；只有 data/tii/*.json 進 git）
+data/tii/pdf/

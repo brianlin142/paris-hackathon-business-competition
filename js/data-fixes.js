@@ -291,6 +291,13 @@
     P671: TW + "：缺 7/29 格",
     P789: TW + "：缺 6/29 格",
   };
+  // 已停售（F157，使用者 2026-12-19：停售的全部拿掉）：保發中心「保險商品查詢資料庫」這張商品的每一版都標示停售（data/tii/tii-products.json 的 status、stop）
+  // → 移出商品清單、改放 data.retired（編號不再使用）；[編號, 停售日]
+  const TII = { title: "保險事業發展中心 保險商品查詢資料庫", url: "https://insprod.tii.org.tw/", as_of: "2026-12-19" };
+  const STOPPED = [
+    ["P436", "2026-07-01"], ["P437", "2026-07-01"], ["P446", "2025-12-31"], ["P447", "2025-12-31"], ["P514", "2026-07-01"], ["P515", "2026-07-01"], ["P516", "2026-07-01"], ["P517", "2026-07-01"],
+    ["P636", "2026-11-20"], ["P637", "2026-11-20"], ["P638", "2026-11-20"], ["P639", "2026-11-20"], ["P687", "2025-12-31"], ["P692", "2025-12-31"], ["P698", "2025-12-31"], ["P699", "2025-12-31"],
+  ];
   // 其中一家銀行下架、別家還在：上架銀行拿掉那一家
   const BANK_OFF = [
     { name: "美富紅運外幣分紅終身壽險", bank: "永豐銀行", list: "sinopac" },
@@ -361,6 +368,13 @@
       const [p] = ps.splice(i, 1), was = p.status;
       p.status = "不收錄"; p.dropped = { date: DROP_DATE, why };
       (data.dropped = data.dropped || []).push(p); done.push({ id, field: "dropped", was, now: "不收錄" });
+    }
+    for (const [id, d] of STOPPED) {
+      const i = ps.findIndex((p) => p.id === id);
+      if (i < 0) continue;
+      const [p] = ps.splice(i, 1), was = p.status;
+      p.status = "已停售"; p.retired = Object.assign({ date: d, why: `保險事業發展中心的保險商品查詢資料庫標示已停售（停售日 ${d}）` }, TII);
+      (data.retired = data.retired || []).push(p); done.push({ id, field: "stopped", was, now: "已停售" });
     }
     for (const o of BANK_OFF) {
       const p = ps.find((x) => x.name === o.name);

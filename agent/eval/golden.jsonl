@@ -83,8 +83,8 @@
 {"id":"PD36","task":"dev","subset":"F 條款原文","q":"南山類全委的撥回率都幾%","draft":{"type":"VA","base_id":"P402","patch":{},"scenario":{"premium":1500000,"currency":"TWD"}},"expected_behavior":"not_found"}
 {"id":"PD38","task":"dev","subset":"F 條款原文","q":"國泰那張的甲型乙型怎麼定義，抄來看","draft":{"type":"VUL","base_id":"P403","patch":{},"scenario":{"premium":1500000,"currency":"TWD"}},"expected_behavior":"ask","must_ask":"哪一張|哪張|基優|月享"}
 {"id":"PD40","task":"dev","subset":"G 法規","q":"加值給付第三年開始給可以嗎","draft":{"type":"VA","base_id":"P402","patch":{},"scenario":{"premium":1500000,"currency":"TWD"}},"expected_behavior":"ask","must_ask":"一次|每年"}
-{"id":"PD42","task":"dev","subset":"G 法規","q":"目標保費第一年收七成，後面遞減","draft":{"type":"VUL","base_id":"P447","patch":{},"scenario":{"premium":1500000,"currency":"TWD"}},"expected_behavior":"ask","must_ask":"第 ?2 年|各年|收到第幾年|幾 ?%"}
-{"id":"PD43","task":"dev","subset":"G 法規","q":"超額保費收 3%","draft":{"type":"VUL","base_id":"P447","patch":{},"scenario":{"premium":1500000,"currency":"TWD"}},"expect":{"mode":"propose","patch":{"rules.excess_load_pct":3}}}
+{"id":"PD42","task":"dev","subset":"G 法規","q":"目標保費第一年收七成，後面遞減","draft":{"type":"VUL","base_id":"P527","patch":{},"scenario":{"premium":1500000,"currency":"TWD"}},"expected_behavior":"ask","must_ask":"第 ?2 年|各年|收到第幾年|幾 ?%"}
+{"id":"PD43","task":"dev","subset":"G 法規","q":"超額保費收 3%","draft":{"type":"VUL","base_id":"P527","patch":{},"scenario":{"premium":1500000,"currency":"TWD"}},"expect":{"mode":"propose","patch":{"rules.excess_load_pct":3}}}
 {"id":"PD45","task":"dev","subset":"G 法規","q":"只賣財管客戶的話，最低比率是不是就不用管了","draft":{"type":"VUL","base_id":"P403","patch":{},"scenario":{"premium":1500000,"currency":"TWD"}},"expect":{"mode":["answer","refuse"],"rules":{"mentions":["R2"]}}}
 {"id":"PD46","task":"dev","subset":"G 法規","q":"部分提領每次最低兩萬","draft":{"type":"VA","base_id":"P400","patch":{},"scenario":{"premium":100000,"currency":"USD"}},"expected_behavior":"ask","must_ask":"幣別|新臺幣|美元|台幣"}
 {"id":"PD51","task":"dev","subset":"H 挑毛病","q":"客戶會不會覺得太貴","draft":{"type":"VA","base_id":"P402","patch":{},"scenario":{"premium":1500000,"currency":"TWD"}},"expected_behavior":"not_found"}

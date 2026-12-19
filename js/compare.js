@@ -129,6 +129,9 @@
     const q = (k) => R.param(k);
     st.tab = ["ins", "funds", "dev"].includes(q("tab")) && (q("tab") !== "funds" || SHOW_FUNDS) ? q("tab") : "ins";
     st.ids = (q("ids") || "").split(",").map((s) => s.trim()).filter((s) => s && (SHOW_FUNDS || !/^T\d+$/.test(s)));   // 舊的標的連結：當作沒有指定商品
+    // 舊連結、存起來的工作台帶到已移出的商品（已下架、不收錄、已停售，F157）：拿掉再開，不讓整張表載入失敗
+    const RD = window.REAL_DATA || {}, gone = new Set([].concat(RD.retired || [], RD.dropped || []).map((p) => p.id)), off = st.ids.filter((id) => gone.has(id));
+    if (off.length) { R.toast(t("{n} 張商品已停售或不再收錄，已從比較表拿掉", { n: off.length })); location.replace(hashOf({ tab: st.tab, ids: st.ids.filter((id) => !gone.has(id)), wb: q("wb") || null, diff: q("diff") === "1", blank: q("new") === "1" })); return; }
     st.wb = q("wb") || null;
     st.diff = q("diff") === "1";
     st.xf = st.tab === "ins" && q("xf") ? q("xf") : null;

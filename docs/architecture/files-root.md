@@ -28,7 +28,7 @@
 | `package-lock.json` | 套件鎖定檔 | npm 產生 |
 | `vercel.json` | Vercel 設定 | `api/ai.js` 最長 300 秒、`includeFiles` 帶上 `real-data.js`、`data/prospectus/first-approved.js`、`js/data-fixes.js`、`data/rag/*.br`（F84）；`api/agent.js` 最長 300 秒、`includeFiles` 帶上 `real-data.js`、`agent/**`、`js/*.js`（2026-12-19 起整個資料夾，原本逐檔列 `decimal-rules`、`compare-core`、`data-fixes`、`position-*`，加 `market-stats` 會超過 256 字）、`data/market/*.json`（市場資料，F145）、`data/position*.json`（規格定位，F90、F101）、`data/compare-fields.json`、`data/fund-links.json`（F110）、`data/clauses/*.json`、`data/prospectus/*.js*`（比較表與取位規則工具用；`first-approved.js` 是上市日，F117；`includeFiles` 每條最多 256 字，超過整個部署會失敗，所以用 `*.json`）、`data/clauses/text.json.br`（條款全文，F72）、`data/rag/*.br`（F82）；`api/rag.js` 最長 30 秒、`includeFiles` 帶上 `real-data.js`、`data/prospectus/first-approved.js`、`js/data-fixes.js`、`data/rag/*.br`；`api/pdf.js` 在香港機房（`regions: ["hkg1"]`，離台灣的保險公司網站近，F78），`includeFiles` 帶上這兩份 JSON、`data/pdf-hosted.json`（F69、F74）與 `data/web-pdf.json`（F121）；rewrites（順序有關係）：`/api/kb/:path*` → `/api/kb?p=`、`/api/v1/shared/:path*` → `/api/sync?p=`、`/api/v1/files/:path*` → `/api/files?p=`、`/api/v1/:path*` → `/api/acct?p=` |
 | `.env.example` | 環境變數範本 | 29 個名稱分 7 組（AI 供應商、帳號與團隊共享、檔案儲存、知識庫、本機開發、伺服器版），每個名稱上面一行寫用途與申請位置，不寫值（同第 5 節）；`.env` 名稱跟它一樣；`tools/check_env.mjs` 從這裡讀名稱、分組與說明 |
-| `.gitignore` | git 排除 | `node_modules/`、`.env*`（保留 `.env.example`）、`.vercel`、`__pycache__/`、`tools/screenshots/`、`kb/data/`（R16）、`kb/.venv/`（知識庫的 Python 虛擬環境）、`data/prospectus/pdf/`、`data/prospectus/prospectus.db`、`data/prospectus/cache/`、`data/prospectus/insinfo/`（說明書與觀測站附件原檔、資料庫、網頁快取只在本機）、`data/clauses/pdf/`（條款 PDF 原檔只在本機）、`data/web-pdf/`（商品 DM、官網 PDF 原檔只在本機，F121）、`data/market/cache/`（市場統計的網頁與 PDF 快取，F145） |
+| `.gitignore` | git 排除 | `node_modules/`、`.env*`（保留 `.env.example`）、`.vercel`、`__pycache__/`、`tools/screenshots/`、`kb/data/`（R16）、`kb/.venv/`（知識庫的 Python 虛擬環境）、`data/prospectus/pdf/`、`data/prospectus/prospectus.db`、`data/prospectus/cache/`、`data/prospectus/insinfo/`（說明書與觀測站附件原檔、資料庫、網頁快取只在本機）、`data/clauses/pdf/`（條款 PDF 原檔只在本機）、`data/web-pdf/`（商品 DM、官網 PDF 原檔只在本機，F121）、`data/market/cache/`（市場統計的網頁與 PDF 快取，F145）、`data/tii/pdf/`（保發中心費率表與商品內容說明原檔只在本機，F157） |
 | `Dockerfile` | 伺服器版（ballast-server）的映像（F53） | `node:24-bookworm-slim`（官方 LTS，多架構）；`npm ci --omit=dev`；`ARG GIT_COMMIT_SHA` → `ENV`（F56）；`HOST=0.0.0.0`、`PORT=3000`；`USER node`；`CMD node server/start.js` |
 | `.dockerignore` | 不進映像的檔案（F53、SV06） | `.env`、`.env.*`（保留 `.env.example`）、`node_modules/`、`kb/data/`、`kb/.venv/`、`.git/`、`.claude/`、`.vscode/`、`.vercel/`、`__pycache__/`、`tools/screenshots/`、`data/clauses/pdf/` |
 | `.vercelignore` | 部署排除 | `.env*`、`dev-server.js`、`部署說明.md`、`.DS_Store`、`商品情報雷達_後端交接/`；`server/`、`deploy/`、`Dockerfile`、`.dockerignore`（伺服器版用的檔案） |
@@ -77,6 +77,11 @@
 | `data/insinfo-cv.json` | 觀測站解約金例表（F154）：89 張商品依性別、繳費年期、保險期間、期滿方式、含不含生存金、保額分組的保單價值準備金與解約金 | 格式見 `data.md` 3.9a；`scripts/export_cv_table.py` 產生，不手改；`js/api.js` 精算用匯出時才讀 |
 | `data/market/managed-accounts.json` | 全委帳戶（F146）：五家保險公司投資標的平台的 345 個帳戶，代操機構、費用、成立日、最新淨值、含／不含撥回報酬、最近 12 次撥回、程式算的波動、最大跌幅、近 12 個月撥回率，`fund_keys` 對到 `fund-links.json` | 格式見 `data.md` 3.17；`scripts/fetch_managed_accounts.py` 產生，不手改；網頁（`js/api.js` `compareDocs` 的 `managed`）與 agent（`api/_agent/data.js` 的 `docs().managed`、`market("managed-accounts")`）都讀 |
 | `data/market/managed-history.json` | 全委帳戶的完整撥回紀錄與每月淨值（F146） | 格式見 `data.md` 3.17；同一支程式產生；只有 agent 的 `managed_account` 讀（`market("managed-history")`） |
+| `data/tii/` | 保發中心保險商品查詢資料庫（F157）：另一個 session 用瀏覽器抓的 | `pdf/` 不進 git |
+| `data/tii/README.md` | 來源、各檔內容、沒對到的商品、怎麼重抓（要人輸入驗證碼） | |
+| `data/tii/build_tii.py` | 把瀏覽器抓下來的清單與細節頁整理成兩個 JSON：`python3 data/tii/build_tii.py <清單.json> <細節.json> data/tii/tii-products.json` | 民國年轉西元（`roc2iso`）、附加條款拆名稱與編號（`riders`）、文件依檔名尾碼分類（`LAB`）；同一路徑寫 `tii-not-in-site.json` |
+| `data/tii/tii-products.json` | 網站商品在保發中心的銷售狀態、版本、核備文號、附加條款、文件清單（373 張） | 格式見 `data.md` 3.9b；`js/data-fixes.js` 的 `STOPPED`（F157）照這裡的停售標示；`scripts/fetch_declared_rates.py` 也讀 |
+| `data/tii/tii-not-in-site.json` | 保發中心未停售、網站沒收錄的 878 筆 | 格式見 `data.md` 3.9b |
 | `data/market/raw/` | [整批] 保發中心 FYPE 速報的原檔 `FYPE_Report_YYYYMM.xls`（F145；網站只留最新一期，每月存一份才留得住歷史） | `scripts/fetch_market_stats.py` 寫、重建時全部讀 |
 | `data/web-facts.json` | 商品 DM 與保險公司官網補的值（F93） | 格式見 `data.md` 3.11；人工整理、對過原文才寫進來；只有 `tools/extract_fields.mjs` 讀 |
 | `data/positioning-fees.json` | 投資型的完整費用級距（保費費用、帳戶管理費、維護費、加值給付；F90） | 格式見 `data.md` 3.13；`tools/build_positioning.mjs` 產生，不手改；網頁（`js/api.js` `position*`）與商品開發 agent（`api/_agent/position.js`）讀 |
@@ -125,6 +130,7 @@
 | `docs/plan-商品上下架.md` | 商品上下架（F109）的計畫：對照的上架清單與來源、新收錄與移出的商品 | 2026-12-15 |
 | `docs/plan-資料完整度.md` | 只留能完整建表的商品（F114）的計畫：缺格比例的算法、查證與補的資料、不收錄 13 張的原因 | 2026-12-15 |
 | `docs/plan-業師1216修改.md` | 業師 12/16 網站建議（F136–F144）的計畫：變更文件編號與實際編號對照、程式位置、做法與工程預設、順序、待決定 | 2026-12-18 |
+| `docs/plan-保發中心商品資料.md` | 保發中心商品資料（`data/tii/`）整合的計畫：資料內容、費率表分析、五個步驟（F157 已停售移出完成）、整合時的判斷 | |
 | `docs/plan-精算用匯出.md` | 精算用匯出（F149–F155）的計畫：編號對照（變更文件 F145–F151 → F149–F155、R54 → R29）、資料從比較表哪裡來、改哪些檔案、IRR 繳費方式判斷、步驟、整合時的判斷 | 2026-12-19 |
 | `docs/plan-資料擴充.md` | 資料擴充（F145–F148）的計畫：市場業績統計、投資型連結標的、官網資訊公開、銀保架上清單，共同原則與每項的來源、檔案、網站連動 | 2026-12-19 |
 | `docs/plan-規格定位草案比較表.md` | 規格定位草案存檔與原版＋草案比較表（F125–F130）的計畫：步驟與檔案、存檔庫格式、欄位對照表、工程預設；附錄是既有畫面的口語文字清單（R26，等 Chris 看） | 2026-12-16 |

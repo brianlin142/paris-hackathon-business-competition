@@ -1416,5 +1416,11 @@ else {
   check("CP68 沒給例表資料、或只勾了別的欄位時不出；欄位說明寫出不列的原因", !CC.actuarialRows(T).some((o) => /^cv_table/.test(o.item_key)) && !CC.actuarialRows(T, { cv: CV, only: ["front_fee"] }).some((o) => /^cv_table/.test(o.item_key))
     && CC.actuarialSheets(T, { cv: CV }).find((s) => s.name === "欄位說明").rows.some((r) => r[0] === "觀測站解約金例表" && /幣別待確認的 3 張/.test(r[2])));
 }
+{ // 側邊面板重排（2026-12-19 使用者要求：簡潔、字大一點）
+  const cjs = readFileSync(resolve(ROOT, "js/compare.js"), "utf8"), css = readFileSync(resolve(ROOT, "index.html"), "utf8");
+  check("CP74 側邊面板：商品一行（.cx-who）、原始數值與取位收進大數字的圓框 i、其他項目一張清單（.cx-list）、來源類別＋來源＋頁碼＋資料日期一張來源卡（.cx-src-card），字 16px",
+    /<p class="cx-who">\$\{who\}<\/p>/.test(cjs) && /numInfo \? window\.UI\.info\(numInfo\)/.test(cjs) && /<ul class="cx-list">/.test(cjs) && /cx-src-card/.test(cjs) && !/\[t\("頁碼"\), esc/.test(cjs) && !/\[t\("商品"\), p\.is_draft/.test(cjs)
+    && /\.cx-list li > span \{[^}]*font-size: 16px/.test(css) && /\.cx-dl \{[^}]*font-size: 16px/.test(css));
+}
 console.log(`\n${pass} 通過，${bad} 失敗`);
 process.exit(bad ? 1 : 0);

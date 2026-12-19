@@ -1288,12 +1288,28 @@ body:has(#cxFx:not(:empty)) { overflow: hidden; }
 .cx-yr td .cx-v { font-style: normal !important; color: var(--ink) !important; }
 
 /* 側邊面板（F61） */
-.cx-sheet .sheet-h h2 { font-size: 19px; }
+.cx-sheet .sheet-h h2 { font-size: 20px; }
+/* 2026-12-19 重排：商品一行、大數字（原始數值與取位在圓框 i）、明細清單、來源卡；字 16px */
+.cx-sheet .sheet-b { padding: 22px 24px calc(28px + env(safe-area-inset-bottom, 0px)); gap: 18px; }
+.cx-who { margin: 0; font-size: 16px; line-height: 1.5; color: var(--ink-2); }
+.cx-who + .cx-big { margin-top: -8px; }
 .cx-big { font-size: 34px; font-weight: 700; line-height: 1.2; font-variant-numeric: tabular-nums; letter-spacing: .01em; }
-.cx-big.long { font-size: 22px; line-height: 1.4; }
+.cx-big.long { font-size: 24px; line-height: 1.4; }
+.cx-big > .ii { margin-left: 10px; vertical-align: .35em; }
+.cx-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(5em, max-content) 1fr; border: 1px solid var(--line); border-radius: var(--r); overflow: hidden; }
+.cx-list li { display: contents; }
+.cx-list li > span { padding: 11px 16px; font-size: 16px; line-height: 1.5; min-width: 0; overflow-wrap: anywhere; }
+.cx-list li > span:first-child { max-width: 13em; color: var(--ink-2); padding-right: 8px; }
+.cx-list li > span:last-child { font-variant-numeric: tabular-nums; }
+.cx-list li + li > span { border-top: 1px solid var(--line); }
+.cx-src-card { display: flex; flex-direction: column; gap: 6px; padding: 16px 18px; border-radius: var(--r); background: var(--surface-2); }
+.cx-src-t { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; font-size: 16px; font-weight: 600; }
+.cx-src-t .cx-kind { font-weight: 500; font-size: 14px; }
+.cx-src-m { font-size: 16px; color: var(--ink-2); }
+.cx-src-card .cx-src:not(:empty) { margin-top: 6px; }
 .cx-big.k-soft { font-style: italic; color: var(--ink-2); }
 .cx-big .cx-tag { font-size: 13px; vertical-align: .5em; letter-spacing: 0; }
-.cx-dl { display: grid; grid-template-columns: 7em 1fr; gap: 10px 16px; margin: 0; font-size: 15px; }
+.cx-dl { display: grid; grid-template-columns: 7em 1fr; gap: 12px 18px; margin: 0; font-size: 16px; line-height: 1.55; }
 .cx-dl dt { color: var(--ink-2); }
 .cx-dl dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
 .cx-acct { display: flex; flex-direction: column; gap: 18px; margin: 4px 0 6px; }

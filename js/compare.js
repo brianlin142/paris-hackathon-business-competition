@@ -564,40 +564,35 @@
       const scope = DR ? DR.scopeText(c.rule, lang) : (lang === "en" ? c.rule.scopeEn : c.rule.scopeZh);
       const rTxt = DR ? DR.ruleText(c.rule, lang) : (lang === "en" ? c.rule.textEn : c.rule.textZh);
       const sep = lang === "en" ? ": " : "：";
-      const basis = c.rule.isCompanyOverride
-        ? `<span class="cx-basis co">${esc(t("公司慣例"))}</span>`
-        : c.rule.mode === "unified"
-          ? `<span class="cx-basis uni">${esc(t("統一比較基準"))}</span>`
-          : `<span class="cx-basis std">${esc(t("台灣業界標準"))}</span>`;
+      const basis = t(c.rule.isCompanyOverride ? "公司慣例" : c.rule.mode === "unified" ? "統一比較基準" : "台灣業界標準");
       const rSrc = lang === "en" ? (c.rule.sourceEn || c.rule.sourceZh || "") : (c.rule.sourceZh || c.rule.sourceEn || "");
-      ruleRows.push([t("取位"), `<span data-i18n-skip>${scope ? `${esc(scope)}${sep}` : ""}${esc(rTxt)}</span>`]);
-      ruleRows.push([t("取位依據"), `${basis}${rSrc ? `<div class="cx-rule-src" data-i18n-skip>${esc(rSrc)}</div>` : ""}`]);
+      ruleRows.push([t("取位"), `${scope ? `${scope}${sep}` : ""}${rTxt}`]);
+      ruleRows.push([t("取位依據"), `${basis}${rSrc ? `${lang === "en" ? " (" : "（"}${rSrc}${lang === "en" ? ")" : "）"}` : ""}`]);
     } else if (has && c.rounding) {
       const scope = lang === "en" ? (c.rounding.scopeEn || c.rounding.scope || "") : (c.rounding.scope || "");
       const rTxt = DR ? DR.ruleText(c.rounding, lang) : (lang === "en" ? (c.rounding.textEn || c.rounding.text || "") : (c.rounding.text || ""));
       const sep = lang === "en" ? ": " : "：";
-      ruleRows.push([t("取位"), `<span data-i18n-skip>${scope ? `${esc(scope)}${sep}` : ""}${esc(rTxt)}</span>`]);
+      ruleRows.push([t("取位"), `${scope ? `${scope}${sep}` : ""}${rTxt}`]);
     }
     const acct = key === "fund_n_managed" && !c.na && (c.detail || []).length ? acctList(c.detail) : "";   // 全委帳戶：分組清單取代一列一列
-    const dl = [
-      [t("商品"), p.is_draft ? `${esc(draftName(p.lost ? null : p))}｜${t("原版")}：<span data-i18n-skip>${esc(p.base_name)}</span>` : `${esc(t(p.company_name))}｜${esc(p.name)}`],
-      ...(p.is_draft && c.from != null ? [[t("原版"), val(c.from)]] : []),
-      ...(num ? [[t("原始數值"), Array.isArray(c.value) ? c.value.map((x) => esc(String(x))).join("、") : esc(String(c.value))]] : []),
-      ...(num && c.unit ? [[t("單位"), esc(t({ "%": "%", "年": "年", TWD: "新台幣（元）" }[c.unit] || c.unit))]] : []),
+    // 側邊面板的版面（2026-12-19 使用者要求重排：簡潔、字大一點）：商品寫在標題下一行；原始數值、單位、取位收進大數字旁的圓框 i；其他項目（公式、明細…）一張清單；來源、頁碼、資料日期收成最下面一張來源卡
+    const who = p.is_draft ? `${esc(draftName(p.lost ? null : p))}｜${t("原版")}：<span data-i18n-skip>${esc(p.base_name)}</span>` : `${esc(t(p.company_name))}｜${esc(p.name)}`;
+    const numInfo = [
+      ...(num ? [[t("原始數值"), Array.isArray(c.value) ? c.value.map(String).join("、") : String(c.value)]] : []),
+      ...(num && c.unit ? [[t("單位"), t({ "%": "%", "年": "年", TWD: "新台幣（元）" }[c.unit] || c.unit)]] : []),
       ...ruleRows,
+    ].map(([a, b]) => `${a}\t${b}`).join("\n");
+    const dl = [
+      ...(p.is_draft && c.from != null ? [[t("原版"), val(c.from)]] : []),
       ...(has && c.av != null ? [["帳戶價值", c.av], ["解約金", c.cv], ["累計已繳保費", c.paid]].map(([a, b]) => [t(a), `<span class="tnum">${esc(Number(b).toLocaleString("en-US", { maximumFractionDigits: 2 }))}</span>`]) : []),
       ...(has && c.formula ? [[t("計算公式"), `<span data-i18n-skip>${esc(tv(c.formula))}</span>`]] : []),
       ...(c.na || acct ? [] : (c.detail || []).map(([a, b]) => [`<span data-i18n-skip>${esc(tv(a))}</span>`, val(b)])),
       ...(c.conflict ? [[t("兩份文件不一致"), [["clause", c.conflict.clause, c.conflict.clause_page], ["prospectus", c.conflict.prospectus, c.conflict.prospectus_page]].map(([d, x, n]) => `<div>${t(DOC[d])}${n ? `　p.${esc(String(n))}` : ""}：${val(x)}</div>`).join("")]] : []),
       ...(c.basis === "absent_in_full_clause" ? [[t("判斷依據"), esc(t(key === "declared_rate" ? "條款與商品說明書都沒有貨幣帳戶" : p.line === "inv" ? "條款與商品說明書都沒有這項給付" : "完整條款裡沒有這一項"))]] : []),
       ...(c.missing && c.checked ? [[t("查過的文件"), c.checked.length ? c.checked.map((x) => esc(t(x))).join("、") : esc(t("尚未收錄文件"))]] : []),
-      ...(has || k === "ai" ? [
-        [t("來源類別"), `<span class="cx-kind k-${k}">${esc(t(s.kind_label))}</span>`],
-        [t("來源"), `<span data-i18n-skip>${esc(srcLabel(s.label))}</span>`],
-        ...(s.page != null ? [[t("頁碼"), esc(String(s.page))]] : []),
-        ...(s.as_of ? [[t("資料日期"), `<span class="tnum">${esc(s.as_of)}</span>`]] : []),
-      ] : []),
     ];
+    const meta = [s.page != null && t("第 {n} 頁", { n: s.page }), s.as_of && t("資料日期 {d}", { d: s.as_of })].filter(Boolean).join("・");
+    const srcCard = (box) => (has || k === "ai" ? `<div class="cx-src-card"><div class="cx-src-t"><span class="cx-kind k-${k}" title="${esc(t("來源類別"))}">${esc(t(s.kind_label))}</span><span data-i18n-skip>${esc(srcLabel(s.label))}</span></div>${meta ? `<div class="cx-src-m tnum">${esc(meta)}</div>` : ""}${box}</div>` : box);
     const docName = s.doc === "prospectus" ? "說明書" : s.doc === "cost" ? "保險商品成本分析" : "條款";
     // 側邊面板不放「打開 PDF」按鈕，也不印原文段落（使用者 2026-12-12 要求）：有原文的只放一個連結，點了在網站裡的檢視器開到那一頁，用螢光筆畫出那個數字或關鍵詞（F69、F80）
     // 只印在觀測站網頁上的值（doc "registry"）沒有 PDF 可以開：另開觀測站那一個分頁，停在那一列並標亮（F89）
@@ -607,9 +602,10 @@
     const coiT = key === "coi" && st.tab === "ins" && !p.is_draft && !doc && !sub && !c.na && (has || !!c.coi);   // 保險成本選年齡、性別（F135）
     const pdfArgs = { pid: doc ? doc.pid : pid, doc: s.doc || "clause", page: s.page, url: s.url, name: `${t(docName)}｜${doc ? doc.name : p.name}` };
     R.openSheet({ title, cls: "cx-sheet", body: `
-      <div class="cx-big ${String(c.display).length > 14 ? "long" : ""} ${k === "mock" || k === "assumption" ? "k-soft" : ""}">${has ? `<span data-i18n-skip>${esc(tv(c.display))}</span>${c.tag ? `<span class="cx-tag cx-sc">${esc(c.tag)}</span>` : ""}` : `<span class="cx-miss">${esc(t(c.display))}</span>`}${fmtTag(k)}</div>${acct}
-      <dl class="cx-dl">${dl.map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join("")}</dl>
-      <div class="cx-src" id="cxSrc">${link}</div>${trial ? `<section class="cx-trial" id="cxTrial" hidden></section>` : ""}${coiT ? coiForm() : ""}`,
+      <p class="cx-who">${who}</p>
+      <div class="cx-big ${String(c.display).length > 14 ? "long" : ""} ${k === "mock" || k === "assumption" ? "k-soft" : ""}">${has ? `<span data-i18n-skip>${esc(tv(c.display))}</span>${c.tag ? `<span class="cx-tag cx-sc">${esc(c.tag)}</span>` : ""}` : `<span class="cx-miss">${esc(t(c.display))}</span>`}${fmtTag(k)}${numInfo ? window.UI.info(numInfo) : ""}</div>${acct}
+      ${dl.length ? `<ul class="cx-list">${dl.map(([a, b]) => `<li><span>${a}</span><span>${b}</span></li>`).join("")}</ul>` : ""}
+      ${srcCard(`<div class="cx-src" id="cxSrc">${link}</div>`)}${trial ? `<section class="cx-trial" id="cxTrial" hidden></section>` : ""}${coiT ? coiForm() : ""}`,
       mount: (el) => {
         if (trial) avTrial(el.querySelector("#cxTrial"), pid, c);
         if (coiT) coiMount(el, pid);

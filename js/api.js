@@ -482,7 +482,7 @@
   // positionImpact(草稿, patch, scenario) → 改了以後費用、位置、法規、最接近的競品差在哪裡；after_draft 是改完的草稿
   async function mockPositionImpact(draft, patch, scenario) { const m = await posMarket(); return ok(wrapCore(() => { const after = pos().applyPatch(draft, patch); return Object.assign(pos().impact(m, draft, after, scenario), { after_draft: after }); })); }
   // extra：工作台的 agent 讀條款得到的欄位（F72），放在第一組
-  async function mockCompareTable(ids = [], o = {}) { const docs = await compareDocs(); return ok(wrapCore(() => core().withExtra(core().build(realProducts(), ids, { meta: (window.REAL_DATA || {}).meta, rule: o.rule, base: o.base, docs, roundingMode: o.roundingMode, coi: o.coi }), o.extra))); }
+  async function mockCompareTable(ids = [], o = {}) { const docs = await compareDocs(); return ok(wrapCore(() => core().withExtra(core().build(realProducts(), ids, { meta: (window.REAL_DATA || {}).meta, rule: o.rule, base: o.base, docs, roundingMode: o.roundingMode, min: o.min, coi: o.coi }), o.extra))); }   // min：商品資料庫的精算匯出勾 1 張也能建表（F153）
   // compareDraftTable(ids, drafts, { rule, roundingMode, coi }) → 原版＋草案的比較表（F127）。ids 是網址上的編號（含 draft:<草案 id>）；drafts 是這台瀏覽器存的草案 { 草案 id: 草案 }
   //   （js/position-drafts.js 的格式）。原版＝草案的 base_id，排最左；讀不到的草案那一欄寫「此草案未儲存於本機，請匯入草稿檔」。草案只在這張表上，不進市場計算
   async function mockCompareDraftTable(ids = [], drafts = {}, o = {}) {
@@ -516,6 +516,9 @@
   async function mockSimilarSame(o = {}) { const docs = await compareDocs(); return ok(wrapCore(() => core().sameAs(realProducts(), Object.assign({}, o, { docs })))); }
   // compareExport(table, { title, exported_at, only: [欄位 key]（不給就是全部，F92） }) → R.exportXLSX 用的 sheets（原始數值、逐年、來源、說明）
   function mockCompareExport(table, o = {}) { return ok(wrapCore(() => core().exportSheets(table, Object.assign({ site: new URL(".", location.href).href }, o)))); }
+  // actuarialExport(table, { only, exported_at, t, tv }) → 精算用 Excel 的 sheets（長表、寬表、IRR、欄位說明；F149–F151）；actuarialCSV(table, 同上) → 長表 CSV 文字（含 BOM）
+  function mockActuarialExport(table, o = {}) { return ok(wrapCore(() => core().actuarialSheets(table, Object.assign({ site: new URL(".", location.href).href }, o)))); }
+  function mockActuarialCSV(table, o = {}) { return ok(wrapCore(() => core().actuarialCSV(table, Object.assign({ site: new URL(".", location.href).href }, o)))); }
   // compareCatalog() → 比較表挑商品用的清單：{ products:[{id,name,company,company_name,line,line_name,cur,sub,src,is_self}], funds:[] }
   // funds 原本是模擬標的 T01–T16，停用（F113）：一律空陣列（鍵留著，舊程式不會壞）
   function mockCompareCatalog() {
@@ -559,6 +562,8 @@
     productCodes: route("productCodes", mockProductCodes, null),
     marketStats: route("marketStats", mockMarketStats, null),
     compareExport: route("compareExport", mockCompareExport, null),
+    actuarialExport: route("actuarialExport", mockActuarialExport, null),
+    actuarialCSV: route("actuarialCSV", mockActuarialCSV, null),
     marketPeers: route("marketPeers", mockMarketPeers,
       (f = {}) => http("GET", `/market/peers?line=${f.line || ""}&product_type=${encodeURIComponent(f.product_type || "")}`)),
     listRates: route("listRates", mockListRates, (f = {}) => http("GET", "/rates?line=" + (f.line || ""))),

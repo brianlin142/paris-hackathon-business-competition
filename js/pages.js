@@ -81,7 +81,7 @@
   // 比較表「加入」的放大鏡回到這裡：其他篩選照上次的，打了字才換關鍵字
   R.productSearch = (q) => { if (q) Object.assign(pf, { q, page: 1 }); };
   R.ROUTES.products = (v) => {
-    v.innerHTML = `<div class="ph"><div class="ph-row"><h1>${t("商品資料庫")}</h1><div class="p-acts"><a class="btn primary lg" id="pGo" href="#compare" role="button">${t("建立比較表")}</a><button class="btn lg btn-clear" type="button" id="pClear" hidden>${U.clearIcon}${t("一鍵清空")}</button></div></div></div>
+    v.innerHTML = `<div class="ph"><div class="ph-row"><h1>${t("商品資料庫")}</h1><div class="p-acts"><button class="btn lg" type="button" id="pAct" disabled>${t("匯出精算資料")}</button><a class="btn primary lg" id="pGo" href="#compare" role="button">${t("建立比較表")}</a><button class="btn lg btn-clear" type="button" id="pClear" hidden>${U.clearIcon}${t("一鍵清空")}</button></div></div></div>
       <div class="filters pfilters">
         <div class="field f-q"><label for="pfQ">${t("關鍵字")}</label><input id="pfQ" type="search" value="${esc(pf.q)}" placeholder="${t("輸入公司、商品名稱或代碼，例如：國泰 美元")}"></div>
         <div class="field"><label for="pfCo">${t("公司")}</label><select id="pfCo"><option value="">${t("全部公司")}</option></select></div>
@@ -106,6 +106,14 @@
     v.querySelectorAll("[data-follow]").forEach((b) => (b.onclick = () => { pf.follow = b.dataset.follow; pf.page = 1; v.querySelectorAll("[data-follow]").forEach((x) => x.setAttribute("aria-pressed", String(x === b))); loadProducts(v); }));
     v.querySelector("#pPager").onclick = (e) => { const b = e.target.closest("[data-page]"); if (!b) return; pf.page = +b.dataset.page; loadProducts(v); v.querySelector("#pList").scrollIntoView({ block: "start", behavior: "smooth" }); };
     v.querySelector("#pGo").onclick = (e) => { if (picked.length < 2) e.preventDefault(); };
+    // 匯出精算資料（F153）：勾 1 張以上就可以；用比較表同一個建表函式、全部欄位，直接出精算用 Excel 預覽
+    v.querySelector("#pAct").onclick = async (e) => {
+      const b = e.currentTarget; if (!picked.length || !R.exportActuarial) return;
+      b.disabled = true;
+      try { await R.exportActuarial("actuarial", (await API.compareTable(picked.slice(), { min: 1 })).data); }
+      catch (err) { R.toast((err && err.message) || t("匯出失敗，請再試一次")); }
+      finally { updatePicked(v); }
+    };
     const redraw = () => { if (!v.querySelector("#pList")) return; v.querySelectorAll("[data-pick]").forEach((c) => (c.checked = picked.includes(c.dataset.pick))); updatePicked(v); };
     v.querySelector("#pClear").onclick = () => {
       const old = R.comparePicks.clear(); redraw();
@@ -121,6 +129,7 @@
     go.href = compareHref(picked);
     go.classList.toggle("disabled", n < 2);
     go.setAttribute("aria-disabled", String(n < 2));
+    const act = v.querySelector("#pAct"); act.disabled = !n; act.textContent = n ? t("匯出精算資料（{n}）", { n }) : t("匯出精算資料");
     v.querySelector("#pClear").hidden = !n;
   }
   function loadProducts(v) {

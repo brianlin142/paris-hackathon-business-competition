@@ -1087,10 +1087,19 @@
   async function exportAs(fmt, keys) {
     const T = st.table; if (!T) return;
     if (fmt === "pdf") return printPDF(keys);
+    if (fmt === "actuarial" || fmt === "csv") return exportActuarial(fmt, T, keys);
     const title = T.kind === "funds" ? t("投資標的比較") : t("保險商品比較");
     const sheets = (await API.compareExport(T, { title, exported_at: stamp(), only: keys, lang: curLang(), t, tv })).data;
     R.previewXLSX(`${title}_${(T.as_of || "").slice(0, 10)}.xlsx`, sheets);   // 先預覽，按「下載 Excel」才存檔（跟 PDF 的列印預覽一樣）
   }
+  /** 精算用匯出（F149–F153）：fmt "actuarial" 精算用 Excel（先預覽，長表只畫前 300 列）｜"csv" 長表 CSV（直接下載）。table 是比較表那一份資料（商品資料庫也用這個，F153）；keys 同 exportAs。投資標的表不做 */
+  async function exportActuarial(fmt, T, keys) {
+    if (!T || T.kind === "funds") return;
+    const day = (T.as_of || "").slice(0, 10), o = { only: keys, exported_at: stamp(), lang: curLang(), t, tv };
+    if (fmt === "csv") { const r = await API.actuarialCSV(T, o); R.saveFile(`${t("精算用長表")}_${day}.csv`, r.data); return; }
+    R.previewXLSX(`${t("精算用")}_${day}.xlsx`, (await API.actuarialExport(T, o)).data, { limit: 300 });
+  }
+  R.exportActuarial = exportActuarial;
   // 先勾要匯出的欄位，再選 Excel 或 PDF（F92）。分組跟畫面一樣，每張都沒有值的放最後；一開始勾的是畫面上看得到的欄位（只顯示差異時就是有差異的）。
   // 「AI 讀條款」那一組不列，所以也不會匯出。同一張表再打開時記得上次勾的（st.expOff，只在這一頁）
   function openExport() {
@@ -1103,7 +1112,7 @@
       <div class="cx-exp-a"><label class="cx-exp-g"><input type="checkbox" data-all>${t("全選")}</label><span class="tnum" aria-live="polite"></span></div>
       <div class="cx-exp-l">${groups.map((g, i) => `<section role="group" aria-label="${esc(g.label)}"><label class="cx-exp-g"><input type="checkbox" data-g="${i}">${esc(g.label)}${curLang() === "en" ? ` (${g.rows.length})` : `（${g.rows.length}）`}</label>
         <div class="cx-exp-f">${g.rows.map((r) => `<label><input type="checkbox" data-f="${esc(r.key)}"><span>${esc(t(r.label))}</span></label>`).join("")}</div></section>`).join("")}</div>
-      <div class="cx-exp-ft"><button class="btn lg" type="button" data-exp="xlsx">${t("匯出 Excel")}</button><button class="btn lg" type="button" data-exp="pdf">${t("匯出 PDF")}</button></div>`,
+      <div class="cx-exp-ft"><button class="btn lg" type="button" data-exp="xlsx">${t("匯出 Excel")}</button><button class="btn lg" type="button" data-exp="pdf">${t("匯出 PDF")}</button>${T.kind === "funds" ? "" : `<button class="btn lg ghost" type="button" data-exp="csv">${t("匯出長表 CSV")}</button><button class="btn lg primary" type="button" data-exp="actuarial">${t("匯出精算用 Excel")}</button>`}</div>`,
       mount: (el) => {
         const boxes = [...el.querySelectorAll("[data-f]")], all = el.querySelector("[data-all]"), heads = [...el.querySelectorAll("[data-g]")], of = (h) => [...h.closest("section").querySelectorAll("[data-f]")];
         const tri = (b, list) => { const n = list.filter((x) => x.checked).length; b.checked = n === list.length; b.indeterminate = n > 0 && n < list.length; return n; };

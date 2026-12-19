@@ -56,14 +56,14 @@
 
 ## 5. 步驟（做完一項跑 `node tools/test_compare.mjs`，在 PROGRESS 打勾）
 
-1. [ ] `R.buildXLSX()` 公式格子＋`fullCalcOnLoad`（CP60）
-2. [ ] `actuarialRows()`：每種格子各一個案例（CP61）
-3. [ ] `actuarialSheets()`、`actuarialCSV()`：長表、寬表、欄位說明（CP62、CP63）
-4. [ ] IRR 判斷與公式（CP64：P400 驗算、每年繳、每月繳、無法判斷）
-5. [ ] 比較表視窗兩顆按鈕（F152，CP65）
-6. [ ] #products 按鈕（F153，CP66）
+1. [x] `R.buildXLSX()` 公式格子＋`fullCalcOnLoad`（CP60）
+2. [x] `actuarialRows()`：每種格子各一個案例（CP61）
+3. [x] `actuarialSheets()`、`actuarialCSV()`：長表、寬表、欄位說明（CP62、CP63）
+4. [x] IRR 判斷與公式（CP64：P400 驗算、每年繳、每月繳、無法判斷）
+5. [x] 比較表視窗兩顆按鈕（F152，CP65）
+6. [x] #products 按鈕（F153，CP66）
 7. [ ] （P1）F154 觀測站解約金例表、F155 小助手
-8. [ ] README、ARCHITECTURE（`docs/architecture/files-js.md`、`files-root.md`、`data.md`）、PROGRESS
+8. [x] README、ARCHITECTURE（`docs/architecture/files-js.md`、`files-root.md`、`data.md`）、PROGRESS
 
 ## 6. 整合時的判斷
 

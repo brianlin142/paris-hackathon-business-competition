@@ -1321,5 +1321,79 @@ else {
     && /class="cx-new" tabindex="0" data-info="\$\{esc\(t\("備查日 \{d\}（\{n\} 天前）"/.test(cjs) && /class="cx-new" tabindex="0" data-info="\$\{esc\(t\("備查日 \{d\}（\{n\} 天前）"/.test(gjs) && /CompareCore\.freshness\(p\)/.test(vjs), String(fresh.length));
   check("CP54 商品資料庫可以依幣別篩選：多幣別的商品含那個幣別就列出", /id="pfCur"/.test(gjs) && /if \(pf\.cur\) rows = rows\.filter\(\(p\) => curList\(p\)\.includes\(pf\.cur\)\);/.test(gjs));
 }
+// ---------- CP60–CP64 精算用匯出（F149–F151，R29） ----------
+{
+  // CP60 R.buildXLSX 的公式格子：在 node 裡跑 core.js 那一段，用假的 ExcelJS 記下寫進去的值
+  const src = readFileSync(resolve(ROOT, "core.js"), "utf8"), R = {};
+  new Function("R", src.slice(src.indexOf("  const cellO = "), src.indexOf("  R.exportXLSX = ")))(R);
+  class Cell { constructor() { this.value = null; } }
+  class Row { constructor() { this.cells = []; } getCell(j) { return (this.cells[j] = this.cells[j] || new Cell()); } }
+  class Sheet { constructor(name) { this.name = name; this.rows = []; this.merged = []; } getRow(i) { return (this.rows[i] = this.rows[i] || new Row()); } mergeCells(...a) { this.merged.push(a); } }
+  class Workbook { constructor() { this.sheets = []; this.calcProperties = {}; } addWorksheet(name) { const s = new Sheet(name); this.sheets.push(s); return s; } }
+  const wb = R.buildXLSX({ Workbook }, [{ name: "IRR", rows: [["a", "b"], [5, { v: -0.0058, f: "=(J5/H5)^(1/F5)-1", fmt: "0.00%" }]] }]), x = wb.sheets[0].getRow(2).getCell(2);
+  check("CP60 R.buildXLSX：格子給 f 就寫成 Excel 公式（帶算好的值與格式），有公式時打開會重算；沒有公式的檔案不設", x.value.formula === "(J5/H5)^(1/F5)-1" && x.value.result === -0.0058 && x.numFmt === "0.00%" && wb.calcProperties.fullCalcOnLoad === true
+    && R.buildXLSX({ Workbook }, [{ name: "x", rows: [["a"], [1]] }]).calcProperties.fullCalcOnLoad === undefined, JSON.stringify(x.value));
+
+  const J = (f) => JSON.parse(readFileSync(resolve(ROOT, f), "utf8")), docs = { clauses: CL, prospectus: J("data/prospectus/prospectus.json"), fields: J("data/compare-fields.json") };
+  const T = CC.build(X.products, ["P400", "P401", "P572", "P604", "P465", "P446", "P577", "P431"], { meta: X.meta, docs }), rows = CC.actuarialRows(T);
+  const pick = (id, k) => rows.filter((o) => o.product_id === id && o.item_key === k);
+  // CP61 長表每種格子
+  const sur = pick("P400", "surrender_schedule");
+  check("CP61 P400 解約費率出 10 列（第 1～10 年）：數值是小數 0.075、0.065、0.055、0…，欄位是數字", sur.length === 10 && sur.map((o) => o.value).join() === "0.075,0.065,0.055,0,0,0,0,0,0,0" && sur.every((o, i) => o.policy_year === i + 1 && typeof o.value === "number" && o.unit === "比率" && o.source_doc === "保單條款" && o.page === 6));
+  const pl = pick("P572", "surrender_schedule");
+  check("CP61 分型的解約費率：「方案」寫型名，同一年度一型一列", pl.length === 20 && pl.filter((o) => o.policy_year === 1).map((o) => `${o.plan}=${o.value}`).join() === "A 型=0.07,B 型=0.075");
+  const py = pick("P604", "surrender_schedule");
+  check("CP61 依繳費次數的商品：「繳費次數」有值、「保單年度」空白", py.length === 9 && py.every((o) => o.pay_count != null && o.policy_year == null) && py[0].value === 0.01);
+  const coi = pick("P401", "coi"), ages = J("data/compare-fields.json").P401.coi.ages;
+  check("CP61 P401 保險成本：整張表每個年齡男女各一列，單位「每月每萬元淨危險保額」（不是畫面選的那一個年齡）", coi.length === ages.length * 2 && coi.every((o) => o.unit === "每月每萬元淨危險保額" && typeof o.value === "number") && coi[0].age === ages[0][0] && coi[0].sex === "男" && coi[0].value === ages[0][1] && coi[1].sex === "女" && coi[1].value === ages[0][2]);
+  const ff = pick("P400", "front_fee")[0];
+  check("CP61 區間「0–2.5%」：數值空白、下限 0、上限 0.025", ff.raw_text === "0–2.5%" && ff.value === null && ff.value_min === 0 && ff.value_max === 0.025 && ff.unit === "比率");
+  const dr = pick("P400", "declared_rate");
+  check("CP61 明細每筆都是單一數字的（各貨幣帳戶宣告利率）：總格子一列，明細每筆一列，名稱放「方案」", dr.length === 5 && dr[0].plan === null && dr[0].value_max === 0.0145 && dr.slice(1).some((o) => o.plan === "美元貨幣帳戶" && o.value === 0.005));
+  const miss = rows.filter((o) => o.status === "條款未載明"), na = T.groups.flatMap((g) => g.rows).flatMap((r) => T.products.filter((p) => r.cells[p.id].na).map((p) => `${p.id}|${r.key}`));
+  check("CP61 條款未載明：數值空白（不是 0），狀態「條款未載明」；不適用的不出列", miss.length > 0 && miss.every((o) => o.value === null && o.value_min === null) && na.length > 0 && !rows.some((o) => na.includes(`${o.product_id}|${o.item_key}`)));
+  const top = pick("P400", "topup")[0], av = pick("P400", "example_cv");
+  check("CP61 文字照抄放「原文」、數值空白（「每次 ≥ USD 700」）；說明書範例拆成已繳／帳戶價值／解約金，帶情境、年度、範例條件", top.status === "文字" && top.value === null && /700/.test(top.raw_text)
+    && av.length === 16 && av.some((o) => o.scenario === "0%" && o.policy_year === 5 && o.value === 48570) && av[0].example_condition === "50 歲女性，躉繳 USD 5萬" && pick("P400", "example_paid").length === 16);
+  check("CP61 一列一個數字：數值欄只有數字或空白；比率都是小數（沒有 7.5 這種百分比數字）", rows.every((o) => o.value === null || typeof o.value === "number") && rows.filter((o) => o.unit === "比率" && o.value != null).every((o) => Math.abs(o.value) <= 1.5)
+    && !rows.some((o) => ["ai"].includes(o.item_key)) && pick("P400", "currency")[0].raw_text === "USD／EUR／AUD／JPY" && pick("P400", "currency")[0].currency === "USD、EUR、AUD、JPY");
+  const only = CC.actuarialRows(T, { only: ["surrender_schedule"] });
+  check("CP61 只勾部分欄位時長表只有那些項目", only.length > 0 && only.every((o) => o.item_key === "surrender_schedule"));
+  // CP62 Excel 工作表
+  const S = CC.actuarialSheets(T, { exported_at: "2026-12-19 20:00" }), sh = (n) => S.find((s) => s.name === n);
+  check("CP62 精算用 Excel：長表、寬表、IRR、欄位說明，全部是一般表格（沒有 kinds、merges、標題列），長表第一列是表頭",
+    S.map((s) => s.name).join() === "長表,寬表_解約費率,寬表_帳戶管理費,寬表_保險成本_男,寬表_保險成本_女,IRR,IRR_現金流,欄位說明" && S.every((s) => !s.kinds && !s.merges)
+    && sh("長表").rows[0].join() === CC.ACT_COLS.map((c) => c[1]).join() && sh("長表").rows.length === rows.length + 1 && sh("長表").rows.slice(1).every((r) => r.every((c) => typeof c !== "object")));
+  const ws = sh("寬表_解約費率").rows, yr = ws[0].findIndex((x) => x === "第 1 年");
+  check("CP62 寬表：解約費率商品（分型一型）一列、年度欄全是數字；依繳費次數的不在寬表；保險成本年齡欄是聯集", ws.slice(1).every((r) => r.slice(yr).every((v) => typeof v === "number")) && ws.some((r) => r[0] === "P572" && r[3] === "B 型") && !ws.some((r) => r[0] === "P604")
+    && sh("寬表_保險成本_男").rows[0].slice(4).every((a, i, l) => typeof a === "number" && (!i || a > l[i - 1])) && sh("寬表_保險成本_女").rows.some((r) => r[0] === "P401"));
+  check("CP62 欄位說明：每個表頭一列（含英文代碼），另寫空白沒有推估、比率用小數", CC.ACT_COLS.every((c) => sh("欄位說明").rows.some((r) => r[0] === c[1] && r[1] === c[0])) && sh("欄位說明").rows.some((r) => /沒有推估/.test(r[2])) && sh("欄位說明").rows.some((r) => /7\.5% → 0\.075/.test(r[2])));
+  check("CP62 沒勾「帳戶價值 ÷ 已繳保費」就沒有 IRR 工作表", !CC.actuarialSheets(T, { only: ["surrender_schedule", "coi"] }).some((s) => /^IRR/.test(s.name)));
+  // CP63 CSV
+  const csv = CC.actuarialCSV(T), lines = csv.split("\r\n");
+  check("CP63 長表 CSV：UTF-8 BOM、每個欄位加雙引號、第一列表頭、列數跟長表一樣", csv.charCodeAt(0) === 0xfeff && lines[0].slice(1) === CC.ACT_COLS.map((c) => `"${c[1]}"`).join(",") && lines.length === rows.length + 2 && lines[1].startsWith('"P400","'));
+  // CP64 IRR
+  const irr = sh("IRR").rows, at = (id, sc, y) => irr.find((r) => r[0] === id && r[4] === sc && r[5] === y), p400 = at("P400", "0%", 5), ri = irr.indexOf(p400) + 1;
+  check("CP64 P400 0% 第 5 年：已繳 50,000、解約金 48,570 → IRR ≈ −0.579%，格子是公式 =(J/H)^(1/F)-1", p400[7] === 50000 && p400[9] === 48570 && Math.abs(p400[10].v - (-0.005787)) < 1e-5 && p400[10].f === `=(J${ri}/H${ri})^(1/F${ri})-1` && p400[10].fmt === "0.00%" && p400[6] === "躉繳");
+  const y3 = at("P465", "0%", 5), cf = sh("IRR_現金流").rows, k = +y3[10].f.match(/F(\d+)$/)[1], line = cf[k - 1];
+  check("CP64 每年繳 USD 1萬、繳 3 年：IRR 引用「IRR_現金流」那一列；第 0 到 2 年初各 −10,000、第 5 年末＋解約金，=IRR(範圍)", /^='IRR_現金流'!F\d+$/.test(y3[10].f) && line[0] === "P465" && line[3] === 5 && line[5].f === `=IRR(G${k}:L${k})` && line.slice(6, 12).join() === `-10000,-10000,-10000,0,0,${y3[9]}`);
+  const mo = at("P446", "0%", 10), mk_ = +mo[10].f.match(/F(\d+)$/)[1], ml = cf[mk_ - 1];
+  check("CP64 每月繳 USD 300：以月為一格（第 10 年 121 格），=(1+IRR(範圍))^12-1 換成年化；數值跟程式算的一樣", ml[4] === "月" && ml.length === 6 + 121 && /^=\(1\+IRR\(G\d+:[A-Z]+\d+\)\)\^12-1$/.test(ml[5].f) && ml[6] === -300 && ml[6 + 119] === -300 && ml[6 + 120] === mo[9] && typeof mo[10].v === "number" && mo[10].v < 0);
+  const no = irr.filter((r) => r[0] === "P431");
+  check("CP64 說明書未印出逐年繳費（「第 1 年繳 NT$7.2萬，5 年共 NT$36萬」）：IRR 空白、說明寫原因；只寫「每年繳」的核對每個年度的累計已繳才算", no.length > 0 && no.every((r) => r[10] === "" && r[11] === "說明書未印出逐年繳費金額")
+    && CC.payMode("50 歲女性，每年繳 USD 1萬", [{ year: 1, paid: 10000 }, { year: 3, paid: 30000 }]).mode === "annual" && CC.payMode("50 歲女性，每年繳 USD 1萬", [{ year: 1, paid: 10000 }, { year: 3, paid: 25000 }]).mode === null
+    && CC.payMode("50 歲女性，躉繳 USD 5萬", [{ year: 1, paid: 50000 }, { year: 5, paid: 50000 }]).mode === "single");
+}
+// ---------- CP65、CP66 精算用匯出的入口（F152、F153） ----------
+{
+  const cjs = readFileSync(resolve(ROOT, "js/compare.js"), "utf8"), gjs = readFileSync(resolve(ROOT, "js/pages.js"), "utf8"), api = readFileSync(resolve(ROOT, "js/api.js"), "utf8"), core = readFileSync(resolve(ROOT, "core.js"), "utf8");
+  check("CP65 比較表匯出視窗：現有「匯出 Excel」「匯出 PDF」不動，右邊加「匯出長表 CSV」（文字按鈕）與「匯出精算用 Excel」（主要）；投資標的表不出現；勾選的欄位同樣適用",
+    /data-exp="xlsx">\$\{t\("匯出 Excel"\)\}<\/button><button class="btn lg" type="button" data-exp="pdf">\$\{t\("匯出 PDF"\)\}<\/button>\$\{T\.kind === "funds" \? "" : `<button class="btn lg ghost" type="button" data-exp="csv">\$\{t\("匯出長表 CSV"\)\}<\/button><button class="btn lg primary" type="button" data-exp="actuarial">/.test(cjs)
+    && /if \(fmt === "actuarial" \|\| fmt === "csv"\) return exportActuarial\(fmt, T, keys\);/.test(cjs) && /o = \{ only: keys,/.test(cjs));
+  check("CP65 精算用 Excel 先預覽、長表只畫前 300 列（上方寫預覽了幾列）；CSV 直接下載", /R\.previewXLSX\(`\$\{t\("精算用"\)\}_\$\{day\}\.xlsx`, \(await API\.actuarialExport\(T, o\)\)\.data, \{ limit: 300 \}\)/.test(cjs)
+    && /R\.saveFile\(`\$\{t\("精算用長表"\)\}_\$\{day\}\.csv`, r\.data\)/.test(cjs) && /預覽前 \{k\} 列，下載的檔案包含全部 \{n\} 列/.test(core) && /actuarialExport: route\(/.test(api) && /actuarialCSV: route\(/.test(api));
+  check("CP66 商品資料庫「匯出精算資料（n）」：勾 1 張以上可以按、0 張不能按；用比較表同一個建表函式（API.compareTable，min 1）",
+    /id="pAct" disabled>/.test(gjs) && /act\.disabled = !n;/.test(gjs) && /R\.exportActuarial\("actuarial", \(await API\.compareTable\(picked\.slice\(\), \{ min: 1 \}\)\)\.data\)/.test(gjs) && /min: o\.min, coi: o\.coi \}/.test(api));
+}
 console.log(`\n${pass} 通過，${bad} 失敗`);
 process.exit(bad ? 1 : 0);

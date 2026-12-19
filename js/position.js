@@ -3,7 +3,7 @@
  *   欄：草稿（可以改）、市場位置，打開「顯示相似商品」才有最接近的 3 個競品；列：依費用、保證、投保、其他分組，最後是法規。
  *   2026-12-18 業師回饋（F138–F140）：費用組第一列「每年持有成本（持有 N 年後解約）」（鍵名 riy10 不改）是由下面費用算出來的總結列（.pt-sum：底色、數字大一級、下面一條分隔線），
  *   算法放在列名的圓框 i；底下是小標「費用明細」（.pt-sub），明細各列（.pt-det）列名縮排。解約費用率逐年寫（text()），市場位置仍比第 1 年。
- *   法規收成最下面一組「法規參考（n）」，預設收合；同一張清單依觸發、缺資料、提醒、沒有觸發排序，觸發的那一列加淡黃標籤「可能不符」（.pt-over），不用紅字、不加「觸發條件：」。
+ *   法規參考（F140）2026-12-19 拿掉（F156）：畫面不再列法規；規則引擎照舊給 agent 用。
  *   市場位置是從草稿看出去：「高於 32」＝草稿比 32 個系列高。空白＝還沒決定，不會當成「無」或 0。
  *   改過的列跟「只顯示差異」一樣左邊有線，舊值畫刪除線。補充說明一律收在圓框 i（UI.info），不直接印在畫面上。
  * 草稿只存在這個分頁的記憶體：起點 base＋累積的修改 patch，每次都從起點重算（API.positionImpact）。
@@ -20,7 +20,7 @@
   const TYPES = [["VA", "變額年金"], ["VUL", "變額萬能"], ["VL", "變額壽險"]], CURS = ["TWD", "USD", "EUR", "AUD", "CNY", "JPY", "GBP", "HKD", "NZD", "CAD", "CHF", "SGD", "ZAR"], DB = ["甲型", "乙型", "丙型", "丁型", "戊型", "單一型"];
   const GROUPS = [["費用", ["riy10", "front_load_max", "acct_fee_total", "surrender_y1", "surrender_years", "maint_fee"]], ["保證與給付", ["bonus", "gmdb_va", "vul_paid_minus_withdrawn_floor", "db_types"]], ["幣別與投保", ["currencies", "premium_mode", "min_premium", "issue_age_max"]], ["其他", ["loan_ratio", "free_switches", "annuity_start_year", "coverage_end_age", "load_structure"]]];
   const LABEL = { riy10: "每年持有成本（持有 10 年後解約）", riy1: "每年持有成本（持有 1 年後解約）", front_load_max: "保費費用率", acct_fee_total: "帳戶管理費（10 年合計）", surrender_y1: "解約費用率（逐年）", surrender_years: "解約費用收取年數", maint_fee: "保單維護費（每月）", vul_paid_minus_withdrawn_floor: "身故給付不低於已繳保費", annuity_start_year: "最早開始領年金", issue_age_max: "最高投保年齡", free_switches: "每年免費轉換" };
-  const S = { type: null, baseId: null, base: null, patch: {}, premium: 1500000, currency: "TWD", r: 0, hold: 10, age: null, sum_insured: null, similar: false, open: {}, asked: {}, seq: 0, ai: { marks: {}, snaps: [], redo: [], log: [] } };   // 換頁回來時保留草稿；ai：AI 改過的列、上一步與下一步的快照（各最多 50 個，F128）、使用者的決定（下載紀錄用）
+  const S = { type: null, baseId: null, base: null, patch: {}, premium: 1500000, currency: "TWD", r: 0, hold: 10, age: null, sum_insured: null, similar: false, open: {}, seq: 0, ai: { marks: {}, snaps: [], redo: [], log: [] } };   // 換頁回來時保留草稿；ai：AI 改過的列、上一步與下一步的快照（各最多 50 個，F128）、使用者的決定（下載紀錄用）
   let box = null, openCompare = null, res = null, cat = null, pending = null;
   const PC = () => window.PositionCore, PD = () => window.PositionDrafts, clone = (x) => JSON.parse(JSON.stringify(x == null ? {} : x)), DRAFTS = "radar-position-drafts-v1", SNAPS = 50;
   const scenario = () => ({ premium: S.premium, currency: S.currency, r: S.r, hold: S.hold, age: S.age, sum_insured: S.sum_insured });   // r、hold：試算條件（F124）
@@ -146,24 +146,7 @@
     return { [k]: n };
   }
 
-  // ================= 法規 =================
-  // 法規參考（F140）：一組、預設收合；同一張清單依觸發、缺資料、提醒、沒有觸發排序。舊的四組（RG：觸發／缺資料／提醒／沒有觸發）停用
-  const RULE_ORDER = ["triggered", "no_data", "reminder", "not_triggered"], RULE_OPEN = "rules";
-  function ruleInput(k) {
-    if (k === "age" || k === "sum_insured") return `<label>${t(k === "age" ? "到達年齡" : "保額（{c}）", { c: res.after.side.currency || S.currency })}<input type="number" min="0" data-sc="${k}" data-k="sc:${k}" value="${S[k] ?? ""}"></label>`;
-    const P = window.PositionRules, ty = P.INPUT_TYPES[k], v = (draft().rules || {})[k];
-    const ctl = Array.isArray(ty) || !ty ? (() => { const l = ty || [["是", true], ["否", false]]; return `<select data-rule="${k}" data-k="rule:${k}"><option value="" aria-label="${t("沒填")}"></option>${l.map(([a, b], i) => `<option value="${i}" ${JSON.stringify(b) === JSON.stringify(v) ? "selected" : ""}>${esc(t(a))}</option>`).join("")}</select>`; })()
-      : `<input type="${ty === "number" ? "number" : "text"}" step="any" data-rule="${k}" data-k="rule:${k}" value="${v == null ? "" : esc(Array.isArray(v) ? v.join("、") : v)}">`;
-    return `<label>${esc(t(P.INPUTS[k]))}${ctl}</label>`;
-  }
-  function readRule(el) { const k = el.dataset.rule, ty = window.PositionRules.INPUT_TYPES[k], x = el.value.trim(); if (x === "") return { [k]: null }; if (!ty) return { [k]: x === "0" }; if (Array.isArray(ty)) return { [k]: ty[+x][1] }; if (ty === "number") return { [k]: +x }; if (ty === "list") { const l = x.split(/[、,，\s／/]+/).map(Number).filter((n) => !isNaN(n)); return { [k]: l.length ? l : null }; } return { [k]: x }; }
-  function rules() {
-    const r = res.after.rules, n = (S.similar ? res.after.similar.list.length : 0) + 2; for (const x of r.results) S.asked[x.id] = [...new Set((S.asked[x.id] || []).concat(x.ask))];
-    const list = RULE_ORDER.flatMap((k) => (k === "reminder" ? r.reminders : r.results.filter((x) => x.result === k))); if (!list.length) return "";
-    const row = (x) => { const ask = S.asked[x.id] || [], lack = (x.need || []).filter((q) => !x.ask.length); return `<tr class="cx-r pt-rule"><th scope="row" class="cx-rh">${esc(x.article || t("沒有規定"))}</th><td colspan="${n}">${x.result === "triggered" ? `<span class="pt-over">${t("可能不符")}</span>` : ""}<span>${esc(t(x.message))}</span>${info(x.verified === false && t("條文還沒跟原文核對，先當提醒"), x.detail && x.detail.ratio && t("算出來 {a}%，最低 {b}%", { a: x.detail.ratio, b: x.detail.min }), lack.length && t("缺：{x}", { x: lack.map((q) => t(q)).join("、") }))}${x.url ? ` <a href="${esc(x.url)}" target="_blank" rel="noopener noreferrer">${t("條文")}</a>` : ""}${ask.length ? `<div class="pt-rq">${ask.map(ruleInput).join("")}</div>` : ""}</td></tr>`; };
-    const on = !!S.open[RULE_OPEN];
-    return `<tr class="cx-g cx-none"><th colspan="${n + 1}" scope="rowgroup"><span><button type="button" class="cx-x" data-open="${RULE_OPEN}" aria-expanded="${on}">${CARET}${t("法規參考（{n}）", { n: list.length })}</button></span></th></tr>${on ? list.map(row).join("") : ""}`;
-  }
+  // 法規參考（F140）2026-12-19 起整個拿掉（F156）：商品開發分頁只留規格與費用；規則引擎 js/position-rules.js 照舊算、給 agent 用（R.positionRules）
 
   // ================= 整頁 =================
   /** 「相似 n%」怎麼算的（滑鼠移上去看）：每一項扣幾分，加起來剛好是 100% 減掉相似度 */
@@ -214,7 +197,7 @@
         <label class="pt-money pt-cond"><span>${t("持有")}</span><input type="number" min="1" max="10" step="1" data-k="hold" value="${S.hold}"><em>${t("年後解約")}</em></label>
         <label class="switch cx-sw"><input type="checkbox" data-sim data-k="similar" ${S.similar ? "checked" : ""}><span class="switch-ui"></span>${t("顯示相似商品")}</label>${S.similar && !near.length ? info(t("草稿填的規格還太少，找不到相似商品。多填幾項就會出現。")) : ""}</div>
         <div class="cx-pick-r cx-bar-l">${edited() ? `<button class="btn" type="button" id="ptReset">${t("回到原版")}</button>` : ""}<button class="btn pt-step" type="button" data-undo aria-label="${t("上一步")}" title="${t("上一步")}" ${S.ai.snaps.length ? "" : "disabled"}><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg></button><button class="btn pt-step" type="button" data-redo aria-label="${t("下一步")}" title="${t("下一步")}" ${S.ai.redo.length ? "" : "disabled"}><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 14 5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/></svg></button><button class="btn" type="button" data-dsave>${t("儲存當前草稿")}</button><button class="btn" type="button" data-dmanage>${t("管理草稿（{n}）", { n: lib().drafts.length })}</button>${sides.length ? `<button class="btn" type="button" id="ptCmp">${t("加入比較表（{n}）", { n: sides.length + (S.baseId ? 1 : 0) })}</button>` : ""}</div></div>
-      <div class="cx-wrap"><div class="cx" style="--n:${sides.length + 2};--lab:16"><table class="cx-t pt-t ${sides.length ? "" : "solo"}"><thead>${head}</thead><tbody>${body}${rules()}</tbody></table></div></div>`;
+      <div class="cx-wrap"><div class="cx" style="--n:${sides.length + 2};--lab:16"><table class="cx-t pt-t ${sides.length ? "" : "solo"}"><thead>${head}</thead><tbody>${body}</tbody></table></div></div>`;
     const tb = box.querySelector(".cx"); tb.scrollTop = keep[0]; tb.scrollLeft = keep[1];
     bind(by, sides);
     if (popKey) { const p = box.querySelector(`[data-pop="${popKey}"]`); if (p) toggle(p, true); }
@@ -239,7 +222,7 @@
   async function restore(x) {
     const moved = x.type !== S.type || x.baseId !== S.baseId;
     Object.assign(S, { type: x.type || S.type, baseId: x.baseId === undefined ? S.baseId : x.baseId, patch: clone(x.patch), bfrom: undefined, brate: undefined }, x.scenario); S.ai.marks = clone(x.marks);
-    if (moved) { S.asked = {}; S.base = (await API.positionDraft(S.baseId ? { id: S.baseId } : { type: S.type })).data; }
+    if (moved) { S.base = (await API.positionDraft(S.baseId ? { id: S.baseId } : { type: S.type })).data; }
     return run();
   }
   function undo() { const x = S.ai.snaps.pop(); if (!x) return; push(S.ai.redo, now("user", x.keys)); S.ai.log.push({ at: Date.now(), type: "undo", keys: x.keys }); return restore(x); }
@@ -273,7 +256,7 @@
     const d = lib().drafts.find((x) => x.id === id); if (!d) return;
     let base; try { base = (await API.positionDraft(d.base_id ? { id: d.base_id } : { type: d.type })).data; } catch (e) { R.toast(t("原版已不收錄，無法開啟此草案")); return; }
     if (S.type) snap("user", ["草案"]);
-    Object.assign(S, { type: d.type, baseId: d.base_id, patch: clone(d.patch), asked: {}, bfrom: undefined, brate: undefined, r: 0, hold: 10 }, d.scenario || {});   // 舊草稿沒存試算條件：用預設
+    Object.assign(S, { type: d.type, baseId: d.base_id, patch: clone(d.patch), bfrom: undefined, brate: undefined, r: 0, hold: 10 }, d.scenario || {});   // 舊草稿沒存試算條件：用預設
     S.ai.marks = {}; S.base = base; return run();
   }
   // ---------- 管理草稿視窗（F126）：依原版分組；一次只能勾同一個原版；視窗裡不放說明文字 ----------
@@ -333,7 +316,6 @@
     q("[data-from]", (b) => (b.onclick = () => start(S.type, b.dataset.from)));
     q("[data-pop]", (b) => (b.onclick = () => toggle(b, b.nextElementSibling.hidden)));
     q("[data-multi]", (c) => (c.onchange = () => { const k = c.dataset.multi, l = [...box.querySelectorAll(`[data-multi="${k}"]:checked`)].map((x) => x.value); edit({ [k]: l.length ? l : null }); }));
-    q("[data-sc]", (el) => (el.onchange = () => { snap("user", [el.dataset.sc]); S[el.dataset.sc] = el.value === "" ? null : +el.value; run(); })); q("[data-rule]", (el) => (el.onchange = () => edit({ rules: readRule(el) })));
     q("[data-k]", (el) => { if (el.onchange) return; const k = el.dataset.k; el.onchange = () => { if (k === "premium") { snap("user", ["premium"]); S.premium = +el.value.replace(/[^\d.]/g, "") || null; run(); } else if (k === "currency") { snap("user", ["currency"]); S.currency = el.value; run(); } else if (k === "r" || k === "hold") { setCond(k, el.value); } else edit(patchOf(k, el.value.trim())); }; });
     const on = (id, f) => { const b = box.querySelector(id); if (b) b.onclick = f; };
     on("#ptReset", () => { snap("user", keysOf(S.patch)); S.patch = {}; S.ai.marks = {}; S.bfrom = S.brate = undefined; run(); });   // 回到原版：算一步
@@ -359,7 +341,7 @@
   async function start(type, id) {
     if (id === undefined) { const l = cat.filter((p) => p.ptype === type && p.is_self); id = l.length ? l[0].id : null;
       for (const p of l.slice(0, 8)) { const d = (await API.positionDraft({ id: p.id })).data, e = (await API.positionEvaluate(d, { premium: S.premium, currency: S.currency })).data; if (e.cost.computable) { id = p.id; break; } } }
-    Object.assign(S, { type, baseId: id, patch: {}, asked: {}, bfrom: undefined, brate: undefined, ai: { marks: {}, snaps: [], redo: [], log: S.ai.log } });   // 換險種或起點：上一步、下一步清空
+    Object.assign(S, { type, baseId: id, patch: {}, bfrom: undefined, brate: undefined, ai: { marks: {}, snaps: [], redo: [], log: S.ai.log } });   // 換險種或起點：上一步、下一步清空
     try { S.base = (await API.positionDraft(id ? { id } : { type })).data; await run(); } catch (e) { box.innerHTML = window.UI.errorHTML(e); }
   }
   // 給側欄（js/position-agent.js）用：讀目前的草稿、寫入（只能經 edit）、AI 改過的紀錄

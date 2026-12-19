@@ -351,19 +351,16 @@ T("網頁的 API 跟核心算出同一份數字；草稿轉成 JSON 再傳回來
     assert.equal(w.R.positionHash(), hashOf(plain(w.R.positionState())));
   });
   // F138–F140（2026-12-18 業師回饋）：每年持有成本總結列、費用明細、解約費用率逐年、法規參考
-  const rs5 = plain(w.R.positionRules()), ruleN = rs5.results.length + rs5.reminders.length, closed5 = box.h, rowAt = (h, k) => h.split("<tr").find((x) => x.includes(`data-mk="${k}"`)) || "";
-  box.querySelector('[data-open="rules"]').onclick(); const open5 = box.h; box.querySelector('[data-open="rules"]').onclick();
-  T("畫面（F138–F140）：每年持有成本是總結列、ⓘ 用畫面上的試算條件；費用明細小標與縮排；解約費用率逐年寫；法規參考一組、預設收合，展開依觸發、缺資料、提醒、沒有觸發排，觸發的加標籤、沒有「觸發條件：」", () => {
+  const rs5 = plain(w.R.positionRules()), rowAt = (h, k) => h.split("<tr").find((x) => x.includes(`data-mk="${k}"`)) || "";
+  T("畫面（F138–F140）：每年持有成本是總結列、ⓘ 用畫面上的試算條件；費用明細小標與縮排；解約費用率逐年寫；法規參考 2026-12-19 整個拿掉（F156）：畫面沒有法規列，規則引擎照舊算", () => {
     const r10 = rowAt(h5, "riy10"); assert.ok(/class="cx-r pt-sum/.test(r10), r10.slice(0, 80));
     assert.ok(r10.includes("假設投資報酬率為 3%、躉繳 TWD 1,500,000、持有 5 年後解約") && r10.includes("於第 5 年末解約時，扣除第 5 年之解約費用。"), r10.slice(0, 600));
     const iSub = h5.indexOf('<tr class="pt-sub">'); assert.ok(iSub > h5.indexOf('data-mk="riy10"') && iSub < h5.indexOf('data-mk="front_load_max"') && h5.slice(iSub, iSub + 200).includes("費用明細"));
     for (const k of ["front_load_max", "acct_fee_total", "surrender_y1", "surrender_years", "maint_fee"]) { const x = rowAt(h5, k); if (x) assert.ok(/pt-det/.test(x), k); }
     assert.ok(!/pt-det/.test(rowAt(h5, "bonus")), "其他組不縮排");
     const sr = plainText(rowAt(h5, "surrender_y1")).replace(/\s+（/g, "（"); assert.ok(sr.includes("解約費用率（逐年）") && /（第 1(–\d+)? 年）|（共 \d+ 年）| 無 /.test(sr), sr);
-    assert.ok(closed5.includes(`法規參考（${ruleN}）`) && !closed5.includes("pt-rule") && !/法規｜/.test(closed5));
-    const rows = open5.split("<tr").filter((x) => x.includes("pt-rule")), hit = rs5.results.filter((x) => x.result === "triggered").length;
-    assert.equal(rows.length, ruleN); assert.ok(!open5.includes("觸發條件：") && !open5.includes("pt-hit"));
-    assert.equal(rows.filter((x) => x.includes("pt-over")).length, hit); assert.ok(rows.slice(0, hit).every((x) => x.includes("pt-over")));
+    assert.ok(!h5.includes("法規參考") && !h5.includes("pt-rule") && !h5.includes('data-open="rules"') && !box.querySelector("[data-rule]"), "畫面沒有法規列");
+    assert.ok(rs5.results.length > 0, "規則引擎照舊算（給 agent）");
   });
   await put("r", "0"); await put("hold", "10");
   const store = {}; ctx.localStorage = { getItem: (k) => store[k] ?? null, setItem: (k, v) => { store[k] = String(v); } };

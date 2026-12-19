@@ -1419,10 +1419,6 @@ body:has(#cxFx:not(:empty)) { overflow: hidden; }
 .pt-seg span:only-child { border-radius: 6px; }
 .pt-seg .lo { background: var(--accent-soft); color: var(--accent); }
 .pt-seg .eq { background: var(--accent); color: var(--accent-ink); }
-.pt-rule td { cursor: default; }
-.pt-rule .pt-rq { display: flex; flex-wrap: wrap; gap: 8px 18px; margin-top: 8px; }
-.pt-rule .pt-rq label { display: inline-flex; align-items: center; gap: 8px; color: var(--ink-2); }
-.pt-rule .pt-rq input, .pt-rule .pt-rq select { padding: 5px 9px; width: 9em; background: var(--surface); }
 .pt-hit { color: var(--warn-ink); }
 /* 費用組（F138）：第一列「每年持有成本」是由費用明細算出來的總結列：淡底色、數字大一級、下面一條分隔線；明細的列名縮排 */
 .pt-sum > th, .pt-sum > td { background: color-mix(in srgb, var(--surface-2) 70%, var(--surface)); }
@@ -1438,8 +1434,6 @@ body:has(#cxFx:not(:empty)) { overflow: hidden; }
 html.projecting .pt-t .pt-det > th.cx-rh { padding-left: 52px; }
 html.projecting .pt-t .cx-yr.pt-det > th { padding-left: 84px; }
 html.projecting .pt-sub th span { left: 24px; }
-/* 法規參考（F140）：超出規定的那一列只加淡黃標籤，不用紅字 */
-.pt-over { display: inline-block; margin-right: 8px; padding: 0 7px; border-radius: 4px; background: var(--warn-soft); color: var(--warn-ink); font-size: .82em; font-weight: 600; line-height: 1.7; white-space: nowrap; vertical-align: .05em; }
 .pt-t td.pt-ai { background: color-mix(in srgb, var(--accent-soft) 55%, var(--surface)); }
 .pt-t td.pt-ai::before { content: ""; position: absolute; left: 6px; top: 50%; width: 6px; height: 6px; margin-top: -3px; border-radius: 50%; background: var(--accent); }   /* AI 助手改的格子：小圓點＋底色，原值在圓框 i */
 .pt-menu { min-width: 240px; max-height: 60vh; overflow: auto; right: 0; left: auto !important; }

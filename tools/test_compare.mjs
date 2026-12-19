@@ -1285,6 +1285,29 @@ else {
   check("CP53 畫面、匯出、小助手的工具說明不再出現「上市日」「首次核准日」「本版上市」「上市年月」（註解不算）", !ui.length, ui.join(" ｜ "));
   check("CP53 商品資料庫的欄名與商品頁都是「備查日」", /th\("launch", "備查日", U\.info\(t\("保險公司向保險局報備之日期，非實際開賣日。"\)\)\)/.test(src[0][1]) && /\["備查日", U\.fmtDate\(p\.launch_date\)\]/.test(src[0][1]));
 }
+// ---------- CP70–CP73 全委帳戶近況（F146：data/market/managed-accounts.json，保險公司投資標的平台） ----------
+{
+  const J = (f) => JSON.parse(readFileSync(resolve(ROOT, f), "utf8")), M = J("data/market/managed-accounts.json"), H = J("data/market/managed-history.json"), FL = J("data/fund-links.json");
+  const A = Object.values(M.accounts), keys = new Set(A.flatMap((a) => a.fund_keys)), mg = Object.keys(FL._funds).filter((k) => FL._funds[k].type === "managed");
+  check("CP70 全委帳戶資料：五家公司、每個帳戶有公司、代碼、名稱、平台網址；撥回列 7 欄、主檔最多 12 筆、完整紀錄在 managed-history.json",
+    ["cardif", "cathay", "fubon", "kgi", "taiwanlife"].every((co) => A.some((a) => a.co === co)) && A.length >= 300
+    && A.every((a) => a.co && a.code && a.name && a.source && /^https:\/\//.test(a.source.url) && Array.isArray(a.payouts) && a.payouts.length <= 12 && a.payouts_n >= a.payouts.length && a.payouts.every((r) => r.length === 7))
+    && Object.entries(M.accounts).every(([k, a]) => (H.payouts[k] || []).length === a.payouts_n) && M._meta.payout_cols.length === 7);
+  check("CP70 說明書裡的全委帳戶，九成以上對得到平台資料（代碼或名稱）", mg.filter((k) => keys.has(k)).length / mg.length >= 0.9, `${mg.filter((k) => keys.has(k)).length}/${mg.length}`);
+  const docs = { prospectus: J("data/prospectus/prospectus.json"), fields: J("data/compare-fields.json"), funds: FL, managed: M };
+  const L = CC.policyFunds(X.products, "P400", { docs }), mf = L.funds.filter((f) => f.type === "managed" && keys.has(f.id)).slice(0, 3), etf = L.funds.find((f) => f.type !== "managed");
+  const T = CC.buildPolicyFunds(X.products, "P400", [...mf.map((f) => f.id), etf.id], { docs }), g = T.groups.find((x) => x.id === "managed");
+  const acct = (fid) => A.find((a) => a.fund_keys.includes(fid)), cell = (k, fid) => row(T, k).cells[fid];
+  check("CP71 標的比較有「全委帳戶近況」組：淨值、成立日、近 1／3 年報酬（含／不含撥回）、撥回率、波動、最大跌幅；不是全委帳戶的標的寫不適用",
+    mf.length === 3 && g && g.label === "全委帳戶近況" && g.rows.map((r) => r.key).join() === "m_nav,m_inception,m_ret1_with,m_ret1_without,m_ret3_with,m_ret3_without,m_payout,m_vol3,m_mdd1"
+    && g.rows.every((r) => cell(r.key, etf.id).display === CC.NA_TEXT));
+  check("CP71 值照抄平台：近 1 年含撥回報酬＝平台 perf；來源是平台網頁（web）、有網址", mf.every((f) => { const a = acct(f.id), c = cell("m_ret1_with", f.id), i = a.perf ? a.perf.cols.findIndex((x) => /^(近)?一年/.test(x)) : -1, v = i < 0 ? null : a.perf.with[i];
+    return (v == null ? c.missing : c.value === v) && c.source.web === true && /^https:\/\//.test(c.source.url); }));
+  check("CP72 程式算的三列標「試算」、有算式（R28）；撥回率點開看得到最近的撥回", ["m_payout", "m_vol3", "m_mdd1"].every((k) => /試算/.test(row(T, k).label) && mf.every((f) => cell(k, f.id).missing || cell(k, f.id).formula))
+    && mf.some((f) => { const c = cell("m_payout", f.id), a = acct(f.id); return !c.missing && c.value === a.calc.payout.yield_12m && c.detail.length === Math.min(12, a.payouts.length); }));
+  const T0 = CC.buildPolicyFunds(X.products, "P400", mf.map((f) => f.id), { docs: { ...docs, managed: null } });
+  check("CP73 沒載到平台資料時，全委帳戶近況各格寫「條款未載明」，不會壞", T0.groups.find((x) => x.id === "managed").rows.every((r) => mf.every((f) => row(T0, r.key).cells[f.id].missing)));
+}
 // ---------- CP54 拿掉「狀態」、「新上市」標記、幣別篩選（F143、F144） ----------
 {
   const T = CC.build(X.products, ["P400", "P528"], { meta: X.meta, today: "2026-12-18" }), keys = T.groups.flatMap((g) => g.rows.map((r) => r.key));

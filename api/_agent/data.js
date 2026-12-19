@@ -21,7 +21,7 @@ export const setSite = (s) => { _site = s; };
 let _docs = null;
 const readJSON = (rel) => { try { return JSON.parse(readFileSync(resolve(ROOT, rel), "utf8")); } catch { return null; } };
 export function docs() {
-  if (!_docs) _docs = { clauses: readJSON("data/clauses/clauses.json"), prospectus: readJSON("data/prospectus/prospectus.json"), fields: readJSON("data/compare-fields.json"), registry: readJSON("data/prospectus/insinfo-links.json"), registryPdf: readJSON("data/clauses/insinfo.json"), funds: readJSON("data/fund-links.json") };
+  if (!_docs) _docs = { clauses: readJSON("data/clauses/clauses.json"), prospectus: readJSON("data/prospectus/prospectus.json"), fields: readJSON("data/compare-fields.json"), registry: readJSON("data/prospectus/insinfo-links.json"), registryPdf: readJSON("data/clauses/insinfo.json"), funds: readJSON("data/fund-links.json"), managed: readJSON("data/market/managed-accounts.json") };
   return _docs;
 }
 // 市場資料（F145–）：data/market/*.json（scripts/fetch_market_stats.py 等產生）。檔案不在就回 null

@@ -315,6 +315,31 @@ CSV（全部有 `is_mock` bool 欄）：
 - `liaroc_latest`：壽險公會「壽險業業績統計」最新一期（`https://www.lia-roc.org.tw/attachments/490/download`；robots.txt 只擋 `/storage/`），初年度保費的傳統型／投資型與來源別（壽險公司本身、銀行經代保代、傳統經代），不含非保險合約。
 - 讀的程式：`js/market-stats.js`（網頁經 `js/api.js` `marketStats()`、agent 經 `api/_agent/data.js` `market("stats")`）。
 
+### 3.17 全委帳戶 `data/market/managed-accounts.json`、`managed-history.json`（進 git；F146）
+
+`python3 scripts/fetch_managed_accounts.py` 產生（`--offline` 只用 `data/market/cache/managed/` 的快取）；不手改。來源是說明書印的「最新資訊」網址：法巴、國泰、台灣人壽、凱基的投資標的平台（MoneyDJ 代管）、富邦投資型保險專區（JSON API）。
+
+```
+managed-accounts.json
+{ "_meta": { built, note, payout_cols: ["基準日", "資產撥回日", "實際分配日", "基準日淨值", "每單位撥回金額", "年化撥回率", "新增單位"], payouts_keep: 12, companies, n, linked, missing: [] },
+  "accounts": { "公司:代碼": {
+      co, code, alias_codes?, name, group?, group_name?, income_type?, risk, cur, status, manager, kind, scope, type, fee_mgmt, fee_custody, inception, pm, docs: { 文件名: 網址 }, policies: [保單名稱],
+      payout_method, payout_freq, payout_unit, payout_rule?, payout_rule_text?, payout_calc_text?,
+      payouts: [[基準日, 撥回日, 分配日, 淨值, 每單位金額, 年化撥回率, 新增單位], …最近 12 筆], payouts_n,
+      perf: { cols: ["一年(%)", …], with: [含撥回], without: [不含撥回], labels, as_of? }, sd?, sd_group?,
+      calc: { nav_from, nav_n, vol_1y, vol_3y, mdd_1y, payout: { n_12m, sum_12m, yield_12m, last } },
+      nav_last: [日期, 淨值], source: { name, url, nav?, perf?, payout? }, fund_keys: [fund-links.json 的標的鍵] } } }
+
+managed-history.json
+{ "_meta": { built, payout_cols, monthly }, "payouts": { "公司:代碼": [完整撥回紀錄] }, "monthly": { "公司:代碼": [[月底淨值日, 淨值], …最近 60 個月] } }
+```
+
+- `perf`、`sd`（台灣人壽公布的標準差）、`sd_group`（富邦群組年化標準差）照抄平台；`perf.cols` 各家寫法不同（「近一年(%)」「一年(%)」），用的時候拿掉「近」與「(%)」比對；成立未滿那個期間是 null（凱基寫 N/A）。法巴平台的「資產撥回前／後」存成 `with`／`without`。
+- `calc` 是程式算的：`vol_1y`／`vol_3y`＝月報酬（月底淨值＋當月每單位撥回）÷ 上月底淨值 − 1 的標準差 × √12（完整月份、最近 12／36 個月，少 1 個月也算）；`mdd_1y`＝近一年每日淨值（撥回日加回每單位撥回）的最大跌幅；`payout.yield_12m`＝近 12 個月每單位撥回合計 ÷ 最新淨值。平台公布的標準差算法不同，兩個都留。單位數撥回（凱基、富邦部分帳戶）的 `每單位金額` 是 null、`新增單位` 有值，不算撥回率。
+- 富邦同一群組的別名代碼（年金商品用的另一個代碼，平台回 `data: null`）記在群組第一個代碼的 `alias_codes`。
+- `fund_keys`：說明書（`fund-links.json`）的全委帳戶用代碼或 NFKC 名稱（拿掉「（全權委託帳戶之資產撥回機制來源可能為本金）」等警語、各種破折號當成一樣）對到；富邦也用群組名稱對。2026-12-19：727 個說明書標的鍵對到 711 個。
+- 讀的程式：`js/compare-core.js` `managedOf()`、`MANAGED_ROWS`（網頁經 `js/api.js` `compareDocs()`、agent 比較表工具經 `api/_agent/data.js` `docs()`）；`agent/tools/market.js` `managed_account`。
+
 ## 規格定位草稿檔（F129，2026-12-16）
 
 「管理草稿」視窗匯出的檔案，檔名 `規格定位草稿_YYYYMMDD-HHmm.json`，只在使用者電腦之間搬，網站不存：

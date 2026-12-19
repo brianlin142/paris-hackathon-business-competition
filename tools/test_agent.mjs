@@ -173,7 +173,20 @@ const agentApi = await import("../api/agent.js");
   const fyp = S.fype_monthly, mk = fyp.series._market, sumCo = fyp.months.map((_, i) => Object.entries(fyp.series).filter(([k]) => k !== "_market").reduce((n, [, x]) => n + (x.total[i] || 0), 0));
   check("MS01 資料：每個月各公司小計加起來＝全業界合計（差 < 0.1%）", sumCo.every((n, i) => Math.abs(n - mk.total[i]) / mk.total[i] < 0.001));
 }
-check("工具註冊表：31 個工具（2026-12-13 加 search_docs、read_doc；2026-12-15 加商品開發的 6 個 dev_、小助手的 fee_cost、數字怎麼來的 number_method、table_cell、market_position；2026-12-16 加草稿改動的影響 draft_impact；2026-12-19 加市場業績統計 market_stats），都有 schema 與描述，資料工具都是唯讀", TOOLS.length === 31 && TOOLS.every((t) => t.schema && t.description && t.readOnly === true));
+// MS02 全委帳戶（F146）：managed_account 的值照抄平台資料檔、撥回率等標「試算」、找得到別名代碼、每年撥回用完整紀錄
+{
+  const ma = REGISTRY.get("managed_account"), M = JSON.parse(readFileSync(new URL("../data/market/managed-accounts.json", import.meta.url), "utf8"));
+  const H = JSON.parse(readFileSync(new URL("../data/market/managed-history.json", import.meta.url), "utf8")), a = M.accounts["cardif:DMA009"];
+  const one = ma.run({ query: "DMA009" }), x = one.accounts[0];
+  check("MS02 managed_account：用代碼找到一個帳戶，值跟資料檔一樣（撥回率、最新淨值、經理費），名稱拿掉警語括號，帶出處 M-acct",
+    one.total === 1 && x["近12個月撥回率_試算(%)"] === a.calc.payout.yield_12m && x.最新淨值.startsWith(String(a.nav_last[1])) && x.經理費 === a.fee_mgmt && !/撥回機制|非固定/.test(x.名稱) && one.refs.includes("M-acct"));
+  const yrs = x.每年撥回, y0 = yrs && yrs.find((r) => r.年 === yrs[yrs.length - 1].年);
+  check("MS02 只找到一個時給每年撥回（用 managed-history.json 的完整紀錄，不只主檔的 12 筆）", Array.isArray(yrs) && yrs.reduce((n, r) => n + r.次數, 0) === H.payouts["cardif:DMA009"].length && H.payouts["cardif:DMA009"].length > a.payouts.length && y0.次數 >= 1);
+  const top = ma.run({ sort: "payout", limit: 5 }).accounts.map((r) => r["近12個月撥回率_試算(%)"]), low = ma.run({ sort: "vol", company: "kgi", limit: 3 }).accounts.map((r) => r["近3年波動_試算(%)"]);
+  check("MS02 依撥回率由高到低、依波動由低到高；公司篩選；別名代碼（富邦 FBA2）找得到所屬帳戶", top.every((v, i) => i === 0 || top[i - 1] >= v) && low.every((v, i) => i === 0 || low[i - 1] <= v)
+    && ma.run({ company: "kgi", limit: 20 }).accounts.every((r) => r.公司 === "凱基人壽") && ma.run({ query: "FBA2" }).total === 1 && /試算/.test(ma.run({}).note));
+}
+check("工具註冊表：32 個工具（2026-12-13 加 search_docs、read_doc；2026-12-15 加商品開發的 6 個 dev_、小助手的 fee_cost、數字怎麼來的 number_method、table_cell、market_position；2026-12-16 加草稿改動的影響 draft_impact；2026-12-19 加市場業績統計 market_stats、全委帳戶 managed_account），都有 schema 與描述，資料工具都是唯讀", TOOLS.length === 32 && TOOLS.every((t) => t.schema && t.description && t.readOnly === true));
 let tr = T.find_products.run({ line: "usd", limit: 5 });
 check("find_products：依險種篩選，回傳 P… 編號", tr.total > 0 && tr.products.length === 5 && tr.products.every((p) => p.line === "usd" && /^P\d+/.test(p.id)) && tr.refs.length === 5);
 const pid = tr.products[0].id;
@@ -280,7 +293,7 @@ check("SK02 使用者在介面直接選 skill → 全文放進 context、只給�
 // ---------- api/agent.js ----------
 keys(FAKE);
 let ag = await (await agentApi.GET(new Request("http://x/api/agent"))).json();
-check("GET /api/agent：列出 skill 與工具、預算", ag.ok && ag.skills.some((s) => s.name === "research") && ag.tools.length === 31 && ag.budget.toolCalls === 12);
+check("GET /api/agent：列出 skill 與工具、預算", ag.ok && ag.skills.some((s) => s.name === "research") && ag.tools.length === 32 && ag.budget.toolCalls === 12);
 const agentPost = async (body, headers = {}) => {
   const r = await agentApi.POST(new Request("http://x/api/agent", { method: "POST", headers: { "content-type": "application/json", ...headers }, body: JSON.stringify(body) }));
   return { status: r.status, lines: r.status === 200 ? (await r.text()).trim().split("\n").map((l) => JSON.parse(l)) : [await r.json()] };

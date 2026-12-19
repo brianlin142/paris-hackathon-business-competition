@@ -1602,5 +1602,9 @@ Object.assign(window.I18N_EN, {
   "第 {r} 名／{n} 家": "No. {r} of {n}", "近 12 個月傳統型": "Traditional, last 12 months", "近 12 個月投資型": "Investment-linked, last 12 months",
   "人壽保險": "Life insurance", "年金保險": "Annuity", "健康保險": "Health insurance", "傷害保險": "Accident insurance", "全部險別": "All lines",
   "單一商品的銷量未公開。本區呈現該公司同一險別的每月初年度保費等價（保險事業發展中心速報），以及全業界每月初年度保費（投資型／傳統型），皆為一手統計。": "Sales of individual products are not published. This section shows the company's monthly first-year premium equivalent for the same line (Taiwan Insurance Institute flash report) and the industry's monthly first-year premium (investment-linked / traditional), all from primary statistics.",
+  "全委帳戶近況": "Discretionary account status", "最新淨值": "Latest NAV", "成立日": "Inception date", "近 1 年報酬（含撥回）": "1-year return (with payouts)", "近 1 年報酬（不含撥回）": "1-year return (excl. payouts)", "近 3 年報酬（含撥回）": "3-year return (with payouts)", "近 3 年報酬（不含撥回）": "3-year return (excl. payouts)", "近 12 個月撥回率（試算）": "12-month payout rate (calculated)", "近 3 年波動（試算）": "3-year volatility (calculated)", "近 1 年最大跌幅（試算）": "1-year max drawdown (calculated)",
+  "近 12 個月每單位撥回金額合計 ÷ 最新淨值（撥回日以平台公告為準）": "Sum of per-unit payouts over the last 12 months ÷ latest NAV (payout dates as announced on the platform)",
+  "近 36 個月的月報酬（月底淨值＋當月每單位撥回）÷ 上月底淨值 − 1，取標準差 × √12": "Monthly returns over the last 36 months ((month-end NAV + that month's per-unit payouts) ÷ previous month-end NAV − 1); standard deviation × √12",
+  "近一年每日淨值（撥回日把每單位撥回金額加回去）從高點往下的最大跌幅": "Largest peak-to-trough decline in daily NAV over the last year (per-unit payouts added back on payout dates)",
   "單一商品的銷量不公開；公司層級的每月初年度保費與市占，在商品頁的「業績趨勢」": "Sales of individual products are not published. Company-level monthly first-year premium and market share are under “Sales performance” on the product page.",
 });

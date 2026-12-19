@@ -619,6 +619,42 @@
     const cell = textCell(m ? (m[1] === "年率" ? `年率 ${m[2]}${m[3] || ""}` : `每單位 ${m[2]} ${m[3] || ""}`.trim()) : x.rate_text || (x.has ? "有" : null), c.base);
     return x.tiers && x.tiers.length ? Object.assign(cell, { detail: x.tiers.map((t, i) => [x.tiers.length > 1 ? `第 ${i + 1} 級` : "撥回條件", t]) }) : cell;
   }
+  // 全委帳戶的平台資料（F146）：docs.managed＝data/market/managed-accounts.json（scripts/fetch_managed_accounts.py 從保險公司投資標的平台抓）；
+  // 帳戶的 fund_keys 是 fund-links.json 的標的鍵（法巴、台灣人壽用代碼對、其他用名稱對）。值照抄平台；撥回率、波動、最大跌幅是程式算的，列名寫「試算」、面板有算式（R28）
+  const _mIdx = new WeakMap();
+  function managedOf(docs, f) {
+    const M = docs && docs.managed; if (!M || !M.accounts || !f || f.type !== "managed") return null;
+    let idx = _mIdx.get(M);
+    if (!idx) { idx = new Map(); for (const a of Object.values(M.accounts)) for (const k of a.fund_keys || []) if (!idx.has(k)) idx.set(k, a); _mIdx.set(M, idx); }
+    return idx.get(f.id) || null;
+  }
+  const spanOf = (col) => String(col).replace(/\(%\)$/, "").replace(/^近/, "");
+  const perfAt = (a, which, span) => { const P = a && a.perf; if (!P || !P[which]) return null; const i = P.cols.findIndex((x) => spanOf(x) === span); return i < 0 ? null : P[which][i]; };
+  const platSrc = (a, page) => Object.assign(source("clause", a.source.name, { url: (page && a.source[page]) || a.source.url, as_of: a.nav_last ? a.nav_last[0] : null }), { web: true });
+  const MANAGED_FORMULA = {
+    m_payout: "近 12 個月每單位撥回金額合計 ÷ 最新淨值（撥回日以平台公告為準）",
+    m_vol3: "近 36 個月的月報酬（月底淨值＋當月每單位撥回）÷ 上月底淨值 − 1，取標準差 × √12",
+    m_mdd1: "近一年每日淨值（撥回日把每單位撥回金額加回去）從高點往下的最大跌幅",
+  };
+  /** 全委帳戶近況的一格：get(a) 回 [值, 來源頁]；沒有平台資料或平台沒印 → 條款未載明 */
+  const mCell = (get, o = {}) => (f, c) => {
+    const a = c.managed; if (!a) return missingCell(o.unit || null, c.base);
+    const [v, page, extra] = get(a), src = platSrc(a, page);
+    const cell = o.unit === "%" ? numCell(v, "fund_rate", c, "%", src) : textCell(v, src);
+    return Object.assign(cell, o.formula ? { formula: MANAGED_FORMULA[o.formula] } : {}, extra || {});
+  };
+  const payDetail = (a) => (a.payouts || []).slice(-12).reverse().map((r) => [r[0], r[4] != null ? `${r[4]} ${a.payout_unit || ""}`.trim() : r[6] != null ? `新增 ${r[6]} 單位` : "—"]);
+  const MANAGED_ROWS = { id: "managed", label: "全委帳戶近況", rows: [
+    { key: "m_nav", label: "最新淨值", na: onlyType("managed"), cell: mCell((a) => [a.nav_last ? `${a.nav_last[1]}（${a.nav_last[0]}）` : null, "nav"]) },
+    { key: "m_inception", label: "成立日", na: onlyType("managed"), cell: mCell((a) => [a.inception, "url"]) },
+    { key: "m_ret1_with", label: "近 1 年報酬（含撥回）", unit: "%", better: "high", na: onlyType("managed"), cell: mCell((a) => [perfAt(a, "with", "一年"), "perf"], { unit: "%" }) },
+    { key: "m_ret1_without", label: "近 1 年報酬（不含撥回）", unit: "%", better: "high", na: onlyType("managed"), cell: mCell((a) => [perfAt(a, "without", "一年"), "perf"], { unit: "%" }) },
+    { key: "m_ret3_with", label: "近 3 年報酬（含撥回）", unit: "%", better: "high", na: onlyType("managed"), cell: mCell((a) => [perfAt(a, "with", "三年"), "perf"], { unit: "%" }) },
+    { key: "m_ret3_without", label: "近 3 年報酬（不含撥回）", unit: "%", better: "high", na: onlyType("managed"), cell: mCell((a) => [perfAt(a, "without", "三年"), "perf"], { unit: "%" }) },
+    { key: "m_payout", label: "近 12 個月撥回率（試算）", unit: "%", na: onlyType("managed"), cell: mCell((a) => [a.calc && a.calc.payout ? a.calc.payout.yield_12m : null, "payout", { detail: payDetail(a) }], { unit: "%", formula: "m_payout" }) },
+    { key: "m_vol3", label: "近 3 年波動（試算）", unit: "%", better: "low", na: onlyType("managed"), cell: mCell((a) => [a.calc ? a.calc.vol_3y : null, "nav"], { unit: "%", formula: "m_vol3" }) },
+    { key: "m_mdd1", label: "近 1 年最大跌幅（試算）", unit: "%", better: "high", na: onlyType("managed"), cell: mCell((a) => [a.calc ? a.calc.mdd_1y : null, "nav"], { unit: "%", formula: "m_mdd1" }) },
+  ] };
   const FUND_GROUPS_REAL = [
     { id: "basic", label: "基本資料", rows: [
       { key: "type", label: "類型", cell: (f, c) => Object.assign(textCell(FUND_KIND_NAME[f.type], c.base), f.note ? { detail: [["連結說明", f.note]] } : {}) },   // 「本標的於…不提供新契約連結」放在面板，不多一列
@@ -648,6 +684,7 @@
       { key: "payout_rate", label: "撥回率", na: onlyType("managed"), cell: payoutCell },
       { key: "payout_freq", label: "撥回頻率", na: onlyType("managed"), cell: (f, c) => (pay(f).has === false ? textCell("無", c.base) : textCell(pay(f).freq, c.base)) },
     ] },
+    MANAGED_ROWS,
   ];
   /** 這張保單的標的清單（視窗的勾選清單用）：[{ id, name, type, type_name, cur, risk, manager }]；沒有資料丟 not_found */
   function policyFunds(products, pid, opts = {}) {
@@ -672,7 +709,7 @@
     if (miss.length) throw err("not_found", "不是這張保單的標的 " + miss.join("、"));
     const roundingMode = opts.roundingMode === "unified" ? "unified" : "company";
     const docs = opts.docs || {}, pros = docs.prospectus && docs.prospectus[pid], c0 = { p, pros: pros && pros.status === "ok" && pros.url ? pros : null };
-    const ctx = (f) => Object.assign({ co: p.co, cc: curClass(f.cur), roundingMode }, c0, { base: fundDoc(c0, f.page, f.as_of), fees: fundDoc(c0, f.page_fees, f.as_of) });
+    const ctx = (f) => Object.assign({ co: p.co, cc: curClass(f.cur), roundingMode }, c0, { base: fundDoc(c0, f.page, f.as_of), fees: fundDoc(c0, f.page_fees, f.as_of), managed: managedOf(docs, f) });
     const baseId = opts.base && ids.includes(opts.base) ? opts.base : null, url = c0.pros ? c0.pros.url : null;
     const fs = ids.map((id) => byId.get(id)), groups = FUND_GROUPS_REAL.map((g) => Object.assign({}, g, { rows: g.rows.filter((r) => !(r.na && fs.every(r.na))) }));   // 挑的標的都不適用的列不出現
     const table = assemble("funds", fs.map((f) => ({ id: f.id, name: f.name, full_name: f.name, company: null, company_name: FUND_KIND_NAME[f.type], type: f.type, is_self: false,
@@ -718,7 +755,7 @@
     const roundingMode = opts.roundingMode === "unified" ? "unified" : "company", docs = opts.docs || {};
     const pros = (pid) => { const x = docs.prospectus && docs.prospectus[pid]; return x && x.status === "ok" && x.url ? x : null; };
     const cols = chosen.map(([id, g]) => { const r = repOf(g), c0 = { p: r.p, pros: pros(r.p.id) }, f = r.f;
-      return { id, g, f, c: Object.assign({ co: r.p.co, cc: curClass(f.cur), roundingMode }, c0, { base: fundDoc(c0, f.page, f.as_of), fees: fundDoc(c0, f.page_fees, f.as_of),
+      return { id, g, f, c: Object.assign({ co: r.p.co, cc: curClass(f.cur), roundingMode }, c0, { base: fundDoc(c0, f.page, f.as_of), fees: fundDoc(c0, f.page_fees, f.as_of), managed: managedOf(docs, f),
         links: g.recs.map((x) => ({ id: x.p.id, name: policyName(x.p), company_name: coName(x.p.co), rebate: x.f.rebate_text })) }) }; });
     const byId = new Map(cols.map((x) => [x.id, x]));
     const linkRow = { key: "policies", label: "可連結的保單", cell: (f, c) => Object.assign(textCell(c.links.map((l) => l.name).join("、"), c.base), { detail: c.links.map((l) => [l.company_name, l.name]) }) };

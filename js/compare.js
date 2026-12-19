@@ -118,6 +118,7 @@
     m = head.match(/^(.+?)官網宣告利率$/); if (m) return `${window.I18N.d(m[1])} official declared rate${tail}`;
     m = head.match(/^(.+?)(?:官網|網站)的商品 DM$/); if (m) return `Product brochure on the ${window.I18N.d(m[1])} website`;
     m = head.match(/^(.+?)官網(商品頁|資金停泊帳戶宣告利率|各年度分紅宣告|保單紅利說明)$/); if (m) return `${window.I18N.d(m[1])} official website: ${{ 商品頁: "product page", 資金停泊帳戶宣告利率: "cash account declared rates", 各年度分紅宣告: "dividend declarations", 保單紅利說明: "policy dividend notes" }[m[2]]}`;
+    m = head.match(/^(.+?)(?:投資標的平台|投資標的專區|投資型保險專區)(（MoneyDJ）)?$/); if (m) return `${window.I18N.d(m[1])} investment options platform${m[2] ? " (MoneyDJ)" : ""}`;   // 全委帳戶近況（F146）
     return t(head) + tail;
   };
   const simText = (s) => (curLang() === "en" && window.I18N ? window.I18N.d(s) : s);

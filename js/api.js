@@ -450,8 +450,8 @@
   // marketStats() → data/market/stats.json（F145）：各公司每月初年度保費等價、全業界每月初年度保費、通路、各公司每年保費收入；計算在 js/market-stats.js
   let statsP = null;
   async function mockMarketStats() { const s = await (statsP = statsP || getJSON("data/market/stats.json")); if (!s) { statsP = null; fail("data_missing", "讀不到市場業績統計"); } return ok(s); }
-  // fund-links.json（F110）：每張投資型保單可以連結的標的（說明書照抄）
-  const compareDocs = () => (docsP = docsP || Promise.all([getJSON("data/clauses/clauses.json"), getJSON("data/prospectus/prospectus.json"), compareFields(), getJSON("data/prospectus/insinfo-links.json"), getJSON("data/clauses/insinfo.json"), getJSON("data/fund-links.json")]).then(([clauses, prospectus, fields, registry, registryPdf, funds]) => ({ clauses, prospectus, fields, registry, registryPdf, funds })));
+  // fund-links.json（F110）：每張投資型保單可以連結的標的（說明書照抄）；managed-accounts.json（F146）：全委帳戶的平台資料
+  const compareDocs = () => (docsP = docsP || Promise.all([getJSON("data/clauses/clauses.json"), getJSON("data/prospectus/prospectus.json"), compareFields(), getJSON("data/prospectus/insinfo-links.json"), getJSON("data/clauses/insinfo.json"), getJSON("data/fund-links.json"), getJSON("data/market/managed-accounts.json")]).then(([clauses, prospectus, fields, registry, registryPdf, funds, managed]) => ({ clauses, prospectus, fields, registry, registryPdf, funds, managed })));
   // compareQuotes() → { 商品編號: { 欄位 key: { doc?, page, excerpt, hl } } }：其他條款欄位的原文段落（F71）。檔案比較大，跟比較表分開讀
   // compare-quotes.json（F76，跟 compare-fields.json 同一次產生）優先；沒有的欄位用 quotes.json，舊 key 對到新 key
   const QUOTE_KEY = { pay: "pay_term", distribution: "payout" };

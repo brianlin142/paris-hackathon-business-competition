@@ -16,6 +16,13 @@
 
 ## 紀錄（新的在上）
 
+### 2026-12-19 匯出視窗只留三顆按鈕（F159）
+
+- 使用者要求：匯出視窗原本四顆（匯出 Excel、匯出 PDF、沒有框的「匯出長表 CSV」、綠底的「匯出精算用 Excel」），改成三顆「匯出 Excel」「匯出 CSV」「匯出 PDF」，都是灰框白底；「匯出 Excel」出原本精算用 Excel 那一份，名字不寫「精算用」。
+- `js/compare.js` `openExport()`：保險商品的「匯出 Excel」是 `data-exp="actuarial"`，「匯出 CSV」是 `csv`；投資標的表沒有精算用格式，「匯出 Excel」照舊 `xlsx`、沒有 CSV。`index.html` 只改註解。`tools/test_compare.mjs` CP65 檢查按鈕的部分停用，新增 CP84。
+- 整合時的判斷：比較用 Excel（F64）在視窗裡不再有按鈕，但沒有刪：投資標的表、小助手說「匯出 Excel」還是出這一份（F155 的「匯出 Excel」照舊，CP67）；檔名照舊（`精算用_日期.xlsx`、`精算用長表_日期.csv`）。
+- 驗證：本機 headless Chrome 1440×900 開 `#compare?ids=P401,P400` 按「匯出」，三顆依序 Excel、CSV、PDF，class 都是 `btn lg`；按「匯出 Excel」開「精算用_….xlsx」預覽。
+
 ### 2026-12-19 保發中心商品資料：顯示銷售狀態與核備文號（F158）
 
 - 使用者要求：先做「顯示保發中心銷售狀態和核備文號」（計畫第 2 項；最新版銷售日、部分變更次數這次不顯示）。

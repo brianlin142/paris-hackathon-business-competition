@@ -1388,13 +1388,22 @@ else {
 // ---------- CP65、CP66 精算用匯出的入口（F152、F153） ----------
 {
   const cjs = readFileSync(resolve(ROOT, "js/compare.js"), "utf8"), gjs = readFileSync(resolve(ROOT, "js/pages.js"), "utf8"), api = readFileSync(resolve(ROOT, "js/api.js"), "utf8"), core = readFileSync(resolve(ROOT, "core.js"), "utf8");
-  check("CP65 比較表匯出視窗：現有「匯出 Excel」「匯出 PDF」不動，右邊加「匯出長表 CSV」（文字按鈕）與「匯出精算用 Excel」（主要）；投資標的表不出現；勾選的欄位同樣適用",
-    /data-exp="xlsx">\$\{t\("匯出 Excel"\)\}<\/button><button class="btn lg" type="button" data-exp="pdf">\$\{t\("匯出 PDF"\)\}<\/button>\$\{T\.kind === "funds" \? "" : `<button class="btn lg ghost" type="button" data-exp="csv">\$\{t\("匯出長表 CSV"\)\}<\/button><button class="btn lg primary" type="button" data-exp="actuarial">/.test(cjs)
-    && /if \(fmt === "actuarial" \|\| fmt === "csv"\) return exportActuarial\(fmt, T, keys\);/.test(cjs) && /o = \{ only: keys,/.test(cjs));
+  // CP65 原本也檢查視窗的四顆按鈕（匯出 Excel、PDF、長表 CSV、精算用 Excel）：按鈕這部分停用，2026-12-19 改成三顆（F159），由 CP84 檢查
+  check("CP65 比較表匯出視窗：勾選的欄位同樣適用於精算用格式",
+    /if \(fmt === "actuarial" \|\| fmt === "csv"\) return exportActuarial\(fmt, T, keys\);/.test(cjs) && /o = \{ only: keys,/.test(cjs));
   check("CP65 精算用 Excel 先預覽、長表只畫前 300 列（上方寫預覽了幾列）；CSV 直接下載", /R\.previewXLSX\(`\$\{t\("精算用"\)\}_\$\{day\}\.xlsx`, \(await API\.actuarialExport\(T, o\)\)\.data, \{ limit: 300 \}\)/.test(cjs)
     && /R\.saveFile\(`\$\{t\("精算用長表"\)\}_\$\{day\}\.csv`, r\.data\)/.test(cjs) && /預覽前 \{k\} 列，下載的檔案包含全部 \{n\} 列/.test(core) && /actuarialExport: route\(/.test(api) && /actuarialCSV: route\(/.test(api));
   check("CP66 商品資料庫「匯出精算資料（n）」：勾 1 張以上可以按、0 張不能按；用比較表同一個建表函式（API.compareTable，min 1）",
     /id="pAct" disabled>/.test(gjs) && /act\.disabled = !n;/.test(gjs) && /R\.exportActuarial\("actuarial", \(await API\.compareTable\(picked\.slice\(\), \{ min: 1 \}\)\)\.data\)/.test(gjs) && /min: o\.min, coi: o\.coi \}/.test(api));
+}
+// ---------- CP84 匯出視窗只剩三顆按鈕（F159） ----------
+{
+  const cjs = readFileSync(resolve(ROOT, "js/compare.js"), "utf8"), ft = (cjs.match(/<div class="cx-exp-ft">(.*?)<\/div>`,/) || [])[1] || "";
+  const btns = ft.match(/<button[^>]*>/g) || [];
+  check("CP84 比較表匯出視窗：依序「匯出 Excel」「匯出 CSV」「匯出 PDF」三顆，都是灰框白底（btn lg，沒有 primary、ghost）；保險商品的 Excel 是精算用、CSV 是長表；投資標的表 Excel 照舊、沒有 CSV",
+    btns.length === 3 && btns.every((b) => /class="btn lg"/.test(b)) && !/primary|ghost|精算用 Excel|長表 CSV/.test(ft)
+    && ft.indexOf('t("匯出 Excel")') < ft.indexOf('t("匯出 CSV")') && ft.indexOf('t("匯出 CSV")') < ft.indexOf('t("匯出 PDF")')
+    && ft.includes('data-exp="${T.kind === "funds" ? "xlsx" : "actuarial"}"') && ft.includes('${T.kind === "funds" ? "" : `<button class="btn lg" type="button" data-exp="csv">'));
 }
 // ---------- CP67 小助手聽得懂「精算用」（F155） ----------
 {

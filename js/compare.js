@@ -1099,7 +1099,7 @@
     R.previewXLSX(`${t("精算用")}_${day}.xlsx`, (await API.actuarialExport(T, o)).data, { limit: 300 });
   }
   R.exportActuarial = exportActuarial;
-  // 先勾要匯出的欄位，再選 Excel 或 PDF（F92）。分組跟畫面一樣，每張都沒有值的放最後；一開始勾的是畫面上看得到的欄位（只顯示差異時就是有差異的）。
+  // 先勾要匯出的欄位，再選 Excel、CSV 或 PDF（F92、F159：三顆同樣灰框白底；保險商品的 Excel 是精算用那一份、CSV 是長表；投資標的表沒有精算用格式，Excel 照舊、沒有 CSV）。分組跟畫面一樣，每張都沒有值的放最後；一開始勾的是畫面上看得到的欄位（只顯示差異時就是有差異的）。
   // 「AI 讀條款」那一組不列，所以也不會匯出。同一張表再打開時記得上次勾的（st.expOff，只在這一頁）
   function openExport() {
     const T = st.table; if (!T) return;
@@ -1111,7 +1111,7 @@
       <div class="cx-exp-a"><label class="cx-exp-g"><input type="checkbox" data-all>${t("全選")}</label><span class="tnum" aria-live="polite"></span></div>
       <div class="cx-exp-l">${groups.map((g, i) => `<section role="group" aria-label="${esc(g.label)}"><label class="cx-exp-g"><input type="checkbox" data-g="${i}">${esc(g.label)}${curLang() === "en" ? ` (${g.rows.length})` : `（${g.rows.length}）`}</label>
         <div class="cx-exp-f">${g.rows.map((r) => `<label><input type="checkbox" data-f="${esc(r.key)}"><span>${esc(t(r.label))}</span></label>`).join("")}</div></section>`).join("")}</div>
-      <div class="cx-exp-ft"><button class="btn lg" type="button" data-exp="xlsx">${t("匯出 Excel")}</button><button class="btn lg" type="button" data-exp="pdf">${t("匯出 PDF")}</button>${T.kind === "funds" ? "" : `<button class="btn lg ghost" type="button" data-exp="csv">${t("匯出長表 CSV")}</button><button class="btn lg primary" type="button" data-exp="actuarial">${t("匯出精算用 Excel")}</button>`}</div>`,
+      <div class="cx-exp-ft"><button class="btn lg" type="button" data-exp="${T.kind === "funds" ? "xlsx" : "actuarial"}">${t("匯出 Excel")}</button>${T.kind === "funds" ? "" : `<button class="btn lg" type="button" data-exp="csv">${t("匯出 CSV")}</button>`}<button class="btn lg" type="button" data-exp="pdf">${t("匯出 PDF")}</button></div>`,
       mount: (el) => {
         const boxes = [...el.querySelectorAll("[data-f]")], all = el.querySelector("[data-all]"), heads = [...el.querySelectorAll("[data-g]")], of = (h) => [...h.closest("section").querySelectorAll("[data-f]")];
         const tri = (b, list) => { const n = list.filter((x) => x.checked).length; b.checked = n === list.length; b.indeterminate = n > 0 && n < list.length; return n; };

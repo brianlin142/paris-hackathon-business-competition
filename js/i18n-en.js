@@ -983,6 +983,8 @@ window.I18N_EN = {
   "保險事業發展中心「保險商品查詢資料庫」的標示；所有版本皆停售才標示「已停售」。": "As shown in the Taiwan Insurance Institute product database; marked \"Discontinued\" only when every version has stopped selling.",
   "保險事業發展中心「保險商品查詢資料庫」登載的最新一版核備文號與核備日期。": "Filing number and date of the latest version, as listed in the Taiwan Insurance Institute product database.",
   "資料來源：{src}，{d} 查詢。": "Source: {src}, retrieved {d}.",
+  // 保發中心費率表的年繳保費（F166）
+  "保險事業發展中心 保險商品查詢資料庫・費率表": "Taiwan Insurance Institute product database, rate table",
   // 精算用匯出（F149–F153）
   "{n} 張商品已停售或不再收錄，已從比較表拿掉": "{n} product(s) discontinued or no longer covered were removed from the table",
   "觀測站解約金例表": "Public info site cash value table",
@@ -1510,6 +1512,10 @@ window.I18N_CELLS = [
   [/≤ 主約保額/g, "≤ base policy sum assured"], [/(?:房貸|貸款) ([\d.]+) 倍/g, "$1× loan"], [/投保年齡＋(?:保險|保障)?期間 ≤ (\d+)/g, "Entry age + term ≤ $1"], [/（(\d+) 歲以下）/g, " (age $1 or under)"],
   [/最可能 ([\d.]+)%／較低 ([\d.]+)%/g, "Most likely $1% / lower $2%"], [/（(\d+) 年期平準型・躉繳）/g, " ($1-yr level term, single premium)"], [/（(\d+) 年期・躉繳）/g, " ($1-yr term, single premium)"], [/（躉繳，保額 /g, " (single premium, sum assured "], [/（(\d+) 年期，保額 /g, " ($1-yr payment, sum assured "], [/（(\d+) 年期）/g, " ($1-yr term)"], [/（\d+ 年期平準型）/g, (m) => ` (${parseInt(m.slice(1))}-yr level term)`],
   [/^最可能$/g, "Most likely"], [/^較低$/g, "Lower"], [/^算法$/g, "Method"], [/^說明$/g, "Note"], [/^限制$/g, "Limit"], [/^(含可能紅利，不是保證；)?只看 DM 的比值表印出來的年度，換回不加計利息的金額$/g, (m, a) => `${a ? "Includes possible dividends, not guaranteed; " : ""}only the years printed in the brochure, converted back to amounts without interest`], [/(?:等值 )?NT\$([\d.]+)億/g, (m, a) => `NT$${Math.round(a * 1e8).toLocaleString("en-US")}`],
+  [/（(\d+) 歲男・(\d+) 年期，每萬元保額）/g, " (male $1, $2-yr payment, per 10,000 sum assured)"], [/（(\d+) 歲男・躉繳，每萬元保額）/g, " (male $1, single premium, per 10,000 sum assured)"], [/（(\d+) 年期平準型・躉繳，(\d+) 歲男）/g, " ($1-yr level term, single premium, male $2)"],   // 保發中心費率表（F166）
+  [/^(\d+) 歲・(\d+) 年期（每萬元保額）$/g, "Age $1, $2-yr term (per 10,000 sum assured)"], [/^(\d+) 歲・(\d+) 年期$/g, "Age $1, $2-yr payment"], [/^(\d+) 歲・躉繳$/g, "Age $1, single premium"], [/^男 ((?:NT\$|USD )[\d,.]+)／女 ((?:NT\$|USD )[\d,.]+)$/g, "Male $1 / female $2"],
+  [/^保發中心費率表的表定保費，未扣保費折扣$/g, "List premium in the TII rate table, before discounts"], [/^原文單位$/g, "Unit in source"], [/^美元／每千元基本保額$/g, "USD per 1,000 basic sum assured"], [/^年齡$/g, "Age"], [/^費率表從 (\d+) 歲起$/g, "The rate table starts at age $1"],
+  [/^每萬元保額 ([\d,]+) × 100 ＝ ([\d,]+)$/g, "Per 10,000 sum assured $1 × 100 = $2"], [/^原文每千元 ([\d.]+) × 10 ＝ ([\d,]+)$/g, "Per 1,000 in source $1 × 10 = $2"],
   [/^範例條件$/g, "Example"], [/^範例保費$/g, "Example premium"], [/^每萬元保額$/g, "Per 10,000 sum assured"], [/^DM 範例的表定保費，未扣折扣$/g, "List premium in the brochure example, before discounts"], [/^DM 範例採用的宣告利率$/g, "Declared rate used in the brochure example"], [/^含可能紅利，不是保證$/g, "Includes possible dividends, not guaranteed"],
   [/^銀行網站上的商品 DM；其他銀行可能也有賣$/g, "Product brochure on the bank's website; other banks may also sell it"], [/^依據$/g, "Basis"], [/^原因$/g, "Reason"], [/^還沒到發放紅利的年度$/g, "Dividends are not payable yet"], [/^最低年齡$/g, "Minimum age"], [/^滿 (\d+) 足歲$/g, "Full age $1"], [/^最高$/g, "Maximum"], [/^累計最高$/g, "Cumulative maximum"], [/^最低基本保額$/g, "Minimum basic sum assured"], [/^官網沒有公告$/g, "Not published on the website"],
   [/(美元|新臺幣|歐元|澳幣|紐幣|人民幣|南非幣|日圓|港幣|英鎊|加幣)(貨幣帳戶|資金停泊帳戶)(\(二\))?/g, (m, a, b, c) => `${{ 美元: "USD", 新臺幣: "TWD", 歐元: "EUR", 澳幣: "AUD", 紐幣: "NZD", 人民幣: "CNY", 南非幣: "ZAR", 日圓: "JPY", 港幣: "HKD", 英鎊: "GBP", 加幣: "CAD" }[a]} ${b === "貨幣帳戶" ? "money account" : "parking account"}${c ? " (2)" : ""}`],

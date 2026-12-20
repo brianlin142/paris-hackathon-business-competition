@@ -1478,6 +1478,27 @@ else {
   check("CP83 網頁：比較表與商品頁讀同一份 tii-status.json；商品頁規格表多兩列、出處在圓框 i；Vercel 的 agent 函式帶這個檔", /getJSON\("data\/tii\/tii-status\.json"\)/.test(api) && /async function mockGetProduct[\s\S]{0,400}\(await compareDocs\(\)\)\.tii/.test(api)
     && /\["保發中心銷售狀態", tii && tii\.status/.test(pg) && /\["核備日期與文號", tii && tii\.appr_no/.test(pg) && /info \? U\.info\(info\)/.test(pg) && /data\/tii\/tii-status\.json/.test(vc.functions["api/agent.js"].includeFiles));
 }
+// ---------- CP88 保發中心費率表補年繳保費（F166） ----------
+{
+  const J = (f) => JSON.parse(readFileSync(resolve(ROOT, f), "utf8")), TS = J("data/tii/tii-status.json"), FD = J("data/compare-fields.json");
+  const got = Object.keys(TS).filter((id) => TS[id].std_premium), sp = (id) => TS[id].std_premium;
+  check("CP88 tii-status.json：14 張傳統型有費率表讀的年繳保費（doc tii、男女各年期在 detail、註明表定保費未扣折扣）；都是比較表文件裡沒有年繳保費的；值照表印的",
+    got.length === 14 && got.every((id) => sp(id).doc === "tii" && !(FD[id] && FD[id].std_premium) && sp(id).detail.some(([k, v]) => k === "依據" && /表定保費/.test(v)) && sp(id).terms.every((t) => t.m > 0 && t.f > 0))
+    && sp("P700").value === 1578 && sp("P700").display === "NT$1,578（40 歲男・3 年期，每萬元保額）" && sp("P744").value === 9123 && /每千元/.test(sp("P744").detail.find(([k]) => k === "原文單位")[1])
+    && sp("P701").age === 50 && sp("P762").value === 1446 && sp("P688").display === "USD 2,955（40 歲男・躉繳，每萬元保額）" && sp("P677").value === 11200 && sp("P677").unit === "每百萬保額", got.join(","));
+  const docs = { fields: FD, tii: TS }, cellOf = (ids, id) => CC.build(X.products, ids, { meta: X.meta, docs }).groups.flatMap((g) => g.rows).find((r) => r.key === "std_premium").cells[id];
+  const a = cellOf(["P700", "P679"], "P700"), b = cellOf(["P700", "P679"], "P679"), m = cellOf(["P677", "P676"], "P677"), none = CC.build(X.products, ["P700", "P679"], { meta: X.meta, docs: { fields: FD } }).groups.flatMap((g) => g.rows).find((r) => r.key === "std_premium").cells.P700;
+  check("CP88 比較表「年繳保費」：文件沒寫的用保發中心費率表（來源寫「…・費率表」、查詢日、只連資料庫）；文件有的（P679 的 DM）不蓋；房貸壽險是每百萬保額；沒讀到檔案時照舊「條款未載明」",
+    a.display === sp("P700").display && a.source.label === "保險事業發展中心 保險商品查詢資料庫・費率表" && a.source.url === "https://insprod.tii.org.tw/" && a.source.as_of === "2026-12-19" && a.detail.length === 3
+    && b.source.label === FD.P679.std_premium.title && m.display === "NT$11,200（5 年期平準型・躉繳，40 歲男）" && m.unit === "每百萬保額" && none.missing);
+  const gp = (await import("../agent/tools/data.js")).get_product.run({ id: "P700" }).product.tii;
+  const w = { I18N_EN: {} }; new Function("window", readFileSync(resolve(ROOT, "js/i18n-en.js"), "utf8"))(w);
+  const en = (v) => w.I18N_CELLS.reduce((x, [re, to]) => x.replace(re, to), v), cjk = /[\u4e00-\u9fff]/;
+  check("CP88 小助手 get_product 帶費率表的年繳保費；英文介面的值、明細、算式都翻得出來",
+    gp && gp.std_premium && gp.std_premium.display === sp("P700").display && got.every((id) => !cjk.test(en(sp(id).display)) && sp(id).detail.every(([k, v]) => !cjk.test(en(k)) && !cjk.test(en(v))) && (!sp(id).formula || !cjk.test(en(sp(id).formula))))
+    && w.I18N_EN["保險事業發展中心 保險商品查詢資料庫・費率表"], got.filter((id) => cjk.test(en(sp(id).display))).join(","));
+}
+
 // ---------- CP90–CP92 宣告利率歷史（F147） ----------
 {
   await import("../js/declared-rates.js");

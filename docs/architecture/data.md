@@ -215,11 +215,13 @@ tii-not-in-site.json
 { "meta": { note }, "products": [{ tii_id, name, sale }] }   // 未停售、網站沒收錄的投資型／分紅／利變（含重複版本）
 
 tii-status.json（scripts/export_tii_status.py 從 tii-products.json 產生；F158）
-{ "_meta": { generated_by, title, url, as_of, products }, "P400": { status, stop, appr_date, appr_no, tii_name } }
+{ "_meta": { generated_by, title, url, as_of, products }, "P400": { status, stop, appr_date, appr_no, tii_name,
+    std_premium?: { value, display, unit, detail, formula?, doc: "tii", age, terms: [{ term, m, f }] } } }   // F166
 ```
 
 - `pdf/`：`Pxxx_C.pdf`（費率表）、`Pxxx_F.pdf`（商品內容說明），同一張對到兩個編號時寫成 `P689_P690_C.pdf`；`manifest.tsv` 對照保發中心原檔名。
 - `tii-status.json` 的讀者：`js/api.js` `compareDocs()`（比較表 `tii_status`、`tii_filing` 兩列）與 `mockGetProduct()`（商品頁）、`api/_agent/data.js` `docs().tii`（`compare_table`、`get_product`）。
+- `std_premium`（F166）：比較表文件（`compare-fields.json`）沒有年繳保費的 14 張傳統型，從費率表 `pdf/Pxxx_C.pdf` 讀 40 歲那一列（P701、P702 的表從 50 歲起，讀 50 歲）；格式跟 `compare-fields.json` 的欄位一樣。`terms` 是每萬元保額的男女保費（每千元的表已 ×10）；標題是最短的分期繳年期（沒有才用躉繳）的男性；房貸壽險 P677 讀平準型躉繳，`value` 換成每百萬保額。`js/compare-core.js` `withTii()` 只在文件沒有時補上，文件有的不蓋；`get_product` 的 `tii.std_premium` 帶 `display`、`detail`。本機沒有 PDF 時腳本沿用上一次的值。
 - 讀的程式：`js/data-fixes.js` 的 `STOPPED` 照 `status` 寫成清單（不在執行時讀這個檔）；`tools/test_compare.mjs` CP69 核對清單跟檔案一致；`scripts/fetch_declared_rates.py`（F147）讀兩個檔判斷現售。欄位名稱不改。
 
 ### 3.10 條款資料 `data/clauses/clauses.json`、`data/clauses/quotes.json`（進 git；F68、F71）

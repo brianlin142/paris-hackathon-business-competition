@@ -201,6 +201,7 @@
   function docSrc(c, at) {
     if (at.doc === "registry") return source("clause", "保險業公開資訊觀測站", { url: registryUrl(c.registry, at), as_of: filedOn(c), doc: "registry" });
     if (at.doc === "web") return Object.assign(source("clause", at.title, { url: at.page && /\.pdf($|\?)/i.test(at.url) ? pageUrl(at.url, at.page) : at.url, page: at.page, as_of: at.as_of }), { web: true });   // 商品 DM、保險公司官網（F93）
+    if (at.doc === "tii") return Object.assign(tiiSrc(c), { label: `${tiiSrc(c).label}・費率表` });   // 保發中心的費率表（F166）：檔案要過驗證碼，只連到資料庫
     if (at.doc === "cost") return source("clause", "保險業公開資訊觀測站・保險商品成本分析", { url: pageUrl(`data/clauses/insinfo/${c.p.id}-cost.pdf`, at.page), page: at.page, as_of: filedOn(c), doc: "cost" });
     const pros = at.doc === "prospectus", url = pros ? c.pros && c.pros.url : c.src || c.registryPdf;
     const s = source("clause", `${coName(c.p.co)}${pros ? "商品說明書" : "商品條款"}`, { url: pageUrl(url, at.page), page: at.page, as_of: pros ? issueDate(c.pros && c.pros.issue) : lastVer(c.p) || filedOn(c), doc: at.doc || "clause" });
@@ -311,6 +312,8 @@
    *  照保發中心印的；沒有讀到檔案或保發中心沒對到這張商品，寫「保發中心查無」。保發中心的檔案連結要先過驗證碼，來源只連到資料庫首頁 */
   const tiiSrc = (c) => source("clause", (c.tiiMeta && c.tiiMeta.title) || "保險事業發展中心 保險商品查詢資料庫", { url: (c.tiiMeta && c.tiiMeta.url) || null, as_of: (c.tiiMeta && c.tiiMeta.as_of) || null });
   const tiiCell = (c, val) => { const s = tiiSrc(c), v = c.tii && val(c.tii); return v ? Object.assign(textCell(v, s), c.tii.tii_name ? { detail: [["保發中心商品名稱", c.tii.tii_name]] } : {}) : missingCell(null, s, "保發中心查無"); };
+  /** 文件沒有年繳保費的，用保發中心費率表讀的（F166，scripts/export_tii_status.py）；文件有的不蓋 */
+  const withTii = (f, t) => (t && t.std_premium && !(f && f.std_premium) ? Object.assign({}, f, { std_premium: t.std_premium }) : f);
   const tiiStatusCell = (p, c) => tiiCell(c, (t) => t.status);
   const tiiFilingCell = (p, c) => tiiCell(c, (t) => (t.appr_no ? `${t.appr_no}${t.appr_date ? `（${t.appr_date}）` : ""}` : null));
   // 給付項目：各家叫法不同，先歸成同一種再看是不是每張都有；每張依法都有的（變額年金返還帳戶價值、壽險身故與完全失能…）不列
@@ -598,7 +601,7 @@
     const batch = { common: coverCommon(ps, fieldsOf) }, { only, groups } = groupsFor(ps), coi = coiWho(opts.coi);
     for (const g of groups) for (const r of g.rows) if (r.key === "coi") r.label = coiLabel(coi);
     const ctx = new Map(ps.map((p) => [p.id, { p, co: p.co, cc: curClass(p.cur), roundingMode, base: baseSrc(p, meta), shelf: shelfSrc(p, meta), sur: surrenderSchedule(p, clauseOf(p.id), fieldsOf(p.id) && fieldsOf(p.id).surrender_schedule),
-      clause: clauseOf(p.id), pros: prosOf(p.id), src: srcOf(p), registry: (docs.registry && docs.registry[p.id]) || null, registryPdf: pdfOf(p), fields: fieldsOf(p.id), conflicts: conflicts[p.id] || [], batch, funds: fundLinks(docs, p.id), coi,
+      clause: clauseOf(p.id), pros: prosOf(p.id), src: srcOf(p), registry: (docs.registry && docs.registry[p.id]) || null, registryPdf: pdfOf(p), fields: withTii(fieldsOf(p.id), docs.tii && docs.tii[p.id]), conflicts: conflicts[p.id] || [], batch, funds: fundLinks(docs, p.id), coi,
       tii: (docs.tii && docs.tii[p.id]) || null, tiiMeta: (docs.tii && docs.tii._meta) || null }]));
     const cellOf = (def, it) => {
       const p = byId.get(it.id), c = ctx.get(it.id);

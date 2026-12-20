@@ -93,22 +93,22 @@ export function marksOf(answer, passages) {
   parts.forEach((s, k) => {
     const ids = [...new Set([...s.matchAll(/\[(P\d+)\]/g)].map((m) => m[1]))], pool = passages.filter((p) => p.text && (ids.length ? ids.includes(p.id) : !cited.length || cited.includes(p.id)));   // 這句沒寫出處：用整個回答引用過的段落（都沒寫就用查到的全部），配不到夠像的那一句就不畫
     if (!pool.length) return;
-    // 數字（拿掉 [P…] 但保留位置）；每個數字記下它後面緊接的出處，配原文時先找那一張
+    // 數字（拿掉 [P…] 但保留位置）；每個數字記下它後面緊接的出處，配原文時先找那一張；「第 3 年」這種年度序號不算（不畫底線）
     const blank = s.replace(/\[[A-Z]{1,2}-?[A-Za-z0-9_-]+\]/g, (m) => " ".repeat(m.length)), refAt = [...s.matchAll(/\[(P\d+)\]/g)].map((m) => [m.index, m[1]]);
-    const g = bi(s), found = [...blank.matchAll(tokRe())].map((m) => ({ t: m[0].trim(), id: (refAt.find(([i]) => i > m.index) || [])[1], tight: refAt.some(([i]) => i >= m.index + m[0].length && i <= m.index + m[0].length + 2), near: blank.slice(0, m.index).replace(/\s+/g, "").slice(-14) + blank.slice(m.index).replace(/\s+/g, "").slice(0, m[0].replace(/\s+/g, "").length + 14) })).filter(({ t }) => (numOf(t) && (!/^\d$/.test(numOf(t)) || /\D$/.test(t))) || /[%％]/.test(t)), toks = found.map((x) => x.t);
+    const g = bi(s), found = [...blank.matchAll(tokRe())].map((m) => ({ t: m[0].trim(), id: (refAt.find(([i]) => i > m.index) || [])[1], tight: refAt.some(([i]) => i >= m.index + m[0].length && i <= m.index + m[0].length + 2), near: blank.slice(0, m.index).replace(/\s+/g, "").slice(-14) + blank.slice(m.index).replace(/\s+/g, "").slice(0, m[0].replace(/\s+/g, "").length + 14), ord: /第\s*$/.test(blank.slice(0, m.index)) && /^\d+\s*(?:保單)?年度?$/.test(m[0].trim()) })).filter(({ t, ord }) => !ord && (numOf(t) && (!/^\d$/.test(numOf(t)) || /\D$/.test(t))) || /[%％]/.test(t)), toks = found.map((x) => x.t);
     // 每一段原文的每一句打分：跟這句話相近的字越多越好，有這句話的數字再加分
     let best = null, top = 0;
     for (const p of pool) for (const seg of segs(p.text)) { const n = toks.filter((t) => want(seg, t)).length, sc = over(g, bi(seg)) + 6 * n; if (sc > top) { top = sc; best = { p, seg }; } }
     if (!best || top < 6) return;
     const text = strip(s).replace(/[。！？!?]$/, "");
-    if (k === 0) { const n = toks.map((t) => want(best.seg, t)).find(Boolean); out.push({ text, id: best.p.id, doc: best.p.doc, page: best.p.page, quote: best.seg, want: n || text }); return; }   // 沒有數字：用這句話找原文裡一樣的詞（PEN.words），再擴成整句
+    if (k === 0) { const n = toks.map((t) => want(best.seg, t)).find(Boolean); out.push({ text, id: best.p.id, doc: best.p.doc, page: best.p.page, quote: best.seg, want: n || text, ...(best.p.hl ? { hl: best.p.hl } : {}) }); return; }   // 沒有數字：用這句話找原文裡一樣的詞（PEN.words），再擴成整句
     // 其他句子：只畫數字，每個數字配它自己那一句原文
     // 數字前後各 14 個字（拿掉出處與空白後）跟原文那一句要有兩個以上相同的詞（只算中文字）：「保費費用 3%」不能配到解約費用表裡的 3%
     const han = (x) => { const t = String(x).replace(/[^\p{Script=Han}]/gu, ""), o = new Set(); for (let i = 0; i + 2 <= t.length; i++) o.add(t.slice(i, i + 2)); return o; };
     for (const { t, id, near, tight } of found) {
       const own = pool.filter((p) => p.id === id);
       let hit = null; for (const p of own.length ? own : pool) { for (const seg of segs(p.text)) { const w = want(seg, t); if (w) { const sc = over(han(near), han(seg)); if (!hit || sc > hit.sc) hit = { p, seg, w, sc }; } } }
-      if (hit && hit.sc >= (tight && own.length ? 1 : 2)) out.push({ text: t, id: hit.p.id, doc: hit.p.doc, page: hit.p.page, quote: hit.seg, want: hit.w });
+      if (hit && hit.sc >= (tight && own.length ? 1 : 2)) out.push({ text: t, id: hit.p.id, doc: hit.p.doc, page: hit.p.page, quote: hit.seg, want: hit.w, ...(hit.p.hl ? { hl: hit.p.hl } : {}) });
     }
   });
   return out.slice(0, 12);

@@ -10,7 +10,7 @@ import { REGISTRY as DEFAULT_REGISTRY } from "../../agent/tools/index.js";
 import { clamp, validate } from "./schema.js";
 import { loadAll, catalog } from "./skills.js";
 import { OUTPUTS, TABLE_FROM } from "./outputs.js";
-import { site } from "./data.js";
+import { site, quotes } from "./data.js";
 import { verify, sourcesOf, marksOf } from "./verify.js";
 
 export const BUDGET = { toolCalls: 12, tokens: 60000, ms: 240000 }; // 工程預設
@@ -99,6 +99,7 @@ export async function runAgent({ request, skill, complete = defaultComplete, reg
     if (!result || result.error) return;
     if (result.proposal) proposals.push(result.proposal);
     if (name === "search_docs") for (const x of result.results || []) { if (x.ref && x.type !== "filing") passages.push({ id: x.ref, doc: x.type, page: x.page, text: x.text }); }   // 小助手的出處（sourcesOf）
+    if (name === "table_cell") for (const c of result.cells || []) { const x = c.source || {}, h = (((quotes() || {})[c.id] || {})[result.key] || {}).hl; if (x.excerpt && x.page && ["clause", "prospectus"].includes(x.doc)) passages.push({ id: c.id, doc: x.doc, page: x.page, text: x.excerpt, ...(h ? { hl: h } : {}) }); }   // 比較表那一格的條款原文（已逐格對過 PDF）：底線點了用比較表同一個螢光筆位置
     if (name === "read_doc" && result.text && result.doc !== "filing") passages.push({ id: (result.refs || [])[0], doc: result.doc, page: result.page, text: result.text });
     if ((name === "dev_try_versions" || name === "dev_enumerate") && Array.isArray(result.versions)) { versions.push(...result.versions); versionsBase = result.base || null; }
   };

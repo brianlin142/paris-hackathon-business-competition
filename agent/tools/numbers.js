@@ -10,7 +10,7 @@
  *     第一句回答那件事、再說理由，沒問的不寫；問得籠統時先一句總結，再接 impactText(結果) 的全部細節。 */
 import "../../js/decimal-rules.js";
 import "../../js/compare-core.js";
-import { site, docs } from "../../api/_agent/data.js";
+import { site, docs, quotes } from "../../api/_agent/data.js";
 import { market, PC, draftOf, scenarioOf } from "../../api/_agent/position.js";
 import { costParts, shortOf } from "./compare.js";
 import { labelOf as keyLabel, show as keyShow, currentOf, tierOf, linksFor } from "./dev.js";
@@ -123,15 +123,17 @@ export const number_method = {
 
 // ---------- 比較表的一格 ----------
 const pick = (o, ks) => Object.fromEntries(ks.filter((k) => o[k] != null && o[k] !== "").map((k) => [k, o[k]]));
+// 那一格的條款原文（data/compare-quotes.json，已逐格對過 PDF）：模型看得到原文那一句；api/_agent/loop.js 拿它畫回答的底線
+const quoteOf = (id, key) => { const q = ((quotes() || {})[id] || {})[key]; return q && q.excerpt ? { excerpt: q.excerpt, ...(q.page ? { doc: q.doc || "clause", page: q.page } : {}) } : {}; };
 export const table_cell = {
   name: "table_cell", readOnly: true, maxChars: 9000,
-  description: "比較表某一列（field 寫畫面上的列名，例如「帳戶價值 ÷ 已繳保費」「解約費率」「保費費用」）在每張商品的來龍去脈：顯示值、原始值、算式（formula，程式算的列才有）、範例條件、逐年值、取位規則、出處（文件、頁碼、核准文號、原文）；加上這一列的最好、最差與跟基準比。使用者問「這個數字怎麼來的」「97.5% 是怎麼算的」「為什麼顯示 7%」時用。",
+  description: "比較表某一列（field 寫畫面上的列名或欄位鍵，例如「帳戶價值 ÷ 已繳保費」「解約費率」「保費費用」）在每張商品的來龍去脈：顯示值、原始值、算式（formula，程式算的列才有）、範例條件、逐年值、取位規則、出處（文件、頁碼、核准文號、原文）；加上這一列的最好、最差與跟基準比。使用者問「這個數字怎麼來的」「97.5% 是怎麼算的」「為什麼顯示 7%」時用。",
   schema: { type: "object", additionalProperties: false, required: ["ids", "field"], properties: { ids: { type: "array", minItems: 1, maxItems: CC.MAX, items: { type: "string" } }, field: { type: "string", maxLength: 40 } } },
   run({ ids, field }) {
     try {
-      const have = ids.filter((id) => products().some((p) => p.id === id)), t = CC.build(products(), have.length >= 2 ? have : have.concat(have), { meta: site().meta, docs: docs() });
+      const have = ids.filter((id) => products().some((p) => p.id === id)), t = CC.build(products(), have, { meta: site().meta, docs: docs(), min: 1, keepSame: true });   // 一張也可以查；keepSame：每張都一樣的列也留著（一張商品時一定一樣）
       const rows = t.groups.flatMap((g) => g.rows.map((r) => ({ g: g.label, r }))), f = norm(field);
-      const hit = rows.find((x) => norm(x.r.label) === f) || rows.find((x) => norm(x.r.label).includes(f) || f.includes(norm(x.r.label)));
+      const hit = rows.find((x) => x.r.key === field) || rows.find((x) => norm(x.r.label) === f) || rows.find((x) => norm(x.r.label).includes(f) || f.includes(norm(x.r.label)));
       if (!hit) return { error: "表上沒有這一列", fields: rows.map((x) => x.r.label), refs: [] };
       const { r } = hit, name = (id) => shortOf(products().find((p) => p.id === id) || { name: id });
       const cells = have.map((id) => {
@@ -140,9 +142,9 @@ export const table_cell = {
         if (c.missing) return { id, name: name(id), display: c.display || CC.MISSING_TEXT, why: "條款、說明書與官網公告都沒有印出這個值，或兩份文件寫的不一樣；沒有推估" };
         return { id, name: name(id), display: c.display, value: c.value, ...pick(c, ["formula", "tag"]), ...(c.detail ? { detail: Object.fromEntries(c.detail) } : {}), ...(c.cells ? { by_year: Object.fromEntries(c.cells.map((x) => [`${x.scenario ? `報酬 ${x.scenario}・` : ""}第 ${x.year} 年`, x.display])) } : {}),
           ...(c.rounding && c.rounding.text ? { rounding: c.rounding.text } : c.rounding ? { rounding: `${c.rounding.method}到小數第 ${c.rounding.digits} 位` } : {}),
-          source: pick(s, ["kind_label", "label", "page", "as_of", "filing", "excerpt"]) };
+          source: { ...pick(s, ["kind_label", "label", "doc", "page", "as_of", "filing", "excerpt"]), ...quoteOf(id, r.key) } };
       });
-      return { field: r.label, group: hit.g, better: { low: "越低越好", high: "越高越好", yes: "有比較好" }[r.better] || "不比高低", formula: (CC.FORMULAS[r.key] || null), best: r.best.map(name), worst: r.worst.map(name),
+      return { field: r.label, key: r.key, group: hit.g, better: { low: "越低越好", high: "越高越好", yes: "有比較好" }[r.better] || "不比高低", formula: (CC.FORMULAS[r.key] || null), best: r.best.map(name), worst: r.worst.map(name),
         vs_base: Object.fromEntries(Object.entries(r.vs_base || {}).map(([id, v]) => [name(id), { better: "比基準好", worse: "比基準差", same: "跟基準一樣" }[v]])), base: name(t.base_id), cells, refs: have };
     } catch (e) { return err(e); }
   },

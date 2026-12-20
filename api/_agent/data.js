@@ -24,6 +24,16 @@ export function docs() {
   if (!_docs) _docs = { clauses: readJSON("data/clauses/clauses.json"), prospectus: readJSON("data/prospectus/prospectus.json"), fields: readJSON("data/compare-fields.json"), registry: readJSON("data/prospectus/insinfo-links.json"), registryPdf: readJSON("data/clauses/insinfo.json"), funds: readJSON("data/fund-links.json"), managed: readJSON("data/market/managed-accounts.json"), tii: readJSON("data/tii/tii-status.json") };   // tii：保發中心銷售狀態與核備文號（F158）
   return _docs;
 }
+// 比較表每一格的條款原文與螢光筆位置（同 js/api.js 的 compareQuotes：compare-quotes.json 優先，沒有的欄位用 clauses/quotes.json，舊 key 對到新 key）
+let _quotes = null;
+const QUOTE_KEY = { pay: "pay_term", distribution: "payout" };
+export function quotes() {
+  if (_quotes) return _quotes;
+  const q = readJSON("data/clauses/quotes.json") || {}, x = readJSON("data/compare-quotes.json") || {}, out = {};
+  for (const [id, o] of Object.entries(q)) out[id] = Object.assign({}, o, ...Object.entries(QUOTE_KEY).filter(([k]) => o && o[k]).map(([k, n]) => ({ [n]: o[k] })));
+  for (const [id, o] of Object.entries(x)) out[id] = Object.assign({}, out[id], o);
+  return (_quotes = out);
+}
 // 市場資料（F145–）：data/market/*.json（scripts/fetch_market_stats.py 等產生）。檔案不在就回 null
 const _market = {};
 export const market = (name) => (name in _market ? _market[name] : (_market[name] = readJSON("data/market/" + name + ".json")));

@@ -261,14 +261,11 @@
     marks.forEach((x, k) => { const w = R.refText(String((x && x.text) || "")).trim(), i = w ? s.indexOf(w, at) : -1; if (i < 0) return; out += `${esc(s.slice(at, i))}<button type="button" class="asst-cite" data-cite="${mi}|${k}">${esc(w)}</button>`; at = i + w.length; });
     return out + esc(s.slice(at));
   }
-  let quotesP = null;
-  const quotes = () => (quotesP = quotesP || API.compareQuotes().then((r) => r.data || {}, () => { quotesP = null; return {}; }));
-  // 比較表那一格（quick.js 的 field）：用比較表事先算好的螢光筆位置；條款段落（模型回答）：在那一頁找原文那一句，只畫 want
-  async function openCite(x) {
+  // 比較表那一格的原文（hl：比較表事先算好的螢光筆位置，畫整句）；其他條款段落：在那一頁找原文那一句（quote），螢光筆只畫 want（回答引用的數字或結論那一句）
+  function openCite(x) {
     const p = x && R.prod ? R.prod(x.id) : null; if (!p || !R.openClausePdf) return;
-    let doc = x.doc || "clause", page = +x.page || 1, hl = null, find = x.quote || null, want = x.want || null;
-    if (x.field) { const q = ((await quotes())[x.id] || {})[x.field]; if (q && q.page) { doc = q.doc || "clause"; page = q.page; hl = q.hl || null; find = q.excerpt || null; want = null; } }
-    R.openClausePdf({ pid: x.id, doc, page, url: doc === "clause" ? p.src : null, name: `${t(DOC_NAME[doc] || "條款")}｜${p.name}`, hl, find, want });
+    const doc = x.doc || "clause", hl = Array.isArray(x.hl) && x.hl.length ? x.hl : null;
+    R.openClausePdf({ pid: x.id, doc, page: +x.page || 1, url: doc === "clause" ? p.src : null, name: `${t(DOC_NAME[doc] || "條款")}｜${p.name}`, hl, find: x.quote || null, want: hl ? null : x.want || null });
   }
   const chipsHTML = (list) => `<div class="asst-ex">${list.map((x) => `<button type="button" data-ex="${esc(x)}">${esc(t(x))}</button>`).join("")}</div>`;
 

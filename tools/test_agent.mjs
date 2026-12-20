@@ -432,21 +432,9 @@ delete process.env.OLLAMA_THINK;
     const o = await runAgent({ request: q, skill: "operate", ...pre, complete: async (opts) => { const doc = opts.messages[1].content, m = doc.match(/"ref":"P485"[^}]*?"type":"(\w+)","page":(\d+),"section":[^}]*?"text":"([^"]{20,60})/); return { text: JSON.stringify({ reply: m ? `豐祿人生：${m[3]} [P485]` : "沒有段落", not_found: false }), toolCalls: [], usage: { in: 1, out: 1 }, provider: "fake", model: "m" }; } });
     check("小助手問條款：先跑 search_docs，final.sources 指到那一段的文件與頁碼", o.steps.some((x) => x.tool === "search_docs") && (o.sources || []).length >= 1 && o.sources[0].id === "P485" && ["clause", "prospectus"].includes(o.sources[0].doc) && o.sources[0].page > 0, JSON.stringify([o.result, o.sources]));
   }
-  {   // 小助手快答（2026-12-19，quick.js）：問某幾張的某一格，直接用比較表那一格回答，不問模型；結論句與數字帶 marks（前端畫底線、點了開原文螢光筆）
-    const { quickAnswer } = await import("../api/_agent/quick.js"), { site, docs } = await import("../api/_agent/data.js");
-    const cell = (id, key) => globalThis.CompareCore.build(site().products, [id], { meta: site().meta, docs: docs(), min: 1, keepSame: true }).groups.flatMap((g) => g.rows).find((r) => r.key === key).cells[id];
-    const a = quickAnswer("iFund的保單借款最多可以借到帳戶價值的幾成？", null), loan = cell("P781", "loan_ratio");
-    check("QA01 快答：借款成數照比較表那一格，結論句畫底線、指到那一格的出處頁", a && a.reply.startsWith(`iFund 的保單借款上限為保單帳戶價值的 ${loan.display}`) && a.marks[0].field === "loan_ratio" && a.marks[0].id === "P781" && a.marks[0].page === loan.source.page && a.reply.includes(a.marks[0].text), JSON.stringify(a));
-    const sv = cell("P585", "surrender_schedule"), b = quickAnswer("真好利第三年解約要扣多少解約費用？", null);
-    check("QA02 快答：第幾年解約（中文數字）回那一年的費率，再列逐年", b && b.reply.startsWith(`真好利第 3 保單年度解約，解約費率為 ${+(+sv.value[2]).toFixed(2)}%`) && /逐年解約費率/.test(b.reply), JSON.stringify(b && b.reply));
-    const no = ["保富人生的保單借款利率多少？", "為什麼保富人生的解約費率比較高？", "保富人生的解約費率跟借款成數？", "保富人生解約金怎麼算？", "打開保富人生的比較表", "保富人生換基金要多久生效？", "如果我投100萬第3年解約保富人生會扣多少錢？", "保富人生年金給付開始日可以變更嗎？"].filter((q) => quickAnswer(q, null));
-    check("QA03 快答不接的（利率、為什麼、兩件事、解約金、畫面操作、生效時間、試算金額）交給模型", !no.length && !quickAnswer("借款成數多少？", { tab: "dev", ids: [] }), no.join("／"));
-    const pg = { tab: "ins", ask: true, ids: ["P635", "P640", "P781"] }, m = quickAnswer("這三張保單借款各可以借到帳戶價值的幾成？", pg);
-    check("QA04 快答：表上幾張一樣時一句結論，再列各張條款（商品名稱各自連到那一張）", m && /^3 張的保單借款上限都是保單帳戶價值的 50%。/.test(m.reply) && m.marks.length === 4 && m.marks.slice(1).map((x) => x.id).join() === "P635,P640,P781", JSON.stringify(m));
-    const n = quickAnswer("保富人生有沒有長期照顧保險金？", null), y = quickAnswer("新溢起愛有沒有完全失能保險金？", null), t = quickAnswer("iFund失能的話可以豁免保費嗎？", null);
-    check("QA05 問有沒有某種給付：給付項目沒有、條款全文也找不到才說沒有；有就說有；問的是最後提到的那一個", n && /^保富人生沒有長期照顧保險金。/.test(n.reply) && n.marks[0].field === "coverage" && y && /^有。新溢起愛的給付項目包含完全失能保險金/.test(y.reply) && t && /^iFund 沒有豁免保險費的約定。/.test(t.reply), JSON.stringify([n, y, t].map((x) => x && x.reply)));
-    const pre = prepareOperate("保富人生第一年就解約，解約費用率是多少？", null);
-    check("QA06 prepareOperate：快答得到就 direct（不問模型），帶 marks", pre.direct && pre.direct.reply && pre.direct.marks.length >= 1, JSON.stringify(pre).slice(0, 200));
+  {   // 結論底線（F165）：回答一律經過模型（2026-12-20 使用者要求，程式快答已刪除）；結論句與數字帶 marks（前端畫底線、點了開原文螢光筆）
+    const facts = ["保富人生第一年就解約，解約費用率是多少？", "iFund的保單借款最多可以借到帳戶價值的幾成？", "保富人生有沒有長期照顧保險金？"].filter((q) => prepareOperate(q, null).direct || prepareOperate(q, { tab: "ins", ask: true, ids: ["P635", "P781"] }).direct);
+    check("QA08 比較表某一格的事實、有沒有某種給付也不由程式直接回答（都問模型）", !facts.length, facts.join("／"));
     const { marksOf } = await import("../api/_agent/verify.js");
     const ps = [{ id: "P781", doc: "clause", page: 6, text: "年金給付開始日前,要保人得向本公司申請保險單借款,其可借金額上限為借款當日保單帳戶價值之五十%。\n當未償還之借款本息,超過本契約保單帳戶價值之八十%時,本公司應以書面通知要保人。" }, { id: "P635", doc: "clause", page: 7, text: "年金給付開始日前,要保人得向本公司申請保險單借款,其可借金額上限為借款當日保單帳戶價值之 50%。" }];
     const k = marksOf("兩張都是帳戶價值的 50%。保富人生寫可借上限 50% [P635]，iFund 也是 50% [P781]。借款本息超過帳戶價值 80% 會書面通知 [P781]。", ps);

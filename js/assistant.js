@@ -421,12 +421,14 @@
   }
 
   // 匯出：句子裡說了只要哪些欄位，就只匯出那些（預覽直接看到）。回傳要顯示的一句話
-  // 「匯出 Excel」（xlsx）在保險商品比較表出精算用那份，跟匯出視窗的「匯出 Excel」一樣（F167）；投資標的表沒有精算用格式，照舊出比較用 Excel
+  // 「匯出 Excel」（xlsx）在保險商品比較表出精算用那份，跟匯出視窗的「匯出 Excel」一樣（F167）；投資標的表沒有精算用格式：
+  // 說「匯出給精算」也照舊出比較用 Excel，說要 CSV 回「只能匯出 Excel 或 PDF」（回覆不寫精算用，F169）
   async function doExport(format, q, fields) {
     const T = ctl().table(), keys = T ? exportKeys(q, T.groups.filter((g) => g.id !== "ai"), fields) : null, funds = T && T.kind === "funds";
     if (format === "xlsx" && !funds) format = "actuarial";
-    if (format === "actuarial" || format === "csv") {   // 精算用（F155）；投資標的表沒有精算用格式
-      if (funds) return t("投資標的比較表沒有精算用格式");
+    if (format === "actuarial" && funds) format = "xlsx";
+    if (format === "actuarial" || format === "csv") {   // 精算用（F155）
+      if (funds) return t("投資標的比較表只能匯出 Excel 或 PDF");
       await ctl().exportAs(format, keys || undefined);
       const csv = format === "csv";
       return keys ? t(csv ? "已下載長表 CSV（{n} 個欄位）" : "已開啟 Excel 預覽（{n} 個欄位）", { n: keys.length }) : t(csv ? "已下載長表 CSV" : "已開啟 Excel 預覽");

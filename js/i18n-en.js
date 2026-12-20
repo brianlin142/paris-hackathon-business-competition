@@ -1003,7 +1003,7 @@ window.I18N_EN = {
   "精算用": "Actuarial",
   "精算用長表": "Actuarial_long",
   "匯出精算資料": "Export actuarial data",
-  "匯出精算資料（{n}）": "Export actuarial data ({n})",
+  "匯出精算資料（{n}）": "Export actuarial data ({n})", "匯出 Excel（{n}）": "Export Excel ({n})", "投資標的比較表只能匯出 Excel 或 PDF": "The fund comparison table can only be exported to Excel or PDF",
   "匯出失敗，請再試一次": "Export failed. Please try again.",
   "預覽前 {k} 列，下載的檔案包含全部 {n} 列": "Previewing the first {k} rows; the downloaded file contains all {n} rows",
   "長表": "Long",

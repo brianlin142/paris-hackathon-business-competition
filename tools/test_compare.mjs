@@ -1426,8 +1426,9 @@ else {
   const pa = (q) => globalThis.AssistantParse(q) || {}, ajs = readFileSync(resolve(ROOT, "js/assistant.js"), "utf8"), tool = readFileSync(resolve(ROOT, "agent/tools/compare.js"), "utf8");
   check("CP67 「匯出給精算」「匯出長表」→ 精算用 Excel；「要 CSV」「匯出長表 CSV」→ 長表 CSV；「匯出 PDF」「匯出 Excel」照舊",
     pa("匯出給精算").format === "actuarial" && pa("匯出長表").format === "actuarial" && pa("要 CSV").format === "csv" && pa("匯出長表 CSV").format === "csv" && pa("匯出 PDF").format === "pdf" && pa("匯出 Excel").format === "xlsx" && pa("交辦給精算").type !== "export");
-  check("CP67 小助手照做（投資標的表回沒有精算用格式）；agent 的 ui_action 也可以選 actuarial、csv",
-    /if \(format === "actuarial" \|\| format === "csv"\)/.test(ajs) && /投資標的比較表沒有精算用格式/.test(ajs) && /enum: \["xlsx", "pdf", "actuarial", "csv"\]/.test(tool));
+  // CP67 原本也檢查投資標的表回「沒有精算用格式」：這部分停用，2026-12-20 改成不寫精算用（F169），由 CP96 檢查
+  check("CP67 小助手照做；agent 的 ui_action 也可以選 actuarial、csv",
+    /if \(format === "actuarial" \|\| format === "csv"\)/.test(ajs) && /enum: \["xlsx", "pdf", "actuarial", "csv"\]/.test(tool));
 }
 // ---------- CP93 小助手說「匯出 Excel」也出精算用那份（F167） ----------
 {
@@ -1440,6 +1441,13 @@ else {
   const cjs = readFileSync(resolve(ROOT, "js/compare.js"), "utf8"), fn = (cjs.match(/async function exportActuarial[\s\S]*?\n  \}/) || [""])[0];
   check("CP95 精算用 Excel、長表 CSV 的檔名是「保險商品比較_日期」，不寫精算用（比較表、商品資料庫共用 exportActuarial）",
     /const name = `\$\{t\("保險商品比較"\)\}_\$\{day\}`;/.test(fn) && !/精算用/.test(fn.replace(/\/\/.*$/gm, "").replace(/\/\*\*[\s\S]*?\*\//, "")));
+}
+// ---------- CP96 畫面與小助手回覆不寫「精算用」（F169） ----------
+{
+  const gjs = readFileSync(resolve(ROOT, "js/pages.js"), "utf8"), ajs = readFileSync(resolve(ROOT, "js/assistant.js"), "utf8"), code = (x) => x.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
+  check("CP96 商品資料庫的按鈕叫「匯出 Excel（n）」；投資標的表說「匯出給精算」出比較用 Excel、要 CSV 回「只能匯出 Excel 或 PDF」；畫面上的字（t(\"…\")）都不寫精算",
+    /id="pAct" disabled>\$\{t\("匯出 Excel"\)\}/.test(gjs) && /t\("匯出 Excel（\{n\}）", \{ n \}\) : t\("匯出 Excel"\)/.test(gjs) && /if \(format === "actuarial" && funds\) format = "xlsx";/.test(ajs) && /投資標的比較表只能匯出 Excel 或 PDF/.test(ajs)
+    && ![gjs, ajs].some((x) => /t\("[^"]*精算[^"]*"/.test(code(x))));
 }
 // ---------- CP68 觀測站解約金例表進長表（F154） ----------
 {

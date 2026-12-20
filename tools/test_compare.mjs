@@ -1354,25 +1354,25 @@ else {
   const miss = rows.filter((o) => o.status === "條款未載明"), na = T.groups.flatMap((g) => g.rows).flatMap((r) => T.products.filter((p) => r.cells[p.id].na).map((p) => `${p.id}|${r.key}`));
   check("CP61 條款未載明：數值空白（不是 0），狀態「條款未載明」；不適用的不出列", miss.length > 0 && miss.every((o) => o.value === null && o.value_min === null) && na.length > 0 && !rows.some((o) => na.includes(`${o.product_id}|${o.item_key}`)));
   const top = pick("P400", "topup")[0], av = pick("P400", "example_cv");
-  check("CP61 文字照抄放「原文」、數值空白（「每次 ≥ USD 700」）；說明書範例拆成已繳／帳戶價值／解約金，帶情境、年度、範例條件", top.status === "文字" && top.value === null && /700/.test(top.raw_text)
+  // 「每次 ≥ USD 700」原本是文字、數值空白；F170 起認得「每次 ≥」前綴，數值 700、收取頻率「每次」（這部分停用，CP101 檢查）
+  check("CP61 文字照抄放「原文」；說明書範例拆成已繳／帳戶價值／解約金，帶情境、年度、範例條件", /700/.test(top.raw_text)
     && av.length === 16 && av.some((o) => o.scenario === "0%" && o.policy_year === 5 && o.value === 48570) && av[0].example_condition === "50 歲女性，躉繳 USD 5萬" && pick("P400", "example_paid").length === 16);
   check("CP61 一列一個數字：數值欄只有數字或空白；比率都是小數（沒有 7.5 這種百分比數字）", rows.every((o) => o.value === null || typeof o.value === "number") && rows.filter((o) => o.unit === "比率" && o.value != null).every((o) => Math.abs(o.value) <= 1.5)
-    && !rows.some((o) => ["ai"].includes(o.item_key)) && pick("P400", "currency")[0].raw_text === "USD／EUR／AUD／JPY" && pick("P400", "currency")[0].currency === "USD、EUR、AUD、JPY");
+    && !rows.some((o) => ["ai"].includes(o.item_key)) && pick("P400", "min_amount")[0].currency === "USD、EUR、AUD、JPY");   // 「幣別」那一列 F170 起在「商品清單」（CP103），每一列的「幣別」欄照舊寫全部
   const only = CC.actuarialRows(T, { only: ["surrender_schedule"] });
   check("CP61 只勾部分欄位時長表只有那些項目", only.length > 0 && only.every((o) => o.item_key === "surrender_schedule"));
   // CP62 Excel 工作表
   const S = CC.actuarialSheets(T, { exported_at: "2026-12-19 20:00" }), sh = (n) => S.find((s) => s.name === n);
+  // 工作表順序與寬表方向 F170 改版（封面、商品清單、寬表轉向、保險成本合成一張），這兩個檢查的那部分停用，CP103、CP104 檢查
   check("CP62 精算用 Excel：長表、寬表、IRR、欄位說明，全部是一般表格（沒有 kinds、merges、標題列），長表第一列是表頭",
-    S.map((s) => s.name).join() === "長表,寬表_解約費率,寬表_帳戶管理費,寬表_保險成本_男,寬表_保險成本_女,IRR,IRR_現金流,欄位說明" && S.every((s) => !s.kinds && !s.merges)
+    ["長表", "寬表_解約費率", "寬表_帳戶管理費", "IRR", "IRR_現金流", "欄位說明"].every((n) => sh(n)) && S.every((s) => !s.kinds && !s.merges)
     && sh("長表").rows[0].join() === CC.ACT_COLS.map((c) => c[1]).join() && sh("長表").rows.length === rows.length + 1 && sh("長表").rows.slice(1).every((r) => r.every((c) => typeof c !== "object")));
-  const ws = sh("寬表_解約費率").rows, yr = ws[0].findIndex((x) => x === "第 1 年");
-  check("CP62 寬表：解約費率商品（分型一型）一列、年度欄全是數字；依繳費次數的不在寬表；保險成本年齡欄是聯集", ws.slice(1).every((r) => r.slice(yr).every((v) => typeof v === "number")) && ws.some((r) => r[0] === "P572" && r[3] === "B 型") && !ws.some((r) => r[0] === "P604")
-    && sh("寬表_保險成本_男").rows[0].slice(4).every((a, i, l) => typeof a === "number" && (!i || a > l[i - 1])) && sh("寬表_保險成本_女").rows.some((r) => r[0] === "P401"));
-  check("CP62 欄位說明：每個表頭一列（含英文代碼），另寫空白沒有推估、比率用小數", CC.ACT_COLS.every((c) => sh("欄位說明").rows.some((r) => r[0] === c[1] && r[1] === c[0])) && sh("欄位說明").rows.some((r) => /沒有推估/.test(r[2])) && sh("欄位說明").rows.some((r) => /7\.5% → 0\.075/.test(r[2])));
+  check("CP62 欄位說明：每個表頭一列（含英文代碼；F170 起寫 CSV 用的大寫），另寫空白沒有推估、比率用小數", CC.ACT_COLS.every((c) => sh("欄位說明").rows.some((r) => r[0] === c[1] && r[1] === c[0].toUpperCase())) && sh("欄位說明").rows.some((r) => /沒有推估/.test(r[2])) && sh("欄位說明").rows.some((r) => /7\.5% → 0\.075/.test(r[2])));
   check("CP62 沒勾「帳戶價值 ÷ 已繳保費」就沒有 IRR 工作表", !CC.actuarialSheets(T, { only: ["surrender_schedule", "coi"] }).some((s) => /^IRR/.test(s.name)));
   // CP63 CSV
   const csv = CC.actuarialCSV(T), lines = csv.split("\r\n");
-  check("CP63 長表 CSV：UTF-8 BOM、每個欄位加雙引號、第一列表頭、列數跟長表一樣", csv.charCodeAt(0) === 0xfeff && lines[0].slice(1) === CC.ACT_COLS.map((c) => `"${c[1]}"`).join(",") && lines.length === rows.length + 2 && lines[1].startsWith('"P400","'));
+  // 表頭原本是中文；F170 起是英文代碼大寫（這部分停用，CP106 檢查）
+  check("CP63 長表 CSV：UTF-8 BOM、每個欄位加雙引號、第一列表頭、列數跟長表一樣", csv.charCodeAt(0) === 0xfeff && lines[0].slice(1) === CC.ACT_COLS.map((c) => `"${c[0].toUpperCase()}"`).join(",") && lines.length === rows.length + 2 && lines[1].startsWith('"P400","'));
   // CP64 IRR
   const irr = sh("IRR").rows, at = (id, sc, y) => irr.find((r) => r[0] === id && r[4] === sc && r[5] === y), p400 = at("P400", "0%", 5), ri = irr.indexOf(p400) + 1;
   check("CP64 P400 0% 第 5 年：已繳 50,000、解約金 48,570 → IRR ≈ −0.579%，格子是公式 =(J/H)^(1/F)-1", p400[7] === 50000 && p400[9] === 48570 && Math.abs(p400[10].v - (-0.005787)) < 1e-5 && p400[10].f === `=(J${ri}/H${ri})^(1/F${ri})-1` && p400[10].fmt === "0.00%" && p400[6] === "躉繳");
@@ -1384,6 +1384,72 @@ else {
   check("CP64 說明書未印出逐年繳費（「第 1 年繳 NT$7.2萬，5 年共 NT$36萬」）：IRR 空白、說明寫原因；只寫「每年繳」的核對每個年度的累計已繳才算", no.length > 0 && no.every((r) => r[10] === "" && r[11] === "說明書未印出逐年繳費金額")
     && CC.payMode("50 歲女性，每年繳 USD 1萬", [{ year: 1, paid: 10000 }, { year: 3, paid: 30000 }]).mode === "annual" && CC.payMode("50 歲女性，每年繳 USD 1萬", [{ year: 1, paid: 10000 }, { year: 3, paid: 25000 }]).mode === null
     && CC.payMode("50 歲女性，躉繳 USD 5萬", [{ year: 1, paid: 50000 }, { year: 5, paid: 50000 }]).mode === "single");
+}
+// ---------- CP100–CP106 精算用匯出改版（F170）：「無」寫 0、拆一格多個數字、新欄位、封面與商品清單、寬表轉向、代表年齡、檢查、宣告利率歷史、CSV 英文表頭 ----------
+{
+  const J = (f) => JSON.parse(readFileSync(resolve(ROOT, f), "utf8")), docs = { clauses: CL, prospectus: J("data/prospectus/prospectus.json"), fields: J("data/compare-fields.json") };
+  const TI = CC.build(ALLP, ["P401", "P405", "P528", "P498", "P409", "P438", "P446", "P533", "P572", "P400"], { meta: X.meta, docs }), RI = CC.actuarialRows(TI);
+  const RT = [["P684"], ["P680", "P682"], ["P677", "P676"]].flatMap((ids) => CC.actuarialRows(CC.build(ALLP, ids, { meta: X.meta, docs, min: 1 })));   // 分紅、利變分開建表：混在一起時比較表只留共同的列
+  const q = (R, id, k) => R.filter((o) => o.product_id === id && o.item_key === k), split = (o) => /由原文拆出/.test(o.method || "");
+  // CP100 「無」寫 0
+  const z = q(RI, "P405", "front_fee")[0], g0 = q(RI, "P438", "gmdb_fee")[0];
+  check("CP100 文件寫明不收（保費費用「無」）：數值 0、單位比率、狀態數值；「無（無此保證）」照舊空白、狀態文字", z.raw_text === "無" && z.value === 0 && z.unit === "比率" && z.status === "數值" && g0.raw_text === "無（無此保證）" && g0.value === null && g0.status === "文字");
+  // CP101 拆一格多個數字
+  const top = q(RI, "P400", "topup")[0];
+  check("CP101 主格子認得前綴：「每次 ≥ USD 700」→ 數值下限 700、收取頻率每次、數值幣別 USD", top.value === null && top.value_min === 700 && top.frequency === "每次" && top.value_currency === "USD" && top.status === "數值");
+  const mf = q(RI, "P401", "maint_fee").filter(split), wv = q(RI, "P401", "maint_fee_waive")[0], yr = q(RI, "P498", "maint_fee_years")[0];
+  check("CP101 保單維護費：各幣別一列（USD 3、JPY 320、每月）；「滿 10 萬免收」→ 免收門檻 100000，幣別與計費基礎留空；「收 4 年」→ 收取年數 4", mf.some((o) => o.value_currency === "USD" && o.value === 3 && o.frequency === "每月") && mf.some((o) => o.value_currency === "JPY" && o.value === 320)
+    && wv.value === 100000 && wv.value_currency === null && wv.charge_base === null && wv.item === "保單維護費：免收門檻" && yr.value === 4 && yr.unit === "年");
+  const sf = q(RI, "P401", "switch_free")[0], sw = q(RI, "P401", "switch_fee").find(split), wf = q(RI, "P528", "withdrawal_fee")[0], wn = q(RI, "P528", "withdrawal_free")[0], wm = q(RI, "P401", "withdrawal_min")[0];
+  check("CP101 轉換與部分提領：免費次數（每年 12 次）、超過後每次費用（NT$500 → TWD、每次）、每次最低提領（TWD 5000）", sf.value === 12 && sf.unit === "次" && sf.frequency === "每年" && sw.value === 500 && sw.value_currency === "TWD" && sw.frequency === "每次"
+    && wn.value === 4 && wf.value === 30 && wf.value_currency === "USD" && wm.value === 5000 && wm.value_currency === "TWD");
+  const gm = q(RI, "P409", "gmdb_fee").filter(split);
+  check("CP101 身故保證費用：明細「撥回型 55–59 歲：男 0.0560%／女 0.0352%」→ 男女各一列，年齡 55、方案寫區間、每月", gm.length === 2 && gm[0].age === 55 && gm[0].sex === "男" && gm[0].value === 0.00056 && gm[1].sex === "女" && gm[1].value === 0.000352 && gm[0].plan === "撥回型 55–59 歲" && gm[0].frequency === "每月");
+  const ff = q(RI, "P446", "front_fee").filter(split);
+  check("CP101 保費費用：明細「第 1–24 次：目標保費的 33%」一次一列（計費基礎目標保費）；「超額 3%」一列（計費基礎超額保費）", ff.filter((o) => o.pay_count >= 1 && o.pay_count <= 24).every((o) => o.value === 0.33 && o.charge_base === "目標保費") && ff.filter((o) => o.pay_count != null && o.pay_count <= 24).length === 24
+    && ff.some((o) => o.charge_base === "超額保費" && o.value === 0.03 && o.pay_count === null));
+  const bo = q(RI, "P438", "bonus").filter(split), b2 = q(RI, "P533", "bonus").filter(split);
+  check("CP101 加值給付：「第 5 年起每年 0.45%」→ 第 5 年、每年、計費基礎照明細；「第 5–9 年目標保費的 30%」→ 第 5～9 年各一列、計費基礎目標保費", bo.length === 1 && bo[0].policy_year === 5 && bo[0].value === 0.0045 && bo[0].frequency === "每年" && bo[0].charge_base === "前 12 個月平均帳戶價值"
+    && b2.length === 5 && b2.every((o, i) => o.policy_year === 5 + i && o.value === 0.3 && o.charge_base === "目標保費"));
+  const ma = q(RI, "P528", "min_amount").filter(split);
+  check("CP101 最低保費「彈性 USD 1萬／月繳 USD 100」：每段一列，方案寫彈性、月繳", ma.some((o) => o.plan === "彈性" && o.value === 10000 && o.value_currency === "USD") && ma.some((o) => o.plan === "月繳" && o.value === 100));
+  const pr = q(RT, "P684", "predetermined_rate").filter(split), ps = q(RT, "P680", "par_surrender_ratio").filter(split), pb = q(RT, "P682", "payback_year").filter(split), ce = q(RT, "P677", "coverage_end").filter(split);
+  check("CP101 依繳費年期：預定利率「躉繳、2 年 1.50%／6 年、10 年 2.25%」→ 4 列；分紅解約金比值用逐年明細（5 年期第 10 年 0.96）；回本年度「2 年 第 6–10 年」→ 下限 6、上限 10；保險期間「分期 15–40 年」→ 方案分期",
+    pr.map((o) => `${o.plan}=${o.value}`).join() === "躉繳=0.015,2 年期=0.015,6 年期=0.0225,10 年期=0.0225" && ps.some((o) => o.plan === "5 年期" && o.policy_year === 10 && o.value === 0.96) && ps.some((o) => o.plan === "7 年期" && o.policy_year === 5 && o.value === 0.59)
+    && pb.some((o) => o.plan === "2 年期" && o.value_min === 6 && o.value_max === 10 && o.unit === "年") && ce.some((o) => o.plan === "分期" && o.value_min === 15 && o.value_max === 40));
+  // CP102 新欄位
+  check("CP102 長表多「數值幣別、計費基礎、收取頻率、取得方式」：保險成本計費基礎淨危險保額、每月；說明書範例的金額帶範例條件的幣別；取得方式寫文件擷取，拆出來的寫「（由原文拆出）」",
+    ["value_currency", "charge_base", "frequency", "method"].every((k) => CC.ACT_COLS.some((c) => c[0] === k)) && q(RI, "P401", "coi").every((o) => o.charge_base === "淨危險保額" && o.frequency === "每月")
+    && q(RI, "P400", "example_cv").every((o) => o.value_currency === "USD") && q(RI, "P400", "surrender_schedule")[0].method === "文件擷取" && mf[0].method === "文件擷取（由原文拆出）");
+  // CP103 封面、商品清單
+  const S = CC.actuarialSheets(TI, { exported_at: "2026-12-20 20:00" }), sh = (n) => S.find((s) => s.name === n), names = S.map((s) => s.name);
+  check("CP103 工作表順序：封面第一張、商品清單、長表、寬表、代表年齡、IRR、檢查，欄位說明最後；封面每張工作表一列、點了跳到那張（sheet）",
+    names[0] === "封面" && names[1] === "商品清單" && names[2] === "長表" && names[names.length - 1] === "欄位說明" && names.indexOf("寬表_保險成本") < names.indexOf("代表年齡") && names.indexOf("IRR") < names.indexOf("檢查")
+    && names.slice(1).every((n) => sh("封面").rows.some((r) => r[1] && r[1].sheet === n && r[1].v === n)) && sh("封面").rows.some((r) => r[1] === "保險年齡" && /超過六個月加一歲/.test(r[2])));
+  const pl = sh("商品清單").rows, ix = (h) => pl[0].indexOf(h);
+  check("CP103 商品清單一張商品一列（險種代號、幣別、條款連結）；長表不再出公司、商品代碼、險種細類、幣別、備查日、保發中心、上架銀行這些項目",
+    pl.length === TI.products.length + 1 && pl.find((r) => r[0] === "P400")[ix("險種代號")] === "XA0092" && pl.find((r) => r[0] === "P400")[ix("幣別")] === "USD／EUR／AUD／JPY" && /XA0092_Provision\.pdf/.test(pl.find((r) => r[0] === "P400")[ix("條款連結")])
+    && !RI.some((o) => ["company", "code", "product_type", "currency", "launch", "tii_status", "tii_filing", "banks"].includes(o.item_key)) && sh("長表").filter && sh("商品清單").filter && sh("長表").freeze.join() === "1,3");
+  // CP104 寬表轉向、百分比顯示
+  const ws = sh("寬表_解約費率").rows, col = ws[0].indexOf("國泰人壽 飛揚一生外幣變額年金保險｜B 型"), wc = sh("寬表_保險成本").rows;
+  check("CP104 寬表：保單年度在列、商品（分型）在欄；比率是小數、顯示格式 0.00##%；依繳費次數的不在寬表；保險成本一張、年齡在列、商品 × 男女在欄（原本男女兩張停用）",
+    ws[0][0] === "保單年度" && ws.slice(1).every((r, i) => r[0] === i + 1) && col > 0 && ws[1][col].v === 0.075 && ws[1][col].fmt === "0.00##%" && sh("寬表_解約費率").freeze.join() === "1,1"
+    && !sh("寬表_保險成本_男") && wc[0].includes("法巴人壽 享富足外幣變額萬能壽險｜男") && wc[0].includes("法巴人壽 享富足外幣變額萬能壽險｜女") && wc.slice(1).every((r, i, l) => typeof r[0] === "number" && (!i || r[0] > l[i - 1][0])));
+  // CP105 代表年齡、檢查、宣告利率歷史
+  const rp = sh("代表年齡").rows, r401 = rp.find((r) => r[1] === "享富足外幣變額萬能壽險" && r[2] === "男"), a30 = rp[0].indexOf("30 歲"), coi30 = q(RI, "P401", "coi").find((o) => o.age === 30 && o.sex === "男").value;
+  check("CP105 代表年齡：商品 × 性別一列，最低、最高投保年齡與每 10 歲；30 歲的值跟長表一樣", rp[0].slice(0, 6).join() === "公司,商品名稱,性別,最低投保年齡,最高投保年齡,投保年齡來源" && r401 && r401[a30] === coi30);
+  const ck = sh("檢查").rows, irrRow = ck.find((r) => r[0] === "IRR 公式與程式算的一致"), irrN = sh("IRR").rows.length;
+  check("CP105 檢查：各商品列數一商品一列、費用比率範圍、保險成本隨年齡遞增、IRR 公式比對「IRR」最後一欄（程式算的值）", ck.filter((r) => r[0] === "各商品列數").length === TI.products.length && ck.some((r) => r[0] === "費用比率在 0–100% 之間") && ck.some((r) => r[0] === "保險成本隨年齡遞增")
+    && irrRow && irrRow[3].f.includes(`ABS('IRR'!K2:K${irrN}-'IRR'!M2:M${irrN})`) && sh("IRR").rows[0][12] === "IRR（程式算，核對用）" && sh("IRR").rows.slice(1).every((r) => r[10] === "" || (r[12] && Math.abs(r[12].v - r[10].v) < 1e-12)));
+  await import("../js/declared-rates.js");
+  const D = J("data/market/declared-rates.json"), TU = CC.build(ALLP, X.products.filter((p) => p.line === "usd").slice(0, 10).map((p) => p.id), { meta: X.meta, docs }), SU = CC.actuarialSheets(TU, { rates: D }), dr = SU.find((s) => s.name === "宣告利率歷史");
+  const hit = TU.products.map((p) => ({ p, h: globalThis.DeclaredRates.find(D, p.company, p.name) })).find((x) => x.h && x.h.p.v.some((v) => typeof v === "number"));
+  const dc = dr && dr.rows[0].indexOf(`${hit.p.company_name} ${hit.p.name}`), di = hit && hit.h.p.v.findIndex((v) => typeof v === "number");
+  check("CP105 宣告利率歷史：年月在列、商品在欄，值照 declared-rates.json（小數、百分比格式）；沒給資料就沒有這張", dr && dr.rows.length === D._meta.months.length + 1 && dr.rows[1 + di][0] === D._meta.months[di] && Math.abs(dr.rows[1 + di][dc].v - hit.h.p.v[di] / 100) < 1e-12
+    && !CC.actuarialSheets(TU, {}).some((s) => s.name === "宣告利率歷史"));
+  // CP106 CSV 英文表頭
+  const csv = CC.actuarialCSV(TI).split("\r\n");
+  check("CP106 長表 CSV 表頭是英文代碼大寫（PRODUCT_ID、POLICY_YEAR、VALUE、VALUE_CURRENCY…）；Excel 長表表頭照舊中文", csv[0].slice(1).startsWith('"PRODUCT_ID","COMPANY","PRODUCT_NAME"') && csv[0].includes('"VALUE_CURRENCY"') && sh("長表").rows[0][0] === "商品代碼");
 }
 // ---------- CP65、CP66 精算用匯出的入口（F152、F153） ----------
 {

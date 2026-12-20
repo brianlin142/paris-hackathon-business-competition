@@ -484,13 +484,14 @@ ${[...groups].map(([k, v]) => k + "\n" + v.join("\n")).join("\n")}${rest.length 
       return false;
     }
   };
-  // sheets：[{ name, rows:[[…]] }]，格子是值或 { v, fmt 數字格式, link 網址, muted 灰字, fill 底色（RRGGBB，比較表的草案欄，F127）, f Excel 公式（"=…"，v 是程式算好的值，打開時 Excel 重算；F151） }。nowrap：不自動換行、一列一行高（精算用的表，F149）。kinds／cols／merges／freeze／self 是版面（比較表用，說明在 js/compare-core.js 的 exportSheets）；
+  // sheets：[{ name, rows:[[…]] }]，格子是值或 { v, fmt 數字格式, link 網址, muted 灰字, fill 底色（RRGGBB，比較表的草案欄，F127）, f Excel 公式（"=…"，v 是程式算好的值，打開時 Excel 重算；F151）, sheet 點了跳到這張工作表（精算用的封面目錄，F170） }。nowrap：不自動換行、一列一行高（精算用的表，F149）。filter：表頭加自動篩選（F170）。kinds／cols／merges／freeze／self 是版面（比較表用，說明在 js/compare-core.js 的 exportSheets）；
   // 沒給的照一般表格排：第一列是表頭並凍結，欄寬依內容。
   const cellO = (c) => (c && typeof c === "object" ? c : { v: c }), textW = (s) => [...String(s)].reduce((a, ch) => a + (ch.charCodeAt(0) > 0x2e7f ? 2.1 : 1.1), 0);
   R.buildXLSX = (ExcelJS, sheets) => {
-    const wb = new ExcelJS.Workbook(), used = new Set(), anyF = sheets.some((s) => s.rows.some((r) => r.some((c) => c && typeof c === "object" && c.f))), fill = (c) => ({ type: "pattern", pattern: "solid", fgColor: { argb: "FF" + c } }), line = { style: "thin", color: { argb: "FFD5DCD9" } };
+    const wb = new ExcelJS.Workbook(), used = new Set(), names = new Map(), anyF = sheets.some((s) => s.rows.some((r) => r.some((c) => c && typeof c === "object" && c.f))), fill = (c) => ({ type: "pattern", pattern: "solid", fgColor: { argb: "FF" + c } }), line = { style: "thin", color: { argb: "FFD5DCD9" } };
+    for (const s of sheets) { const base = String(s.name || "").replace(/[\\/*?:[\]]/g, " ").trim().slice(0, 28) || "Sheet"; let name = base; for (let i = 2; used.has(name.toLowerCase()); i++) name = `${base} ${i}`; used.add(name.toLowerCase()); names.set(s, name); }   // 先排好名稱：封面的連結要指到改過的名稱
     for (const s of sheets) {
-      const base = String(s.name || "").replace(/[\\/*?:[\]]/g, " ").trim().slice(0, 28) || "Sheet"; let name = base; for (let i = 2; used.has(name.toLowerCase()); i++) name = `${base} ${i}`; used.add(name.toLowerCase());
+      const name = names.get(s), target = (n) => { const x = sheets.find((y) => y.name === n); return x ? names.get(x) : n; };
       const n = Math.max(1, ...s.rows.map((r) => r.length)), plain = !s.kinds, kinds = s.kinds || s.rows.map((_, i) => (i ? "" : "head")), self = new Set(s.self || []), merges = s.merges || [];
       const cols = s.cols || Array.from({ length: n }, (_, i) => Math.min(48, Math.max(10, ...s.rows.map((r) => textW(cellO(r[i]).v ?? "") + 2))));
       const [fr, fc] = s.freeze || (plain ? [1, 0] : [0, 0]);
@@ -501,9 +502,9 @@ ${[...groups].map(([k, v]) => k + "\n" + v.join("\n")).join("\n")}${rest.length 
         const kind = kinds[i], row = ws.getRow(i + 1), size = kind === "title" ? 16 : 11; let lines = 1;
         for (let j = 0; j < n; j++) {
           const o = cellO(r[j]), v = o.v, x = row.getCell(j + 1), num = typeof v === "number";
-          x.value = o.f ? Object.assign({ formula: String(o.f).replace(/^=/, "") }, typeof v === "number" ? { result: v } : {}) : v == null || v === "" ? null : o.link ? { text: String(v), hyperlink: o.link } : v;
+          x.value = o.f ? Object.assign({ formula: String(o.f).replace(/^=/, "") }, v != null && v !== "" ? { result: v } : {}) : v == null || v === "" ? null : o.link ? { text: String(v), hyperlink: o.link } : o.sheet ? { text: String(v), hyperlink: `#'${target(o.sheet)}'!A1` } : v;
           if (o.fmt) x.numFmt = o.fmt;
-          x.font = { name: "Microsoft JhengHei", size, bold: !!kind && kind !== "meta", underline: !!o.link, color: { argb: kind === "head" ? "FFFFFFFF" : kind === "band" ? "FF14594A" : o.muted || kind === "meta" ? "FF7A8783" : o.link ? "FF1F5FBF" : "FF1C2422" } };
+          x.font = { name: "Microsoft JhengHei", size, bold: !!kind && kind !== "meta", underline: !!(o.link || o.sheet), color: { argb: kind === "head" ? "FFFFFFFF" : kind === "band" ? "FF14594A" : o.muted || kind === "meta" ? "FF7A8783" : o.link || o.sheet ? "FF1F5FBF" : "FF1C2422" } };
           const wrap = kind !== "title" && kind !== "meta" && !s.nowrap;
           x.alignment = { vertical: "middle", wrapText: wrap, horizontal: num && !s.self ? "right" : "left" };
           if (kind === "head") x.fill = fill("14594A"); else if (kind === "band") x.fill = fill("DCEAE5"); else if (!kind && o.fill) x.fill = fill(o.fill); else if (!kind && self.has(j)) x.fill = fill("F1F8F5");
@@ -514,6 +515,7 @@ ${[...groups].map(([k, v]) => k + "\n" + v.join("\n")).join("\n")}${rest.length 
         row.height = kind === "title" ? 30 : Math.min(400, Math.ceil(lines) * 17 + 7);
       });
       for (const [r1, c1, r2, c2] of merges) ws.mergeCells(r1 + 1, c1 + 1, r2 + 1, c2 + 1);
+      if (s.filter && s.rows.length > 1) ws.autoFilter = { from: { row: 1, column: 1 }, to: { row: 1, column: n } };
     }
     if (anyF) wb.calcProperties.fullCalcOnLoad = true;   // 有公式格子（精算用匯出的 IRR）：打開時重算
     return wb;
@@ -532,6 +534,7 @@ ${[...groups].map(([k, v]) => k + "\n" + v.join("\n")).join("\n")}${rest.length 
     const list = (sheets || []).filter((s) => s && (s.rows || []).length); if (!list.length) return R.exportXLSX(filename, sheets);
     const limOf = (s) => (o.limit && s.rows.length > o.limit + 1 ? o.limit : 0);
     const limText = list.filter(limOf).map((s) => `${list.length > 1 ? `${s.name}：` : ""}${T("預覽前 {k} 列，下載的檔案包含全部 {n} 列", { k: limOf(s), n: s.rows.length - 1 })}`).join("\n");
+    const pctText = (x, m) => { const lo = (m[1] || "").length, hi = lo + (m[2] || "").length, s = (x * 100).toFixed(hi); return `${hi > lo ? s.replace(new RegExp(`0{0,${hi - lo}}$`), "").replace(/\.$/, "") : s}%`; };
     const table = (s) => {
       const kinds = s.kinds || s.rows.map((_, i) => (i ? "" : "head")), cols = s.cols || [], skip = new Set(), span = new Map();
       for (const [r1, c1, r2, c2] of s.merges || []) { span.set(`${r1},${c1}`, [r2 - r1 + 1, c2 - c1 + 1]); for (let i = r1; i <= r2; i++) for (let j = c1; j <= c2; j++) if (i !== r1 || j !== c1) skip.add(`${i},${j}`); }
@@ -540,8 +543,9 @@ ${[...groups].map(([k, v]) => k + "\n" + v.join("\n")).join("\n")}${rest.length 
       const lim = limOf(s), rows = lim ? s.rows.slice(0, lim + 1) : s.rows;
       const body = rows.map((r, i) => `<tr class="xp-${kinds[i] || "cell"}">${r.map((c, j) => {
         if (skip.has(`${i},${j}`)) return "";
-        const o = cellO(c), sp = span.get(`${i},${j}`), pf = typeof o.v === "number" && /^0(?:\.(0+))?%$/.exec(o.fmt || ""), v = o.v == null ? "" : pf ? `${(o.v * 100).toFixed(pf[1] ? pf[1].length : 0)}%` : String(o.v);   // 百分比格式照檔案顯示（IRR 0.00%）
-        const txt = o.link ? `<a href="${esc(o.link)}" target="_blank" rel="noopener noreferrer">${esc(v || o.link)}</a>` : esc(v);
+        const o = cellO(c), sp = span.get(`${i},${j}`), pf = typeof o.v === "number" && /^0(?:\.(0*)(#*))?%$/.exec(o.fmt || ""), v = o.v == null ? "" : pf ? pctText(o.v, pf) : String(o.v);   // 百分比格式照檔案顯示（IRR 0.00%、寬表 0.00##%）
+        const go = o.sheet != null ? list.findIndex((x) => x.name === o.sheet) : -1;   // 封面目錄：切到那張的分頁，不換網址
+        const txt = o.link ? `<a href="${esc(o.link)}" target="_blank" rel="noopener noreferrer">${esc(v || o.link)}</a>` : go >= 0 ? `<a href="#" data-xp-go="${go}">${esc(v)}</a>` : esc(v);
         return `<td${sp ? ` rowspan="${sp[0]}" colspan="${sp[1]}"` : ""}${o.muted ? ' class="xp-mute"' : ""}${o.fill && /^[0-9A-F]{6}$/i.test(o.fill) ? ` style="background:#${o.fill};color:#1c2422"` : ""}>${txt}</td>`;
       }).join("")}</tr>`).join("");
       return `<table class="xp-t${s.nowrap ? " xp-nowrap" : ""}" style="width:${px.reduce((x, y) => x + y, 0)}px">${colg}<tbody>${body}</tbody></table>`;   // 照欄寬排、超出就橫向捲動（不壓縮成框的寬度）
@@ -552,6 +556,7 @@ ${[...groups].map(([k, v]) => k + "\n" + v.join("\n")).join("\n")}${rest.length 
       <div class="cx-exp-ft"><button class="btn lg" type="button" data-close>${T("取消")}</button><button class="btn lg primary" type="button" data-xp-dl>${T("下載 Excel")}</button></div>`,
       mount: (el) => {
         const box = el.querySelector(".xp-box");
+        box.addEventListener("click", (e) => { const a = e.target.closest("[data-xp-go]"); if (!a) return; e.preventDefault(); const b = el.querySelector(`[data-xp="${a.dataset.xpGo}"]`); if (b) b.click(); });
         el.querySelectorAll("[data-xp]").forEach((b) => (b.onclick = () => {
           el.querySelectorAll("[data-xp]").forEach((x) => { const on = x === b; x.setAttribute("aria-selected", on); x.setAttribute("aria-pressed", on); });
           box.innerHTML = table(list[+b.dataset.xp]); box.scrollTop = box.scrollLeft = 0;

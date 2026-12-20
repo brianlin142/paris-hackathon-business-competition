@@ -199,7 +199,7 @@ CSV（全部有 `is_mock` bool 欄）：
 ```
 
 - 值照觀測站印的；同一個條件、年齡、保單年度完全重複的列只留一列；印了兩種數字的商品整張不出（`ambiguous`）。
-- 讀的程式：`js/api.js` `cvTable()`（匯出時才讀）→ `js/compare-core.js` `actuarialRows(table, { cv })`、`actuarialSheets()` 的「欄位說明」。
+- 讀的程式：`js/api.js` `cvTable()`（匯出時才讀）→ `js/compare-core.js` `actuarialRows(table, { cv })`、`actuarialSheets()` 的「欄位說明」。長表的「數值幣別」把 `currency`（「新台幣」等）換成 ISO 代碼（F170）。
 
 ### 3.9b 保發中心商品資料 `data/tii/`（JSON 進 git；PDF 只在本機；F157）
 
@@ -394,7 +394,7 @@ declared-rates-history.json（只有小助手 history=true 時讀）：同樣的
 - `status`：官網自己標示的（新光的停賣日、全球人壽名稱的「停售商品」、富邦有印幣別的列）記 `status_from: "官網"`；其餘用名稱對保發中心商品資料庫（`data/tii/tii-products.json` 未停售＋`tii-not-in-site.json`）：對得到是現售、對不到是停售，記 `status_from: "保發中心"`（名稱先 NFKC、拿掉公司前綴、括號與尾巴帶英文字母的代碼，第二層再拿掉「增額」、「壽險」當成「保險」）；貨幣帳戶與保發中心沒有清單的公司（元大）是 null。
 - `cur`：官網有印的用官網；其餘依名稱的幣別字樣，只寫「外幣」的記 FX，都沒寫的當新臺幣（`cur_basis` 寫明不是官網欄位）。
 - `not_covered`：合作金庫人壽（官網利率看板的 API 對程式回 Access Denied，不繞過）、安達、保誠、安聯（官網沒有利變商品的宣告利率表）。
-- 讀的程式：`js/declared-rates.js`（網頁經 `js/api.js` `declaredRates()`：商品頁「宣告利率歷史」、市場數據「各公司宣告利率（36 個月）」；agent 經 `api/_agent/data.js` `market("declared-rates")`／`market("declared-rates-history")`：`agent/tools/market.js` `declared_rates`）。
+- 讀的程式：`js/declared-rates.js`（網頁經 `js/api.js` `declaredRates()`：商品頁「宣告利率歷史」、市場數據「各公司宣告利率（36 個月）」、精算用 Excel 的「宣告利率歷史」工作表〔`actuarialExport` 帶 `rates`，F170〕；agent 經 `api/_agent/data.js` `market("declared-rates")`／`market("declared-rates-history")`：`agent/tools/market.js` `declared_rates`）。
 
 ## 規格定位草稿檔（F129，2026-12-16）
 

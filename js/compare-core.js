@@ -1204,29 +1204,41 @@
     return out.map(({ add, wide, ...s }) => s);
   }
 
-  // ---------- 精算用匯出（F149–F151，R29）：一格一個數字、比率用小數、查不到的留空白；跟 exportSheets 用同一份 table ----------
-  // 表頭：[英文代碼, 中文表頭, 說明, 單位]。順序就是長表與 CSV 的欄位順序
+  // ---------- 精算用匯出（F149–F151，R29；F170 改版）：一格一個數字、比率用小數、查不到的留空白；跟 exportSheets 用同一份 table ----------
+  // 表頭：[英文代碼, 中文表頭, 說明, 單位]。順序就是長表與 CSV 的欄位順序；Excel 表頭用中文，CSV 表頭用英文代碼大寫（F170）
   const ACT_COLS = [
     ["product_id", "商品代碼", "網站內部編號", ""], ["company", "公司", "", ""], ["product_name", "商品名稱", "不含公司名稱；規格定位的草案加「（草案）」", ""],
     ["line", "險種", "險種細類", ""], ["currency", "幣別", "多幣別寫全部，用「、」分隔", ""],
     ["item_key", "項目代碼", "比較表的欄位代碼；說明書範例拆成 example_paid、example_av、example_cv", ""], ["item", "項目", "比較表的欄位名稱", ""],
-    ["policy_year", "保單年度", "逐年的項目才有", "年"], ["pay_count", "繳費次數", "依繳費次數收費的解約費率才有（保單年度空白）", "次"],
-    ["age", "年齡", "保險成本才有", "歲"], ["sex", "性別", "男／女", ""], ["plan", "方案", "分型（A 型、B 型）、帳戶（美元貨幣帳戶）、明細名稱", ""],
+    ["policy_year", "保單年度", "逐年的項目才有", "年"], ["pay_count", "繳費次數", "依繳費次數收費的項目才有（保單年度空白）", "次"],
+    ["age", "年齡", "保險成本、身故保證費用才有；年齡區間寫下限，完整區間放「方案」", "歲"], ["sex", "性別", "男／女", ""],
+    ["plan", "方案", "分型（A 型、B 型）、繳費年期、帳戶（美元貨幣帳戶）、明細名稱", ""],
     ["scenario", "情境", "說明書範例的假設年報酬率，照文件寫", ""],
     ["value", "數值", "純數字；比率以小數表示（7.5% → 0.075）、金額是原幣；文件印的是區間或文字時空白", "見「單位」"],
     ["value_min", "數值下限", "文件印的是區間時才有", "見「單位」"], ["value_max", "數值上限", "文件印的是區間時才有", "見「單位」"],
-    ["unit", "單位", "比率／金額／年／歲／每月每萬元淨危險保額", ""], ["status", "狀態", "數值／文字／條款未載明", ""],
-    ["raw_text", "原文", "比較表格子的文字（數值列也保留，方便對照）", ""], ["example_condition", "範例條件", "說明書範例的投保條件原文", ""],
+    ["unit", "單位", "比率／金額／年／歲／次／每月每萬元淨危險保額", ""],
+    ["value_currency", "數值幣別", "金額的幣別（ISO 代碼，NT$ 寫 TWD）；文件沒寫幣別的空白", ""],
+    ["charge_base", "計費基礎", "文件寫的計算基礎（目標保費、超額保費、淨危險保額、前 12 個月平均帳戶價值）；文件沒寫的空白", ""],
+    ["frequency", "收取頻率", "每月／每年／每次／一次；文件沒寫的空白", ""],
+    ["status", "狀態", "數值／文字／條款未載明", ""],
+    ["raw_text", "原文", "比較表格子的文字（數值列也保留，方便對照）；拆出來的列是拆出來的那一段", ""], ["example_condition", "範例條件", "說明書範例的投保條件原文", ""],
     ["source_doc", "出處文件", "保單條款／商品說明書／保險商品成本分析／觀測站／官網", ""], ["page", "頁碼", "", ""], ["filing_no", "文號", "", ""],
-    ["as_of", "資料日期", "", ""], ["url", "連結", "", ""],
+    ["as_of", "資料日期", "", ""], ["method", "取得方式", "文件擷取／文件擷取（由原文拆出）／AI 讀條款／官網／模擬／假設", ""], ["url", "連結", "", ""],
   ];
   const ACT_SRC = { clause: "保單條款", prospectus: "商品說明書", cost: "保險商品成本分析", registry: "觀測站" };
   const ACT_AV = [["example_paid", "paid", "說明書範例：累計已繳保費"], ["example_av", "av", "說明書範例：帳戶價值"], ["example_cv", "cv", "說明書範例：解約金"]];
   // 觀測站解約金例表（F154）：data/insinfo-cv.json（scripts/export_cv_table.py）。勾了這幾列（或沒有勾選）才出；繳費年期、保險期間、期滿方式、含不含生存金放「方案」，保額放「範例條件」
   const CV_KEYS = ["cv_ratio", "par_surrender_ratio", "surrender_value"], ACT_CV = [["cv_table_reserve", 2, "觀測站解約金例表：保單價值準備金"], ["cv_table_surrender", 3, "觀測站解約金例表：解約金"]];
+  // F170：身分資料放「商品清單」，長表不出；文件寫明不收的費用寫 0；取得方式；從原文拆出來的子項目
+  const ACT_INFO = ["company", "code", "product_type", "currency", "launch", "tii_status", "tii_filing", "banks"];
+  const ACT_ZERO = { front_fee: "比率", account_fee: "比率", maint_fee: "金額", withdrawal: "比率", discount: "比率", surrender_schedule: "比率" };
+  const ACT_METHOD = { clause: "文件擷取", ai: "AI 讀條款", mock: "模擬", assumption: "假設", gov: "政府公開資料", assoc: "公會公開資料" };
+  const ACT_SUB = { maint_fee_waive: "保單維護費：免收門檻", maint_fee_years: "保單維護費：收取年數", switch_free: "轉換：每年免費次數", withdrawal_free: "部分提領：每年免費次數",
+    withdrawal_fee: "部分提領：超過免費次數每次費用", withdrawal_min: "部分提領：每次最低金額" };
+  const ACT_TERM = { predetermined_rate: null, loss_y1: 1, cv_ratio: 10, par_surrender_ratio: 10, payback_year: null, par_scenario_rates: null, loan_ratio: null };   // 依繳費年期（或方案）列的項目 → 拆出來的列的保單年度
   /** 文件印的一個數字（「7.5%」「USD 3,500」「NT$5萬」「6 年」）→ { v, unit }；不是單一數字回 null。比率換成小數 */
   function actNum(text) {
-    const m = String(text == null ? "" : text).trim().match(/^(NT\$|[A-Z]{3} )?([−-]?)(\d[\d,]*(?:\.\d+)?)(萬|億)?\s*(%| 年| 歲| 元)?$/); if (!m) return null;
+    const m = String(text == null ? "" : text).trim().match(/^(NT\$|[A-Z]{3} )?([−-]?)(\d[\d,]*(?:\.\d+)?)(萬|億)?\s*(%| 年| 歲| 元| 次| 倍)?$/); if (!m) return null;
     const n = +m[3].replace(/,/g, "") * (m[4] === "萬" ? 1e4 : m[4] === "億" ? 1e8 : 1) * (m[2] ? -1 : 1), u = (m[5] || "").trim();
     if (!isFinite(n)) return null;
     return u === "%" ? { v: +(n / 100).toPrecision(12), unit: "比率" } : m[1] || u === "元" ? { v: n, unit: "金額" } : { v: n, unit: u || "" };
@@ -1237,16 +1249,105 @@
     const a = actNum((m[1] || "") + m[2] + (m[3] || "") + (m[6] || "")), b = actNum((m[1] || "") + m[4] + (m[5] || "") + (m[6] || ""));
     return a && b ? { min: a.v, max: b.v, unit: a.unit } : null;
   }
-  /** 比較表一格的數字：用原始值（沒有取位）；顯示文字是單一數字才算數字，「每次 ≥ USD 700」這種是文字 */
-  function actValue(c) {
-    if (c.missing || c.na) return null;
-    const shown = actNum(c.display); if (!shown) return null;
-    const x = excelNum(c.value, c.display);   // 原始值跟畫面上的字對得上：用原始值（97.14 → 0.9714，不是 0.971）
-    return x ? { v: x.v, unit: shown.unit } : shown;
+  const curCode = (s) => { const x = String(s || "").trim(); return x === "NT$" ? "TWD" : /^[A-Z]{3}$/.test(x) ? x : null; };
+  /** 文字裡第一個金額的幣別（「每次 ≥ USD 700」→ USD、「NT$10萬」→ TWD）；沒寫幣別回 null */
+  const curIn = (text) => { const m = String(text == null ? "" : text).match(/(NT\$|[A-Z]{3}) ?(?=\d)/); return m ? curCode(m[1]) : null; };
+  const CUR_ZH = { 新台幣: "TWD", 新臺幣: "TWD", 臺幣: "TWD", 台幣: "TWD", 美元: "USD", 澳幣: "AUD", 人民幣: "CNY", 日圓: "JPY", 歐元: "EUR" };
+  const dec = (n) => +(n / 100).toPrecision(12);
+  // 數字前面的字（F170）：「每次 ≥ USD 700」「定期 USD 3,500」「目標每年 NT$2.4萬」「至 110 歲」→ 收取頻率或方案
+  const ACT_PRE = [[/^目標每年\s*/, { plan: "目標保費", frequency: "每年" }], [/^目標\s*/, { plan: "目標保費" }], [/^年繳保費\s*/, { frequency: "每年" }], [/^(每月|每年|每次)\s*/, (m) => ({ frequency: m[1] })],
+    [/^(定期|第一期|躉繳|月繳|年繳|彈性)\s*/, (m) => ({ plan: m[1] })], [/^至\s*/, {}]];
+  /** 文件印的一段字 → { v 或 min／max, unit, cur 幣別, plan, frequency, s 剩下的數字 }；不是數字回 null。認得前綴、結尾括號（放方案）、「等值」、「≤」「≥」 */
+  function actText(text) {
+    let s = String(text == null ? "" : text).trim(); const o = {};
+    const strip = (x) => x.replace(/\s*等值$/, ""), bare = (x) => { const y = strip(x).replace(/^[≤≥]\s*/, ""); return actNum(y) || actRange(y); };
+    const pm = s.match(/^(.+?)（([^（）]+)）$/); if (pm && (bare(pm[1]) || ACT_PRE.some(([re]) => re.test(pm[1]) && bare(pm[1].replace(re, ""))))) { s = pm[1]; o.plan = pm[2]; }
+    for (const [re, x] of ACT_PRE) { const m = s.match(re); if (m && bare(s.slice(m[0].length))) { s = s.slice(m[0].length); const y = typeof x === "function" ? x(m) : x; if (y.plan) o.plan = o.plan ? `${y.plan}；${o.plan}` : y.plan; if (y.frequency) o.frequency = y.frequency; break; } }
+    s = strip(s);
+    const bound = s.match(/^([≤≥])\s*(.+)$/);
+    if (bound) { const n = actNum(bound[2]); if (!n) return null; return Object.assign(o, bound[1] === "≤" ? { max: n.v } : { min: n.v }, { unit: n.unit, cur: n.unit === "金額" ? curIn(bound[2]) : null, s: bound[2] }); }
+    const n = actNum(s), rg = n ? null : actRange(s); if (!n && !rg) return null;
+    return Object.assign(o, n ? { v: n.v, unit: n.unit } : { min: rg.min, max: rg.max, unit: rg.unit }, { cur: (n || rg).unit === "金額" ? curIn(s) : null, s });
   }
-  // 說明書範例的繳費方式（F151）：只看範例條件寫的與印出來的累計已繳，不推估
+  /** 比較表一格的主數字（F149；F170 用 actText）：用原始值（沒有取位）；文件寫明不收的費用寫 0；不是數字回 null */
+  function actMain(c, key) {
+    if (c.missing || c.na) return null;
+    const d = String(c.display == null ? "" : c.display).trim();
+    if (ACT_ZERO[key] && /^(無|無費用)$/.test(d)) return { v: 0, unit: ACT_ZERO[key], cur: null };   // 文件寫明不收（F170 A1）
+    const o = actText(d); if (!o) return null;
+    const x = o.v != null && excelNum(c.value, o.s);   // 原始值跟畫面上的字對得上：用原始值（97.14 → 0.9714，不是 0.971）
+    if (x) o.v = x.v;
+    return o;
+  }
   const AMT = "(NT\\$|[A-Z]{3} )?([\\d,]+(?:\\.\\d+)?)(萬)?";
   const amtOf = (num, wan) => +num.replace(/,/g, "") * (wan ? 1e4 : 1);
+  const termName = (t) => (/^\d+\s*年$/.test(t) ? t.replace(/\s*年$/, " 年期") : t);
+  /** 一格裡擠了好幾個數字的，拆成多列（F170 A2）：只拆文件印的，拆不了回 []。
+   *  → [{ item_key? 子項目, plan, policy_year, pay_count, age, sex, value 或 value_min／value_max, unit, value_currency, charge_base, frequency, raw_text 拆出來的那一段 }] */
+  function actParts(key, c, main) {
+    if (!c || c.missing || c.na) return [];
+    const d = String(c.display == null ? "" : c.display).trim(), det = (c.detail || []).map(([k, v]) => [String(k), String(v)]), out = [], P = (o) => out.push(o);
+    const pctRow = (txt, o) => { const t = txt.replace(/^0$/, "0%"), n = actNum(t), rg = n ? null : actRange(t); if (n && n.unit === "比率") P(Object.assign({ value: n.v, unit: "比率", raw_text: txt }, o)); else if (rg && rg.unit === "比率") P(Object.assign({ value_min: rg.min, value_max: rg.max, unit: "比率", raw_text: txt }, o)); };
+    if (key in ACT_TERM) {   // 依繳費年期：「2 年 1.85%／6 年、8 年 2.60%」；解約金比值有逐年明細就用明細（「第 5 年 67%、第 10 年 96%」）
+      const yearly = det.filter(([k, v]) => k !== "算法" && k !== "範例條件" && /第\s*\d+\s*年\s*[\d.]+%/.test(v));
+      if ((key === "cv_ratio" || key === "par_surrender_ratio") && yearly.length) {
+        for (const [term, v] of yearly) for (const m of v.matchAll(/第\s*(\d+)\s*年\s*([\d.]+)%/g)) P({ plan: termName(term), policy_year: +m[1], value: dec(+m[2]), unit: "比率", raw_text: `${term}：第 ${m[1]} 年 ${m[2]}%` });
+        return out;
+      }
+      const ss = d.split("／").map((x) => x.trim()).filter(Boolean);
+      for (const s of ss) {
+        if (key === "payback_year") { const m = s.match(/^(?:(.+?)\s+)?第\s*(\d+)(?:–(\d+))?\s*年$/); if (m) (m[1] || "").split("、").forEach((t) => P({ plan: t.trim() ? termName(t.trim()) : null, value: m[3] ? null : +m[2], value_min: m[3] ? +m[2] : null, value_max: m[3] ? +m[3] : null, unit: "年", raw_text: s })); continue; }
+        const m = s.match(/^(.+?)\s+([≥≤]\s*)?([\d.]+(?:–[\d.]+)?%)$/); if (!m || /\d%/.test(m[1])) continue;
+        m[1].split("、").forEach((t) => { const o = { plan: termName(t.trim()), policy_year: ACT_TERM[key], raw_text: s }; if (m[2]) { const n = actNum(m[3]); if (n) P(Object.assign(o, m[2].trim() === "≥" ? { value_min: n.v } : { value_max: n.v }, { unit: "比率" })); } else pctRow(m[3], o); });
+      }
+      return out;
+    }
+    if (["min_amount", "coverage_end", "issue_age"].includes(key) && /／/.test(d)) {   // 「彈性 USD 1萬／月繳 USD 100」「分期 15–40 年／躉繳 5–40 年」「甲型 15–64 歲／乙型 15–70 歲」：每段都是「名稱 數字」才拆
+      const ss = d.split("／").map((x) => x.trim()), xs = ss.map((s) => { const m = s.match(/^(\S+?)\s*((?:NT\$|[A-Z]{3} |每|目標|至|≤|≥|\d).*)$/), o = m && actText(m[2]); return o ? Object.assign(o, { label: m[1], raw: s }) : null; });
+      if (xs.every(Boolean)) xs.forEach((o) => P({ plan: o.plan ? `${o.label}；${o.plan}` : o.label, value: o.v == null ? null : o.v, value_min: o.min == null ? null : o.min, value_max: o.max == null ? null : o.max, unit: o.unit || null, value_currency: o.cur || null, frequency: o.frequency || null, raw_text: o.raw }));
+    }
+    const cl = det.find(([k]) => /^各幣別/.test(k));   // 「各幣別」：USD 3,500、EUR 3,500、JPY 50萬 → 一個幣別一列
+    if (cl && ["min_amount", "topup", "maint_fee"].includes(key)) {
+      const f = /每月/.test(cl[0]) ? "每月" : /每年/.test(cl[0]) ? "每年" : key === "topup" ? "每次" : main && main.frequency || null;
+      for (const m of cl[1].matchAll(/([A-Z]{3}) ([\d,]+(?:\.\d+)?)(萬)?/g)) P({ plan: main && main.plan || null, value: amtOf(m[2], m[3]), unit: "金額", value_currency: m[1], frequency: f, raw_text: m[0] });
+    }
+    if (key === "maint_fee") {   // 「USD 3／月，滿 10 萬免收」「NT$100／月，收 4 年」
+      const m = d.match(new RegExp(`^${AMT}／(月|年)`)); if (m && !cl && m[1]) P({ value: amtOf(m[2], m[3]), unit: "金額", value_currency: curCode(m[1]), frequency: m[4] === "月" ? "每月" : "每年", raw_text: m[0] });
+      const w = d.match(/滿\s*([\d,]+(?:\.\d+)?)\s*(萬)?\s*免收/); if (w) P({ item_key: "maint_fee_waive", value: amtOf(w[1], w[2]), unit: "金額", raw_text: w[0] });   // 原文沒寫幣別與比的是什麼：不推估
+      const y = d.match(/收\s*(\d+)\s*年/); if (y) P({ item_key: "maint_fee_years", value: +y[1], unit: "年", raw_text: y[0] });
+    }
+    if (key === "switch_fee" || key === "withdrawal") {   // 「每年 12 次免費，之後 NT$500 等值」「之後每年 4 次免費，超過每次 USD 30」
+      const f = d.match(/每年\s*(\d+)\s*次免費/); if (f) P({ item_key: key === "switch_fee" ? "switch_free" : "withdrawal_free", value: +f[1], unit: "次", frequency: "每年", raw_text: f[0] });
+      const m = d.match(new RegExp(`(?:之後|超過每次)\\s*${AMT}`)); if (m && m[1]) P({ item_key: key === "switch_fee" ? "switch_fee" : "withdrawal_fee", value: amtOf(m[2], m[3]), unit: "金額", value_currency: curCode(m[1]), frequency: "每次", raw_text: m[0] });
+      const mn = key === "withdrawal" && det.find(([k]) => k === "每次提領"), a = mn && mn[1].match(new RegExp(AMT));
+      if (a && a[1]) P({ item_key: "withdrawal_min", value: amtOf(a[2], a[3]), unit: "金額", value_currency: curCode(a[1]), frequency: "每次", raw_text: mn[1] });
+    }
+    if (key === "gmdb_fee") {   // 明細「撥回型 55–59 歲：男 0.0560%／女 0.0352%」；沒有明細看格子「55–59 歲男 0.0560%／月（撥回型）」
+      const f = /／月/.test(d) ? "每月" : null;
+      for (const [k, v] of det) { const a = k.match(/(\d+)(?:–(\d+))?\s*歲/); if (!a) continue; for (const sx of ["男", "女"]) { const m = v.match(new RegExp(`${sx}\\s*([\\d.]+)%`)); if (m) P({ plan: k, age: +a[1], sex: sx, value: dec(+m[1]), unit: "比率", frequency: f, raw_text: `${k}：${sx} ${m[1]}%` }); } }
+      const m = !out.length && d.match(/^(\d+)(?:–(\d+))?\s*歲(男|女)\s*([\d.]+)%／月(?:（(.+)）)?$/);
+      if (m) P({ plan: [m[5], `${m[1]}${m[2] ? "–" + m[2] : ""} 歲`].filter(Boolean).join(" "), age: +m[1], sex: m[3], value: dec(+m[4]), unit: "比率", frequency: "每月", raw_text: d });
+    }
+    if (key === "front_fee") {   // 「目標 0／超額 1%」；明細「第 1–24 次：目標保費的 33%」一次一列。「目標 55%→0%（6 年）」中間年度沒印，不拆
+      for (const s of d.split("／").map((x) => x.trim())) { const m = s.match(/^(目標|超額)\s*(.+)$/); if (m && !/→/.test(m[2])) pctRow(m[2], { charge_base: m[1] === "目標" ? "目標保費" : "超額保費", raw_text: s }); }
+      for (const [k, v] of det) {
+        const m = k.match(/^第\s*(\d+)(?:–(\d+))?\s*(次|年)(起)?$/), r = v.match(/^(目標保費|超額保費|保費)的\s*([\d.]+)%$/); if (!m || !r) continue;
+        const a = +m[1], b = m[2] ? +m[2] : a;
+        for (let i = a; i <= b; i++) P({ [m[3] === "次" ? "pay_count" : "policy_year"]: i, value: dec(+r[2]), unit: "比率", charge_base: r[1], raw_text: `${k}：${v}` });
+      }
+    }
+    if (key === "bonus") {   // 「第 5–10 年 0.1%，第 11 年起 0.2%」「第 5 年一次 USD 180–300」；計算基礎照明細
+      const base = (det.find(([k]) => k === "計算基礎") || [])[1] || null;
+      for (const s of d.split(/[，,]/).map((x) => x.trim())) {
+        let m = s.match(/^第\s*(\d+)(?:–(\d+))?\s*年(起)?(一次|每年|每月)?\s*(目標保費|保費)?的?\s*([\d.]+)%(?:（.+）)?$/);   // 括號裡的另一種條件（「續繳 2 次以上 0.9%」）只留在原文
+        if (m) { for (let i = +m[1]; i <= (m[2] ? +m[2] : +m[1]); i++) P({ policy_year: i, value: dec(+m[6]), unit: "比率", charge_base: m[5] || base, frequency: m[4] || null, raw_text: s }); continue; }
+        m = s.match(new RegExp(`^第\\s*(\\d+)\\s*年一次\\s*${AMT}(?:–([\\d,]+(?:\\.\\d+)?)(萬)?)?$`));
+        if (m) { const lo = amtOf(m[3], m[4]), hi = m[5] ? amtOf(m[5], m[6]) : null; P({ policy_year: +m[1], value: hi == null ? lo : null, value_min: hi == null ? null : lo, value_max: hi, unit: "金額", value_currency: curCode(m[2]), frequency: "一次", raw_text: s }); }
+      }
+    }
+    return out;
+  }
+  // 說明書範例的繳費方式（F151）：只看範例條件寫的與印出來的累計已繳，不推估
   /** 一張商品的說明書範例 → { mode: "single"｜"annual"｜"monthly"｜null, amt 每期保費, n 繳費年數（null＝範例條件沒寫年數）, text 繳費方式, reason 不算的原因 }。cells：av_ratio 格子的 cells */
   function payMode(cond, cells) {
     const paid = (cells || []).map((x) => x.paid), cd = String(cond || "");
@@ -1279,11 +1380,12 @@
     const r = irrOf(flows); if (r == null) return { reason: "IRR 無解" };
     return { irr: per === 12 ? Math.pow(1 + r, 12) - 1 : r, flows, per };
   }
-  /** 精算用長表（F149）：比較表的每一格變成一列以上，回傳物件陣列（鍵是 ACT_COLS 的英文代碼，沒有的值是 null）。
+  /** 精算用長表（F149；F170 改版）：比較表的每一格變成一列以上，回傳物件陣列（鍵是 ACT_COLS 的英文代碼，沒有的值是 null）。
+   *  身分資料（公司、商品代碼、險種細類、幣別、備查日、保發中心狀態、核備文號、上架銀行）不出列，放「商品清單」。一格擠了好幾個數字的，主格子一列（照舊）＋拆出來的每個數字一列。
    *  opts：{ only 只出這些列的 key（F92 的勾選）, site 網站網址, t 介面文字翻譯, tv 格子文字翻譯, cv data/insinfo-cv.json（F154，沒給就沒有例表的列） } */
   function actuarialRows(table, opts = {}) {
     const full = table; if (opts.only) table = pickRows(table, opts.only);
-    const L = opts.t || ((s) => s), V = opts.tv || ((s) => s), abs = (u) => (u && opts.site && !/^https?:/.test(u) ? opts.site + u : u || null);
+    const L = opts.t || ((s) => s), V = opts.tv || ((s) => s), abs = (u) => (u && opts.site && !/^https?:/.test(u) ? opts.site + u : u || null), Ln = (s) => (s == null ? null : L(s)), Vn = (s) => (s == null ? null : V(s));
     const all = full.groups.flatMap((g) => g.rows), curRow = all.find((r) => r.key === "currency"), typeRow = all.find((r) => r.key === "product_type"), sameType = (full.hidden_same || []).find((h) => h.key === "product_type");
     const ok = (c) => c && !c.missing && !c.na;
     const head = (p) => {
@@ -1293,108 +1395,189 @@
     };
     const srcOf = (c) => {
       const s = c && !c.missing && c.source; if (!s) return {};
-      const doc = s.web ? "官網" : ACT_SRC[s.doc] || (/官網/.test(s.label || "") ? "官網" : /條款/.test(s.label || "") ? "保單條款" : s.label || null);
-      return { source_doc: doc && L(doc), page: s.page == null ? null : s.page, filing_no: s.filing || null, as_of: s.as_of || null, url: abs(s.url ? s.url : null) };
+      const doc = s.web ? "官網" : ACT_SRC[s.doc] || (/官網/.test(s.label || "") ? "官網" : /條款/.test(s.label || "") ? "保單條款" : s.label || null), how = s.web ? "官網" : ACT_METHOD[s.kind] || null;
+      return { source_doc: doc && L(doc), page: s.page == null ? null : s.page, filing_no: s.filing || null, as_of: s.as_of || null, method: how && L(how), url: abs(s.url ? s.url : null) };
     };
+    const BLANK = { policy_year: null, pay_count: null, age: null, sex: null, plan: null, scenario: null, value: null, value_min: null, value_max: null, unit: null, value_currency: null, charge_base: null, frequency: null, status: null, raw_text: null, example_condition: null, method: null };
     const out = [];
     for (const p of table.products) {
       const base = head(p);
       for (const g of table.groups) {
         if (g.id === "ai") continue;   // 「AI 讀條款」那一組跟現在的匯出一樣不出
         for (const r of g.rows) {
+          if (ACT_INFO.includes(r.key)) continue;   // 身分資料在「商品清單」（F170）
           const c = r.cells[p.id]; if (!c || c.na) continue;   // 不適用的不出列
           const item = L(r.key === "coi" ? "保險成本" : r.label), src = srcOf(c);
-          const put = (o) => out.push(Object.assign({}, base, { item_key: r.key, item, policy_year: null, pay_count: null, age: null, sex: null, plan: null, scenario: null, value: null, value_min: null, value_max: null, unit: null, status: null, raw_text: null, example_condition: null }, src, o));
+          const put = (o) => out.push(Object.assign({}, base, { item_key: r.key, item }, BLANK, src, o));
           const pct = (v, o) => put(Object.assign({ value: +(v / 100).toPrecision(12), unit: L("比率"), status: L("數值"), raw_text: `${trim(v)}%` }, o));
           // 保險成本：整張表，每個年齡男女各一列（畫面選的年齡表上沒有、格子是條款未載明時也一樣）
-          if (c.ages) { for (const [age, m, f] of c.ages) [["男", m], ["女", f]].forEach(([sx, v]) => typeof v === "number" && put({ age, sex: L(sx), value: v, unit: L("每月每萬元淨危險保額"), status: L("數值"), raw_text: String(v) })); continue; }
+          if (c.ages) { for (const [age, m, f] of c.ages) [["男", m], ["女", f]].forEach(([sx, v]) => typeof v === "number" && put({ age, sex: L(sx), value: v, unit: L("每月每萬元淨危險保額"), charge_base: L("淨危險保額"), frequency: L("每月"), status: L("數值"), raw_text: String(v) })); continue; }
           if (c.missing) { put({ status: L("條款未載明"), raw_text: V(c.display) }); continue; }
           // 逐年：解約費率、帳戶管理費（分型一型一年一列；依繳費次數一次一列）
           if (c.plans) { for (const pl of c.plans) pl.rates.forEach((v, k) => typeof v === "number" && pct(v, { policy_year: k + 1, plan: V(pl.name) })); continue; }
           if (c.pay) { c.pay.forEach(([n, v]) => pct(v, { pay_count: n })); continue; }
           if (r.yearly && c.cells && c.cells.every((x) => typeof x.value === "number")) { c.cells.forEach((x) => pct(x.value, { policy_year: x.year, raw_text: V(x.display) })); continue; }
-          // 一般格子
-          const cond = ((c.detail || []).find((d) => d[0] === "範例條件") || [])[1] || null, n = actValue(c), rg = n ? null : actRange(c.display);
-          const unit = r.key === "coi" ? "每月每萬元淨危險保額" : (n || rg || {}).unit || null;
-          put({ value: n ? n.v : null, value_min: rg ? rg.min : null, value_max: rg ? rg.max : null, unit: unit ? L(unit) : null, status: L(n || rg ? "數值" : "文字"), raw_text: V(r.key === "currency" ? String(c.value) : c.display), example_condition: cond && V(cond) });   // 幣別寫全部，不寫「USD 等 4 種」
-          // 說明書範例：情境 × 年度 × 已繳／帳戶價值／解約金
+          // 一般格子：主數字（前綴、括號、「無」寫 0；F170）＋拆出來的列
+          const cond = ((c.detail || []).find((d) => d[0] === "範例條件") || [])[1] || null, n = actMain(c, r.key);
+          const unit = r.key === "coi" ? "每月每萬元淨危險保額" : (n || {}).unit || null;
+          put({ value: n && n.v != null ? n.v : null, value_min: n && n.min != null ? n.min : null, value_max: n && n.max != null ? n.max : null, unit: unit ? L(unit) : null, value_currency: n ? n.cur : null,
+            plan: n && n.plan ? V(n.plan) : null, frequency: n && n.frequency ? L(n.frequency) : null, status: L(n ? "數值" : "文字"), raw_text: V(r.key === "currency" ? String(c.value) : c.display), example_condition: cond && V(cond) });
           const main = out[out.length - 1];
-          if (r.key === "av_ratio" && c.cells) for (const x of c.cells) for (const [k, f, label] of ACT_AV) if (typeof x[f] === "number") out.push(Object.assign({}, main, { item_key: k, item: L(label), policy_year: x.year, scenario: x.scenario, value: x[f], value_min: null, value_max: null, unit: L("金額"), status: L("數值"), raw_text: String(x[f]) }));
+          for (const x of actParts(r.key, c, n)) {
+            const k = x.item_key || r.key;
+            out.push(Object.assign({}, main, BLANK, { item_key: k, item: ACT_SUB[k] ? L(ACT_SUB[k]) : item, policy_year: x.policy_year == null ? null : x.policy_year, pay_count: x.pay_count == null ? null : x.pay_count, age: x.age == null ? null : x.age, sex: Ln(x.sex),
+              plan: Vn(x.plan), value: x.value == null ? null : x.value, value_min: x.value_min == null ? null : x.value_min, value_max: x.value_max == null ? null : x.value_max, unit: Ln(x.unit), value_currency: x.value_currency || null,
+              charge_base: Vn(x.charge_base), frequency: Ln(x.frequency), status: L("數值"), raw_text: V(x.raw_text), example_condition: main.example_condition, method: `${main.method || ""}${L("（由原文拆出）")}` }));
+          }
+          // 說明書範例：情境 × 年度 × 已繳／帳戶價值／解約金
+          if (r.key === "av_ratio" && c.cells) for (const x of c.cells) for (const [k, f, label] of ACT_AV) if (typeof x[f] === "number") out.push(Object.assign({}, main, { item_key: k, item: L(label), policy_year: x.year, scenario: x.scenario, value: x[f], value_min: null, value_max: null, unit: L("金額"), value_currency: curIn(cond), status: L("數值"), raw_text: String(x[f]) }));
           // 明細每筆都是單一數字的（各貨幣帳戶的宣告利率）：再一筆一列
           const ds = (c.detail || []).filter((d) => d[0] !== "範例條件"), dn = ds.map((d) => actNum(d[1]));
-          if (ds.length && r.key !== "coi" && dn.every(Boolean)) ds.forEach((d, i) => put({ plan: V(d[0]), value: dn[i].v, unit: dn[i].unit ? L(dn[i].unit) : null, status: L("數值"), raw_text: V(d[1]) }));
+          if (ds.length && r.key !== "coi" && dn.every(Boolean)) ds.forEach((d, i) => put({ plan: V(d[0]), value: dn[i].v, unit: dn[i].unit ? L(dn[i].unit) : null, value_currency: dn[i].unit === "金額" ? curIn(d[1]) : null, status: L("數值"), raw_text: V(d[1]) }));
         }
       }
       // 觀測站解約金例表（F154）：一個條件、年齡、保單年度兩列（保單價值準備金、解約金）
       const cv = !p.is_draft && opts.cv && opts.cv[p.id] && (!opts.only || opts.only.some((k) => CV_KEYS.includes(k))) ? opts.cv[p.id] : null;
       if (cv) for (const g of cv.groups) {
         const plan = V([g.pay_period, g.term, g.pay_pattern, g.basis].filter(Boolean).join("｜")), cond = V(`${L("保額")} ${g.sum_insured}（${g.currency}）${g.condition ? `；${g.condition}` : ""}`), sex = L(String(g.sex || "").replace(/性$/, ""));
-        for (const [age, year, ...vals] of g.rows) for (const [k, i, label] of ACT_CV) out.push(Object.assign({}, base, { item_key: k, item: L(label), policy_year: year, pay_count: null, age, sex, plan, scenario: null, value: vals[i - 2], value_min: null, value_max: null,
-          unit: L("金額"), status: L("數值"), raw_text: String(vals[i - 2]), example_condition: cond, source_doc: L("觀測站"), page: null, filing_no: null, as_of: cv.as_of || null, url: cv.url || null }));
+        const cur = CUR_ZH[g.currency] || curCode(g.currency);
+        for (const [age, year, ...vals] of g.rows) for (const [k, i, label] of ACT_CV) out.push(Object.assign({}, base, BLANK, { item_key: k, item: L(label), policy_year: year, age, sex, plan, value: vals[i - 2],
+          unit: L("金額"), value_currency: cur, status: L("數值"), raw_text: String(vals[i - 2]), example_condition: cond, source_doc: L("觀測站"), page: null, filing_no: null, as_of: cv.as_of || null, method: L("文件擷取"), url: cv.url || null }));
       }
     }
     return out;
   }
-  /** 長表 CSV（F149）：UTF-8 BOM、逗號分隔、每個欄位加雙引號；表頭用中文（README 待決定：精算模型要英文時改用英文代碼） */
+  /** 長表 CSV（F149）：UTF-8 BOM、逗號分隔、每個欄位加雙引號；表頭是英文代碼大寫（F170：給精算模型匯入；中文對照在 Excel 的「欄位說明」） */
   function actuarialCSV(table, opts = {}) {
-    const L = opts.t || ((s) => s), q = (v) => `"${String(v == null ? "" : v).replace(/"/g, '""')}"`;
-    return "﻿" + [ACT_COLS.map((c) => q(L(c[1]))).join(",")].concat(actuarialRows(table, opts).map((o) => ACT_COLS.map((c) => q(o[c[0]])).join(","))).join("\r\n") + "\r\n";
+    const q = (v) => `"${String(v == null ? "" : v).replace(/"/g, '""')}"`;
+    return "﻿" + [ACT_COLS.map((c) => q(c[0].toUpperCase())).join(",")].concat(actuarialRows(table, opts).map((o) => ACT_COLS.map((c) => q(o[c[0]])).join(","))).join("\r\n") + "\r\n";
   }
   const colName = (i) => { let s = ""; for (i += 1; i > 0; i = Math.floor((i - 1) / 26)) s = String.fromCharCode(65 + ((i - 1) % 26)) + s; return s; };
-  /** 精算用 Excel（F149–F151）的工作表：長表、寬表_解約費率、寬表_帳戶管理費、寬表_保險成本_男／女、IRR、IRR_現金流、欄位說明（沒有資料的不出）。
-   *  全部是一般表格（第一列表頭、沒有 kinds／merges）；數值格子不套百分比格式，IRR 是 Excel 公式。opts 同 actuarialRows，另有 exported_at */
+  const ACT_PCT = "0.00##%";   // 寬表比率的顯示格式：值仍是小數（F170 C2）
+  /** 精算用 Excel（F149–F151；F170 改版）的工作表，依序：封面、商品清單、長表、寬表_解約費率、寬表_帳戶管理費、寬表_保險成本、代表年齡、宣告利率歷史、IRR、IRR_現金流、檢查、欄位說明（沒有資料的不出）。
+   *  都是一般表格（第一列表頭、沒有 kinds／merges）；寬表是保單年度或年齡在列、商品在欄，比率套百分比顯示；IRR 與檢查有 Excel 公式。
+   *  opts 同 actuarialRows，另有 exported_at、rates（data/market/declared-rates.json，F147；要有 DeclaredRates 才對得到商品） */
   function actuarialSheets(table, opts = {}) {
     const L = opts.t || ((s, v) => (v ? s.replace(/\{(\w+)\}/g, (_, k) => v[k]) : s)), V = opts.tv || ((s) => s), rows = actuarialRows(table, opts), out = [];
-    const blank = (v) => (v == null ? "" : v);
-    out.push({ name: L("長表"), rows: [ACT_COLS.map((c) => L(c[1]))].concat(rows.map((o) => ACT_COLS.map((c) => blank(o[c[0]])))) });
-    // 寬表：商品（分型一型）一列，第 1～N 年在欄；依繳費次數的只在長表
+    const blank = (v) => (v == null ? "" : v), asOf = String(table.as_of || "").slice(0, 10), abs = (u) => (u && opts.site && !/^https?:/.test(u) ? opts.site + u : u || "");
+    const nameOf = (p) => V(p.name) + (p.is_draft ? L("（草案）") : ""), colHead = (co, name, x) => `${co} ${name}${x ? `｜${x}` : ""}`;
+    const all = table.groups.flatMap((g) => g.rows), same = table.hidden_same || [], defOf = (k) => all.find((r) => r.key === k) || same.find((h) => h.key === k);
+    // 商品清單（F170 B2）：一張商品一列，身分資料與條款連結
+    const INFO = [["code", "險種代號"], ["product_type", "險種細類"], ["currency", "幣別"], ["pay_term", "繳費年期"], ["issue_age", "投保年齡"], ["coverage_end", "保險期間"], ["launch", "備查日"], ["tii_status", "保發中心銷售狀態"], ["tii_filing", "核備日期與文號"], ["banks", "上架銀行"]];
+    const info = (p, k) => { const r = all.find((x) => x.key === k); if (!r) { const h = same.find((x) => x.key === k); return h ? V(h.display) : ""; } const c = r.cells[p.id]; return !c || c.na || c.missing ? "" : V(k === "currency" ? String(c.value) : c.display); };
+    const clauseUrl = (p) => { for (const r of all) { const c = r.cells[p.id]; if (c && !c.missing && !c.na && c.source && c.source.doc === "clause" && c.source.url) return c.source.url.replace(/#.*$/, ""); } return ""; };
+    out.push({ key: "list", name: L("商品清單"), filter: true, freeze: [1, 3], rows: [[L("商品代碼"), L("公司"), L("商品名稱"), ...INFO.map(([k, lb]) => L(k === "code" ? lb : (defOf(k) || {}).label || lb)), L("條款連結")]]
+      .concat(table.products.map((p) => [p.id, V(p.company_name || ""), nameOf(p), ...INFO.map(([k]) => (k === "product_type" ? info(p, k) || V(p.line_name || "") : info(p, k))), abs(clauseUrl(p))])) });
+    out.push({ key: "long", name: L("長表"), filter: true, freeze: [1, 3], rows: [ACT_COLS.map((c) => L(c[1]))].concat(rows.map((o) => ACT_COLS.map((c) => blank(o[c[0]])))) });
+    // 寬表（F170 B3）：保單年度在列、商品（分型一型）在欄；依繳費次數的只在長表
     const wide = (key, name) => {
-      const xs = rows.filter((o) => o.item_key === key && o.policy_year != null && typeof o.value === "number"); if (!xs.length) return;
-      const n = Math.max(...xs.map((o) => o.policy_year)), by = new Map();
-      for (const o of xs) { const k = `${o.product_id}|${o.plan || ""}`; if (!by.has(k)) by.set(k, { o, y: [] }); by.get(k).y[o.policy_year - 1] = o.value; }
-      out.push({ name: L(name), rows: [[L("商品代碼"), L("公司"), L("商品名稱"), L("方案"), ...Array.from({ length: n }, (_, i) => L("第 {n} 年", { n: i + 1 }))]]
-        .concat([...by.values()].map(({ o, y }) => [o.product_id, o.company, o.product_name, blank(o.plan), ...Array.from({ length: n }, (_, i) => blank(y[i]))])) });
+      const xs = rows.filter((o) => o.item_key === key && o.policy_year != null && o.pay_count == null && typeof o.value === "number"); if (!xs.length) return;
+      const n = Math.max(...xs.map((o) => o.policy_year)), cols = new Map();
+      for (const o of xs) { const k = `${o.product_id}|${o.plan || ""}`; if (!cols.has(k)) cols.set(k, { o, y: [] }); cols.get(k).y[o.policy_year - 1] = o.value; }
+      const cs = [...cols.values()];
+      out.push({ key, name: L(name), wide: true, freeze: [1, 1], rows: [[L("保單年度"), ...cs.map(({ o }) => colHead(o.company, o.product_name, o.plan))]]
+        .concat(Array.from({ length: n }, (_, i) => [i + 1, ...cs.map(({ y }) => (typeof y[i] === "number" ? { v: y[i], fmt: ACT_PCT } : ""))])) });
     };
     wide("surrender_schedule", "寬表_解約費率"); wide("account_fee", "寬表_帳戶管理費");
-    for (const [sx, name] of [["男", "寬表_保險成本_男"], ["女", "寬表_保險成本_女"]]) {
-      const xs = rows.filter((o) => o.item_key === "coi" && o.age != null && o.sex === L(sx)); if (!xs.length) continue;
-      const ages = [...new Set(xs.map((o) => o.age))].sort((a, b) => a - b), by = new Map();
-      for (const o of xs) { if (!by.has(o.product_id)) by.set(o.product_id, { o, a: new Map() }); by.get(o.product_id).a.set(o.age, o.value); }
-      out.push({ name: L(name), rows: [[L("商品代碼"), L("公司"), L("商品名稱"), L("單位"), ...ages]].concat([...by.values()].map(({ o, a }) => [o.product_id, o.company, o.product_name, o.unit, ...ages.map((x) => blank(a.get(x)))])) });
+    // 保險成本：年齡在列、商品 × 男女在欄（原本「寬表_保險成本_男／女」兩張停用，F170）
+    const coi = rows.filter((o) => o.item_key === "coi" && o.age != null && typeof o.value === "number"), coiCols = new Map();
+    for (const o of coi) { const k = `${o.product_id}|${o.sex}`; if (!coiCols.has(k)) coiCols.set(k, { o, a: new Map() }); coiCols.get(k).a.set(o.age, o.value); }
+    const ages = [...new Set(coi.map((o) => o.age))].sort((a, b) => a - b), cc = [...coiCols.values()];
+    if (coi.length) out.push({ key: "coi", name: L("寬表_保險成本"), wide: true, freeze: [1, 1], rows: [[L("年齡（每月每萬元淨危險保額）"), ...cc.map(({ o }) => colHead(o.company, o.product_name, o.sex))]]
+      .concat(ages.map((x) => [x, ...cc.map(({ a }) => blank(a.get(x)))])) });
+    // 代表年齡（F170 B4）：保險商品銷售前程序作業準則附件二的利潤測試年齡——最低、最高投保年齡與每 10 歲
+    if (coi.length) {
+      const ia = all.find((r) => r.key === "issue_age"), per = cc.map(({ o, a }) => {
+        const c = ia && ia.cells[o.product_id], txt = c && !c.missing && !c.na ? String(c.display) : "", ns = (txt.match(/\d+/g) || []).map(Number), tab = [...a.keys()].sort((x, y) => x - y);
+        let lo = /^≤/.test(txt) || ns.length < 2 ? null : Math.min(...ns), hi = ns.length ? Math.max(...ns) : null;
+        const how = lo != null && hi != null ? "條款" : hi != null ? "條款只寫上限，最低用保險成本表的第一個年齡" : "條款未載明，用保險成本表的年齡範圍";
+        if (lo == null) lo = tab[0]; if (hi == null) hi = tab[tab.length - 1];
+        const rep = [...new Set([lo, ...Array.from({ length: 20 }, (_, i) => (i + 1) * 10).filter((x) => x > lo && x < hi), hi])];
+        return { o, a, lo, hi, how, rep };
+      });
+      const cols = [...new Set(per.flatMap((x) => x.rep))].sort((a, b) => a - b);
+      out.push({ key: "rep", name: L("代表年齡"), freeze: [1, 3], rows: [[L("公司"), L("商品名稱"), L("性別"), L("最低投保年齡"), L("最高投保年齡"), L("投保年齡來源"), ...cols.map((x) => L("{n} 歲", { n: x }))]]
+        .concat(per.map(({ o, a, lo, hi, how, rep }) => [o.company, o.product_name, o.sex, lo, hi, L(how), ...cols.map((x) => (rep.includes(x) ? blank(a.get(x)) : ""))])) });
     }
-    // IRR（F151）：只用說明書印出來的累計已繳與解約金；只在勾了「帳戶價值 ÷ 已繳保費」時才有
-    const t2 = opts.only ? pickRows(table, opts.only) : table, av = t2.groups.flatMap((g) => g.rows).find((r) => r.key === "av_ratio");
+    // 宣告利率歷史（F170 A4）：官網每月宣告利率（F147），年月在列、商品在欄
+    const DRM = root.DeclaredRates, RD = opts.rates;
+    if (DRM && RD && RD._meta && (RD._meta.months || []).length) {
+      const hits = table.products.filter((p) => !p.is_draft).map((p) => ({ p, h: DRM.find(RD, p.company, p.name) })).filter(({ h }) => h && (h.p.v || []).some((v) => typeof v === "number"));
+      if (hits.length) out.push({ key: "rates", name: L("宣告利率歷史"), wide: true, freeze: [1, 1], rows: [[L("年月"), ...hits.map(({ p }) => colHead(V(p.company_name || ""), nameOf(p)))]]
+        .concat(RD._meta.months.map((m, i) => [m, ...hits.map(({ h }) => (typeof h.p.v[i] === "number" ? { v: dec(h.p.v[i]), fmt: ACT_PCT } : ""))])) });
+    }
+    // IRR（F151）：只用說明書印出來的累計已繳與解約金；只在勾了「帳戶價值 ÷ 已繳保費」時才有。最後一欄是程式算的值，「檢查」拿來跟公式比
+    const t2 = opts.only ? pickRows(table, opts.only) : table, av = t2.groups.flatMap((g) => g.rows).find((r) => r.key === "av_ratio"), irrName = L("IRR"), cfName = L("IRR_現金流");
+    let irrN = 0;
     if (av) {
-      const NOTE = L("只計已繳保費與解約金，不含撥回、部分提領；各家範例的年齡、性別、保費不同，只能並列"), cfName = L("IRR_現金流");
-      const irr = [[L("商品代碼"), L("公司"), L("商品名稱"), L("範例條件"), L("情境"), L("保單年度"), L("繳費方式"), L("累計已繳保費"), L("帳戶價值"), L("解約金"), L("IRR（解約金）"), L("說明")]], cf = [];
+      const NOTE = L("只計已繳保費與解約金，不含撥回、部分提領；各家範例的年齡、性別、保費不同，只能並列");
+      const irr = [[L("商品代碼"), L("公司"), L("商品名稱"), L("範例條件"), L("情境"), L("保單年度"), L("繳費方式"), L("累計已繳保費"), L("帳戶價值"), L("解約金"), L("IRR（解約金）"), L("說明"), L("IRR（程式算，核對用）")]], cf = [];
       for (const p of t2.products) {
         const c = av.cells[p.id]; if (!c || c.missing || c.na || !(c.cells || []).length) continue;
-        const cond = ((c.detail || []).find((d) => d[0] === "範例條件") || [])[1] || "", pm = payMode(cond, c.cells), name = V(p.name) + (p.is_draft ? L("（草案）") : "");
+        const cond = ((c.detail || []).find((d) => d[0] === "範例條件") || [])[1] || "", pm = payMode(cond, c.cells), name = nameOf(p);
         for (const x of c.cells) {
           const r = irr.length + 1, res = illustrationIRR(pm, x), line = [p.id, V(p.company_name || ""), name, V(cond), x.scenario, x.year, pm.text ? V(pm.text) : L("未印出逐年繳費"), x.paid, x.av, x.cv];
-          if (res.irr == null) { irr.push(line.concat("", L(res.reason))); continue; }
-          if (!res.flows) { irr.push(line.concat({ v: +res.irr.toPrecision(12), f: `=(J${r}/H${r})^(1/F${r})-1`, fmt: "0.00%" }, NOTE)); continue; }
+          if (res.irr == null) { irr.push(line.concat("", L(res.reason), "")); continue; }
+          const val = +res.irr.toPrecision(12), chk = { v: val, fmt: "0.00%" };
+          if (!res.flows) { irr.push(line.concat({ v: val, f: `=(J${r}/H${r})^(1/F${r})-1`, fmt: "0.00%" }, NOTE, chk)); continue; }
           const k = cf.length + 2, last = colName(6 + res.flows.length - 1);
-          cf.push([p.id, name, x.scenario, x.year, L(res.per === 12 ? "月" : "年"), { v: +res.irr.toPrecision(12), f: res.per === 12 ? `=(1+IRR(G${k}:${last}${k}))^12-1` : `=IRR(G${k}:${last}${k})`, fmt: "0.00%" }, ...res.flows]);
-          irr.push(line.concat({ v: +res.irr.toPrecision(12), f: `='${cfName}'!F${k}`, fmt: "0.00%" }, `${NOTE}；${L("逐期現金流見「{s}」", { s: cfName })}`));
+          cf.push([p.id, name, x.scenario, x.year, L(res.per === 12 ? "月" : "年"), { v: val, f: res.per === 12 ? `=(1+IRR(G${k}:${last}${k}))^12-1` : `=IRR(G${k}:${last}${k})`, fmt: "0.00%" }, ...res.flows]);
+          irr.push(line.concat({ v: val, f: `='${cfName}'!F${k}`, fmt: "0.00%" }, `${NOTE}；${L("逐期現金流見「{s}」", { s: cfName })}`, chk));
         }
       }
-      if (irr.length > 1) out.push({ name: L("IRR"), rows: irr });
-      if (cf.length) { const m = Math.max(...cf.map((r) => r.length)) - 6; out.push({ name: cfName, rows: [[L("商品代碼"), L("商品名稱"), L("情境"), L("保單年度"), L("每期"), L("IRR（年化）"), ...Array.from({ length: m }, (_, i) => L("第 {n} 期", { n: i }))]].concat(cf) }); }
+      if (irr.length > 1) { irrN = irr.length; out.push({ key: "irr", name: irrName, rows: irr }); }
+      if (cf.length) { const m = Math.max(...cf.map((r) => r.length)) - 6; out.push({ key: "cf", name: cfName, rows: [[L("商品代碼"), L("商品名稱"), L("情境"), L("保單年度"), L("每期"), L("IRR（年化）"), ...Array.from({ length: m }, (_, i) => L("第 {n} 期", { n: i }))]].concat(cf) }); }
     }
-    const asOf = String(table.as_of || "").slice(0, 10);
-    const w = (v) => [...String(v == null ? "" : typeof v === "object" ? v.v : v)].reduce((a, ch) => a + (ch.charCodeAt(0) > 0x2e7f ? 2.1 : 1.1), 0);
-    const fit = (sh) => Object.assign(sh, { nowrap: sh.name !== L("欄位說明"), cols: sh.rows[0].map((_, j) => Math.min(sh.name === L("欄位說明") && j === 2 ? 80 : 40, Math.max(sh.rows[0].length > 30 ? 8 : 10, ...sh.rows.slice(0, 500).map((r) => w(r[j]) + 2)))) });   // 欄寬照內容（前 500 列），預覽與檔案一樣
-    out.push({ name: L("欄位說明"), rows: [[L("表頭"), L("英文代碼"), L("說明"), L("單位")]].concat(ACT_COLS.map((c) => [L(c[1]), c[0], c[2] ? L(c[2]) : "", c[3] ? L(c[3]) : ""]), [
-      [L("空白"), "", L("空白代表文件沒有印出這個數字，沒有推估"), ""],
-      [L("比率"), "", L("比率以小數表示（7.5% → 0.075）"), ""],
-      [L("寬表"), "", L("依繳費次數收費的商品只在長表；沒有逐年數字的商品不列"), ""],
+    // 檢查（F170 B5）：列數、費用比率範圍、保險成本隨年齡遞增、IRR 公式與程式算的一致
+    const chk = [[L("檢查項目"), L("公司"), L("商品名稱"), L("結果"), L("說明")]], PASS = L("通過"), CHECK = L("請核對");
+    for (const p of table.products) { const xs = rows.filter((o) => o.product_id === p.id), n = (s) => xs.filter((o) => o.status === L(s)).length; chk.push([L("各商品列數"), V(p.company_name || ""), nameOf(p), L("數值 {a} 列、文字 {b} 列、條款未載明 {c} 列", { a: n("數值"), b: n("文字"), c: n("條款未載明") }), ""]); }
+    const FEE = ["surrender_schedule", "account_fee", "front_fee", "gmdb_fee", "declared_rate", "predetermined_rate", "bonus"], FEE_NOTE = L("檢查解約費率、帳戶管理費、保費費用、身故保證費用、宣告利率、預定利率、加值給付");
+    const badR = rows.filter((o) => FEE.includes(o.item_key) && o.unit === L("比率") && [o.value, o.value_min, o.value_max].some((v) => typeof v === "number" && (v < 0 || v > 1)));
+    if (!badR.length) chk.push([L("費用比率在 0–100% 之間"), "", "", PASS, FEE_NOTE]); else badR.forEach((o) => chk.push([L("費用比率在 0–100% 之間"), o.company, o.product_name, CHECK, `${o.item}：${o.raw_text}`]));
+    if (cc.length) {
+      const drops = cc.map(({ o, a }) => { const xs = [...a.entries()].sort((x, y) => x[0] - y[0]), d = []; for (let i = 1; i < xs.length; i++) if (xs[i][1] < xs[i - 1][1]) d.push(`${xs[i - 1][0]}→${xs[i][0]} ${L("歲")}（${xs[i - 1][1]}→${xs[i][1]}）`); return { o, d }; }).filter((x) => x.d.length);
+      const NOTE = L("有些保險成本表在年輕的年齡本來就會下降，列出來請對照條款附表");
+      if (!drops.length) chk.push([L("保險成本隨年齡遞增"), "", "", PASS, NOTE]);
+      else drops.forEach(({ o, d }) => chk.push([L("保險成本隨年齡遞增"), o.company, `${o.product_name}｜${o.sex}`, CHECK, d.slice(0, 8).join("、") + (d.length > 8 ? L("等 {n} 處", { n: d.length }) : "")]));
+    }
+    if (irrN > 1) {
+      const rg = `ABS('${irrName}'!K2:K${irrN}-'${irrName}'!M2:M${irrN})`;
+      chk.push([L("IRR 公式與程式算的一致"), "", "", { v: PASS, f: `=IF(SUMPRODUCT(--(${rg}>0.000001))=0,"${PASS}","${L("不一致")} "&SUMPRODUCT(--(${rg}>0.000001)))` }, L("Excel 打開時用公式重算 IRR，跟網站算的（「IRR」最後一欄）比")]);
+    }
+    out.push({ key: "check", name: L("檢查"), rows: chk });
+    // 欄位說明：每個表頭（英文代碼是 CSV 的表頭）、慣例、資料缺口、長表的項目代碼
+    const items = new Map(); rows.forEach((o) => { if (!items.has(o.item_key)) items.set(o.item_key, { item: o.item, units: new Set() }); if (o.unit) items.get(o.item_key).units.add(o.unit); });
+    out.push({ key: "dict", name: L("欄位說明"), rows: [[L("表頭"), L("英文代碼"), L("說明"), L("單位")]].concat(ACT_COLS.map((c) => [L(c[1]), c[0].toUpperCase(), c[2] ? L(c[2]) : "", c[3] ? L(c[3]) : ""]), [
+      [L("空白"), "", L("空白代表文件沒有印出這個數字，沒有推估；文件寫明不收的費用寫 0"), ""],
+      [L("比率"), "", L("比率以小數表示（7.5% → 0.075）；寬表顯示成百分比，格子裡的值仍是小數"), ""],
+      [L("拆出來的列"), "", L("一格裡有好幾個數字的（依繳費年期、各幣別、免費次數與每次費用），主格子照舊一列（狀態「文字」或「數值」），拆出來的每個數字再一列，取得方式寫「由原文拆出」"), ""],
+      [L("寬表"), "", L("保單年度或年齡在列、商品在欄；依繳費次數收費的商品只在長表；沒有逐年數字的商品不列。保險成本的單位是每月每萬元淨危險保額"), ""],
+      [L("代表年齡"), "", L("保險商品銷售前程序作業準則附件二：利潤測試要做男女、最低與最高投保年齡及每 10 歲。投保年齡條款只寫上限的，最低用保險成本表的第一個年齡"), ""],
       [L("IRR"), "", L("保費在保單年度年初繳（月繳在月初），解約金是該保單年度年末的值；IRR 只計已繳保費與解約金，不含撥回、部分提領；各家範例的年齡、性別、保費不同，只能並列，不能直接說誰好；說明書未印出逐年繳費金額的不算"), ""],
+      [L("資料缺口"), "", L("保費費用寫成區間（例如 0–2.5%）的是依保費金額分級，級距沒有擷取，只有上下限；「目標 55%→0%（6 年）」只印頭尾，中間年度沒有擷取；身故保證費用只有部分商品有完整年齡表，其他只有一個年齡；保單維護費的免收門檻原文沒寫幣別與比的是什麼，數值幣別、計費基礎留空。需要時請看條款"), ""],
+      [L("取得方式"), "", L("文件擷取＝程式從條款、說明書、成本分析擷取；AI 讀條款＝AI 整理、引用的原文已由程式查證在條款裡；網站對資料的人工更正沒有逐格標示"), ""],
+      ...(RD && RD._meta && out.some((s) => s.key === "rates") ? [[L("宣告利率歷史"), "", L("各公司官網宣告利率頁的每月值（{d} 抓取），用商品名稱對到官網的商品；官網沒有的月份空白", { d: String(RD._meta.built || "").slice(0, 10) }), ""]] : []),
       ...(opts.cv && opts.cv._meta ? (() => { const m = opts.cv._meta, nm = (ids) => table.products.filter((p) => ids.includes(p.id)).map((p) => V(p.name)), a = nm(m.excluded || []), b = nm(m.ambiguous || []);
         return [[L("觀測站解約金例表"), "", L("保單價值準備金與解約金照觀測站印的；繳費年期、保險期間、期滿方式、含不含生存金放「方案」，保額放「範例條件」。幣別待確認的 {a} 張、同一條件印了兩種數字的 {b} 張先不列", { a: (m.excluded || []).length, b: (m.ambiguous || []).length })
           + (a.length || b.length ? L("（這張表上：{x}）", { x: a.concat(b).join("、") }) : ""), ""]]; })() : []),
       [L("資料日期"), "", asOf, ""], ...(opts.exported_at ? [[L("匯出時間"), "", opts.exported_at, ""]] : []),
-    ]) });
+    ], [...items].map(([k, x]) => [x.item, k, L("長表的項目"), [...x.units].join("、")])) });
+    // 封面（F170 B1）：第一張；工作表目錄點了跳到那張
+    const DESC = { list: "一張商品一列：險種代號、幣別、繳費年期、投保年齡、備查日、銷售狀態、條款連結", long: "一列一個數字：每個項目、年度、年齡、性別、方案各一列，附出處與頁碼；要篩選或樞紐分析用這張",
+      surrender_schedule: "解約費率：保單年度在列、商品在欄", account_fee: "帳戶管理費：保單年度在列、商品在欄", coi: "保險成本：年齡在列、商品 × 男女在欄（每月每萬元淨危險保額）",
+      rep: "最低、最高投保年齡與每 10 歲的保險成本（利潤測試的代表年齡）", rates: "官網每月宣告利率：年月在列、商品在欄", irr: "用說明書範例算的 IRR（Excel 公式）", cf: "IRR 的逐期現金流", check: "自動檢查：列數、費用比率範圍、保險成本隨年齡遞增、IRR 公式", dict: "每個表頭的說明、英文代碼與單位；長表的項目代碼" };
+    const cover = [[L("類別"), L("項目"), L("內容")], [L("這份檔案"), L("資料日期"), asOf], ...(opts.exported_at ? [[L("這份檔案"), L("匯出時間"), opts.exported_at]] : []), [L("這份檔案"), L("商品數"), table.products.length],
+      [L("這份檔案"), L("資料來源"), L("各公司的保單條款、商品說明書、保險商品成本分析，保險業公開資訊觀測站，各公司官網")],
+      ...out.map((s) => [L("工作表"), { v: s.name, sheet: s.name }, L(DESC[s.key] || "")]),
+      [L("慣例"), L("保險年齡"), L("台灣壽險條款多依示範條款：投保時的足歲，零數超過六個月加一歲，之後每過一個保單年度加一歲；各商品以條款為準")],
+      [L("慣例"), L("比率"), L("小數（7.5% → 0.075）；寬表顯示成百分比，值仍是小數")], [L("慣例"), L("金額"), L("原幣，幣別在「數值幣別」")],
+      [L("慣例"), L("保險成本"), L("每月每萬元淨危險保額，依保險年齡與性別")], [L("慣例"), L("空白"), L("文件沒有印出這個數字，沒有推估；文件寫明不收的費用寫 0")],
+      [L("慣例"), L("IRR"), L("保費年初繳、解約金年末值；只計已繳保費與解約金")],
+      [L("聲明"), L("使用前"), L("資料取自各公司公開的文件，由程式擷取整理；放進定價或利潤測試模型前，請用「長表」的出處文件、頁碼、連結核對原文")]];
+    out.unshift({ key: "cover", name: L("封面"), rows: cover });
+    const w = (v) => [...String(v == null ? "" : typeof v === "object" ? v.v : v)].reduce((a, ch) => a + (ch.charCodeAt(0) > 0x2e7f ? 2.1 : 1.1), 0);
+    const fit = ({ key, ...sh }) => Object.assign(sh, sh.wide ? { cols: sh.rows[0].map((_, j) => (j ? 18 : 12)) }   // 寬表：表頭（商品名稱）自動換行，欄寬固定
+      : { nowrap: !["dict", "cover"].includes(key), cols: sh.rows[0].map((_, j) => Math.min((key === "dict" && j === 2) || (key === "cover" && j === 2) ? 80 : 40, Math.max(sh.rows[0].length > 30 ? 8 : 10, ...sh.rows.slice(0, 500).map((r) => w(r[j]) + 2)))) });   // 欄寬照內容（前 500 列），預覽與檔案一樣
     return out.map(fit);
   }
 

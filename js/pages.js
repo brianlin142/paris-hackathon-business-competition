@@ -111,7 +111,10 @@
       if (c.checked) pick(c.dataset.pick); else if (picked.includes(c.dataset.pick)) picked.splice(picked.indexOf(c.dataset.pick), 1);
       updatePicked(v);
     });
-    v.querySelector("#pList").addEventListener("click", (e) => { const b = e.target.closest("[data-sort]"); if (!b) return; pf.sort = nextSort(pf.sort, b.dataset.sort); pf.page = 1; loadProducts(v); });
+    v.querySelector("#pList").addEventListener("click", (e) => {
+      if (e.target.closest(".p-pk-t")) return togglePicked(v);
+      const b = e.target.closest("[data-sort]"); if (!b) return; pf.sort = nextSort(pf.sort, b.dataset.sort); pf.page = 1; loadProducts(v);
+    });
     v.querySelector("#pPager").onclick = (e) => { const b = e.target.closest("[data-page]"); if (!b) return; pf.page = +b.dataset.page; loadProducts(v); v.querySelector("#pList").scrollIntoView({ block: "start", behavior: "smooth" }); };
     v.querySelector("#pGo").onclick = (e) => { if (picked.length < 2) e.preventDefault(); };
     // 匯出 Excel（F153；按鈕原本叫「匯出精算資料」，2026-12-20 改名不寫精算用，F169）：勾 1 張以上就可以；用比較表同一個建表函式、全部欄位，直接出精算用 Excel 預覽
@@ -160,19 +163,33 @@
       if (!rows.length && !picked.length) return `<div class="empty">${t("沒有符合條件的商品")}</div>`;
       const res = rows.length ? pg.rows.map((p) => rowHTML(p, m)).join("") : `<tr><td colspan="6"><div class="empty">${t("沒有符合條件的商品")}</div></td></tr>`;
       return `<div class="tw tw-plain"><table class="t t-lg"><thead><tr><th><span class="sr">${t("選取比較")}</span></th>${th("co", "公司")}${th("name", "商品")}${th("line", "險種")}${th("cur", "幣別")}${th("launch", "備查日", U.info(t("保險公司向保險局報備之日期，非實際開賣日。")))}</tr></thead>
-        <tbody id="pPicked">${pickedRows()}</tbody><tbody><tr class="p-grp" id="pResH" ${picked.length ? "" : "hidden"}><th colspan="6">${t("搜尋結果")}${cnt(rows.length)}</th></tr>${res}</tbody></table></div>`;
+        <tbody id="pPicked" class="${pickOpen ? "open" : ""}">${pickedRows()}</tbody><tbody><tr class="p-grp" id="pResH" ${picked.length ? "" : "hidden"}><th colspan="6">${t("搜尋結果")}${cnt(rows.length)}</th></tr>${res}</tbody></table></div>`;
     });
   }
   // 已選（使用者 2026-12-20）：勾過的商品不管篩選、搜尋、翻頁都置頂在結果表最上面，取消勾選就拿掉；下面的搜尋結果照舊（勾過的那列也打勾）
   const cnt = (n) => (window.I18N && window.I18N.lang === "en" ? ` (${n})` : `（${n}）`);
-  const rowHTML = (p, m = esc) => `<tr class="${isSelf(p) ? "self" : ""}"><td><input type="checkbox" data-pick="${esc(p.id)}" aria-label="${t("選取")} ${esc(p.name)}" ${picked.includes(p.id) ? "checked" : ""}></td>
-          <td>${m(p.company_name)}</td><td><a href="#product?id=${encodeURIComponent(p.id)}">${m(p.name)}</a>${freshTag(p)}</td><td>${m(U.lineName(p.line))}</td><td>${m(p.currency)}</td>
-          <td class="tnum">${U.fmtDate(p.launch_date)}</td></tr>`;
+  // pk：已選那一段的列，每格內容包一層 .pk-c（收合、展開用 grid-template-rows 0fr ↔ 1fr 做高度動畫，表格列本身不能動畫）
+  const rowHTML = (p, m = esc, pk = false) => {
+    const td = (x, cls = "") => `<td${cls ? ` class="${cls}"` : ""}>${pk ? `<div class="pk-c"><div>${x}</div></div>` : x}</td>`;
+    return `<tr class="${[isSelf(p) && "self", pk && "p-pk-r"].filter(Boolean).join(" ")}"${pk && !pickOpen ? " inert" : ""}>${td(`<input type="checkbox" data-pick="${esc(p.id)}" aria-label="${t("選取")} ${esc(p.name)}" ${picked.includes(p.id) ? "checked" : ""}>`)}
+          ${td(m(p.company_name))}${td(`<a href="#product?id=${encodeURIComponent(p.id)}">${m(p.name)}</a>${freshTag(p)}`)}${td(m(U.lineName(p.line)))}${td(m(p.currency))}
+          ${td(U.fmtDate(p.launch_date), "tnum")}</tr>`;
+  };
   let allById = null;   // 全部商品（已選那幾列不受篩選影響）
+  // 「已選（n）」預設收合，點標題展開／收合（使用者 2026-12-20，F174）；開關只記在這一頁，勾選、取消、篩選都不會把它關回去
+  let pickOpen = false;
+  const CHEV = `<svg class="p-pk-i" width="18" height="18" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
   const pickedRows = () => {
     const ps = picked.map((id) => allById && allById.get(id)).filter(Boolean);
-    return ps.length ? `<tr class="p-grp"><th colspan="6">${t("已選")}${cnt(ps.length)}</th></tr>${ps.map((p) => rowHTML(p)).join("")}` : "";
+    return ps.length ? `<tr class="p-grp p-pk-h"><th colspan="6"><button type="button" class="p-pk-t" aria-expanded="${pickOpen}">${CHEV}<span>${t("已選")}${cnt(ps.length)}</span></button></th></tr>${ps.map((p) => rowHTML(p, esc, true)).join("")}` : "";
   };
+  function togglePicked(v) {
+    const box = v.querySelector("#pPicked"); if (!box) return;
+    pickOpen = !pickOpen;
+    box.classList.toggle("open", pickOpen);
+    box.querySelector(".p-pk-t").setAttribute("aria-expanded", String(pickOpen));
+    box.querySelectorAll(".p-pk-r").forEach((r) => r.toggleAttribute("inert", !pickOpen));   // 收合時裡面的勾選框、連結不能用 Tab 走到
+  }
   // 勾選或取消：只重畫「已選」那一段，下面結果的勾勾跟著同步（不重畫結果，列不會跳）
   function drawPicked(v) {
     const box = v.querySelector("#pPicked"); if (!box) return;

@@ -1428,6 +1428,13 @@ else {
   check("CP108 商品資料庫的表沒有「通路」欄（只有銀行或空白）；公司、商品、險種、幣別、備查日照舊",
     !/th\("ch", "通路"\)/.test(gjs) && /\$\{th\("cur", "幣別"\)\}\$\{th\("launch", "備查日"/.test(gjs) && !/<td>\$\{esc\(\(p\.channels \|\| \[\]\)/.test(gjs));
 }
+// ---------- CP109 商品資料庫「已選（n）」預設收合、點了展開（F174） ----------
+{
+  const gjs = readFileSync(resolve(ROOT, "js/pages.js"), "utf8"), h = readFileSync(resolve(ROOT, "index.html"), "utf8");
+  check("CP109 「已選（n）」預設收合（pickOpen = false），標題是按鈕（aria-expanded），收合時列加 inert；展開用 grid-template-rows 0fr ↔ 1fr 動畫、箭頭轉向",
+    /let pickOpen = false;/.test(gjs) && /class="p-pk-t" aria-expanded="\$\{pickOpen\}"/.test(gjs) && /r\.toggleAttribute\("inert", !pickOpen\)/.test(gjs) && /<div class="pk-c"><div>/.test(gjs)
+    && /\.pk-c \{ display: grid; grid-template-rows: 0fr;/.test(h) && /#pPicked\.open \.pk-c \{ grid-template-rows: 1fr;/.test(h) && /#pPicked\.open \.p-pk-i \{ transform: rotate\(0deg\); \}/.test(h));
+}
 // ---------- CP68 觀測站解約金例表進長表（F154） ----------
 {
   const J = (f) => JSON.parse(readFileSync(resolve(ROOT, f), "utf8")), CV = J("data/insinfo-cv.json"), docs = { fields: J("data/compare-fields.json") };
@@ -1538,8 +1545,9 @@ else {
 // ---------- CP97 商品資料庫「已選」置頂（2026-12-20） ----------
 {
   const pg = readFileSync(resolve(ROOT, "js/pages.js"), "utf8"), html = readFileSync(resolve(ROOT, "index.html"), "utf8"), en = readFileSync(resolve(ROOT, "js/i18n-en.js"), "utf8");
+  // 2026-12-20 F174：#pPicked 多了 class（展開時 open），這裡只放寬 tbody 的寫法；收合、展開由 CP109 檢查
   check("CP97 已選置頂：結果表最上面一段 #pPicked 列出勾過的商品（從全部商品找，不受篩選、搜尋、翻頁影響），標題「已選（n）」；有已選時下面加「搜尋結果（n）」；勾選用事件委派、只重畫已選那段並同步勾勾；一鍵清空／復原經 updatePicked 重畫",
-    /<tbody id="pPicked">\$\{pickedRows\(\)\}<\/tbody>/.test(pg) && /allById = new Map\(\(await API\.listProducts\(\{\}\)\)/.test(pg) && /t\("已選"\)\}\$\{cnt\(ps\.length\)\}/.test(pg)
+    /<tbody id="pPicked"[^>]*>\$\{pickedRows\(\)\}<\/tbody>/.test(pg) && /allById = new Map\(\(await API\.listProducts\(\{\}\)\)/.test(pg) && /t\("已選"\)\}\$\{cnt\(ps\.length\)\}/.test(pg)
     && /id="pResH"/.test(pg) && /addEventListener\("change"/.test(pg) && /function drawPicked\(v\)/.test(pg) && /pClear"\)\.hidden = !n;\n    drawPicked\(v\);/.test(pg)
     && /tr\.p-grp th/.test(html) && /#pPicked/.test(html) && en.includes('"已選":') && en.includes('"搜尋結果":'));
 }

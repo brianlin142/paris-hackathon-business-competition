@@ -64,6 +64,7 @@
   // 結果的排序（F115；F118 改成點欄名排序，使用者 2026-12-15）：pf.sort 是「欄:asc|desc」，空字串＝預設順序。
   // 點一欄先排一個方向（備查日新到舊，其他 A 到 Z），再點同一欄反過來；沒有值的一律排最後；同值依備查日新到舊，再維持預設順序（Array.sort 是穩定排序）
   // 2026-12-18：「上市日」改叫「備查日」（F142，鍵名 launch 不改）；「狀態」欄拿掉（F143，status 的排序留著不用）
+  // 2026-12-20：「通路」欄拿掉（F172：只有「銀行」或空白，空白是沒有銀行架上資料、不是不賣；上架銀行在商品頁規格表），ch 的排序留著不用
   const SORT_VAL = { co: (p) => p.company_name, name: (p) => p.name, line: (p) => U.lineName(p.line), cur: (p) => p.currency,
     ch: (p) => (p.channels || []).map((c) => t(CHANNEL[c] || c)).join("、"), launch: (p) => p.launch_date, status: (p) => t(STATUS[p.status] || p.status) };
   const SORT_FIRST = { launch: "desc" };
@@ -165,20 +166,20 @@
       const pg = R.paginate(rows, pf.page, 30); pf.page = pg.page;
       pager.innerHTML = R.pagerHTML(pg);
       if (!rows.length && !picked.length) return `<div class="empty">${t("沒有符合條件的商品")}</div>`;
-      const res = rows.length ? pg.rows.map((p) => rowHTML(p, m)).join("") : `<tr><td colspan="7"><div class="empty">${t("沒有符合條件的商品")}</div></td></tr>`;
-      return `<div class="tw tw-plain"><table class="t t-lg"><thead><tr><th><span class="sr">${t("選取比較")}</span></th>${th("co", "公司")}${th("name", "商品")}${th("line", "險種")}${th("cur", "幣別")}${th("ch", "通路")}${th("launch", "備查日", U.info(t("保險公司向保險局報備之日期，非實際開賣日。")))}</tr></thead>
-        <tbody id="pPicked">${pickedRows()}</tbody><tbody><tr class="p-grp" id="pResH" ${picked.length ? "" : "hidden"}><th colspan="7">${t("搜尋結果")}${cnt(rows.length)}</th></tr>${res}</tbody></table></div>`;
+      const res = rows.length ? pg.rows.map((p) => rowHTML(p, m)).join("") : `<tr><td colspan="6"><div class="empty">${t("沒有符合條件的商品")}</div></td></tr>`;
+      return `<div class="tw tw-plain"><table class="t t-lg"><thead><tr><th><span class="sr">${t("選取比較")}</span></th>${th("co", "公司")}${th("name", "商品")}${th("line", "險種")}${th("cur", "幣別")}${th("launch", "備查日", U.info(t("保險公司向保險局報備之日期，非實際開賣日。")))}</tr></thead>
+        <tbody id="pPicked">${pickedRows()}</tbody><tbody><tr class="p-grp" id="pResH" ${picked.length ? "" : "hidden"}><th colspan="6">${t("搜尋結果")}${cnt(rows.length)}</th></tr>${res}</tbody></table></div>`;
     });
   }
   // 已選（使用者 2026-12-20）：勾過的商品不管篩選、搜尋、翻頁都置頂在結果表最上面，取消勾選就拿掉；下面的搜尋結果照舊（勾過的那列也打勾）
   const cnt = (n) => (window.I18N && window.I18N.lang === "en" ? ` (${n})` : `（${n}）`);
   const rowHTML = (p, m = esc) => `<tr class="${isSelf(p) ? "self" : ""}"><td><input type="checkbox" data-pick="${esc(p.id)}" aria-label="${t("選取")} ${esc(p.name)}" ${picked.includes(p.id) ? "checked" : ""}></td>
           <td>${m(p.company_name)}</td><td><a href="#product?id=${encodeURIComponent(p.id)}">${m(p.name)}</a>${freshTag(p)}</td><td>${m(U.lineName(p.line))}</td><td>${m(p.currency)}</td>
-          <td>${esc((p.channels || []).map((c) => t(CHANNEL[c] || c)).join("、"))}</td><td class="tnum">${U.fmtDate(p.launch_date)}</td></tr>`;
+          <td class="tnum">${U.fmtDate(p.launch_date)}</td></tr>`;
   let allById = null;   // 全部商品（已選那幾列不受篩選影響）
   const pickedRows = () => {
     const ps = picked.map((id) => allById && allById.get(id)).filter(Boolean);
-    return ps.length ? `<tr class="p-grp"><th colspan="7">${t("已選")}${cnt(ps.length)}</th></tr>${ps.map((p) => rowHTML(p)).join("")}` : "";
+    return ps.length ? `<tr class="p-grp"><th colspan="6">${t("已選")}${cnt(ps.length)}</th></tr>${ps.map((p) => rowHTML(p)).join("")}` : "";
   };
   // 勾選或取消：只重畫「已選」那一段，下面結果的勾勾跟著同步（不重畫結果，列不會跳）
   function drawPicked(v) {

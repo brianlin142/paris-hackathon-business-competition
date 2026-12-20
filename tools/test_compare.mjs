@@ -1521,6 +1521,12 @@ else {
   check("CP107 頁名：競品比較「商品比較表」、商品開發「規格定位」（不再每個分頁都叫規格定位）",
     /<h1>\$\{t\(st\.tab === "dev" \? "規格定位" : st\.tab === "funds" \? "投資標的比較表" : "商品比較表"\)\}<\/h1>/.test(cjs) && !/<h1>\$\{t\("規格定位"\)\}<\/h1>/.test(cjs));
 }
+// ---------- CP108 商品資料庫拿掉「通路」欄（F172） ----------
+{
+  const gjs = readFileSync(resolve(ROOT, "js/pages.js"), "utf8");
+  check("CP108 商品資料庫的表沒有「通路」欄（只有銀行或空白）；公司、商品、險種、幣別、備查日照舊",
+    !/th\("ch", "通路"\)/.test(gjs) && /\$\{th\("cur", "幣別"\)\}\$\{th\("launch", "備查日"/.test(gjs) && !/<td>\$\{esc\(\(p\.channels \|\| \[\]\)/.test(gjs));
+}
 // ---------- CP68 觀測站解約金例表進長表（F154） ----------
 {
   const J = (f) => JSON.parse(readFileSync(resolve(ROOT, f), "utf8")), CV = J("data/insinfo-cv.json"), docs = { fields: J("data/compare-fields.json") };

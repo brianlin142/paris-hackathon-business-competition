@@ -139,7 +139,24 @@ function frontFee(doc) {
   return { ...out, v: [...new Set(ps)].sort((x, y) => x - y), value: Math.max(...ps), display: range(ps), both };
 }
 
+// 台壽 P640：附表一 A 型、B 型各印一張解約費用率表（「商品類型(A 型):保單年度 1 2 … 5(含)以後 解約費用率 7% 5% … 0%」）；
+// 原本 findSurrender 只讀到第一張（A 型），B 型漏掉（2026-12-20 使用者要求補上）
+function typedSurrender(doc) {
+  const h = doc.find(/1\.解約費用(?=按)/); if (!h) return null;
+  const n = doc.find(/2\.部分提領/, h.b, h.b + 800); if (!n) return null;
+  const bs = [...doc.t.slice(h.b, n.a).matchAll(/商品類型\(([A-Z])型\)[:：]保單年度(\d+)\(含\)以後解約費用率((?:\d+(?:\.\d+)?%)+)/g)];
+  if (bs.length < 2) return null;
+  const plans = [];
+  for (const m of bs) {
+    const r = [...m[3].matchAll(/(\d+(?:\.\d+)?)%/g)].map((x) => +x[1]), k = r.length;
+    if (m[2] !== Array.from({ length: k }, (_, i) => i + 1).join("") || r[k - 1] !== 0) return null;   // 年度表頭要剛好 1…k、最後一欄「(含)以後」是 0%
+    plans.push({ name: `${m[1]} 型`, rates: Array.from({ length: 10 }, (_, y) => r[Math.min(y, k - 1)]) });
+  }
+  return { a: h.a, b: n.a, v: plans, plans };
+}
+
 function surrenderFee(doc) {
+  const typed = typedSurrender(doc); if (typed) return typed;
   const s = findSurrender(doc.pages); if (s) { const at = doc.locate(s.page, s.excerpt); return at && { ...at, v: s.rates, rates: s.rates }; }
   // 富邦寫成一行：「1.解約費用 第1年:7.5%,第2年:7%…第6年起:0%」
   const tb = feeTable(doc); if (!tb) return null;

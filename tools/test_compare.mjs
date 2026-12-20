@@ -1625,5 +1625,14 @@ else {
     CC.LINES.usd === "利變壽險／年金" && CC.findLine("我們的美元利變") === "usd" && CC.findLine("利變壽險") === "usd" && /usd_interest: "利變壽險"/.test(api) && /name: "利變壽險・年金"/.test(dj) && /usd: "利變壽險／年金"/.test(sa) && /usd: "利變壽險／年金"/.test(va)
     && /"美元利變・年金": "usd", "利變壽險・年金": "usd"/.test(at) && ["利變壽險", "利變壽險／年金", "利變壽險・年金"].every((k) => en.includes(`"${k}":`)));
 }
+// ---------- CP123 富盈人生 B 型的解約費率也進比較表（2026-12-20） ----------
+{
+  const docs = { fields: JSON.parse(readFileSync(resolve(ROOT, "data/compare-fields.json"), "utf8")) }, T = CC.build(X.products, ["P635", "P640"], { meta: X.meta, docs });
+  const cell = (k) => { for (const g of T.groups) for (const r of g.rows) if (r.key === k) return r.cells.P640; return null; }, sc = cell("surrender_schedule"), wd = cell("withdrawal");
+  const ff = readFileSync(resolve(ROOT, "tools/fields_fees.mjs"), "utf8"), ef = readFileSync(resolve(ROOT, "tools/extract_fields.mjs"), "utf8");
+  check("CP123 富盈人生解約費率分 A 型（4 年）、B 型（7%、5%、4%、3%、2%、1%，收 6 年）；部分提領同解約費率；抽取程式讀兩張表（typedSurrender），給編號＋--write 只寫回那幾張",
+    sc && JSON.stringify(sc.plans) === JSON.stringify([{ name: "A 型", rates: [7, 5, 3, 1, 0, 0, 0, 0, 0, 0] }, { name: "B 型", rates: [7, 5, 4, 3, 2, 1, 0, 0, 0, 0] }]) && /A 型 第 1 年 7%，收 4 年／B 型 第 1 年 7%，收 6 年/.test(sc.display) && sc.cells[2].display === "A 型 3%／B 型 4%"
+    && wd && wd.display === "同解約費率" && /function typedSurrender\(doc\)/.test(ff) && /const typed = typedSurrender\(doc\); if \(typed\) return typed;/.test(ff) && /const WRITE = process\.argv\.includes\("--write"\)/.test(ef), JSON.stringify([sc && sc.display, wd && wd.display]));
+}
 console.log(`\n${pass} 通過，${bad} 失敗`);
 process.exit(bad ? 1 : 0);

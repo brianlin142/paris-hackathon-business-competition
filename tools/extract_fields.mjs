@@ -3,6 +3,7 @@
  *
  *   node tools/extract_fields.mjs             讀已下載的 PDF，全部重新產生
  *   node tools/extract_fields.mjs P400 P529   只印這幾張的結果，不寫檔（核對用）
+ *   node tools/extract_fields.mjs P640 --write  只重新產生這幾張、寫回檔案，其他商品與 _meta 照舊
  *
  * 輸入：real-data.js 的投資型商品；條款 data/clauses/pdf/（tools/extract_clauses.mjs 下載）、說明書 data/prospectus/pdf/（data/prospectus/prospectus.json）。PDF 不進 git。
  *       非投資型（分紅、利變壽險、利變年金、房貸）：條款 data/clauses/insinfo/（進 git）、觀測站揭露 data/prospectus/prospectus.db（scripts/fetch_insinfo.py，不進 git）；
@@ -102,6 +103,7 @@ export function readTrad(p, doc, reg) {
 }
 
 /** 條款 PDF：官網抓下來的；抓不到的（富邦投資型）用觀測站的那一份（scripts/fetch_insinfo.py --publish-clauses） */
+const WRITE = process.argv.includes("--write");   // 給編號時：寫回這幾張（不給只印）
 export const clauseFile = (id) => [`data/clauses/pdf/${id}.pdf`, `data/clauses/insinfo/${id}.pdf`].map((f) => resolve(ROOT, f)).find((f) => existsSync(f)) || resolve(ROOT, `data/clauses/pdf/${id}.pdf`);
 export function loadProducts() {
   const ctx = { window: {} }; vm.createContext(ctx); vm.runInContext(readFileSync(resolve(ROOT, "real-data.js"), "utf8"), ctx);
@@ -124,7 +126,7 @@ async function tradAll(data, only) {
     }
     const pages = pagesOf(file, "raw").map((t) => unmisread(p.id, t)), r = readTrad(p, new Doc(pages, "clause"), reg[p.id]); fields[p.id] = r.fields;
     const cost = resolve(ROOT, `data/clauses/insinfo/${p.id}-cost.pdf`), files = { clause: { file, pages }, cost: existsSync(cost) ? { file: cost, pages: pagesOf(cost, "raw"), alt: ["plain", "layout"].map((m) => pagesOf(cost, m)) } : null };   // 成本分析附件（F89）
-    if (only.length) { console.log(`\n${p.id} ${p.name}`); for (const [k, f] of Object.entries(r.fields)) console.log(`  ${k.padEnd(19)} ${f.display || JSON.stringify(f.rates)}  〔${f.basis ? "條款全文沒有" : f.doc === "clause" ? `條款 p${f.page}` : `觀測站 ${f.sec}`}〕`); continue; }
+    if (only.length) { console.log(`\n${p.id} ${p.name}`); for (const [k, f] of Object.entries(r.fields)) console.log(`  ${k.padEnd(19)} ${f.display || JSON.stringify(f.rates)}  〔${f.basis ? "條款全文沒有" : f.doc === "clause" ? `條款 p${f.page}` : `觀測站 ${f.sec}`}〕`); if (!WRITE) continue; }
     const memo = {}, words = (f, a, b, raw) => (memo[[f, a, b, raw]] = memo[[f, a, b, raw]] || unmisreadWords(p.id, wordsOf(f, a, b, raw))), q = {};
     for (const [k, s] of Object.entries(r.spans)) {
       const ex = cut(s.excerpt), x = s.kind === "registry" && pdfPlace(p.id, k, r.fields[k], files, reg[p.id], marksOn, words);
@@ -149,7 +151,7 @@ async function main() {
     docsN = [docsN[0] + !!docs.clause, docsN[1] + !!docs.prospectus];
     const r = readProduct(p, docs); out[p.id] = r.fields; if (r.conflicts.length) conflicts[p.id] = r.conflicts;
     for (const k of Object.keys(r.fields)) count[k] = (count[k] || 0) + 1;
-    if (only.length) { console.log(`\n${p.id} ${p.name}`); for (const [k, f] of Object.entries(r.fields)) console.log(`  ${k.padEnd(19)} ${f.display || JSON.stringify(f.rates || f.plans || f.pay)}  〔${f.doc === "clause" ? "條款" : "說明書"} p${f.page}〕`); for (const c of r.conflicts) console.log("  矛盾", JSON.stringify(c)); continue; }
+    if (only.length) { console.log(`\n${p.id} ${p.name}`); for (const [k, f] of Object.entries(r.fields)) console.log(`  ${k.padEnd(19)} ${f.display || JSON.stringify(f.rates || f.plans || f.pay)}  〔${f.doc === "clause" ? "條款" : "說明書"} p${f.page}〕`); for (const c of r.conflicts) console.log("  矛盾", JSON.stringify(c)); if (!WRITE) continue; }
     const memo = {}, q = {};
     for (const [k, s] of Object.entries(r.spans)) {
       const file = files[s.kind], words = (f, a, b, raw) => (memo[[f, a, b, raw]] = memo[[f, a, b, raw]] || wordsOf(f, a, b, raw)), ex = cut(s.excerpt);
@@ -165,9 +167,14 @@ async function main() {
     for (const k of Object.keys(w)) { const q = p.line === "inv" ? quotes : trad.quotes; if (q[p.id]) delete q[p.id][k]; }
     if (only.length) for (const [k, x] of Object.entries(w)) console.log(`  ${p.id} ${k.padEnd(19)} ${x.display}  〔${x.title || "條款與說明書都沒有"}${x.page ? ` p${x.page}` : ""}〕`);
   }
+  const dump = (o) => "{\n" + Object.entries(o).map(([k, v]) => `${JSON.stringify(k)}:${JSON.stringify(v)}`).join(",\n") + "\n}\n";
+  if (only.length && WRITE) {   // 給編號＋--write：只把這幾張寫回檔案，其他商品與 _meta 照舊（2026-12-20，全部重跑會跟現有檔案不一致時用）
+    const F0 = JSON.parse(readFileSync(OUT, "utf8")), Q0 = JSON.parse(readFileSync(QUOTES, "utf8")), done = [];
+    for (const id of only) { const f = out[id] || trad.fields[id]; if (!f) continue; F0[id] = f; const q = quotes[id] || trad.quotes[id]; if (q) Q0[id] = q; else delete Q0[id]; done.push(id); }
+    writeFileSync(OUT, dump(F0)); writeFileSync(QUOTES, dump(Q0)); console.log(`只更新 ${done.join("、") || "（沒有）"}`); return;
+  }
   if (only.length) return;
   const meta = { generated_by: "tools/extract_fields.mjs", products: Object.keys(out).length, clause_docs: docsN[0], prospectus_docs: docsN[1], counts: count, trad_products: Object.keys(trad.fields).length, trad_counts: trad.counts, web_values: webN, conflicts };
-  const dump = (o) => "{\n" + Object.entries(o).map(([k, v]) => `${JSON.stringify(k)}:${JSON.stringify(v)}`).join(",\n") + "\n}\n";
   writeFileSync(OUT, dump({ _meta: meta, ...out, ...trad.fields })); writeFileSync(QUOTES, dump({ _meta: { generated_by: "tools/extract_fields.mjs" }, ...quotes, ...trad.quotes }));
   console.log(`寫好 ${Object.keys(out).length} 張（條款 ${docsN[0]}、說明書 ${docsN[1]}）、非投資型 ${Object.keys(trad.fields).length} 張；DM 與官網補的 ${webN} 格；矛盾 ${Object.values(conflicts).flat().length} 格`); console.log(count);
 }

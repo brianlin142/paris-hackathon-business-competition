@@ -59,8 +59,8 @@
   });
 
   // ================= 商品清單 =================
-  // 篩選：關鍵字（js/search.js：名稱、公司、險種、幣別、編號）、公司、險種、全部／已追蹤（帳戶 → 追蹤與通知裡追蹤的公司）；每頁 30 筆；勾選 2–10 張可並排比較
-  const pf = { q: "", company: "", line: "", cur: "", follow: "", sort: "", page: 1 };   // cur：幣別篩選（F144）
+  // 篩選：關鍵字（js/search.js：名稱、公司、險種、幣別、編號）、公司、險種、幣別（「全部／已追蹤」2026-12-20 拿掉）；每頁 30 筆；勾選 2–10 張可並排比較
+  const pf = { q: "", company: "", line: "", cur: "", sort: "", page: 1 };   // cur：幣別篩選（F144）；「已追蹤公司」篩選 2026-12-20 使用者要求拿掉
   // 結果的排序（F115；F118 改成點欄名排序，使用者 2026-12-15）：pf.sort 是「欄:asc|desc」，空字串＝預設順序。
   // 點一欄先排一個方向（備查日新到舊，其他 A 到 Z），再點同一欄反過來；沒有值的一律排最後；同值依備查日新到舊，再維持預設順序（Array.sort 是穩定排序）
   // 2026-12-18：「上市日」改叫「備查日」（F142，鍵名 launch 不改）；「狀態」欄拿掉（F143，status 的排序留著不用）
@@ -72,7 +72,7 @@
   const sortRows = (rows, s) => { const [k, d] = String(s || "").split(":"); if (!SORT_VAL[k]) return rows; const f = cmpBy(k, d === "desc" ? -1 : 1), g = cmpBy("launch", -1); return rows.slice().sort((a, b) => f(a, b) || (k === "launch" ? 0 : g(a, b))); };
   const nextSort = (cur, k) => { const [ck, cd] = String(cur || "").split(":"); const first = SORT_FIRST[k] || "asc"; return `${k}:${ck === k ? (cd === "asc" ? "desc" : "asc") : first}`; };
   // 其他頁面帶篩選條件進商品資料庫（例如競爭公司的「看全部」、利率頁的公司列）
-  R.productFilter = (o) => Object.assign(pf, { q: "", company: "", line: "", cur: "", follow: "", page: 1 }, o);
+  R.productFilter = (o) => Object.assign(pf, { q: "", company: "", line: "", cur: "", page: 1 }, o);
   // 幣別（F144）：多幣別商品的 currency 是「USD／EUR／AUD」，含選的幣別就算
   const curList = (p) => String(p.currency || "").split(/[／/、,，\s]+/).map((x) => x.trim()).filter((x) => /^[A-Z]{3}$/.test(x));
   const CUR_FIRST = ["TWD", "USD"];
@@ -88,7 +88,6 @@
         <div class="field"><label for="pfCo">${t("公司")}</label><select id="pfCo"><option value="">${t("全部公司")}</option></select></div>
         <div class="field"><label for="pfLine">${t("險種")}</label><select id="pfLine"><option value="">${t("全部險種")}</option>${pf.line ? `<option value="${esc(pf.line)}" selected>${esc(U.lineName(pf.line))}</option>` : ""}</select></div>
         <div class="field"><label for="pfCur">${t("幣別")}</label><select id="pfCur"><option value="">${t("全部幣別")}</option></select></div>
-        <div class="field"><span class="flabel" id="pfFollowL">${t("已追蹤公司")}</span><div class="seg seg-lg" role="group" aria-labelledby="pfFollowL">${[["", "全部"], ["followed", "已追蹤"]].map(([k, label]) => `<button type="button" data-follow="${k}" aria-pressed="${pf.follow === k}">${t(label)}</button>`).join("")}</div></div>
       </div>
       <section class="card list-card"><div id="pList"></div><div id="pPager"></div></section>`;
     // 公司選單：從全部商品取出公司
@@ -113,7 +112,6 @@
       updatePicked(v);
     });
     v.querySelector("#pList").addEventListener("click", (e) => { const b = e.target.closest("[data-sort]"); if (!b) return; pf.sort = nextSort(pf.sort, b.dataset.sort); pf.page = 1; loadProducts(v); });
-    v.querySelectorAll("[data-follow]").forEach((b) => (b.onclick = () => { pf.follow = b.dataset.follow; pf.page = 1; v.querySelectorAll("[data-follow]").forEach((x) => x.setAttribute("aria-pressed", String(x === b))); loadProducts(v); }));
     v.querySelector("#pPager").onclick = (e) => { const b = e.target.closest("[data-page]"); if (!b) return; pf.page = +b.dataset.page; loadProducts(v); v.querySelector("#pList").scrollIntoView({ block: "start", behavior: "smooth" }); };
     v.querySelector("#pGo").onclick = (e) => { if (picked.length < 2) e.preventDefault(); };
     // 匯出 Excel（F153；按鈕原本叫「匯出精算資料」，2026-12-20 改名不寫精算用，F169）：勾 1 張以上就可以；用比較表同一個建表函式、全部欄位，直接出精算用 Excel 預覽
@@ -154,12 +152,6 @@
       if (pf.cur) rows = rows.filter((p) => curList(p).includes(pf.cur));
       if (pf.q) await SEARCH.load();
       if (pf.q) rows = SEARCH.rank(rows, pf.q, (p) => ({ id: p.id, name: p.name, co: p.company_id, co_name: p.company_name, line: p.line, cur: p.currency }));   // 最像的排前面（F87）
-      // 已追蹤：讀「追蹤與通知」的追蹤清單（R.followMap，跟著登入帳號）
-      if (pf.follow === "followed") {
-        const fm = R.followMap();
-        if (!Object.keys(fm).some((c) => R.co(c))) { pager.innerHTML = ""; return `<div class="empty stack" style="align-items:center"><p>${t("你還沒有追蹤任何公司")}</p><a class="btn primary" href="#watch">${t("前往追蹤公司")}</a></div>`; }
-        rows = rows.filter((p) => fm[p.company_id]);
-      }
       rows = sortRows(rows, pf.sort);
       const [sc, sd] = String(pf.sort || "").split(":"), th = (k, l, info = "") => `<th${sc === k ? ` aria-sort="${sd === "desc" ? "descending" : "ascending"}"` : ""}><span class="th-s"><button type="button" class="th-sort" data-sort="${k}">${t(l)}</button>${info}</span></th>`;
       const m = (s) => (pf.q ? SEARCH.mark(s, pf.q) : esc(s));   // 把符合的字加深

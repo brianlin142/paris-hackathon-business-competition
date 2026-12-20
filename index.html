@@ -502,7 +502,7 @@ mark.vf { background: var(--warn-soft); color: inherit; border-bottom: 2px solid
 }
 
 /* ---------- 商品資料庫：列表與詳細頁 ---------- */
-.filters.pfilters { grid-template-columns: minmax(0, 2fr) repeat(3, minmax(0, 1fr)) auto; }   /* 關鍵字、公司、險種、幣別（F144）、已追蹤 */
+.filters.pfilters { grid-template-columns: minmax(0, 2fr) repeat(3, minmax(0, 1fr)); }   /* 關鍵字、公司、險種、幣別（F144）；已追蹤 2026-12-20 拿掉 */
 /* 點欄名排序（F118）：箭頭朝下＝新到舊／Z 到 A，朝上＝舊到新／A 到 Z；沒排序的欄滑過時淡淡出現 */
 .th-s { display: inline-flex; align-items: center; gap: 6px; }
 .th-sort { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; display: inline-flex; align-items: center; border-radius: 4px; }

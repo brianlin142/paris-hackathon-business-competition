@@ -1642,5 +1642,12 @@ else {
     && /id="pResH"/.test(pg) && /addEventListener\("change"/.test(pg) && /function drawPicked\(v\)/.test(pg) && /pClear"\)\.hidden = !n;\n    drawPicked\(v\);/.test(pg)
     && /tr\.p-grp th/.test(html) && /#pPicked/.test(html) && en.includes('"已選":') && en.includes('"搜尋結果":'));
 }
+// ---------- CP98 商品資料庫拿掉「已追蹤公司」篩選（2026-12-20） ----------
+{
+  const pg = readFileSync(resolve(ROOT, "js/pages.js"), "utf8"), html = readFileSync(resolve(ROOT, "index.html"), "utf8");
+  const list = pg.slice(pg.indexOf("// ================= 商品清單 ================="), pg.indexOf("// ================= 商品詳細 ================="));
+  check("CP98 商品資料庫篩選只剩關鍵字、公司、險種、幣別：沒有「已追蹤公司」按鈕、pf.follow、followMap 篩選；版面四欄",
+    list.length > 1000 && !/data-follow|pfFollowL|pf\.follow|followMap/.test(list) && /\.filters\.pfilters \{ grid-template-columns: minmax\(0, 2fr\) repeat\(3, minmax\(0, 1fr\)\); \}/.test(html));
+}
 console.log(`\n${pass} 通過，${bad} 失敗`);
 process.exit(bad ? 1 : 0);

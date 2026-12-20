@@ -1634,5 +1634,35 @@ else {
     sc && JSON.stringify(sc.plans) === JSON.stringify([{ name: "A 型", rates: [7, 5, 3, 1, 0, 0, 0, 0, 0, 0] }, { name: "B 型", rates: [7, 5, 4, 3, 2, 1, 0, 0, 0, 0] }]) && /A 型 第 1 年 7%，收 4 年／B 型 第 1 年 7%，收 6 年/.test(sc.display) && sc.cells[2].display === "A 型 3%／B 型 4%"
     && wd && wd.display === "同解約費率" && /function typedSurrender\(doc\)/.test(ff) && /const typed = typedSurrender\(doc\); if \(typed\) return typed;/.test(ff) && /const WRITE = process\.argv\.includes\("--write"\)/.test(ef), JSON.stringify([sc && sc.display, wd && wd.display]));
 }
+// ---------- CP124–CP127 DM／說明書門檻：免體檢上限、高保費折減、高保額折扣（F147） ----------
+{
+  const J = (f) => JSON.parse(readFileSync(resolve(ROOT, f), "utf8")), FD = J("data/compare-fields.json"), W = J("data/web-facts.json");
+  const KGI = ["P596", "P598", "P600", "P602", "P608", "P610", "P612", "P614", "P617", "P619", "P621", "P625", "P627", "P776"], nm = (id) => FD[id] && FD[id].nonmed_limit;
+  check("CP124 免體檢上限：凱基 14 張變額壽險讀說明書投保規則（0–60 歲 NT$500萬、61–70 歲 NT$200萬），頁碼是表格那一頁（P600 標題在 35 頁、表在 36 頁）；變額年金沒有這一格；說明書來的只有這 14 張",
+    KGI.every((id) => { const x = nm(id); return x && x.doc === "prospectus" && x.display === "NT$500萬（60 歲以下）" && x.value === 5000000 && JSON.stringify(x.detail.slice(0, 2)) === JSON.stringify([["0–60 歲", "NT$500萬"], ["61–70 歲", "NT$200萬"]]); })
+    && nm("P600").page === 36 && nm("P614").page === 16 && !nm("P622") && Object.values(FD).filter((v) => v && v.nonmed_limit && v.nonmed_limit.doc === "prospectus").length === 14);
+  const ds = (id) => FD[id] && FD[id].discount, rows = (id) => JSON.stringify(ds(id).detail);
+  check("CP125 投資型高保費折減：法巴保費費用率依每次繳費金額分級（P400 三級、P460 七級、各幣別門檻另列）、凱基「未達 1,000 萬」、台壽 P657 帳戶管理費三級；都讀自條款或說明書、不寫 value（非投資型的 value 是折扣 %）",
+    ds("P400").display === "USD 6.7萬以上 0%" && ds("P400").doc === "clause" && ds("P400").page === 6 && rows("P400").startsWith(JSON.stringify([["未達 USD 3.4萬", "2.5%"], ["USD 3.4萬–USD 6.7萬", "1.5%"], ["USD 6.7萬以上", "0%"]]).slice(0, -1)) && /"EUR 門檻"/.test(rows("P400"))
+    && JSON.stringify(ds("P460").detail[6]) === JSON.stringify(["USD 105萬以上", "1.5%"]) && ds("P462").display === "NT$3,000萬以上 1.5%"
+    && ds("P621").display === "NT$1,000萬以上 0%" && ds("P657").display === "NT$1,200萬以上 每月 0.16%→0.14%，收 4 年" && /門檻計算/.test(rows("P657"))
+    && ["P400", "P460", "P621", "P657"].every((id) => ds(id).value == null) && X.products.filter((p) => p.line === "inv" && ds(p.id) && ["clause", "prospectus"].includes(ds(p.id).doc)).length >= 25);
+  const { webFields } = await import("./web_facts.mjs"), fake = { id: "PX", cur: "USD" }, WX = { sources: { s: { title: "t", url: "u" } }, facts: { PX: { discount: { src: "s", page: 2, override: true, display: "1–3%" } } }, examples: {} };
+  const over = (have) => (webFields(fake, WX, { discount: have }, "savings").discount || {}).display;
+  check("CP126 高保額折扣：觀測站第 7 節附加費用率表的「無」不是有沒有折扣，DM 印了級距就用 DM（P749 安達官網 DM p4、P714 凱基 2 種年期、P721 台壽有合併上限、P750 兩種年期）；DM 也沒印的維持「無」（P738）；其他觀測站值不蓋",
+    ds("P749").doc === "web" && ds("P749").display === "0.5–0.8%" && ds("P749").page === 4 && /life\.chubb\.com/.test(ds("P749").url)
+    && ds("P714").display === "0.6–1.6%" && /"躉繳 USD 10萬以上","1\.6%"/.test(rows("P714")) && /合併折扣上限/.test(rows("P721")) && /"10 年期 USD 2\.1萬以上","3%"/.test(rows("P750"))
+    && ds("P738").display === "無" && ds("P738").doc === "registry"
+    && over({ display: "無", doc: "registry", sec: 7 }) === "1–3%" && over({ display: "1–2%", doc: "registry", sec: 7 }) === undefined && over({ display: "無", doc: "registry", sec: 1 }) === undefined
+    && W.facts.P715.min_amount.page === 4 && W.facts.P715.discount.page === 4);   // P715 兆豐換了新版 DM，投保規則從第 3 頁移到第 4 頁
+  const T = (ids) => CC.build(ALLP, ids, { meta: X.meta, docs: { clauses: CL, prospectus: J("data/prospectus/prospectus.json"), fields: FD } }), labels = (t) => t.groups.flatMap((g) => g.rows.map((r) => r.label));
+  const none = X.products.filter((p) => p.line === "inv" && !/年金/.test(p.name) && !(FD[p.id] || {}).nonmed_limit && !(FD[p.id] || {}).discount).slice(0, 2).map((p) => p.id);
+  const cc = readFileSync(resolve(ROOT, "js/compare-core.js"), "utf8"), op = readFileSync(resolve(ROOT, "api/_agent/operate.js"), "utf8"), en = readFileSync(resolve(ROOT, "js/i18n-en.js"), "utf8");
+  check("CP127 比較表：投資型壽險有「免體檢上限」「高保費折減」列（有一張有值就出現）、兩張都沒有就不出現（hideMissing）；分紅都沒有就不出現；房貸照舊出現；小助手問免體檢、高保費折扣對到這兩列；英文字典有列名與說明",
+    labels(T(["P596", "P400"])).includes("免體檢上限") && labels(T(["P596", "P400"])).includes("高保費折減") && none.length === 2 && !labels(T(none)).includes("免體檢上限") && !labels(T(none)).includes("高保費折減")
+    && !labels(T(["P700", "P701"])).includes("免體檢上限") && labels(T(["P677", "P747"])).includes("免體檢上限") && /hideMissing && list\.every/.test(cc)
+    && /key: "nonmed_limit", re: \/免體檢/.test(op) && /key: "discount", re: \/高保\[額費\]/.test(op)
+    && ["高保費折減", "免體檢上限", "不用體檢就能投保的最高保額，依投保年齡分段；數字取自商品說明書或 DM 的投保規則。", "超過額度", "體檢保額＝危險保額，累計所有投資型商品"].every((k) => en.includes(`"${k}":`)));
+}
 console.log(`\n${pass} 通過，${bad} 失敗`);
 process.exit(bad ? 1 : 0);

@@ -1,5 +1,6 @@
 /* tools/web_facts.mjs — 商品 DM 與保險公司官網補上的值（F93）：data/web-facts.json → 比較表的欄位，tools/extract_fields.mjs 合併進 data/compare-fields.json。
- * 條款、說明書、觀測站已經有的值不蓋掉；只有三種例外：override（條款只寫「依公司網站公告」）、情境報酬率 DM 兩種情境都印、無貨幣帳戶的「無」。
+ * 條款、說明書、觀測站已經有的值不蓋掉；只有四種例外：override（條款只寫「依公司網站公告」，或高保額折扣只有觀測站附加費用率表高保額欄的「無」：那一欄講附加費用率的算法，不是有沒有保費折扣，F147）、
+ *   情境報酬率 DM 兩種情境都印、無貨幣帳戶的「無」。
  * facts 直接寫進格子；examples 是 DM 範例印的原始數字，這裡換算，算法寫在 formula 或 detail。來源記 doc:"web"、title、url、page、as_of。 */
 import { paybackOf, paysCash } from "./fields_trad.mjs";
 
@@ -10,6 +11,9 @@ const full = (cur, x) => (SYM[cur] || `${cur} `) + n(x);
 /** 兩張是同一份核准文件（觀測站同一個商品、條款與成本分析 PDF 一模一樣），只差銷售對象或名稱：值與原文段落照左邊抄右邊那張 */
 export const TWINS = { P690: "P689", P696: "P697", P706: "P705", P747: "P748" };
 
+/** override 可以蓋過的值：條款寫「依公司網站公告」；高保額折扣讀自觀測站第 7 節附加費用率表的「無」 */
+const weak = (h, k) => !!h && (/^依公司/.test(h.display || "") || (k === "discount" && h.doc === "registry" && h.sec === 7 && h.display === "無"));
+
 /** 一張商品 → { key: 欄位 }。have：條款、說明書、觀測站已經讀到的欄位；layer：savings／par／annuity／mortgage／inv */
 export function webFields(p, W, have = {}, layer = "inv") {
   const out = {}, F = W.facts[p.id] || {}, E = W.examples[p.id];
@@ -19,7 +23,7 @@ export function webFields(p, W, have = {}, layer = "inv") {
   };
   for (const [k, f] of Object.entries(F)) {
     if ((k === "declared_rate" && p.declared != null) || (k === "banks" && (p.banks || []).length)) continue;   // real-data.js 已經有
-    put(k, f.src, f.page, { value: f.value, display: f.display, unit: /_rate$/.test(k) && f.value != null ? "%" : null, detail: f.detail }, f.override && /^依公司/.test((have[k] || {}).display || ""));
+    put(k, f.src, f.page, { value: f.value, display: f.display, unit: /_rate$/.test(k) && f.value != null ? "%" : null, detail: f.detail }, f.override && weak(have[k], k));
   }
   if (!E) return out;
   const many = /／/.test((have.pay_term || {}).display || ""), pre = (t) => (many ? `${t.replace(/期$/, "")} ` : "");   // 這張有好幾種繳費年期、DM 只印一種：值前面寫是哪一種

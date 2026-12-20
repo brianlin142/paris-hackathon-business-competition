@@ -38,6 +38,7 @@ export const RULES = {
   min_guarantee: (d, p) => T.minGuaranteeVA(d, p) || T.minGuaranteeLife(d, p), gmdb_fee: T.gmdbFee, bonus: T.bonus,
   annuity_min_accum: T.annuityMinAccum, annuity_age: T.annuityAge, annuity_guarantee: T.annuityGuarantee, annuity_cap: T.annuityCap, annuity_adjust: T.annuityAdjust,
   annuity_remainder: T.annuityRemainder, annuity_freq: T.annuityFreq, annuity_max_age: T.annuityMaxAge, account_rule: T.accountRule, payout: T.payout, funds: T.funds,
+  nonmed_limit: T.nonmedLimit, discount: T.premiumTier,
 };
 /** 規則回傳 absent:true ＝ 全文沒提到這一項（不是文件明寫「無」）。給付類：完整條款裡沒有 → 「未提供」；費用類、限制類，或文件不齊 → 不填（畫面是「條款未載明」） */
 const BENEFITS = { min_guarantee: /保證最低身故|最低身故保證|身故保證|保證身故/, bonus: /加值給付|加值回饋(?!金之投入)|忠誠|(?<!加值)回饋金/ };   // 「加值回饋金之投入」是凱基 P606、P607 匯率條款的通用文字
@@ -175,6 +176,9 @@ async function main() {
   }
   if (only.length) return;
   const meta = { generated_by: "tools/extract_fields.mjs", products: Object.keys(out).length, clause_docs: docsN[0], prospectus_docs: docsN[1], counts: count, trad_products: Object.keys(trad.fields).length, trad_counts: trad.counts, web_values: webN, conflicts };
+  // 已停售移出清單的商品（F157，data.retired）：保留上次產生的值，舊的比較連結與測試還用得到
+  const F0 = existsSync(OUT) ? JSON.parse(readFileSync(OUT, "utf8")) : {}, Q0 = existsSync(QUOTES) ? JSON.parse(readFileSync(QUOTES, "utf8")) : {};
+  for (const p of data.retired || []) if (F0[p.id] && !out[p.id] && !trad.fields[p.id]) { (p.line === "inv" ? out : trad.fields)[p.id] = F0[p.id]; if (Q0[p.id]) (p.line === "inv" ? quotes : trad.quotes)[p.id] = Q0[p.id]; }
   writeFileSync(OUT, dump({ _meta: meta, ...out, ...trad.fields })); writeFileSync(QUOTES, dump({ _meta: { generated_by: "tools/extract_fields.mjs" }, ...quotes, ...trad.quotes }));
   console.log(`寫好 ${Object.keys(out).length} 張（條款 ${docsN[0]}、說明書 ${docsN[1]}）、非投資型 ${Object.keys(trad.fields).length} 張；DM 與官網補的 ${webN} 格；矛盾 ${Object.values(conflicts).flat().length} 格`); console.log(count);
 }

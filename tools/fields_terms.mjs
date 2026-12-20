@@ -418,6 +418,52 @@ function taiwanTerms(doc, r) {
 }
 export const payTerm = (d, p) => premiumTerms(d, p).pay, minAmount = (d, p) => premiumTerms(d, p).first, topup = (d, p) => premiumTerms(d, p).topup, issueAge = (d, p) => premiumTerms(d, p).age;
 
+// ---------- 免體檢上限（說明書投保規則的「免體檢授權額度」表；F147） ----------
+/** 凱基變額壽險：「年齡 免體檢授權額度(新台幣) 0~60 歲 500 萬 61~70 歲 200 萬」→ { a, b, v, value, display, detail }；頁碼取表格那一頁（標題與表格可能分在兩頁） */
+export function nonmedLimit(doc) {
+  const h = doc.find(/年齡免體檢授權額度\((新台幣|新臺幣)\)((?:\d+[~\-]\d+歲[\d,]+萬)+)/); if (!h) return null;
+  const rows = [...h.m[2].matchAll(/(\d+)[~\-](\d+)歲([\d,]+萬)/g)].map((m) => [`${m[1]}–${m[2]} 歲`, money("TWD", num(m[3])), +m[2]]); if (!rows.length) return null;
+  const pre = doc.t.slice(Math.max(0, h.a - 160), h.a), all = /累計投資型商品免體檢授權額度/.test(pre), over = doc.find(/逾上表免體檢授權額度時,超出額度部份再與所有(?:與)?第一類商品累計計算體檢保額/, h.b, h.b + 40);
+  const detail = rows.map(([a, b]) => [a, b]);
+  if (all) detail.push(["計算方式", "體檢保額＝危險保額，累計所有投資型商品"]); if (over) detail.push(["超過額度", "超出部分與第一類商品累計計算"]);
+  return { a: h.a, b: over ? over.b : h.b, v: rows.map((r) => r.slice(0, 2)), value: num(h.m[2].match(/歲([\d,]+萬)/)[1]), display: `${rows[0][1]}（${rows[0][2]} 歲以下）`, detail };
+}
+
+// ---------- 高保費折減（投資型：保費費用率依繳費金額分級；F147，比較表 discount 列） ----------
+/** → { a, b, v, display, detail }；不寫 value：同一個鍵在非投資型是折扣 %，這裡是門檻金額，單位不同。只讀下面三種寫成表的格式，其他不猜 */
+export function premiumTier(doc, p) {
+  const pct = (s) => [...s.matchAll(/(\d+(?:\.\d+)?)%/g)].map((m) => +m[1]);
+  // 法巴：「保費費用率(如下表:)2.5%1.5%0%(各約定幣別每次繳交之保險費金額)美元未達34,000元(者)達34,000(含)元,未達67,000元(者)達67,000(含)元以上歐元…」，最多 7 級；
+  // 每個幣別各自驗證（未達的門檻數＝級數−1、遞增、最高一級＝最後一個門檻），排版錯亂的幣別略過；商品主要幣別讀不到就不寫
+  let h = doc.find(new RegExp(`保費費用率((?:\\d+(?:\\.\\d+)?%){2,8})(?:(?:各約定幣別|約定外幣幣別)?每次繳交之保險費金額)?(?=${CURS})`));
+  if (h) {
+    const rates = pct(h.m[1]), end = doc.t.indexOf("、", h.b + 10), body = doc.t.slice(h.b, end > 0 ? Math.min(end, h.b + 2500) : h.b + 2500).replace(/元者/g, "元").replace(/元\(含\)/g, "(含)元").replace(/\(含\)元以上者/g, "(含)元以上");
+    const blocks = [...body.matchAll(new RegExp(`(${CURS})((?:(?!${CURS}).)*)`, "g"))].map((m) => {
+      const s = m[2].slice(0, (m[2].indexOf("以上") + 1 || m[2].length + 1) + 1), lo = [...s.matchAll(/未達([\d,]+)元/g)].map((x) => num(x[1])), t = s.match(/達([\d,]+)\(含\)元以上$/);
+      return { c: CUR[m[1]], lo, top: t ? num(t[1]) : null };
+    }).filter((b) => b.top && b.lo.length === rates.length - 1 && b.lo.every((x, i) => !i || x > b.lo[i - 1]) && b.top === b.lo[b.lo.length - 1]);
+    const main = blocks.find((b) => b.c === mainCur(p)); if (!main) return null;
+    const tiers = rates.map((r, i) => [i === 0 ? `未達 ${money(main.c, main.lo[0])}` : i === rates.length - 1 ? `${money(main.c, main.top)}以上` : `${money(main.c, main.lo[i - 1])}–${money(main.c, main.lo[i])}`, `${trim0(r)}%`]);
+    const detail = [...tiers, ...blocks.filter((b) => b !== main).map((b) => [`${b.c} 門檻`, b.lo.map((x) => money(b.c, x)).join("／")])];
+    return { a: h.a, b: h.b, v: [main.c, main.lo, rates], display: `${money(main.c, main.top)}以上 ${trim0(rates[rates.length - 1])}%`, detail };
+  }
+  // 凱基：「當次繳交金額目標保險費保費費用率超額保險費保費費用率未達1,000萬元1.5%1.5%1,000萬元(含)以上0%」
+  h = doc.find(/當次繳交金額目標保險費保費費用率超額保險費保費費用率未達([\d,]+萬)元(\d+(?:\.\d+)?)%(\d+(?:\.\d+)?)%\1元\(含\)以上(\d+(?:\.\d+)?)%(?:(\d+(?:\.\d+)?)%)?/);
+  if (h) {
+    const c = "TWD"; if (mainCur(p) !== c) return null;   // 表頭「單位:新臺幣元」
+    const n = num(h.m[1]), lo = h.m[2] === h.m[3] ? `${trim0(+h.m[2])}%` : `目標 ${trim0(+h.m[2])}%／超額 ${trim0(+h.m[3])}%`, hi = h.m[5] && h.m[5] !== h.m[4] ? `目標 ${trim0(+h.m[4])}%／超額 ${trim0(+h.m[5])}%` : `${trim0(+h.m[4])}%`;
+    return { a: h.a, b: h.b, v: [[c, [n], [+h.m[2], +h.m[4]]]], display: `${money(c, n)}以上 ${hi}`, detail: [[`未達 ${money(c, n)}`, lo], [`${money(c, n)}以上`, hi]] };
+  }
+  // 台壽 P657、P658：保單管理費（每月費用率）依「累積所繳保險費扣除累積部分提領」的餘額分三級
+  h = doc.find(/「累積所繳保險費」扣除「累積部分提領保單帳戶價值」後之餘額達:i\.新臺幣([\d,]+萬)元\(不含\)以下:保單年度12345\(含\)以後每月費用率((?:\d\.\d+%){4}0%)ii\.新臺幣\1元\(含\)以上,且新臺幣([\d,]+萬)元\(不含\)以下:保單年度12345\(含\)以後每月費用率((?:\d\.\d+%){4}0%)iii\.新臺幣\3元\(含\)以上:保單年度12345\(含\)以後每月費用率((?:\d\.\d+%){4}0%)/);
+  if (h) {
+    const a = num(h.m[1]), b = num(h.m[3]), f = (s) => { const r = pct(s).filter((x) => x > 0); return `帳戶管理費每月 ${trim0(r[0])}%→${trim0(r[r.length - 1])}%，收 ${r.length} 年`; };
+    return { a: h.a, b: h.b, v: [["TWD", [a, b], [h.m[2], h.m[4], h.m[5]].map(pct)]], display: `${money("TWD", b)}以上 ${f(h.m[5]).replace(/^帳戶管理費/, "")}`,
+      detail: [[`未達 ${money("TWD", a)}`, f(h.m[2])], [`${money("TWD", a)}–${money("TWD", b)}`, f(h.m[4])], [`${money("TWD", b)}以上`, f(h.m[5])], ["門檻計算", "累積所繳保險費扣除累積部分提領"]] };
+  }
+  return null;
+}
+
 // ---------- 部分提領的最低金額、保額規則 ----------
 /** 每次最低提領、提領後帳戶最低 → { a, b, v, detail }（放在「部分提領」的細節） */
 export function withdrawalMin(doc, p) {

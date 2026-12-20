@@ -390,7 +390,7 @@
   }
 
   // ---------- 保險商品的列：共通層＋各專屬層（F76） ----------
-  // 每一列：key、label、layer；applies_to（va／life／all，只用在 inv）；na(p) 這張不適用；hideSame 每格都有值而且一樣時整列不出現；expand 可展開；cell 省略＝直接用 compare-fields.json 的值
+  // 每一列：key、label、layer；applies_to（va／life／all，只用在 inv）；na(p) 這張不適用；hideSame 每格都有值而且一樣時整列不出現；hideMissing 每格都沒資料時整列不出現；expand 可展開；cell 省略＝直接用 compare-fields.json 的值
   const row = (key, label, o = {}) => Object.assign({ key, label }, o);
   const onlyBack = { na: (p, c) => !/還本/.test(nameOf(p)) && !fieldOf(c, "survival_start") };   // 還本型才有；名稱沒寫「還本」但條款有生存金的也算
   const COMMON = { id: "basic", label: "基本資料", layer: "common", rows: [
@@ -418,6 +418,7 @@
     payback: row("payback_year", "保本年", {}),
     predetermined: row("predetermined_rate", "預定利率", { unit: "%" }),
     loading: row("loading_rate", "預定附加費用率", { unit: "%" }),
+    nonmed: row("nonmed_limit", "免體檢上限", { info: "不用體檢就能投保的最高保額，依投保年齡分段；數字取自商品說明書或 DM 的投保規則。" }),   // F147
     discount: row("discount", "高保額折扣"), reduced: row("reduced_paidup", "減額繳清／展期"), fx: row("fx_handling", "外幣收付", { na: (p) => p.cur === "TWD" }), maturity: row("maturity_benefit", "祝壽／滿期保險金"),
     deathCalc: row("death_calc", "身故保險金計算方式"), coverage: row("coverage", "給付項目", { hideSame: true, cell: coverageCell }),
     accum: row("annuity_min_accum", "最短累積期", { hideSame: true, applies_to: "va" }), age: row("annuity_age", "年金化年齡", { applies_to: "va" }), guarantee: row("annuity_guarantee", "保證期間", { applies_to: "va" }),
@@ -429,7 +430,7 @@
     inv: [
       { id: "result", label: "客戶結果", rows: [row("av_ratio", "帳戶價值 ÷ 已繳保費", { unit: "%", expand: true, cell: avCell })] },   // 各家範例的年齡、性別、保費不同，只並列，不標有利不利
       { id: "fees", label: "費用", rows: [
-        row("topup", "追加保費"), R_.front_fee, row("account_fee", "帳戶管理費", { unit: "%", yearly: true, better: "low", cell: accountCell }), row("maint_fee", "保單維護費"),
+        row("topup", "追加保費"), R_.front_fee, Object.assign({}, R_.discount, { label: "高保費折減", hideMissing: true, info: "保費費用率依每次繳費金額分級時，費率降到最低那一級的門檻；各級費率在明細。" }), row("account_fee", "帳戶管理費", { unit: "%", yearly: true, better: "low", cell: accountCell }), row("maint_fee", "保單維護費"),
         row("coi", "保險成本（45 歲男，每月每萬元）", { applies_to: "life", cell: coiCell }),   // 名稱跟著使用者選的年齡、性別（build 的 opts.coi，F135）
         row("gmdb_fee", "身故保證費用", { applies_to: "va" }), row("switch_fee", "轉換"),
       ] },
@@ -438,7 +439,7 @@
         row("death_type", "身故給付型態", { applies_to: "life", cell: (p, c) => orOld(c, "death_type", {}, () => textCell(p.deathType, c.base)) }),
         row("death_floor", "身故保障下限", { applies_to: "life" }), row("corridor_mode", "最低比率套用", { applies_to: "life" }),
         row("min_guarantee", "最低身故保證", { better: "yes", hideSame: true, cell: (p, c) => orOld(c, "min_guarantee", {}, () => textCell(p.minGuar, c.base)) }),
-        row("sa_rule", "保額規則", { applies_to: "life" }), row("withdrawal_sa", "提領對保額", { applies_to: "life" }), row("lapse_age", "範例停效年齡", { applies_to: "life" }),
+        row("sa_rule", "保額規則", { applies_to: "life" }), Object.assign({}, R_.nonmed, { applies_to: "life", hideMissing: true }), row("withdrawal_sa", "提領對保額", { applies_to: "life" }), row("lapse_age", "範例停效年齡", { applies_to: "life" }),
         row("bonus", "加值給付", { better: "yes", cell: (p, c) => orOld(c, "bonus", {}, () => yesCell(p.feat && p.feat.bonus, "有", c.base)) }), R_.coverage,
       ] },
       { id: "annuity", label: "年金化", rows: [R_.accum, R_.age, R_.guarantee, R_.cap, row("annuity_adjust", "年金金額調整", { applies_to: "va" }), row("annuity_remainder", "未支領年金餘額", { applies_to: "va" }), row("annuity_freq", "給付頻率", { applies_to: "va" }), R_.maxAge, row("account_rule", "帳戶類型限制", { applies_to: "va" })] },
@@ -452,14 +453,14 @@
     savings: [
       { id: "result", label: "結果", rows: [row("cv_ratio", RATIO10, { unit: "%" }), R_.payback] },
       { id: "rate", label: "利率", rows: [R_.predetermined, R_.declared, row("dividend_option", "增值回饋分享金給付方式"), row("bonus_basis", "分享金計算基礎"), R_.loading] },
-      { id: "terms", label: "條件", rows: [R_.deathCalc, R_.maturity, row("survival_start", "還本起始", onlyBack), row("survival_rate", "還本比率", onlyBack), R_.discount, row("installment_option", "分期給付"), row("extra_benefits", "附加給付", { hideSame: true }), R_.fx, R_.loan, R_.reduced] },
+      { id: "terms", label: "條件", rows: [R_.deathCalc, R_.maturity, row("survival_start", "還本起始", onlyBack), row("survival_rate", "還本比率", onlyBack), R_.discount, Object.assign({}, R_.nonmed, { hideMissing: true }), row("installment_option", "分期給付"), row("extra_benefits", "附加給付", { hideSame: true }), R_.fx, R_.loan, R_.reduced] },
     ],
     par: [
       { id: "result", label: "結果", rows: [row("par_surrender_ratio", RATIO10, { unit: "%" }), row("par_death_total", "身故總額 ÷ 保額"), R_.payback] },
       { id: "dividend", label: "紅利", rows: [row("par_style", "紅利型態"), row("par_dividend_option", "紅利給付方式"), row("par_scenario_rates", "情境報酬率"),   // 法規禁止拿分紅率比較：只並列，不標有利不利
         row("par_distribution_ratio", "分配比例"), row("par_bonus_start", "紅利開始年度"), row("par_terminal_bonus", "終期紅利"), row("par_realization_rate", "分紅實現率")] },
       { id: "rate", label: "利率與費用", rows: [R_.predetermined, R_.loading] },
-      { id: "terms", label: "條件", rows: [R_.maturity, R_.deathCalc, row("survival_benefit", "生存金"), R_.discount, R_.loan, R_.reduced, R_.fx] },
+      { id: "terms", label: "條件", rows: [R_.maturity, R_.deathCalc, row("survival_benefit", "生存金"), R_.discount, Object.assign({}, R_.nonmed, { hideMissing: true }), R_.loan, R_.reduced, R_.fx] },
     ],
     annuity: [
       { id: "result", label: "結果", rows: [row("cv_ratio", RATIO10, { unit: "%" })] },
@@ -474,7 +475,7 @@
     mortgage: [
       { id: "sa", label: "保額", rows: [row("sa_pattern", "保額型態"), row("decrease_rule", "遞減方式"), row("decreasing_floor", "遞減型保底"), row("loan_cover_ratio", "保額上限（貸款倍數）")] },
       { id: "premium", label: "保費與給付", rows: [row("std_premium", "保費（每百萬保額）", { unit: "每百萬保額" }), R_.coverage, row("surrender_value", "解約金"), R_.discount, row("riders", "附約")] },
-      { id: "terms", label: "條件", rows: [row("max_end_age", "期滿年齡上限", { hideSame: true }), row("nonmed_limit", "免體檢上限"), row("beneficiary", "受益人安排", { hideSame: true })] },
+      { id: "terms", label: "條件", rows: [row("max_end_age", "期滿年齡上限", { hideSame: true }), R_.nonmed, row("beneficiary", "受益人安排", { hideSame: true })] },
     ],
     health: [   // 等有醫療險資料再接
       { id: "health", label: "醫療與健康", rows: [row("hospital_misc", "住院雜費額度"), row("surgery_def", "手術定義"), row("waiting_period", "等待期"), row("guaranteed_renewal", "保證續保"), row("max_renewal_age", "最高續保年齡")] },
@@ -821,6 +822,7 @@
       const list = ids.map((id) => cells[id]), keys = list.map(sameKey);
       if (def.hideSame && !opts.keepSame && keys.every((k) => k != null) && new Set(keys).size === 1) { hidden.push({ key: def.key, label: def.label, display: list[0].display }); return null; }   // 每張都有值而且一樣：整列不出現
       if (def.hideNone && list.every((c) => c.na || (!c.missing && c.display === "無")) && list.some((c) => !c.na)) { hidden.push({ key: def.key, label: def.label, display: "無" }); return null; }   // 每張都「無」（F111 的檔數列）
+      if (def.hideMissing && list.every((c) => c.na || c.missing)) return null;   // 每張都沒資料（F147 的免體檢上限、高保費折減：只有部分公司的文件寫）
       shown.add(def.key);
       for (const c of list) {
         if (c.na) continue;

@@ -85,7 +85,7 @@
       <div class="filters pfilters">
         <div class="field f-q"><label for="pfQ">${t("關鍵字")}</label><input id="pfQ" type="search" value="${esc(pf.q)}" placeholder="${t("輸入公司、商品名稱或代碼，例如：國泰 美元")}"></div>
         <div class="field"><label for="pfCo">${t("公司")}</label><select id="pfCo"><option value="">${t("全部公司")}</option></select></div>
-        <div class="field"><label for="pfLine">${t("險種")}</label><select id="pfLine"><option value="">${t("全部險種")}</option>${Object.keys(API.LINES).map((k) => `<option value="${k}" ${pf.line === k ? "selected" : ""}>${esc(U.lineName(k))}</option>`).join("")}</select></div>
+        <div class="field"><label for="pfLine">${t("險種")}</label><select id="pfLine"><option value="">${t("全部險種")}</option>${pf.line ? `<option value="${esc(pf.line)}" selected>${esc(U.lineName(pf.line))}</option>` : ""}</select></div>
         <div class="field"><label for="pfCur">${t("幣別")}</label><select id="pfCur"><option value="">${t("全部幣別")}</option></select></div>
         <div class="field"><span class="flabel" id="pfFollowL">${t("已追蹤公司")}</span><div class="seg seg-lg" role="group" aria-labelledby="pfFollowL">${[["", "全部"], ["followed", "已追蹤"]].map(([k, label]) => `<button type="button" data-follow="${k}" aria-pressed="${pf.follow === k}">${t(label)}</button>`).join("")}</div></div>
       </div>
@@ -94,6 +94,10 @@
     API.listProducts({}).then((r) => {
       const cos = [...new Map(r.data.map((p) => [p.company_id, p.company_name])).entries()].sort((a, b) => (a[0] === "cardif" ? -1 : b[0] === "cardif" ? 1 : 0));
       v.querySelector("#pfCo").insertAdjacentHTML("beforeend", cos.map(([id, n]) => `<option value="${esc(id)}" ${pf.company === id ? "selected" : ""}>${esc(n)}</option>`).join(""));
+      // 險種選單（2026-12-20）：照實際商品數列出、括號標張數，沒有商品的險種（例如健康險）不列；順序照 API.LINES
+      const nLine = r.data.reduce((m, p) => ((m[p.line] = (m[p.line] || 0) + 1), m), {});
+      v.querySelector("#pfLine").innerHTML = `<option value="">${t("全部險種")}</option>` + Object.keys(API.LINES).filter((k) => nLine[k] || pf.line === k)
+        .map((k) => `<option value="${k}" ${pf.line === k ? "selected" : ""}>${esc(U.lineName(k))}${window.I18N && window.I18N.lang === "en" ? ` (${nLine[k] || 0})` : `（${nLine[k] || 0}）`}</option>`).join("");
       const curs = [...new Set(r.data.flatMap(curList))].sort(curOrder);
       v.querySelector("#pfCur").insertAdjacentHTML("beforeend", curs.map((c) => `<option value="${c}" ${pf.cur === c ? "selected" : ""}>${c}</option>`).join(""));
     }).catch(() => {});

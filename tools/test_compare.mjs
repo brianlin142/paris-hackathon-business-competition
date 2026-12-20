@@ -1534,5 +1534,12 @@ else {
     && /id: "declared"/.test(vm) && /loadDeclared\(\)/.test(vm) && html.indexOf("js/declared-rates.js") > html.indexOf("js/market-stats.js") && html.includes('<script src="js/declared-rates.js"></script>')
     && ["宣告利率歷史", "官網宣告利率", "調整次數", "各公司宣告利率（36 個月）", "現售中位數", "本月調升／調降"].every((k) => en.includes(`"${k}":`)));
 }
+// ---------- CP94 商品資料庫的險種選單（2026-12-20） ----------
+{
+  const pg = readFileSync(resolve(ROOT, "js/pages.js"), "utf8"), api = readFileSync(resolve(ROOT, "js/api.js"), "utf8"), en = readFileSync(resolve(ROOT, "js/i18n-en.js"), "utf8");
+  check("CP94 險種選單照實際商品數列出、括號標張數，沒有商品的險種不列（其他頁帶進來的篩選照樣選著）；annuity 叫「利變年金」（變額年金屬投資型）",
+    /const nLine = r\.data\.reduce/.test(pg) && /Object\.keys\(API\.LINES\)\.filter\(\(k\) => nLine\[k\] \|\| pf\.line === k\)/.test(pg)
+    && !/<select id="pfLine">[^\n]*Object\.keys\(API\.LINES\)\.map/.test(pg) && /annuity: "利變年金"/.test(api) && en.includes('"利變年金":'));
+}
 console.log(`\n${pass} 通過，${bad} 失敗`);
 process.exit(bad ? 1 : 0);

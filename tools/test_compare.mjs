@@ -1428,6 +1428,12 @@ else {
   check("CP67 小助手照做（投資標的表回沒有精算用格式）；agent 的 ui_action 也可以選 actuarial、csv",
     /if \(format === "actuarial" \|\| format === "csv"\)/.test(ajs) && /投資標的比較表沒有精算用格式/.test(ajs) && /enum: \["xlsx", "pdf", "actuarial", "csv"\]/.test(tool));
 }
+// ---------- CP93 小助手說「匯出 Excel」也出精算用那份（F167） ----------
+{
+  const ajs = readFileSync(resolve(ROOT, "js/assistant.js"), "utf8");
+  check("CP93 小助手「匯出 Excel」：保險商品比較表改出精算用 Excel（跟匯出視窗的按鈕一樣），回「已開啟 Excel 預覽」不寫精算用；投資標的表照舊出比較用 Excel",
+    /funds = T && T\.kind === "funds";\n    if \(format === "xlsx" && !funds\) format = "actuarial";/.test(ajs) && !/已開啟精算用 Excel 預覽/.test(ajs));
+}
 // ---------- CP68 觀測站解約金例表進長表（F154） ----------
 {
   const J = (f) => JSON.parse(readFileSync(resolve(ROOT, f), "utf8")), CV = J("data/insinfo-cv.json"), docs = { fields: J("data/compare-fields.json") };

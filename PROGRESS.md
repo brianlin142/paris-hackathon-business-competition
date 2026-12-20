@@ -16,6 +16,11 @@
 
 ## 紀錄（新的在上）
 
+### 2026-12-20 小助手「匯出 Excel」也出精算用那份（F167）
+
+- 使用者要求：小助手說匯出 Excel 也改成精算用那份（接 F159：匯出視窗的「匯出 Excel」已經是精算用）。
+- `js/assistant.js` `doExport()`：`xlsx` 在保險商品比較表換成 `actuarial`，回覆改「已開啟 Excel 預覽」（不寫精算用）；投資標的表照舊 `xlsx`。程式解析（`AssistantParse`）與 agent 的 `ui_action` 都走 `doExport()`，所以兩條路都改到；`agent/tools/compare.js` 的 `export` 說明補一句 xlsx 就是精算用那份。`tools/test_compare.mjs` CP93。CP67 的「匯出 Excel → xlsx」是解析結果，沒變。
+
 ### 2026-12-20 保發中心商品資料：費率表補年繳保費（F166）
 
 - 使用者要求：「接著做費率表補資料」（`docs/plan-保發中心商品資料.md` 第 3 項）。

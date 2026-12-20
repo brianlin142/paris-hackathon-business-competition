@@ -58,7 +58,7 @@ const ACTIONS = {
   only_diff: "只看有差異的欄位（value on／off）",
   font: "字體大小（value：s 小、m 中、l 大、xl 投影）",
   projection: "投影模式（value on／off）",
-  export: "匯出（format：xlsx 或 pdf；使用者說要給精算、長表時用 actuarial（精算用 Excel），說要 CSV 時用 csv；fields：使用者說只要某些欄位或分組時，照他的說法寫，例如 [\"利率\"]、[\"客戶結果\"]，程式對到比較表的欄位）",
+  export: "匯出（format：xlsx 或 pdf；保險商品比較表的 xlsx 就是精算用那份 Excel，跟匯出視窗的「匯出 Excel」一樣；使用者說要給精算、長表時用 actuarial（精算用 Excel），說要 CSV 時用 csv；fields：使用者說只要某些欄位或分組時，照他的說法寫，例如 [\"利率\"]、[\"客戶結果\"]，程式對到比較表的欄位）",
   go: "換頁（page：home、intel、regs、market、products、companies、assistant、chartlab、library、collab）",
 };
 const PAGES = ["home", "intel", "regs", "market", "products", "companies", "assistant", "chartlab", "library", "collab", "watch", "account"];

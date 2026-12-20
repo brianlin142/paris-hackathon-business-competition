@@ -1515,6 +1515,12 @@ else {
     /id="pAct" disabled>\$\{t\("匯出 Excel"\)\}/.test(gjs) && /t\("匯出 Excel（\{n\}）", \{ n \}\) : t\("匯出 Excel"\)/.test(gjs) && /if \(format === "actuarial" && funds\) format = "xlsx";/.test(ajs) && /投資標的比較表只能匯出 Excel 或 PDF/.test(ajs)
     && ![gjs, ajs].some((x) => /t\("[^"]*精算[^"]*"/.test(code(x))));
 }
+// ---------- CP107 頁名跟著分頁（F171） ----------
+{
+  const cjs = readFileSync(resolve(ROOT, "js/compare.js"), "utf8");
+  check("CP107 頁名：競品比較「商品比較表」、商品開發「規格定位」（不再每個分頁都叫規格定位）",
+    /<h1>\$\{t\(st\.tab === "dev" \? "規格定位" : st\.tab === "funds" \? "投資標的比較表" : "商品比較表"\)\}<\/h1>/.test(cjs) && !/<h1>\$\{t\("規格定位"\)\}<\/h1>/.test(cjs));
+}
 // ---------- CP68 觀測站解約金例表進長表（F154） ----------
 {
   const J = (f) => JSON.parse(readFileSync(resolve(ROOT, f), "utf8")), CV = J("data/insinfo-cv.json"), docs = { fields: J("data/compare-fields.json") };

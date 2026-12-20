@@ -158,7 +158,8 @@
   const TABS = [["ins", "競品比較"], ["funds", "投資標的"], ["dev", "商品開發"]].filter(([k]) => k !== "funds" || SHOW_FUNDS);
   function draw(v) {
     v.classList.add("view-cx");
-    v.innerHTML = `<div class="ph cx-ph"><h1>${t("規格定位")}</h1>
+    // 頁名跟著分頁：競品比較「商品比較表」、商品開發「規格定位」（使用者 2026-12-20，F171）
+    v.innerHTML = `<div class="ph cx-ph"><h1>${t(st.tab === "dev" ? "規格定位" : st.tab === "funds" ? "投資標的比較表" : "商品比較表")}</h1>
         <div class="seg seg-lg cx-tabs" role="tablist">${TABS.map(([k, l]) => `<button type="button" role="tab" data-tab="${k}" aria-selected="${st.tab === k}" aria-pressed="${st.tab === k}">${t(l)}</button>`).join("")}</div></div>
       <section class="cx-panel" id="cxPanel"></section>`;
     v.querySelectorAll("[data-tab]").forEach((b) => (b.onclick = () => {

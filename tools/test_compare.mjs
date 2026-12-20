@@ -125,7 +125,7 @@ check("CP06 同險種＋同上架銀行（兆豐）", JSON.stringify(sm.ids) ===
 sm = CC.similar(P, { base: "U1" });
 check("CP06 沒給條件：同險種、細類、幣別類（台幣的 U4 不算）", sm.ids[0] === "U1" && !sm.ids.includes("U4") && sm.ids.includes("U2") && sm.ids.includes("U3") && sm.rule.text === "同險種、同險種細類、同幣別");
 sm = CC.similar(P, { rule: { name: "自訂", criteria: { line: "usd", cur: "FX", company: ["cardif", "fubon"] } } });
-check("CP06 指定值：沒有基準時法巴排第一", sm.ids[0] === "U1" && sm.ids.every((id) => ["U1", "U3"].includes(id)) && sm.rule.text.includes("美元利變"));
+check("CP06 指定值：沒有基準時法巴排第一", sm.ids[0] === "U1" && sm.ids.every((id) => ["U1", "U3"].includes(id)) && sm.rule.text.includes("利變壽險"));   // 2026-12-20 險種名「美元利變／年金」改「利變壽險／年金」
 check("CP06 空陣列＝不限；繳費方式與幣別可以寫資料上的文字（彈性繳、USD）", CC.similar(P, { rule: { name: "x", criteria: { line: "usd", company: [] } } }).ids.length === 4
   && CC.similar(P, { rule: { name: "x", criteria: { line: "inv", pay: "分期繳" } } }).ids.join() === "A5" && CC.similar(P, { rule: { name: "x", criteria: { line: "usd", cur: "USD" } } }).ids.length === 3);
 check("CP06 依職位的規則已拿掉", !CC.RULES && !CC.FUND_RULES && !CC.ruleForRole && throws(() => CC.similar(P, { base: "U1", rule: "pm" })).code === "bad_request");
@@ -1591,6 +1591,13 @@ else {
     /getJSON\("data\/market\/dividend-realization\.json"\)/.test(api) && /dividendRealization: route\("dividendRealization"/.test(api) && /DV\.productView\(S, p\.company_id, p\.name, p\.id\)/.test(pg) && /id="pdDiv" hidden/.test(pg)
     && /id: "dividend"/.test(vm) && /loadDividend\(\)/.test(vm) && /T\(c\.label\)/.test(vm) && html.indexOf("js/dividend-realization.js") > html.indexOf("js/declared-rates.js")
     && ["紅利實現率", "官網紅利揭露", "分紅保單紅利實現率", "沒有分紅保單", "尚未公布實現率", "分配予要保人之比率", "適用期間：{x}", "{y} 年宣告的{k}（{l}）"].every((k) => en.includes(`"${k}":`)));
+}
+// ---------- CP110 險種「美元利變」改叫「利變壽險」（使用者 2026-12-20 決定；鍵 usd、usd_interest 不變） ----------
+{
+  const api = readFileSync(resolve(ROOT, "js/api.js"), "utf8"), dj = readFileSync(resolve(ROOT, "data.js"), "utf8"), sa = readFileSync(resolve(ROOT, "api/_agent/data.js"), "utf8"), va = readFileSync(resolve(ROOT, "views-ai.js"), "utf8"), at = readFileSync(resolve(ROOT, "agent/tools/data.js"), "utf8"), en = readFileSync(resolve(ROOT, "js/i18n-en.js"), "utf8");
+  check("CP110 險種名稱：商品資料庫「利變壽險」、比較表與小助手「利變壽險／年金」、首頁戰場「利變壽險・年金」；搜尋打美元利變照樣找得到；法規資料的舊名照樣對到 usd；英文字典有新名",
+    CC.LINES.usd === "利變壽險／年金" && CC.findLine("我們的美元利變") === "usd" && CC.findLine("利變壽險") === "usd" && /usd_interest: "利變壽險"/.test(api) && /name: "利變壽險・年金"/.test(dj) && /usd: "利變壽險／年金"/.test(sa) && /usd: "利變壽險／年金"/.test(va)
+    && /"美元利變・年金": "usd", "利變壽險・年金": "usd"/.test(at) && ["利變壽險", "利變壽險／年金", "利變壽險・年金"].every((k) => en.includes(`"${k}":`)));
 }
 console.log(`\n${pass} 通過，${bad} 失敗`);
 process.exit(bad ? 1 : 0);

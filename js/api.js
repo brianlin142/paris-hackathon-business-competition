@@ -21,8 +21,8 @@
 
   const LINES = {
     investment: "投資型", participating: "分紅", mortgage_term: "房貸壽險",
-    usd_interest: "美元利變", annuity: "利變年金", health: "健康險",
-  };   // annuity 只收利率變動型年金；變額年金屬投資型（2026-12-20 由「年金」改名，鍵不變）
+    usd_interest: "利變壽險", annuity: "利變年金", health: "健康險",
+  };   // annuity 只收利率變動型年金；變額年金屬投資型（2026-12-20 由「年金」改名）；usd_interest 2026-12-20 由「美元利變」改叫「利變壽險」（有新臺幣的）；鍵都不變
   const ROLES = ["pm", "actuary", "marketing", "channel", "investment", "exec"];
 
   // ---------------- 共用工具 ----------------

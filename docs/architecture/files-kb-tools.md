@@ -37,7 +37,7 @@
 | `tools/test_server.mjs` | 伺服器版的測試 SV01–SV07 | 見 ARCHITECTURE 第 7 節 |
 | `tools/test_deploy.mjs` | 版本欄位與部署檢查的測試 DP01–DP03 | 見第 7 節 |
 | `tools/test_agent.mjs` | 模型出口與 agent 的測試（目前 AG04 與 F42） | 見第 7 節 |
-| `tools/test_compare.mjs` | 比較表核心、小助手規則解析、條款 PDF 解析、螢光筆的測試（CP01–CP98，含 `DecimalRules` 雙模式） | 見第 7 節 |
+| `tools/test_compare.mjs` | 比較表核心、小助手規則解析、條款 PDF 解析、螢光筆的測試（CP01–CP122，CP120–CP129 留給資料擴充，含 `DecimalRules` 雙模式） | 見第 7 節 |
 | `tools/test_position.mjs` | 規格定位的測試 T1–T76 與 R22（F90） | 見第 7 節 |
 | `tools/test_decimal_rules.mjs` | 台灣 17 家壽險公司 × 10 種指標小數位規則的測試（DR01–DR25） | 見第 7 節 |
 | `tools/clause_quotes.mjs` | 比較表其他條款欄位的原文段落怎麼找（F71），給 `tools/extract_clauses.mjs` 用，不單獨執行 | `findQuotes(pages, p, co)` → `{欄位 key: {page, excerpt}}`；`articles(lines)`（三種條文標題寫法）；`QUOTE_KEYS`；每個欄位一個 `FIND` 規則，段落要寫到那一格的值才給 |

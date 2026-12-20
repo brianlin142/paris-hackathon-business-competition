@@ -34,8 +34,8 @@
     }));
     const RR = D.RATES_REAL;
     const sets = [
-      { id: "products", name: "商品", source: "各公司官網條款（投資型）＋銀行官網上架清單（分紅、房貸壽險、美元利變）", rows: P,
-        desc: "每列一張商品。投資型有費用與機制；分紅、房貸壽險、美元利變只有名稱、幣別、上架銀行與宣告利率" },
+      { id: "products", name: "商品", source: "各公司官網條款（投資型）＋銀行官網上架清單（分紅、房貸壽險、利變壽險）", rows: P,
+        desc: "每列一張商品。投資型有費用與機制；分紅、房貸壽險、利變壽險只有名稱、幣別、上架銀行與宣告利率" },
       RR && { id: "rates_company", name: "宣告利率（各公司分布）", source: "各公司官網宣告利率", desc: `${RR.latest} 各公司美元利變商品宣告利率的分布`,
         rows: RR.dist.map((d) => ({ 公司: R.coName(d.co), 張數: d.n, "最低(%)": d.min, "25%(%)": d.p25, "中位數(%)": d.med, "75%(%)": d.p75, "最高(%)": d.max })) },
       RR && { id: "rates_trend", name: "宣告利率走勢（各公司中位數）", source: "各公司官網宣告利率", desc: "每家公司每月的宣告利率中位數（固定樣本）",

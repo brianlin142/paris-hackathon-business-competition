@@ -16,6 +16,14 @@
 
 ## 紀錄（新的在上）
 
+### 2026-12-20 險種「美元利變」改叫「利變壽險」（F05）
+
+- 使用者決定：美元利變改叫利變壽險；房貸壽險裡的意外傷害附約（P676、P678）不動。
+- 改的是險種分類的名稱，鍵不變（規則 4）：`js/api.js` `LINES.usd_interest`「利變壽險」（商品資料庫選單與列表、商品頁）；`js/compare-core.js` `LINES.usd`、`api/_agent/data.js` `LINES.usd`、`views-ai.js` `LINE_NAME.usd`「利變壽險／年金」；`data.js` `LINES.usd`「利變壽險・年金」（首頁戰場、舊頁面、圖表工作室）。`LINE_ALIASES.usd` 加「利變壽險」，「美元利變」留著，使用者照舊說美元利變也對得到。給 AI 的說明一起改：`agent/tools/data.js` list_products 的險種說明、`kb/cards.py`、`core.js` `R.SYS`；`js/chartlab.js` 商品資料集的來源說明。`js/i18n-en.js` 加英文 Interest-sensitive life。
+- 沒改：講美元商品宣告利率的字（「美元利變宣告利率」、市場數據、首頁利率海報）照舊，那些真的是美元商品；法規資料（`data-live.js`、`data.js` 的 `affected`）裡的「美元利變・年金」是資料，`AFFECTED_LINE` 新舊名都對到 `usd`。
+- 整合時的判斷：`agent/skills/operate/SKILL.md` 原本也要改險種那一行，rebase 時 F173 已把那段（操作網站的步驟）刪掉，照 F173 的版本；剩下的「美元利變」都是講宣告利率，不改。既有測試 CP06 檢查規則說明含「美元利變」，跟著改成「利變壽險」；新測試用 CP110（CP109 已被別的 session 用掉；CP120–CP129 留給資料擴充）。
+- 驗證：本機瀏覽器 `#products` 選單「…｜利變壽險（56）｜利變年金（1）」、英文 Interest-sensitive life (56)；搜神力盈多福那列險種是利變壽險；比較表、首頁畫面上沒有舊名；沒有錯誤。全部測試通過。另外發現（沒改）：英文模式神力盈多福的名稱沒翻，因為英文字典只有更正前（含「美元」）的名稱。
+
 ### 2026-12-20 商品資料庫「已選」改成下拉（F174）
 
 - 使用者要求：「已選」預設是下拉選單，點開才展開，要有順暢、美觀的小動畫。

@@ -26,7 +26,7 @@ export const markLaunch = (ctx, ids, from, to) => { if (ctx && ctx.launch && (fr
 
 export const find_products = {
   name: "find_products", readOnly: true,
-  description: "依公司代碼、險種（inv 投資型、par 分紅、mort 房貸壽險、usd 美元利變）、幣別、關鍵字、備查年月篩選商品，回傳商品編號 P… 與基本欄位（launch 是備查年月：保險公司向保險局報備的年月，不是實際開賣日；回答時一律寫「備查日」）。「今年新出的」＝launched_from 寫今年（YYYY）；「去年新出的」＝launched_from、launched_to 都寫去年。",
+  description: "依公司代碼、險種（inv 投資型、par 分紅、mort 房貸壽險、usd 利變壽險／年金）、幣別、關鍵字、備查年月篩選商品，回傳商品編號 P… 與基本欄位（launch 是備查年月：保險公司向保險局報備的年月，不是實際開賣日；回答時一律寫「備查日」）。「今年新出的」＝launched_from 寫今年（YYYY）；「去年新出的」＝launched_from、launched_to 都寫去年。",
   schema: { type: "object", additionalProperties: false, properties: {
     company: { type: "string", description: "公司代碼，例如 cardif、cathay、fubon" }, line: { type: "string", enum: LINE_ENUM },
     currency: { type: "string", description: "例如 USD、TWD" }, query: { type: "string", description: "商品名稱關鍵字" }, launched_from: LAUNCH, launched_to: LAUNCH_TO,
@@ -173,7 +173,7 @@ export const list_news = {
 };
 
 // 法規 → 受影響的險種 → 法巴（自家）與各競品在這些險種的商品數（由程式比對，F48）
-const AFFECTED_LINE = { "投資型": "inv", "分紅": "par", "房貸壽險": "mort", "美元利變・年金": "usd" };
+const AFFECTED_LINE = { "投資型": "inv", "分紅": "par", "房貸壽險": "mort", "美元利變・年金": "usd", "利變壽險・年金": "usd" };   // 法規資料裡還是舊名
 export const reg_impact_products = {
   name: "reg_impact_products", readOnly: true,
   description: "給一則法規編號 G…：依它影響的險種，列出法巴（cardif）在這些險種的商品數與商品編號，以及各競品的商品數（由程式比對險種）。",

@@ -103,6 +103,8 @@ window.I18N_EN = {
   "美元利變": "USD interest-sensitive",
   "年金": "Annuity",
   "利變年金": "Interest-sensitive annuity",
+  "利變壽險": "Interest-sensitive life", "利變壽險／年金": "Interest-sensitive life / annuity", "利變壽險・年金": "Interest-sensitive life & annuity",
+  "各公司官網條款（投資型）＋銀行官網上架清單（分紅、房貸壽險、利變壽險）": "Company policy terms (investment-linked) + bank shelf lists (participating, mortgage life, interest-sensitive life)",
   "已選": "Selected", "搜尋結果": "Results",
   "健康險": "Health",
 

@@ -38,4 +38,4 @@ export function quotes() {
 const _market = {};
 export const market = (name) => (name in _market ? _market[name] : (_market[name] = readJSON("data/market/" + name + ".json")));
 export const setMarket = (name, v) => { _market[name] = v; };
-export const LINES = { inv: "投資型", par: "分紅", mort: "房貸壽險", usd: "美元利變／年金" };
+export const LINES = { inv: "投資型", par: "分紅", mort: "房貸壽險", usd: "利變壽險／年金" };   // 2026-12-20 由「美元利變／年金」改名

@@ -28,8 +28,8 @@
     tcblife: ["合作金庫人壽", ["合庫", "合作金庫"]], transglobe: ["全球人壽", ["全球人壽"]], allianz: ["安聯人壽", ["安聯"]], pru: ["保誠人壽", ["保誠"]],
     taishin: ["台新人壽", ["台新"]], yuanta: ["元大人壽", ["元大"]],
   };
-  const LINES = { inv: "投資型", par: "分紅", mort: "房貸壽險", usd: "美元利變／年金" };
-  const LINE_ALIASES = { inv: ["投資型", "變額", "投資連結"], par: ["分紅"], mort: ["房貸"], usd: ["美元利變", "利變", "年金"] };
+  const LINES = { inv: "投資型", par: "分紅", mort: "房貸壽險", usd: "利變壽險／年金" };   // 2026-12-20 由「美元利變／年金」改名，鍵不變
+  const LINE_ALIASES = { inv: ["投資型", "變額", "投資連結"], par: ["分紅"], mort: ["房貸"], usd: ["利變壽險", "美元利變", "利變", "年金"] };
   const coName = (id) => (COMPANIES[id] || [id])[0];
   const isSelf = (p) => p && (p.co === "cardif");
 

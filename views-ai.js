@@ -72,7 +72,7 @@
   const SKILL_LABEL = { research: "研究問答", brief: "市場快報／週報", compare: "競品比較報告", reg_impact: "法規影響評估" };
   const FIELD_LABEL = { company: "公司", line: "險種", currency: "幣別", status: "狀態", channel: "通路", min_premium: "最低保費", issue_age: "投保年齡", pay: "繳費方式", term: "保障期間",
     declared_rate: "宣告利率（%）", premium_charge: "保費費用率", surrender_max: "解約費用率上限", death_type: "身故給付型態", guarantee: "保證" };
-  const LINE_NAME = { inv: "投資型", par: "分紅", mort: "房貸壽險", usd: "美元利變／年金" };
+  const LINE_NAME = { inv: "投資型", par: "分紅", mort: "房貸壽險", usd: "利變壽險／年金" };
   // 各種輸出格式 → Markdown（AI 只回 JSON，版面由這裡的程式決定，F47、F48）
   const outputMD = (out, r) => {
     const list = (xs) => (xs || []).map((x) => "- " + x).join("\n");

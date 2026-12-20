@@ -9,7 +9,7 @@ window.RADAR_DATA = (function () {
     inv:  { id: "inv",  name: "投資型",        en: "Investment-linked", slot: 1 },
     par:  { id: "par",  name: "分紅",          en: "Participating",     slot: 2 },
     mort: { id: "mort", name: "房貸壽險",      en: "Mortgage life",     slot: 3 },
-    usd:  { id: "usd",  name: "美元利變・年金", en: "USD interest-sensitive & annuity", slot: 4 },
+    usd:  { id: "usd",  name: "利變壽險・年金", en: "Interest-sensitive life & annuity", slot: 4 },   // 2026-12-20 由「美元利變・年金」改名
   };
 
   const CATS = ["競品新商品", "商品停售或調整", "宣告利率", "法規監理", "市場數據", "通路動態", "人事組織", "公司策略", "ESG"];

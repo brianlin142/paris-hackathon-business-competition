@@ -3,9 +3,12 @@
  * 單一商品的銷量不公開：問某張商品賣多少，回答要說只有公司層級的數字。編號：M-fyp（市場業績統計）。
  * managed_account（F146）：全委帳戶（類全委）的平台資料 data/market/managed-accounts.json：代操機構、費用、淨值、含／不含撥回報酬、撥回紀錄、程式算的撥回率與波動。編號：M-acct。
  * declared_rates（F147）：各公司官網宣告利率最近 36 個月（data/market/declared-rates.json，含停售商品；2022 年起的在 declared-rates-history.json），
- *   計算跟商品頁「宣告利率歷史」、市場數據「各公司宣告利率」同一份（js/declared-rates.js）。編號：M-declared。 */
+ *   計算跟商品頁「宣告利率歷史」、市場數據「各公司宣告利率」同一份（js/declared-rates.js）。編號：M-declared。
+ * dividend_realization（F147）：各公司官網公布的分紅保單紅利實現率（data/market/dividend-realization.json），計算跟商品頁「紅利實現率」、
+ *   市場數據「分紅保單紅利實現率」同一份（js/dividend-realization.js）。依法規不比較公司或商品優劣：只並列原文數字。編號：M-dividend。 */
 import "../../js/market-stats.js";
 import "../../js/declared-rates.js";
+import "../../js/dividend-realization.js";
 import "../../js/decimal-rules.js";
 import { market, site } from "../../api/_agent/data.js";
 
@@ -152,4 +155,73 @@ export const declared_rates = {
   },
 };
 
-export default [market_stats, managed_account, declared_rates];
+const DV = globalThis.DividendRealization;
+const DCO = DV.ORDER;
+const ent = (e) => (!e ? null : e.grid && e.n > 1 && e.min != null ? `${e.text}（原表 ${e.n} 格的最低–最高）` : e.text);
+const kname = (k) => (/實現率$/.test(k) ? k : `${k}實現率`);
+function divCard(v, years, cells) {
+  const ys = v.years.slice(0, years);
+  return {
+    公司: v.company, 官網商品名稱: v.name, 代碼: v.code, 幣別: v.cur_name, 銷售狀態: v.status || "未載明", ...(v.book ? { 分紅帳簿: v.book } : {}), ...(v.status_from ? { 銷售狀態依據: v.status_from === "官網" ? "官網原文的銷售期間" : "保發中心商品資料庫的未停售名單" } : {}), ...(v.sale ? { 銷售說明: v.sale } : {}), ...(v.pid ? { 網站商品編號: v.pid } : {}),
+    最新實現率: v.latest ? { 宣告年: v.latest.decl, 官網年度: v.latest.label, [v.latest.main ? kname(v.latest.main) : "年度紅利實現率"]: ent(v.latest.annual) } : "官網尚未公布數字（所有保單都還沒到第一次發紅利的時間，或原文寫不適用）",
+    有數字的年度數: v.n_years,
+    各年度: ys.map((y) => ({ 宣告年: y.decl, 官網年度: y.label, ...(y.applies ? { 適用期間: y.applies } : {}), ...(y.declared ? { 宣告日: y.declared } : {}),
+      ...(y.kinds ? Object.fromEntries(Object.entries(y.kinds).map(([k, e]) => [kname(k), ent(e)])) : { 年度紅利實現率: ent(y.annual), ...(y.terminal ? { 終期紅利實現率: ent(y.terminal) } : {}) }),
+      ...(y.grid ? { 原表格式: y.grid } : {}), ...(y.ratio != null ? { 分配予要保人之比率: `${y.ratio}%` } : {}), ...(y.distributable ? { 可分配紅利: y.distributable.text } : {}) })),
+    ...(cells && ys[0] && ys[0].grid ? { 最新年原表各格: (v._raw || []).slice(0, 80) } : {}),
+    ...(v.notes ? { 其他說明: v.notes } : {}), ...(v.note ? { 備註: v.note } : {}),
+    年度換算: v.source ? v.source.year_rule : null, 來源: v.url || (v.source ? v.source.url : null),
+  };
+}
+export const dividend_realization = {
+  name: "dividend_realization", readOnly: true,
+  description: "各公司官網公布的分紅保單紅利實現率（實際宣告紅利÷銷售時建議書的最可能紅利／中分紅），含停售的舊分紅商品，每張商品列各年度原文數字、分配予要保人之比率、可分配紅利。"
+    + "可以查某張商品的歷年實現率（query 給商品名稱或代碼，或 product_id 給網站商品編號）、某家公司全部分紅商品（只給 company）、各公司公布概況與沒有分紅保單的公司（都不給）。"
+    + "問分紅保單、紅利實現率、中分紅、紅利宣告、某公司分紅保單近幾年表現時用。依法規不得拿實現率比較公司或商品優劣，也不能當作未來紅利的保證：回答只並列數字。",
+  schema: { type: "object", additionalProperties: false, properties: {
+    query: { type: "string", description: "商品名稱的一部分或官網險種代碼" },
+    product_id: { type: "string", pattern: "^P\\d+$", description: "網站商品編號（P…）" },
+    company: { type: "string", enum: DCO, description: "公司代碼" },
+    status: { type: "string", enum: ["現售", "停售"], description: "只看現售或停售" },
+    years: { type: "integer", minimum: 1, maximum: 10, description: "每張商品回最近幾個宣告年，預設 3" },
+    cells: { type: "boolean", description: "格子表（國泰、凱基依年齡、性別、保單年度列）要不要回最新年的原表各格" },
+    limit: { type: "integer", minimum: 1, maximum: 30, description: "最多回幾張商品，預設 10" } } },
+  run({ query, product_id, company, status, years = 3, cells = false, limit = 10 }) {
+    const D = market("dividend-realization");
+    if (!D) return { error: "沒有紅利實現率資料（data/market/dividend-realization.json）", refs: [] };
+    const meta = D._meta, nc = meta.not_covered || {}, refs = ["M-dividend"];
+    const base = { 資料說明: "各公司官網公布的分紅保單紅利實現率原文（%）；宣告年＝宣告後開始適用的西元年，官網年度是原文寫法；依法規實現率不能作為未來紅利的保證，也不得用來比較公司或商品優劣", 資料日期: meta.built.slice(0, 10) };
+    const card = (co, key, p) => { const v = DV.view(D, co, key, p); if (cells) { const y = Object.keys(p.years).sort().pop(); const raw = y && (p.years[y].annual || {}).cells; v._raw = raw ? raw.map((c) => ({ ...c, rate: undefined })) : []; } return divCard(v, years, cells); };
+    if (company && nc[company]) return Object.assign(base, { 公司: nc[company].name, 結果: nc[company].reason, 來源: nc[company].url, refs });
+    if (product_id) {
+      const p = (site().products || []).find((x) => x.id === product_id);
+      if (!p) return Object.assign(base, { error: `網站沒有商品 ${product_id}`, refs });
+      const v = DV.productView(D, p.co, p.name, p.id);
+      if (!v) return Object.assign(base, { 商品: p.name, 結果: `紅利實現率資料沒有${DV.CO_NAME[p.co] || p.co}（可能不是分紅商品）`, refs: refs.concat(p.id) });
+      if (!v.listed) return Object.assign(base, { 商品: p.name, 公司: v.company, 結果: v.not_covered ? v.not_covered.reason : `${v.company}官網的紅利實現率揭露沒有列這張商品`, 來源: (v.source && v.source.url) || (v.not_covered && v.not_covered.url) || null, refs: refs.concat(p.id) });
+      const f = DV.find(D, p.co, p.name, p.id);
+      return Object.assign(base, { 網站商品: p.name, 紅利實現率: card(p.co, f.key, f.p), refs: refs.concat(p.id) });
+    }
+    if (query || status) {
+      const hits = DV.search(D, { q: query, co: company, status });
+      hits.sort((a, b) => (!!b.p.latest - !!a.p.latest) || ((b.p.status === "現售") - (a.p.status === "現售")));
+      return Object.assign(base, { 符合張數: hits.length, 列出: Math.min(limit, hits.length), 商品: hits.slice(0, limit).map((h) => card(h.co, h.key, h.p)), refs });
+    }
+    if (company) {
+      const cv = DV.companyView(D, company);
+      if (!cv) return Object.assign(base, { error: `紅利實現率資料沒有 ${DV.CO_NAME[company] || company}`, refs });
+      const ps = cv.list.slice().sort((a, b) => (!!b.latest - !!a.latest) || ((b.status === "現售") - (a.status === "現售")));
+      return Object.assign(base, { 公司: cv.name, 揭露商品: cv.products, 有數字: cv.with_rate, 尚無數字: cv.not_yet, 最新宣告年: cv.latest, 有數字的宣告年: cv.years,
+        最新年最低: cv.min == null ? null : `${cv.min}%`, 最新年最高: cv.max == null ? null : `${cv.max}%`,
+        最新年分布: { 低於100: cv.dist.below, 等於100: cv.dist.at, 高於100: cv.dist.above, 各格有高有低: cv.dist.mixed },
+        商品: ps.slice(0, limit).map((p) => divCard(p, years, false)), 列出: Math.min(limit, ps.length), 年度換算: cv.source ? cv.source.year_rule : null, ...(cv.source && cv.source.history ? { 歷史範圍: cv.source.history } : {}), 來源: cv.source ? cv.source.url : null, refs });
+    }
+    const mv = DV.marketView(D);
+    return Object.assign(base, { 最新宣告年: mv.latest, 揭露商品: mv.products, 有數字: mv.with_rate,
+      各公司: mv.companies.map((c) => ({ 公司: c.name, 揭露商品: c.products, 有數字: c.with_rate, 最新宣告年: c.latest, 最新年最低: c.min == null ? null : `${c.min}%`, 最新年最高: c.max == null ? null : `${c.max}%`,
+        最新年低於100: c.dist.below, 最新年等於100: c.dist.at, 最新年高於100: c.dist.above, 有數字的宣告年: c.years, 來源: c.source ? c.source.url : null })),
+      沒有分紅保單: mv.not_covered.filter((x) => x.label === "沒有分紅保單").map((x) => `${x.name}：${x.reason}`), 尚未公布: mv.not_covered.filter((x) => x.label !== "沒有分紅保單").map((x) => `${x.name}：${x.reason}`), 說明: "公司依固定順序列出，不是排名", refs });
+  },
+};
+
+export default [market_stats, managed_account, declared_rates, dividend_realization];

@@ -105,6 +105,12 @@
     if (declaredP || !window.API || !window.API.declaredRates) return;
     declaredP = window.API.declaredRates().then((r) => { D.DECLARED = r.data; if (R.current() === "market") R.route(); }).catch(() => {});
   };
+  // 分紅保單紅利實現率（F147）：第一次進市場數據頁時讀 data/market/dividend-realization.json，讀到後重畫
+  let divP = null;
+  const loadDividend = () => {
+    if (divP || !window.API || !window.API.dividendRealization) return;
+    divP = window.API.dividendRealization().then((r) => { D.DIVIDEND = r.data; if (R.current() === "market") R.route(); }).catch(() => {});
+  };
   // ---------- 利率與商品條款（原「利率」頁，併入市場數據）----------
   const rateItems = () => {
     const X = D.RATES_REAL, out = [], pctOf = (n, d) => (d ? Math.round((n / d) * 100) : 0);
@@ -150,6 +156,40 @@
         },
         sheets: () => [{ name: "各公司宣告利率", rows: [["公司", "現售中位數%", "全部中位數%", "最低%", "最高%", "宣告中（美元）", "現售", "停售", "本月調升", "本月調降", "來源"], ...mv.companies.map((c) => [T(c.name), c.latest_current, c.latest, c.min, c.max, c.latest_n, c.count.current, c.count.stopped, c.moves.up, c.moves.down, (c.source && c.source.url) || ""])] },
           { name: "現售中位數趨勢", rows: [["公司", ...months], ...mv.companies.map((c) => [T(c.name), ...c.med_current])] }, { name: "全部中位數趨勢", rows: [["公司", ...months], ...mv.companies.map((c) => [T(c.name), ...c.med])] }] });
+    }
+    // 分紅保單紅利實現率（F147）：各公司官網公布的原文數字；依法規不比較，公司依固定順序並列、不排名、不標有利不利。計算在 js/dividend-realization.js
+    const DVD = D.DIVIDEND, DV = window.DividendRealization, info = (x) => (window.UI ? window.UI.info(x) : "");
+    if (!DVD) loadDividend();
+    else if (DV) {
+      const mv = DV.marketView(DVD), rated = mv.companies.filter((c) => c.with_rate);
+      const rng = (c) => (c.min == null ? "—" : c.min === c.max ? `${c.min}%` : `${c.min}%–${c.max}%`);
+      const lastY = (p) => p.years.filter((y) => DV.val(y.annual) != null).slice(0, 3);
+      let open = null;
+      out.push({ id: "dividend", title: "分紅保單紅利實現率", big: T("{n} 張", { n: mv.with_rate }),
+        sub: T("{y} 年宣告為最新；{c} 家官網公布、{k} 家沒有分紅保單", { y: mv.latest || "—", c: rated.length, k: mv.not_covered.filter((c) => c.label === "沒有分紅保單").length }),
+        chartTitle: "各公司官網公布的紅利實現率",
+        note: T("{c} 家公司官網公布 {n} 張分紅商品的紅利實現率。", { c: rated.length, n: mv.with_rate })
+          + T("依法規，紅利實現率不能作為未來紅利的保證，也不得拿來比較公司或商品優劣，本表只並列原文數字。"),
+        src: esc(T("各公司官網資訊公開「分紅保單紅利」與分紅專區（{n} 家）", { n: rated.length })), upd: (mv.built || "").slice(0, 10),
+        draw: (el) => {
+          const listHTML = (co) => {
+            const cv = DV.companyView(DVD, co);
+            const ps = cv.list.slice().sort((a, b) => (!!b.latest - !!a.latest) || ((b.status === "現售") - (a.status === "現售")));
+            const ys = [...new Set(ps.flatMap((p) => lastY(p).map((y) => y.decl)))].sort((a, b) => b - a).slice(0, 3);
+            return `<h2 class="sec-h sec-h2">${esc(T(cv.name))}${info(T("年度：{x}", { x: (cv.source && cv.source.year_rule) || "—" }) + (cv.source && cv.source.history ? " " + cv.source.history : ""))}</h2><div class="tw tw-plain"><table class="t"><thead><tr><th>${T("商品")}</th><th>${T("銷售狀態")}</th>${ys.map((y) => `<th class="num">${T("{y} 年宣告", { y })}</th>`).join("")}</tr></thead><tbody>${ps.map((p) => { const m = Object.fromEntries(p.years.map((y) => [y.decl, y.annual])); const dup = p.code && ps.filter((q) => q.name === p.name).length > 1; return `<tr${p.pid ? ` class="click" data-dpid="${p.pid}"` : ""}><td>${esc(p.name)}${dup ? `（${esc(p.code)}）` : ""}${p.sale ? info(p.sale) : ""}</td><td>${esc(T(p.status || "未載明"))}</td>${ys.map((y) => `<td class="num tnum">${m[y] ? esc(T(m[y].text || "—")) : "—"}</td>`).join("")}</tr>`; }).join("")}</tbody></table></div>`;
+          };
+          const paint = () => {
+            el.innerHTML = `<div class="tw tw-plain"><table class="t t-lg"><thead><tr><th>${T("公司")}</th><th class="num">${T("揭露商品")}</th><th class="num">${T("有數字")}</th><th class="num">${T("最新宣告年")}</th><th class="num">${T("最新年範圍")}</th><th class="num">${T("低於 100%")}</th><th class="num">${T("100%")}</th><th class="num">${T("高於 100%")}</th><th class="num">${T("有數字的年度")}</th></tr></thead>
+              <tbody>${mv.companies.map((c) => `<tr class="click${open === c.co ? " sel" : ""}" data-dvco="${c.co}"><td>${esc(T(c.name))}</td><td class="num">${c.products}</td><td class="num">${c.with_rate}</td><td class="num">${c.latest || "—"}</td><td class="num">${rng(c)}</td><td class="num">${c.latest ? c.dist.below : "—"}</td><td class="num">${c.latest ? c.dist.at : "—"}</td><td class="num">${c.latest ? c.dist.above + (c.dist.mixed ? `${info(T("另有 {n} 張的原表各格有高有低（含 100%）。", { n: c.dist.mixed }))}` : "") : "—"}</td><td class="num">${c.years.length ? `${c.years[c.years.length - 1]}–${c.years[0]}` : "—"}</td></tr>`).join("")}
+              ${mv.not_covered.map((c) => `<tr><td>${esc(T(c.name))}${info(c.reason)}</td><td class="num" colspan="8">${esc(T(c.label))}</td></tr>`).join("")}</tbody></table></div>${open ? listHTML(open) : ""}`;
+            el.querySelectorAll("[data-dvco]").forEach((tr) => (tr.onclick = () => { open = open === tr.dataset.dvco ? null : tr.dataset.dvco; paint(); }));
+            el.querySelectorAll("[data-dpid]").forEach((tr) => (tr.onclick = () => R.openProduct(tr.dataset.dpid)));
+          };
+          paint();
+        },
+        sheets: () => [{ name: "各公司紅利實現率", rows: [["公司", "揭露商品", "有數字", "最新宣告年", "最低%", "最高%", "低於100%", "100%", "高於100%", "來源"], ...mv.companies.map((c) => [T(c.name), c.products, c.with_rate, c.latest, c.min, c.max, c.dist.below, c.dist.at, c.dist.above, (c.source && c.source.url) || ""]), ...mv.not_covered.map((c) => [T(c.name), 0, 0, "", "", "", "", "", "", c.url || ""])] },
+          { name: "各商品紅利實現率", rows: [["公司", "商品", "代碼", "銷售狀態", "宣告年", "官網年度", "年度紅利實現率", "終期紅利實現率", "分配予要保人之比率%", "可分配紅利"],
+            ...mv.companies.flatMap((c) => DV.companyView(DVD, c.co).list.flatMap((p) => p.years.map((y) => [T(c.name), p.name, p.code || "", p.status || "", y.decl, y.label || "", y.annual ? y.annual.text : "", y.terminal ? y.terminal.text : "", y.ratio ?? "", y.distributable ? y.distributable.text : ""])))] }] });
     }
     const mech = D.COMPANIES.map((c) => { const ps = R.allProducts().filter((p) => p.auto && p.line === "inv" && p.co === c.id); return { co: c.id, self: c.self, n: ps.length, free: ps.filter((p) => p.premCharge === 0).length, dist: ps.filter((p) => p.feat.dist).length, stop: ps.filter((p) => p.feat.stop).length, bonus: ps.filter((p) => p.feat.bonus).length, front: R.median(ps.map((p) => p.premCharge)), surr: R.median(ps.map((p) => p.surrMax)) }; }).filter((m) => m.n).sort((a, b) => (b.self ? 1 : 0) - (a.self ? 1 : 0) || b.n - a.n);
     const me0 = mech.find((m) => m.self);

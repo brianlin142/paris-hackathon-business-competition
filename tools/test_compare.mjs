@@ -1649,5 +1649,39 @@ else {
   check("CP98 商品資料庫篩選只剩關鍵字、公司、險種、幣別：沒有「已追蹤公司」按鈕、pf.follow、followMap 篩選；版面四欄",
     list.length > 1000 && !/data-follow|pfFollowL|pf\.follow|followMap/.test(list) && /\.filters\.pfilters \{ grid-template-columns: minmax\(0, 2fr\) repeat\(3, minmax\(0, 1fr\)\); \}/.test(html));
 }
+// ---------- CP120–CP122 分紅保單紅利實現率（F147） ----------
+{
+  await import("../js/dividend-realization.js");
+  const DV = globalThis.DividendRealization, J = (f) => JSON.parse(readFileSync(resolve(ROOT, f), "utf8")), D = J("data/market/dividend-realization.json");
+  const CO = ["fubon", "cathay", "nanshan", "taiwanlife", "kgi", "skl", "chubb", "pru", "yuanta", "cardif"], NC = ["aia", "farglory", "firstlife", "tcblife", "allianz", "transglobe"];
+  const prods = Object.entries(D.companies).flatMap(([co, c]) => Object.entries(c.products).map(([k, p]) => ({ co, k, p })));
+  const okE = (e) => !e || (e.cells ? e.n === e.cells.length && (e.min == null || (e.min <= e.max && e.min >= 0 && e.max <= 2000)) : typeof e.text === "string" && (e.rate == null || (e.rate >= 0 && e.rate <= 2000)));
+  check("CP120 dividend-realization.json：10 家官網有公布、每家有來源網址與年度換算；年度鍵是 2010–2027 的西元年、原文年度寫法都留著；每格是原文字串或格子表（格數＝cells）、rate 是 0–2000 的數字",
+    CO.every((c) => D.companies[c] && D.companies[c].n_rate > 0 && /^https:\/\//.test(D.companies[c].source.url) && D.companies[c].source.year_rule)
+    && prods.every(({ p }) => p.name && Object.entries(p.years).every(([y, v]) => /^20(1\d|2[0-7])$/.test(y) && v.label && okE(v.annual) && okE(v.terminal) && Object.values(v.kinds || {}).every(okE) && (v.ratio == null || (v.ratio > 0 && v.ratio <= 100)))), prods.length);
+  check("CP120 沒有分紅保單或還沒公布的 6 家（友邦、遠雄、第一金、合庫、安聯、全球）有原文原因、網址與短標籤，不在資料裡；安聯標「尚未公布實現率」",
+    NC.every((c) => { const x = D._meta.not_covered[c]; return x && x.reason && /^https:\/\//.test(x.url) && x.label && !D.companies[c]; }) && D._meta.not_covered.allianz.label === "尚未公布實現率");
+  const P = (co, f) => Object.values(D.companies[co].products).find(f), A = (p, y) => p && p.years[y] && p.years[y].annual;
+  const ns = P("nanshan", (p) => p.name === "朝陽人壽萬寶朝宗終身壽險"), yt = D.companies.yuanta.products["yuanta|PW0"], cd = P("cardif", (p) => /鴻運金喜/.test(p.name)), pc = P("pru", (p) => p.code === "9FB3");
+  const sk = D.companies.skl.products["skl|SX"], tl = P("taiwanlife", (p) => p.code === "3K0/3L0");
+  check("CP121 抽查原文：南山萬寶朝宗 2024–2026 都 40%（比率 70%、約10百萬）；元大 PW0 保單分紅年度 112＝54%、114＝85%（351,596 元）；法巴鴻運金喜 2026 增額分紅保額 105%（85%）；保誠 9FB3 2026 累積年度紅利 111%（85%）；新光 SX 132%；台灣人壽 3K0/3L0 150%→153%→193%",
+    ["2024", "2025", "2026"].every((y) => A(ns, y).text === "40%") && ns.years["2026"].ratio === 70 && ns.years["2026"].distributable.text === "約10百萬"
+    && A(yt, "2024").text === "54%" && yt.years["2024"].label === "保單分紅年度 112" && A(yt, "2026").text === "85%" && yt.years["2026"].distributable.value === 351596 && yt.years["2026"].ratio === 70
+    && cd.years["2026"].kinds["增額分紅保額"].text === "105%" && cd.years["2026"].ratio === 85
+    && A(pc, "2026").min === 111 && A(pc, "2026").max === 111 && pc.years["2026"].ratio === 85 && pc.years["2026"].main === "累積年度紅利分紅實現率"
+    && A(sk, "2026").text === "132%" && sk.years["2026"].distributable.text.startsWith("66,758") && ["150%", "153%", "193%"].every((x, i) => A(tl, String(2024 + i)).text === x));
+  const P700 = X.products.find((p) => p.id === "P700"), v = P700 && DV.productView(D, P700.co, P700.name, P700.id), mv = DV.marketView(D);
+  const aiaP = X.products.find((p) => p.co === "aia"), va = aiaP && DV.productView(D, "aia", aiaP.name, aiaP.id);
+  check("CP122 productView：P700 對到富邦官網商品、最新宣告年的值照抄、年度由新到舊；友邦商品回沒有分紅保單的原因；marketView 公司依固定順序（不依數字排）、加總＝各公司、沒公布的 6 家帶標籤",
+    v && v.listed && v.latest && v.latest.annual.text === D.companies.fubon.products[v.key].years[String(v.latest.decl)].annual.text && v.years.every((y, i) => i === 0 || v.years[i - 1].decl > y.decl)
+    && (!aiaP || (va && !va.listed && /不分紅保單/.test(va.not_covered.reason)))
+    && mv.companies.every((c, i) => i === 0 || DV.ORDER.indexOf(mv.companies[i - 1].co) < DV.ORDER.indexOf(c.co)) && mv.products === prods.length
+    && mv.companies.every((c) => c.dist.below + c.dist.at + c.dist.above + c.dist.mixed === c.latest_n) && mv.not_covered.length === 6 && mv.not_covered.every((c) => c.label));
+  const api = readFileSync(resolve(ROOT, "js/api.js"), "utf8"), pg = readFileSync(resolve(ROOT, "js/pages.js"), "utf8"), vm = readFileSync(resolve(ROOT, "views-market.js"), "utf8"), html = readFileSync(resolve(ROOT, "index.html"), "utf8"), en = readFileSync(resolve(ROOT, "js/i18n-en.js"), "utf8");
+  check("CP122 網頁：API.dividendRealization 讀同一份檔；商品頁「紅利實現率」用 productView、預設隱藏；市場數據「分紅保單紅利實現率」卡進頁才讀、沒公布的公司用短標籤；index.html 在 declared-rates.js 後載入；英文字典有這些字",
+    /getJSON\("data\/market\/dividend-realization\.json"\)/.test(api) && /dividendRealization: route\("dividendRealization"/.test(api) && /DV\.productView\(S, p\.company_id, p\.name, p\.id\)/.test(pg) && /id="pdDiv" hidden/.test(pg)
+    && /id: "dividend"/.test(vm) && /loadDividend\(\)/.test(vm) && /T\(c\.label\)/.test(vm) && html.indexOf("js/dividend-realization.js") > html.indexOf("js/declared-rates.js")
+    && ["紅利實現率", "官網紅利揭露", "分紅保單紅利實現率", "沒有分紅保單", "尚未公布實現率", "分配予要保人之比率", "適用期間：{x}", "{y} 年宣告的{k}（{l}）"].every((k) => en.includes(`"${k}":`)));
+}
 console.log(`\n${pass} 通過，${bad} 失敗`);
 process.exit(bad ? 1 : 0);

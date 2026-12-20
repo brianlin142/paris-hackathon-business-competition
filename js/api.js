@@ -454,6 +454,9 @@
   // declaredRates() → data/market/declared-rates.json（F147）：各公司官網宣告利率最近 36 個月（含停售商品）；計算在 js/declared-rates.js
   let ratesP = null;
   async function mockDeclaredRates() { const s = await (ratesP = ratesP || getJSON("data/market/declared-rates.json")); if (!s) { ratesP = null; fail("data_missing", "讀不到宣告利率歷史"); } return ok(s); }
+  // dividendRealization() → data/market/dividend-realization.json（F147）：各公司官網公布的分紅保單紅利實現率；計算在 js/dividend-realization.js
+  let divP = null;
+  async function mockDividendRealization() { const s = await (divP = divP || getJSON("data/market/dividend-realization.json")); if (!s) { divP = null; fail("data_missing", "讀不到紅利實現率"); } return ok(s); }
   // fund-links.json（F110）：每張投資型保單可以連結的標的（說明書照抄）；managed-accounts.json（F146）：全委帳戶的平台資料
   const compareDocs = () => (docsP = docsP || Promise.all([getJSON("data/clauses/clauses.json"), getJSON("data/prospectus/prospectus.json"), compareFields(), getJSON("data/prospectus/insinfo-links.json"), getJSON("data/clauses/insinfo.json"), getJSON("data/fund-links.json"), getJSON("data/market/managed-accounts.json"), getJSON("data/tii/tii-status.json")]).then(([clauses, prospectus, fields, registry, registryPdf, funds, managed, tii]) => ({ clauses, prospectus, fields, registry, registryPdf, funds, managed, tii })));
   // compareQuotes() → { 商品編號: { 欄位 key: { doc?, page, excerpt, hl } } }：其他條款欄位的原文段落（F71）。檔案比較大，跟比較表分開讀
@@ -574,6 +577,7 @@
     productCodes: route("productCodes", mockProductCodes, null),
     marketStats: route("marketStats", mockMarketStats, null),
     declaredRates: route("declaredRates", mockDeclaredRates, null),
+    dividendRealization: route("dividendRealization", mockDividendRealization, null),
     compareExport: route("compareExport", mockCompareExport, null),
     actuarialExport: route("actuarialExport", mockActuarialExport, null),
     actuarialCSV: route("actuarialCSV", mockActuarialCSV, null),

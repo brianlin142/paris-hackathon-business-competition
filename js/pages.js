@@ -193,6 +193,7 @@
         <section class="card pd-side"><h2 class="pd-h">${t("最新規格")}</h2><div id="pdSpec"></div><h2 class="pd-h pd-h2">${t("版本紀錄")}</h2><div id="pdVer"></div></section></div>
       <section class="card pd-funds" id="pdFundsCard" hidden><div class="card-h"><h2>${t("投資標的組成")}${U.info(t("依說明書所列可連結之投資標的統計；風險等級為投資標的發行機構或保險公司揭露之 RR 等級，未揭露者列為未載明。"))}</h2></div><div id="pdFunds"></div></section>
       <section class="card pd-rate" id="pdRate" hidden><div class="card-h"><h2>${t("宣告利率歷史")}<span id="pdRateInfo"></span></h2><a class="btn sm" id="pdRateSrc" target="_blank" rel="noopener" hidden>${t("官網宣告利率")}</a></div><div id="pdRateBody"></div></section>
+      <section class="card pd-rate pd-div" id="pdDiv" hidden><div class="card-h"><h2>${t("紅利實現率")}<span id="pdDivInfo"></span></h2><a class="btn sm" id="pdDivSrc" target="_blank" rel="noopener" hidden>${t("官網紅利揭露")}</a></div><div id="pdDivBody"></div></section>
       <section class="card pd-sales" id="pdSalesCard"><div class="card-h"><h2>${t("公司業績")}${U.info(t("本區為該公司同一險別全部商品合計之每月初年度保費等價（保險事業發展中心速報），以及全業界每月初年度保費（投資型／傳統型）。單一商品之銷量未公開，本區數字非本商品銷量。"))}<span class="pd-sales-sub">${t("非本商品銷量")}</span></h2><div class="seg" role="group" aria-label="${t("公司業績")}" id="pdSalesTab"></div></div><div id="pdSales"></div></section>
       <section class="card"><div class="card-h"><h2>${t("相關新聞")}</h2><span class="muted small">${t("近一個月")}</span></div><div id="pdEv"></div></section>`;
     loadProduct(v, id);
@@ -302,6 +303,41 @@
       width: 1000, height: 280, unit: "%", yFmt: (x) => fr(x).replace("%", ""), yMin: Math.floor((lo - 0.25) * 4) / 4, yMax: Math.ceil((hi + 0.25) * 4) / 4, legend: false });
     box.hidden = false;
   }
+  // 紅利實現率（F147）：data/market/dividend-realization.json（各公司官網公布的分紅保單紅利實現率），計算在 js/dividend-realization.js。
+  // 依法規不比較：只列這張商品各年度的原文數字。分紅商品有區塊；官網揭露沒列這張時寫明，其他險種對不到就不顯示
+  async function drawDividend(box, p) {
+    const DV = window.DividendRealization;
+    if (!DV || !box) return;
+    let S;
+    try { S = (await API.dividendRealization()).data; } catch (e) { return; }   // 讀不到就不顯示
+    if (!box.isConnected) return;
+    const r = DV.productView(S, p.company_id, p.name, p.id);
+    if (!r || (!r.listed && p.line !== "participating")) return;
+    const src = box.querySelector("#pdDivSrc"), srcUrl = (r.listed && r.url) || (r.source && r.source.url) || (r.not_covered && r.not_covered.url);
+    if (srcUrl) { src.href = srcUrl; src.hidden = false; }
+    const body = box.querySelector("#pdDivBody"), base = t("紅利實現率＝實際宣告的紅利÷銷售時建議書的最可能紅利（中分紅）。歷年實現率不能作為未來紅利的保證或推論，依法規也不得拿來比較不同公司或商品的優劣，本區只列官網原文數字。");
+    if (!r.listed) {
+      const why = r.not_covered ? r.not_covered.reason : (r.not_yet || []).some((x) => DV.keys(x)[0] === DV.keys(p.name)[0]) ? t("{co}官網註明：所有保單皆未達首次紅利給付之紅利分配適用區間，故無相關訊息揭露。", { co: t(r.company) }) : "";
+      box.querySelector("#pdDivInfo").innerHTML = U.info(`${base}${why ? " " + why : ""}`);
+      body.innerHTML = `<div class="empty">${esc(t("{co}官網的紅利實現率揭露未列這張商品", { co: t(r.company) }))}</div>`;
+      box.hidden = false;
+      return;
+    }
+    const kindsOf = (y) => (y.kinds ? Object.entries(y.kinds) : [["年度紅利", y.annual], ["終期紅利", y.terminal]].filter(([, e]) => e));
+    const cols = [...new Set(r.years.flatMap((y) => kindsOf(y).map(([k]) => k)))];
+    const cell = (e) => (!e ? "—" : e.grid && e.n > 1 && e.min != null ? `${esc(e.text)}${U.info(t("原表依投保年齡、性別、保單年度等列了 {n} 格，此為最低–最高。", { n: e.n }))}` : esc(t(e.text || "—")));
+    const lat = r.latest, ra = lat ? lat.annual : null;
+    const tip = [base, r.source && r.source.year_rule ? t("年度：{x}", { x: r.source.year_rule }) : "", (r.source && r.source.history) || "", t("官網商品名稱：{name}。", { name: r.name }), r.book ? t("分紅帳簿：{b}。", { b: r.book }) : "", r.sale || "", (r.notes || []).join(" "), r.note || ""].filter(Boolean).join(" ");
+    box.querySelector("#pdDivInfo").innerHTML = U.info(tip);
+    const hasRatio = r.years.some((y) => y.ratio != null);
+    const stats = [[t("有數字的年度"), String(r.n_years)], [t("分配予要保人之比率"), lat && lat.ratio != null ? lat.ratio + "%" : null], [t("可分配紅利"), lat && lat.distributable ? lat.distributable.text : null],
+      [t("銷售狀態"), r.status ? t(r.status) : null], [t("官網代碼"), r.code]].filter(([, x]) => x != null).slice(0, 3);
+    body.innerHTML = `${ra ? `<div class="pd-kpi"><span class="pd-big tnum">${esc(ra.text)}</span><span class="pd-kpi-l">${esc(lat.main ? t("{y} 年宣告的{k}（{l}）", { y: lat.decl, k: t(lat.main), l: t(lat.label || "") }) : t("{y} 年宣告的年度紅利實現率（{l}）", { y: lat.decl, l: t(lat.label || "") }))}</span></div>` : `<div class="empty">${esc(t("官網尚未公布實現率數字（{x}）", { x: t((r.years[0] && r.years[0].annual && r.years[0].annual.text) || "未載明") }))}</div>`}
+      <div class="pd-stats">${stats.map(([l, x]) => `<div><span>${esc(l)}</span><b class="tnum">${esc(x)}</b></div>`).join("")}</div>
+      <div class="tw tw-plain pd-div-t"><table class="t"><thead><tr><th>${t("宣告年")}</th><th>${t("官網年度")}</th>${cols.map((c) => `<th class="num">${esc(t(c))}</th>`).join("")}${hasRatio ? `<th class="num">${t("分配比率")}</th>` : ""}</tr></thead>
+      <tbody>${r.years.map((y) => { const k = Object.fromEntries(kindsOf(y)); return `<tr><td class="tnum">${y.decl}</td><td>${esc(t(y.label || "—"))}${y.applies ? U.info(t("適用期間：{x}", { x: y.applies })) : ""}</td>${cols.map((c) => `<td class="num tnum">${cell(k[c])}</td>`).join("")}${hasRatio ? `<td class="num tnum">${y.ratio != null ? y.ratio + "%" : "—"}</td>` : ""}</tr>`; }).join("")}</tbody></table></div>`;
+    box.hidden = false;
+  }
   async function loadProduct(v, id) {
     const spec = v.querySelector("#pdSpec"), ver = v.querySelector("#pdVer"), evs = v.querySelector("#pdEv"), sales = v.querySelector("#pdSales"), salesTab = v.querySelector("#pdSalesTab");
     const cost = v.querySelector("#pdCost");
@@ -327,6 +363,7 @@
     drawCost(cost, p).then((has) => { if (!has && costCard.isConnected) { costCard.replaceWith(salesCard); drawSales(sales, salesTab, p, true); } else drawSales(sales, salesTab, p, false); });
     drawFunds(v.querySelector("#pdFundsCard"), p);
     drawRates(v.querySelector("#pdRate"), p);
+    drawDividend(v.querySelector("#pdDiv"), p);
     // 原本標題下方的標籤（險種、幣別、備查日、自家）改放在規格表最上面；2026-12-18 拿掉「銷售狀態」（F143）、「上市日」改「備查日」（F142）
     const base = [["公司", p.company_name], ["自家／競品", isSelf(p) ? t("法巴自家商品") : t("競品")], ["險種", U.lineName(p.line)], ["幣別", p.currency], ["備查日", U.fmtDate(p.launch_date)]];
     // 保發中心銷售狀態、核備日期與文號（F158）：照保發中心「保險商品查詢資料庫」，沒對到這張就寫「保發中心查無」；出處寫在圓框 i

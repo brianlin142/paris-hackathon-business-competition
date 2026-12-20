@@ -202,7 +202,21 @@ const agentApi = await import("../api/agent.js");
   const h = dr.run({ query: c.代碼 || c.官網商品名稱, company: "cathay", history: true });
   check("MS03 history=true 時多回 36 個月以前的月份（declared-rates-history.json）", h.商品.length >= 1 && (!h.商品[0].更早月份 || h.商品[0].更早月份.every((r) => r.月份 < M[0])));
 }
-check("工具註冊表：33 個工具（2026-12-13 加 search_docs、read_doc；2026-12-15 加商品開發的 6 個 dev_、小助手的 fee_cost、數字怎麼來的 number_method、table_cell、market_position；2026-12-16 加草稿改動的影響 draft_impact；2026-12-19 加市場業績統計 market_stats、全委帳戶 managed_account、宣告利率歷史 declared_rates），都有 schema 與描述，資料工具都是唯讀", TOOLS.length === 33 && TOOLS.every((t) => t.schema && t.description && t.readOnly === true));
+// MS04 紅利實現率（F147）：dividend_realization 照抄 dividend-realization.json 的原文數字，國泰近年實現率查得到，沒有分紅保單的公司回原因，不排名
+{
+  const dv = REGISTRY.get("dividend_realization"), D = JSON.parse(readFileSync(new URL("../data/market/dividend-realization.json", import.meta.url), "utf8"));
+  const ct = dv.run({ company: "cathay", years: 3 });
+  check("MS04 dividend_realization：「國泰分紅保單近三年實現率」只給 company 就回國泰全部分紅商品、各年度原文數字（格子表寫最低–最高與格數）、年度換算與來源、帶出處 M-dividend",
+    ct.公司 === "國泰人壽" && ct.揭露商品 === Object.keys(D.companies.cathay.products).length && ct.商品.some((x) => Array.isArray(x.各年度) && x.各年度.some((y) => /^\d+%(–\d+%（原表 \d+ 格的最低–最高）)?$/.test(y.年度紅利實現率 || "")))
+    && /國泰文件/.test(ct.年度換算) && /^https:\/\//.test(ct.來源) && ct.refs.includes("M-dividend"));
+  const fb = dv.run({ query: "PAA", company: "fubon" }), raw = D.companies.fubon.products["fubon|PAA"];
+  check("MS04 用官網代碼查富邦富貴長紅：各年度年度紅利實現率逐年照抄資料檔", fb.符合張數 === 1 && raw && fb.商品[0].各年度.every((y) => y.年度保單紅利實現率 === raw.years[String(y.宣告年)].kinds["年度保單紅利"].text));
+  const pid = Object.values(D.companies).flatMap((c) => Object.values(c.products)).find((p) => p.pid && p.latest), pv = pid && dv.run({ product_id: pid.pid });
+  check("MS04 product_id 用網站商品編號對到官網商品；沒有分紅保單的公司（友邦）回原文原因不回數字；全市場依固定順序列公司、附沒有分紅保單的公司",
+    pv && pv.紅利實現率 && pv.紅利實現率.網站商品編號 === pid.pid && pv.refs.includes(pid.pid) && /不分紅保單/.test(dv.run({ company: "aia" }).結果 || "") && !dv.run({ company: "aia" }).商品
+    && dv.run({}).各公司.length === Object.keys(D.companies).length && dv.run({}).沒有分紅保單.length >= 4 && /不是排名/.test(dv.run({}).說明));
+}
+check("工具註冊表：34 個工具（2026-12-13 加 search_docs、read_doc；2026-12-15 加商品開發的 6 個 dev_、小助手的 fee_cost、數字怎麼來的 number_method、table_cell、market_position；2026-12-16 加草稿改動的影響 draft_impact；2026-12-19 加市場業績統計 market_stats、全委帳戶 managed_account、宣告利率歷史 declared_rates；2026-12-20 加紅利實現率 dividend_realization），都有 schema 與描述，資料工具都是唯讀", TOOLS.length === 34 && TOOLS.every((t) => t.schema && t.description && t.readOnly === true));
 let tr = T.find_products.run({ line: "usd", limit: 5 });
 check("find_products：依險種篩選，回傳 P… 編號", tr.total > 0 && tr.products.length === 5 && tr.products.every((p) => p.line === "usd" && /^P\d+/.test(p.id)) && tr.refs.length === 5);
 const pid = tr.products[0].id;
@@ -309,7 +323,7 @@ check("SK02 使用者在介面直接選 skill → 全文放進 context、只給�
 // ---------- api/agent.js ----------
 keys(FAKE);
 let ag = await (await agentApi.GET(new Request("http://x/api/agent"))).json();
-check("GET /api/agent：列出 skill 與工具、預算", ag.ok && ag.skills.some((s) => s.name === "research") && ag.tools.length === 33 && ag.budget.toolCalls === 12);
+check("GET /api/agent：列出 skill 與工具、預算", ag.ok && ag.skills.some((s) => s.name === "research") && ag.tools.length === 34 && ag.budget.toolCalls === 12);
 const agentPost = async (body, headers = {}) => {
   const r = await agentApi.POST(new Request("http://x/api/agent", { method: "POST", headers: { "content-type": "application/json", ...headers }, body: JSON.stringify(body) }));
   return { status: r.status, lines: r.status === 200 ? (await r.text()).trim().split("\n").map((l) => JSON.parse(l)) : [await r.json()] };

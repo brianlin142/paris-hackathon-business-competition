@@ -29,6 +29,11 @@
    - 抓不到的：合作金庫人壽 `/api/rate/declared-rate` 對程式回 Access Denied（規則：網站擋就停，不繞過）；安達只有貨幣帳戶的當月利率、保誠與安聯沒有利變商品，記在 `_meta.not_covered`。
    - 維護：每月初各公司公布新利率後重跑（約 2 小時；`--co` 只補一家），commit 兩個 json。
 2. 分紅保單紅利實現率：各公司資訊公開的「分紅保險商品紅利實現率」表 → `data/market/dividend-realization.json`。
+   - **完成（2026-12-20）**，見 PROGRESS。16 家逐家看過資訊公開與分紅專區：10 家有公布（`scripts/fetch_dividend_realization.py` `COMPANIES`）：富邦商品清單 `__NUXT_DATA__`＋各商品頁表格、國泰 5 份 PDF 的格子表、南山 `ParticipatingDividendProduct` API（要 `Content-Type: application/json`）＋逐年 PDF、台灣人壽一份 PDF 的三年總表、凱基 `GetProductQueryInfo`／`GetProductData` 表單 POST（頁面的驗證碼，逐商品×年期×年度）、新光一份 PDF（只有最新年）、安達分紅專區 4 份 PDF、保誠紅利宣告頁的 PDF（2025 起才有實現率表）、元大檔案清單 API＋各年 PDF 首頁總表（112 起才有實現率欄）、法巴各年度分紅宣告頁的表格。
+   - 沒有的：友邦、遠雄、第一金、合庫、全球官網原文寫沒有分紅保單；安聯只有一張分紅商品（第四保單年度起才分紅），還沒有實現率揭露。記在 `_meta.not_covered`（原文原因＋短標籤）。
+   - 抓不到的：新光舊年度的檔名 404、國泰檔名固定每年覆蓋，網際網路檔案館都沒有舊年度；凱基有兩張商品的查詢回 403，依規則不重試、不繞過。
+   - 年度：各家寫法不同（保單分紅年度、紅利宣告年度、民國或西元），統一換成宣告後開始適用的西元年 `decl`，原文留在 `label`，逐家依據寫在 `source.year_rule`。
+   - 維護：每年 5 月各公司宣告新年度後重跑（凱基逐商品查詢最久，全抓約 1.5 小時；`--co` 只補幾家），commit json。
 3. DM／說明書門檻（高保費折減、最低保費、免體檢額度）：先從已有的 `data/prospectus/prospectus.db` 與 `data/web-pdf/` 用關鍵字找頁，再對原文寫進來。
 4. 網站：商品頁與比較表的對應列；agent 工具查得到。
 

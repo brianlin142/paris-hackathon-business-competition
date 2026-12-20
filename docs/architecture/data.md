@@ -396,6 +396,28 @@ declared-rates-history.json（只有小助手 history=true 時讀）：同樣的
 - `not_covered`：合作金庫人壽（官網利率看板的 API 對程式回 Access Denied，不繞過）、安達、保誠、安聯（官網沒有利變商品的宣告利率表）。
 - 讀的程式：`js/declared-rates.js`（網頁經 `js/api.js` `declaredRates()`：商品頁「宣告利率歷史」、市場數據「各公司宣告利率（36 個月）」、精算用 Excel 的「宣告利率歷史」工作表〔`actuarialExport` 帶 `rates`，F170〕；agent 經 `api/_agent/data.js` `market("declared-rates")`／`market("declared-rates-history")`：`agent/tools/market.js` `declared_rates`）。
 
+### 3.19 分紅保單紅利實現率 `data/market/dividend-realization.json`（進 git；F147）
+
+`python3 scripts/fetch_dividend_realization.py` 產生（`--offline` 只用 `data/market/cache/dividend/` 的快取；`--co 公司,公司` 只抓這幾家再跟舊檔合併）；不手改。來源是 10 家公司官網資訊公開的「分紅保單紅利」與分紅專區（`COMPANIES`；網址記在各公司的 `source`）。
+
+```
+{ "_meta": { built, note, companies: [代碼…], missing: ["kgi：… 查詢回 403", …],
+             not_covered: { 代碼: { name, label: "沒有分紅保單"|"尚未公布實現率", reason（原文引句）, url } } },
+  "companies": { 代碼: { name, source: { name, url, api?, file?, year_rule, doc_date?, not_yet?, history? }, n, n_rate, latest,
+    products: { 商品鍵: { name, code?, cur, status: "現售"|"停售"|null, status_from?, pid?, book?, url?, sale?, notes?, note?, latest?,
+      years: { 宣告年（西元）: { label（原文年度寫法）, annual?, terminal?, kinds?: { 原文種類: 值 }, main?, distributable?: { text, value, unit },
+                              ratio?, applies?, declared?, grid?, types?, url? } } } } } } }
+值 = { text（原文，例如 "105%"、"不適用"）, rate? }，或格子表 { cells: [{ 年期/年齡/性別/保單年度… , text, rate? }], n, min, max, rate?, other? }
+```
+
+- 年度鍵 `decl`＝宣告後開始適用的西元年；各公司原文寫法不同（富邦、南山、台灣人壽、元大寫「保單分紅年度 Y」→ Y+1；國泰民國 Y → Y+1+1911；凱基、安達、新光寫的是宣告年 → Y+1911；保誠、法巴直接寫宣告年度），換算依據逐家寫在 `source.year_rule`，原文留在 `label`。南山、元大的換算是推論（文件沒寫適用區間），`year_rule` 有註明。
+- `annual`＝年度紅利（或該公司主要的那一種，`main` 記原文種類名稱，例如保誠的「累積年度紅利分紅實現率」、法巴的「增額分紅保額」）；`kinds` 是原文列出的每一種；國泰、凱基、保誠的原表依年期、投保年齡、性別、保單年度一格一格列，存在 `cells`，`min`／`max` 是各格的最低最高。
+- `distributable` 照原文金額與單位（南山「約77.3百萬」、新光「66,758 千元」、法巴「新台幣4萬元」）；`ratio` 是分配予要保人之比率（%）。
+- `status`：官網原文寫了銷售截止日、「停售」或「迄今」的照原文（保誠的「本險銷售期間為…」、新光的註，`status_from: "官網"`，原句存在 `sale`）；其餘名稱對保發中心「未停售」清單（同 3.18，`status_from: "保發中心"`）；保發中心沒有清單的公司（元大）是 null。`url`：沒有商品頁的用最新一年的原檔網址。`pid`：名稱對到本站商品（`real-data.js` 加 `js/data-fixes.js` 之後）才有。
+- `not_covered`：友邦、遠雄、第一金、合庫、全球（官網原文寫沒有分紅保單）、安聯（只有一張分紅商品，第四保單年度起才分紅，還沒有實現率揭露）。
+- 只有最新一年的：新光（官網只放最新一份，舊檔名 404）、國泰（檔名固定、每年覆蓋）；網際網路檔案館都沒有舊年度，寫在 `source.history`。凱基有兩張商品的查詢回 403，照規則不重試、不繞過，記在 `_meta.missing`。
+- 讀的程式：`js/dividend-realization.js`（網頁經 `js/api.js` `dividendRealization()`：商品頁「紅利實現率」、市場數據「分紅保單紅利實現率」；agent 經 `api/_agent/data.js` `market("dividend-realization")`：`agent/tools/market.js` `dividend_realization`）。依法規，實現率不能當作未來紅利的保證，也不得拿來比較公司或商品優劣；三處都只並列原文，公司依固定順序（`ORDER`）列出。
+
 ## 規格定位草稿檔（F129，2026-12-16）
 
 「管理草稿」視窗匯出的檔案，檔名 `規格定位草稿_YYYYMMDD-HHmm.json`，只在使用者電腦之間搬，網站不存：

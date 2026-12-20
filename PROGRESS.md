@@ -16,6 +16,12 @@
 
 ## 紀錄（新的在上）
 
+### 2026-12-20 商品資料庫的下拉選單一律往下展開（F175）
+
+- 使用者回報：公司選單選了「合作金庫人壽」再打開，清單跑到上面去，要跟險種、幣別一樣往下。原因：macOS 原生 `<select>` 會把目前選的那一項對齊到框上，險種、幣別看起來正常只是因為選的是第一項。
+- `js/pages.js` `fancySelect(sel)`：三個選單包一層 `.fsel`，按鈕 `.fsel-b` ＋清單 `.fsel-l`（listbox，`aria-activedescendant`），原本的 `<select>` 藏在底下當資料來源（選項、`selected`、`onchange` 照舊；選了發 `change`；`MutationObserver` 跟著選項更新）。`index.html`：`.fsel*`。`tools/test_compare.mjs` CP111。
+- 驗證：本機 headless Chrome：公司清單 14 項、在框的下面；選合作金庫人壽 → 原本的 select 值 tcblife、結果 4 張；再打開仍在下面、停在合作金庫人壽；險種用鍵盤 ↓↓ Enter 選到「投資型（267）」。
+
 ### 2026-12-20 險種「美元利變」改叫「利變壽險」（F05）
 
 - 使用者決定：美元利變改叫利變壽險；房貸壽險裡的意外傷害附約（P676、P678）不動。

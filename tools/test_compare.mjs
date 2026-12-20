@@ -1435,6 +1435,14 @@ else {
     /let pickOpen = false;/.test(gjs) && /class="p-pk-t" aria-expanded="\$\{pickOpen\}"/.test(gjs) && /r\.toggleAttribute\("inert", !pickOpen\)/.test(gjs) && /<div class="pk-c"><div>/.test(gjs)
     && /\.pk-c \{ display: grid; grid-template-rows: 0fr;/.test(h) && /#pPicked\.open \.pk-c \{ grid-template-rows: 1fr;/.test(h) && /#pPicked\.open \.p-pk-i \{ transform: rotate\(0deg\); \}/.test(h));
 }
+// ---------- CP111 商品資料庫的下拉選單一律往下展開（F175） ----------
+{
+  const gjs = readFileSync(resolve(ROOT, "js/pages.js"), "utf8"), h = readFileSync(resolve(ROOT, "index.html"), "utf8");
+  check("CP111 公司、險種、幣別改用自己畫的清單（fancySelect）：原本的 <select> 留著當資料來源、選了發 change；清單在框的正下方（top: calc(100% + 6px)）；listbox／option、aria-expanded、↑↓ Enter Esc",
+    /\["#pfCo", "#pfLine", "#pfCur"\]\.forEach\(\(s\) => fancySelect\(v\.querySelector\(s\)\)\)/.test(gjs) && /sel\.dispatchEvent\(new Event\("change", \{ bubbles: true \}\)\)/.test(gjs) && /new MutationObserver\(/.test(gjs)
+    && /role="listbox"/.test(gjs) && /role="option"/.test(gjs) && /aria-expanded/.test(gjs) && /k === "ArrowDown"/.test(gjs) && /k === "Escape"/.test(gjs)
+    && /\.fsel-l \{ position: absolute; top: calc\(100% \+ 6px\);/.test(h) && /\.fsel \.fsel-native \{ position: absolute;[^}]*opacity: 0; pointer-events: none; \}/.test(h));
+}
 // ---------- CP68 觀測站解約金例表進長表（F154） ----------
 {
   const J = (f) => JSON.parse(readFileSync(resolve(ROOT, f), "utf8")), CV = J("data/insinfo-cv.json"), docs = { fields: J("data/compare-fields.json") };

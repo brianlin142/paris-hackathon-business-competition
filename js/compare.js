@@ -1095,8 +1095,9 @@
   async function exportActuarial(fmt, T, keys) {
     if (!T || T.kind === "funds") return;
     const day = (T.as_of || "").slice(0, 10), o = { only: keys, exported_at: stamp(), lang: curLang(), t, tv };
-    if (fmt === "csv") { const r = await API.actuarialCSV(T, o); R.saveFile(`${t("精算用長表")}_${day}.csv`, r.data); return; }
-    R.previewXLSX(`${t("精算用")}_${day}.xlsx`, (await API.actuarialExport(T, o)).data, { limit: 300 });
+    const name = `${t("保險商品比較")}_${day}`;   // 檔名不寫「精算用」（使用者 2026-12-20，F168）
+    if (fmt === "csv") { const r = await API.actuarialCSV(T, o); R.saveFile(`${name}.csv`, r.data); return; }
+    R.previewXLSX(`${name}.xlsx`, (await API.actuarialExport(T, o)).data, { limit: 300 });
   }
   R.exportActuarial = exportActuarial;
   // 先勾要匯出的欄位，再選 Excel、CSV 或 PDF（F92、F159：三顆同樣灰框白底；保險商品的 Excel 是精算用那一份、CSV 是長表；投資標的表沒有精算用格式，Excel 照舊、沒有 CSV）。分組跟畫面一樣，每張都沒有值的放最後；一開始勾的是畫面上看得到的欄位（只顯示差異時就是有差異的）。

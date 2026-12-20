@@ -1391,8 +1391,9 @@ else {
   // CP65 原本也檢查視窗的四顆按鈕（匯出 Excel、PDF、長表 CSV、精算用 Excel）：按鈕這部分停用，2026-12-19 改成三顆（F159），由 CP84 檢查
   check("CP65 比較表匯出視窗：勾選的欄位同樣適用於精算用格式",
     /if \(fmt === "actuarial" \|\| fmt === "csv"\) return exportActuarial\(fmt, T, keys\);/.test(cjs) && /o = \{ only: keys,/.test(cjs));
-  check("CP65 精算用 Excel 先預覽、長表只畫前 300 列（上方寫預覽了幾列）；CSV 直接下載", /R\.previewXLSX\(`\$\{t\("精算用"\)\}_\$\{day\}\.xlsx`, \(await API\.actuarialExport\(T, o\)\)\.data, \{ limit: 300 \}\)/.test(cjs)
-    && /R\.saveFile\(`\$\{t\("精算用長表"\)\}_\$\{day\}\.csv`, r\.data\)/.test(cjs) && /預覽前 \{k\} 列，下載的檔案包含全部 \{n\} 列/.test(core) && /actuarialExport: route\(/.test(api) && /actuarialCSV: route\(/.test(api));
+  // CP65 原本也檢查檔名「精算用_日期.xlsx」「精算用長表_日期.csv」：檔名這部分停用，2026-12-20 改成「保險商品比較_日期」（F168），由 CP95 檢查
+  check("CP65 精算用 Excel 先預覽、長表只畫前 300 列（上方寫預覽了幾列）；CSV 直接下載", /R\.previewXLSX\(`\$\{name\}\.xlsx`, \(await API\.actuarialExport\(T, o\)\)\.data, \{ limit: 300 \}\)/.test(cjs)
+    && /R\.saveFile\(`\$\{name\}\.csv`, r\.data\)/.test(cjs) && /預覽前 \{k\} 列，下載的檔案包含全部 \{n\} 列/.test(core) && /actuarialExport: route\(/.test(api) && /actuarialCSV: route\(/.test(api));
   check("CP66 商品資料庫「匯出精算資料（n）」：勾 1 張以上可以按、0 張不能按；用比較表同一個建表函式（API.compareTable，min 1）",
     /id="pAct" disabled>/.test(gjs) && /act\.disabled = !n;/.test(gjs) && /R\.exportActuarial\("actuarial", \(await API\.compareTable\(picked\.slice\(\), \{ min: 1 \}\)\)\.data\)/.test(gjs) && /min: o\.min, coi: o\.coi \}/.test(api));
 }
@@ -1433,6 +1434,12 @@ else {
   const ajs = readFileSync(resolve(ROOT, "js/assistant.js"), "utf8");
   check("CP93 小助手「匯出 Excel」：保險商品比較表改出精算用 Excel（跟匯出視窗的按鈕一樣），回「已開啟 Excel 預覽」不寫精算用；投資標的表照舊出比較用 Excel",
     /funds = T && T\.kind === "funds";\n    if \(format === "xlsx" && !funds\) format = "actuarial";/.test(ajs) && !/已開啟精算用 Excel 預覽/.test(ajs));
+}
+// ---------- CP95 匯出的檔名不寫「精算用」（F168） ----------
+{
+  const cjs = readFileSync(resolve(ROOT, "js/compare.js"), "utf8"), fn = (cjs.match(/async function exportActuarial[\s\S]*?\n  \}/) || [""])[0];
+  check("CP95 精算用 Excel、長表 CSV 的檔名是「保險商品比較_日期」，不寫精算用（比較表、商品資料庫共用 exportActuarial）",
+    /const name = `\$\{t\("保險商品比較"\)\}_\$\{day\}`;/.test(fn) && !/精算用/.test(fn.replace(/\/\/.*$/gm, "").replace(/\/\*\*[\s\S]*?\*\//, "")));
 }
 // ---------- CP68 觀測站解約金例表進長表（F154） ----------
 {

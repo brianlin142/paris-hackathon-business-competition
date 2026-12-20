@@ -103,6 +103,7 @@ window.I18N_EN = {
   "美元利變": "USD interest-sensitive",
   "年金": "Annuity",
   "利變年金": "Interest-sensitive annuity",
+  "已選": "Selected", "搜尋結果": "Results",
   "健康險": "Health",
 
   // ---------- 事件卡 ----------

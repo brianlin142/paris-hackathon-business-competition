@@ -1628,5 +1628,13 @@ else {
     /const nLine = r\.data\.reduce/.test(pg) && /Object\.keys\(API\.LINES\)\.filter\(\(k\) => nLine\[k\] \|\| pf\.line === k\)/.test(pg)
     && !/<select id="pfLine">[^\n]*Object\.keys\(API\.LINES\)\.map/.test(pg) && /annuity: "利變年金"/.test(api) && en.includes('"利變年金":'));
 }
+// ---------- CP97 商品資料庫「已選」置頂（2026-12-20） ----------
+{
+  const pg = readFileSync(resolve(ROOT, "js/pages.js"), "utf8"), html = readFileSync(resolve(ROOT, "index.html"), "utf8"), en = readFileSync(resolve(ROOT, "js/i18n-en.js"), "utf8");
+  check("CP97 已選置頂：結果表最上面一段 #pPicked 列出勾過的商品（從全部商品找，不受篩選、搜尋、翻頁影響），標題「已選（n）」；有已選時下面加「搜尋結果（n）」；勾選用事件委派、只重畫已選那段並同步勾勾；一鍵清空／復原經 updatePicked 重畫",
+    /<tbody id="pPicked">\$\{pickedRows\(\)\}<\/tbody>/.test(pg) && /allById = new Map\(\(await API\.listProducts\(\{\}\)\)/.test(pg) && /t\("已選"\)\}\$\{cnt\(ps\.length\)\}/.test(pg)
+    && /id="pResH"/.test(pg) && /addEventListener\("change"/.test(pg) && /function drawPicked\(v\)/.test(pg) && /pClear"\)\.hidden = !n;\n    drawPicked\(v\);/.test(pg)
+    && /tr\.p-grp th/.test(html) && /#pPicked/.test(html) && en.includes('"已選":') && en.includes('"搜尋結果":'));
+}
 console.log(`\n${pass} 通過，${bad} 失敗`);
 process.exit(bad ? 1 : 0);

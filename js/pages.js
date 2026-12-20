@@ -106,6 +106,11 @@
     v.querySelector("#pfCo").onchange = (e) => { pf.company = e.target.value; pf.page = 1; loadProducts(v); };
     v.querySelector("#pfLine").onchange = (e) => { pf.line = e.target.value; pf.page = 1; loadProducts(v); };
     v.querySelector("#pfCur").onchange = (e) => { pf.cur = e.target.value; pf.page = 1; loadProducts(v); };
+    v.querySelector("#pList").addEventListener("change", (e) => {
+      const c = e.target.closest("[data-pick]"); if (!c) return;
+      if (c.checked) pick(c.dataset.pick); else if (picked.includes(c.dataset.pick)) picked.splice(picked.indexOf(c.dataset.pick), 1);
+      updatePicked(v);
+    });
     v.querySelector("#pList").addEventListener("click", (e) => { const b = e.target.closest("[data-sort]"); if (!b) return; pf.sort = nextSort(pf.sort, b.dataset.sort); pf.page = 1; loadProducts(v); });
     v.querySelectorAll("[data-follow]").forEach((b) => (b.onclick = () => { pf.follow = b.dataset.follow; pf.page = 1; v.querySelectorAll("[data-follow]").forEach((x) => x.setAttribute("aria-pressed", String(x === b))); loadProducts(v); }));
     v.querySelector("#pPager").onclick = (e) => { const b = e.target.closest("[data-page]"); if (!b) return; pf.page = +b.dataset.page; loadProducts(v); v.querySelector("#pList").scrollIntoView({ block: "start", behavior: "smooth" }); };
@@ -118,7 +123,7 @@
       catch (err) { R.toast((err && err.message) || t("匯出失敗，請再試一次")); }
       finally { updatePicked(v); }
     };
-    const redraw = () => { if (!v.querySelector("#pList")) return; v.querySelectorAll("[data-pick]").forEach((c) => (c.checked = picked.includes(c.dataset.pick))); updatePicked(v); };
+    const redraw = () => { if (!v.querySelector("#pList")) return; updatePicked(v); };
     v.querySelector("#pClear").onclick = () => {
       const old = R.comparePicks.clear(); redraw();
       R.toast(t("已清空 {n} 張商品", { n: old.length }), { label: t("復原"), fn: () => { R.comparePicks.restore(old); redraw(); } });
@@ -135,6 +140,7 @@
     go.setAttribute("aria-disabled", String(n < 2));
     const act = v.querySelector("#pAct"); act.disabled = !n; act.textContent = n ? t("匯出 Excel（{n}）", { n }) : t("匯出 Excel");
     v.querySelector("#pClear").hidden = !n;
+    drawPicked(v);
   }
   function loadProducts(v) {
     const el = v.querySelector("#pList"), pager = v.querySelector("#pPager");
@@ -142,6 +148,7 @@
     if (pf.company) q.company = pf.company;
     if (pf.line) q.line = pf.line;
     U.loadInto(el, async () => {
+      if (!allById) allById = new Map((await API.listProducts({})).data.map((p) => [p.id, p]));
       let rows = (await API.listProducts(q)).data.slice().sort((a, b) => (isSelf(b) ? 1 : 0) - (isSelf(a) ? 1 : 0) || a.line.localeCompare(b.line));
       if (pf.cur) rows = rows.filter((p) => curList(p).includes(pf.cur));
       if (pf.q) await SEARCH.load();
@@ -157,16 +164,28 @@
       const m = (s) => (pf.q ? SEARCH.mark(s, pf.q) : esc(s));   // 把符合的字加深
       const pg = R.paginate(rows, pf.page, 30); pf.page = pg.page;
       pager.innerHTML = R.pagerHTML(pg);
-      if (!rows.length) return `<div class="empty">${t("沒有符合條件的商品")}</div>`;
-      return `<div class="tw tw-plain"><table class="t t-lg"><thead><tr><th><span class="sr">${t("選取比較")}</span></th>${th("co", "公司")}${th("name", "商品")}${th("line", "險種")}${th("cur", "幣別")}${th("ch", "通路")}${th("launch", "備查日", U.info(t("保險公司向保險局報備之日期，非實際開賣日。")))}</tr></thead><tbody>${pg.rows.map((p) =>
-        `<tr class="${isSelf(p) ? "self" : ""}"><td><input type="checkbox" data-pick="${esc(p.id)}" aria-label="${t("選取")} ${esc(p.name)}" ${picked.includes(p.id) ? "checked" : ""}></td>
+      if (!rows.length && !picked.length) return `<div class="empty">${t("沒有符合條件的商品")}</div>`;
+      const res = rows.length ? pg.rows.map((p) => rowHTML(p, m)).join("") : `<tr><td colspan="7"><div class="empty">${t("沒有符合條件的商品")}</div></td></tr>`;
+      return `<div class="tw tw-plain"><table class="t t-lg"><thead><tr><th><span class="sr">${t("選取比較")}</span></th>${th("co", "公司")}${th("name", "商品")}${th("line", "險種")}${th("cur", "幣別")}${th("ch", "通路")}${th("launch", "備查日", U.info(t("保險公司向保險局報備之日期，非實際開賣日。")))}</tr></thead>
+        <tbody id="pPicked">${pickedRows()}</tbody><tbody><tr class="p-grp" id="pResH" ${picked.length ? "" : "hidden"}><th colspan="7">${t("搜尋結果")}${cnt(rows.length)}</th></tr>${res}</tbody></table></div>`;
+    });
+  }
+  // 已選（使用者 2026-12-20）：勾過的商品不管篩選、搜尋、翻頁都置頂在結果表最上面，取消勾選就拿掉；下面的搜尋結果照舊（勾過的那列也打勾）
+  const cnt = (n) => (window.I18N && window.I18N.lang === "en" ? ` (${n})` : `（${n}）`);
+  const rowHTML = (p, m = esc) => `<tr class="${isSelf(p) ? "self" : ""}"><td><input type="checkbox" data-pick="${esc(p.id)}" aria-label="${t("選取")} ${esc(p.name)}" ${picked.includes(p.id) ? "checked" : ""}></td>
           <td>${m(p.company_name)}</td><td><a href="#product?id=${encodeURIComponent(p.id)}">${m(p.name)}</a>${freshTag(p)}</td><td>${m(U.lineName(p.line))}</td><td>${m(p.currency)}</td>
-          <td>${esc((p.channels || []).map((c) => t(CHANNEL[c] || c)).join("、"))}</td><td class="tnum">${U.fmtDate(p.launch_date)}</td></tr>`).join("")}</tbody></table></div>`;
-    }, (box) => box.querySelectorAll("[data-pick]").forEach((c) => (c.onchange = () => {
-      if (c.checked) { pick(c.dataset.pick); if (picked.length === MAXPICK) box.querySelectorAll("[data-pick]").forEach((x) => (x.checked = picked.includes(x.dataset.pick))); }
-      else picked.splice(picked.indexOf(c.dataset.pick), 1);
-      updatePicked(v);
-    })));
+          <td>${esc((p.channels || []).map((c) => t(CHANNEL[c] || c)).join("、"))}</td><td class="tnum">${U.fmtDate(p.launch_date)}</td></tr>`;
+  let allById = null;   // 全部商品（已選那幾列不受篩選影響）
+  const pickedRows = () => {
+    const ps = picked.map((id) => allById && allById.get(id)).filter(Boolean);
+    return ps.length ? `<tr class="p-grp"><th colspan="7">${t("已選")}${cnt(ps.length)}</th></tr>${ps.map((p) => rowHTML(p)).join("")}` : "";
+  };
+  // 勾選或取消：只重畫「已選」那一段，下面結果的勾勾跟著同步（不重畫結果，列不會跳）
+  function drawPicked(v) {
+    const box = v.querySelector("#pPicked"); if (!box) return;
+    box.innerHTML = pickedRows();
+    const h = v.querySelector("#pResH"); if (h) h.hidden = !picked.length;
+    v.querySelectorAll("#pList [data-pick]").forEach((x) => (x.checked = picked.includes(x.dataset.pick)));
   }
 
   // ================= 商品詳細 =================

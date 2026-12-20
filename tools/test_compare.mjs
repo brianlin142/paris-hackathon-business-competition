@@ -220,65 +220,15 @@ else {
   const { loadAll } = await import("../api/_agent/skills.js");
   const { skills, errors } = loadAll();
   check("CP10 skill operate 載入成功（工具都註冊過、輸出格式存在）", skills.has("operate") && !errors.length, JSON.stringify(errors));
-  const { runAgent } = await import("../api/_agent/loop.js");
-  let n = 0;
-  const fakeModel = async () => (++n === 1 ? { toolCalls: [{ id: "c1", name: "ui_action", args: { action: "only_diff", value: "on" } }], provider: "fake", usage: { in: 1, out: 1 } }
-    : { text: JSON.stringify({ reply: "已切換成只看有差異的欄位", not_found: false }), provider: "fake", usage: { in: 1, out: 1 } });
-  const out = await runAgent({ request: "只看差異", skill: "operate", complete: fakeModel });
-  check("CP10 執行迴圈把動作放進 final.actions", Array.isArray(out.actions) && out.actions[0].action === "only_diff" && out.actions[0].value === true && out.result.reply);
+  check("CP10 小助手（operate）不操作網站：沒有 ui_action（F173，2026-12-20）", !skills.get("operate").tools.includes("ui_action"));
 }
 
-// ---------- CP11 小助手的規則解析（F66，js/assistant.js 的 parse()） ----------
-await import("../js/assistant.js");
-const parse = globalThis.AssistantParse;
-const pa = (q, ctx) => parse(q, ctx) || {};
-const o = pa("把我們的美元利變跟國泰、富邦同類的拉出來比");
-check("CP11 「把我們的美元利變跟國泰、富邦同類的拉出來比」→ 開比較表：法巴、國泰、富邦，美元利變，外幣", o.type === "open" && ["cardif", "cathay", "fubon"].every((c) => o.companies.includes(c)) && o.line === "usd" && o.cur === "FX", JSON.stringify(o));
-check("CP11 「只看差異」→ 只看差異開；「顯示全部欄位」→ 關", pa("只看差異").type === "diff" && pa("只看差異").on === true && pa("顯示全部欄位").on === false);
-check("CP11 「只顯示差異」（開關上的文字）→ 開；「取消只顯示差異」→ 關", pa("只顯示差異").type === "diff" && pa("只顯示差異").on === true && pa("取消只顯示差異").on === false);
-check("CP11 「只看解約費用」→ 跳到解約費率那一列（不是只看差異）", pa("只看解約費用").type === "focus" && pa("只看解約費用").key === "surrender_schedule");
-check("CP11 「放大字」→ 字體大；「字小一點」→ 小", pa("放大字").value === "l" && pa("字小一點").value === "s");
-check("CP11 「匯出 PDF」→ pdf；「匯出 Excel」→ xlsx", pa("匯出 PDF").format === "pdf" && pa("匯出 Excel").format === "xlsx" && pa("幫我列印").format === "pdf");
-check("CP11 「投影」→ 開；「結束投影」→ 關", pa("投影").on === true && pa("結束投影").on === false);
-check("CP11 「找相似商品」→ 打開工作台；有說條件就帶進去", pa("找相似商品").type === "workbench" && pa("找相似商品").text === "" && pa("找可以附加醫療險的相似商品").text === "找可以附加醫療險的相似商品" && parse("用精算的規則") === null && pa("跟國泰相似的投資型拉出來比").type === "open");
-check("CP11 銷量、市占 → 交給 agent 的 market_stats（F145；不再直接回資料庫沒有）", pa("國泰這張賣了多少").type === "market" && pa("同業銷量排名").type === "market" && pa("安聯今年 FYP 市占多少").type === "market");
-check("CP11 在比較表上「加入安聯」→ 加入；不在比較表時當成開新的比較表", pa("加入安聯", { onCompare: true }).type === "add" && pa("加入安聯", { onCompare: true }).companies[0] === "allianz" && pa("加入安聯").type === "open");
-check("CP11 「拿掉凱基」→ 移除凱基", pa("拿掉凱基").type === "remove" && pa("拿掉凱基").companies[0] === "kgi");
-check("CP11 「投資標的」→ 開投資標的比較；「回首頁」→ 換頁", pa("比一下投資標的").type === "funds" && pa("回首頁").type === "go" && pa("回首頁").page === "home");
-const oc = { onCompare: true };
-check("CP11 「幫我們把富邦拿掉」只移除富邦（「我們」不是點名法巴）", JSON.stringify(pa("幫我們把富邦拿掉", oc)) === JSON.stringify({ type: "remove", companies: ["fubon"] }), JSON.stringify(pa("幫我們把富邦拿掉", oc)));
-check("CP11 「幫我們加入安聯」只加入安聯", JSON.stringify(pa("幫我們加入安聯", oc).companies) === JSON.stringify(["allianz"]));
-check("CP11 「幫我們看一下解約費用」「我們想看身故保障」→ 跳到那一列，不是換一張表", pa("幫我們看一下解約費用", oc).type === "focus" && pa("我們想看身故保障", oc).key === "death_type");
-check("CP11 「只看國泰的解約費用」→ 跳到解約費率", pa("只看國泰的解約費用", oc).type === "focus" && pa("只看國泰的解約費用", oc).key === "surrender_schedule");
-check("CP11 「看一下國泰的加值」「國泰的加值給付」→ 跳到加值給付，不是加入國泰", pa("看一下國泰的加值", oc).key === "bonus" && pa("國泰的加值給付", oc).key === "bonus");
-check("CP11 「加國泰」「把富邦加進來」→ 加入", pa("加國泰", oc).type === "add" && pa("把富邦加進來", oc).type === "add");
-check("CP11 「把字體大小調小」→ 小、「字體大小改中」→ 中、「字體大小調大」→ 大", pa("把字體大小調小").value === "s" && pa("字體大小改中").value === "m" && pa("字體大小調大").value === "l");
-check("CP11 「不用投影了」「別投影」「不要投影」→ 關投影", ["不用投影了", "別投影", "不要投影"].every((q) => pa(q).type === "projection" && pa(q).on === false));
-check("CP11 「看最低身故保證」→ 最低身故保證那一列", pa("看最低身故保證", oc).key === "min_guarantee");
-check("CP11 「把我們的美元利變跟國泰比解約費用」仍是開比較表（有「比」）", pa("把我們的美元利變跟國泰比解約費用", oc).type === "open" && pa("把我們的美元利變跟國泰比解約費用", oc).companies.includes("cardif"));
-{   // 規則只會做對一部分的句子要交給 agent（complex）；簡單的照舊馬上做
-  const N = X.products.map((p) => p.short || p.name), cx = (q) => globalThis.AssistantComplex(q, N);
-  const ai = ["台灣人壽和凱基的分紅保單比一比，只看不一樣的地方，再存成 PDF", "國泰跟凱基的外幣投資型裡面，解約不收費用的拉出來比", "把國泰跟台灣人壽借款成數最高的投資型拉出來比", "法巴享富足外幣變額年金和國泰基優人生外幣變額年金，這兩張比一下", "把我們家跟國泰、台灣人壽身故有最低保證的外幣變額年金拉出來比，只看不一樣的地方",
-    "富邦、台灣人壽、凱基的美元利變裡，保單借款可以借到九成的拉出來比", "台壽跟凱基的分紅保單，紅利有現金給付的拉出來比", "把凱基美元利變裡六年期的拉出來比", "南山跟新光的美元利變裡面，宣告利率保證不會低於預定利率的拉出來比"];
-  const fast = ["把我們的美元利變跟國泰、富邦同類的拉出來比", "把我們的台幣投資型跟國泰、凱基的拉出來比", "比較國泰和富邦的美元利變", "只看差異", "匯出 PDF", "匯出比較表", "放大字", "拿掉凱基", "加入安聯", "把我們的美元利變跟國泰比解約費用", "看最低身故保證", "只看國泰的解約費用"];
-  check("CP11 有好幾個動作、有挑選條件、點名特定商品 → 交給 AI，不會只做一半", ai.every(cx), ai.filter((q) => !cx(q)).join("｜"));
-  check("CP11 簡單的指令照舊用規則馬上做", !fast.some(cx), fast.filter(cx).join("｜"));
-  check("CP11 「把國泰的客戶名單匯出來」→ 資料庫沒有，不會匯出比較表", pa("把國泰的客戶名單匯出來").type === "not_found");
-}
-check("CP11 解析不了的回 null（才交給 agent）", parse("今天天氣如何") === null && parse("") === null);
-// 小助手挑商品跟直接打開比較表同一套：同險種、同細類、同幣別，不把年金跟萬能、外幣跟台幣混在一張表
+// ---------- CP11 小助手只回答問題（F173，2026-12-20：規則解析、開比較表、匯出、換頁全部拿掉） ----------
 {
-  const LIST = X.products.map((p) => ({ id: p.id, company: p.co, line: p.line, cur: p.cur, sub: p.sub, is_self: p.co === "cardif" })), by = (id) => LIST.find((p) => p.id === id);
-  const go = async (q) => (await globalThis.AssistantPick(async (o) => CC.similar(X.products, o).ids, LIST, Object.assign(pa(q), { line: pa(q).line || "inv" }))).map(by);
-  const uni = (a, f) => new Set(a.map(f)).size, cos = (a) => [...new Set(a.map((p) => p.company))].sort().join();
-  const inv = await go("把我們的投資型跟國泰、富邦同類的拉出來比");
-  check("CP11 小助手開投資型：三家都有、法巴在最左、同細類同幣別類", inv[0].is_self && cos(inv) === "cardif,cathay,fubon" && uni(inv, (p) => p.sub) === 1 && uni(inv, (p) => CC.curClass(p.cur)) === 1, JSON.stringify(inv));
-  const ul = await go("把我們的變額萬能壽險跟國泰比");
-  check("CP11 小助手說了「變額萬能」就只放變額萬能", cos(ul) === "cardif,cathay" && ul.every((p) => p.sub === "變額萬能壽險"), JSON.stringify(ul));
-  const usd = await go("把我們的美元利變跟國泰、富邦同類的拉出來比");
-  check("CP11 法巴沒有美元利變：照樣放國泰、富邦的", cos(usd) === "cathay,fubon" && usd.every((p) => p.line === "usd"), JSON.stringify(usd));
-  const one = await go("把我們的房貸壽險拉出來");
-  check("CP11 只點名一家也開得起來", one.length >= 2 && one.every((p) => p.is_self && p.line === "mort"), JSON.stringify(one));
+  const ajs = readFileSync(resolve(ROOT, "js/assistant.js"), "utf8");
+  check("CP11 小助手只回答問題：每一句都交給 agent（skill operate，帶畫面與前面的問答），程式裡沒有規則解析，也不呼叫任何改畫面的動作",
+    /skill: "operate"/.test(ajs) && /history/.test(ajs) && !/AssistantParse|function parse\(|function run\(|function apply\(|openCompare|doExport/.test(ajs)
+    && !/ctl\(\)\.(open|add|remove|focus|onlyDiff|projection|exportAs|openFunds)\(|R\.go\(|R\.setFontSize|R\.openWorkbench/.test(ajs));
 }
 
 // ---------- CP12 條款 PDF：逐年解約費率、頁碼、跳到 PDF（F68） ----------
@@ -345,40 +295,6 @@ else {
   check("CP14 投資標的：沒給基準、基準不存在時回清楚的錯誤", throws(() => CC.similarFunds({})).code === "bad_request" && throws(() => CC.similarFunds({ base: "T99" })).code === "not_found");
   if (tools.REGISTRY) { const ag = tools.REGISTRY.get("similar_products").run({ base: "T06" }), at = tools.REGISTRY.get("compare_table").run({ ids: ["T01", "T06"], kind: "funds" });
     check("CP14 agent 的 similar_products、compare_table 不再回模擬標的（F113 停用）", ag.error && !ag.ids && at.error && !at.table, JSON.stringify(ag)); }
-}
-
-// ---------- CP11 小助手匯出照「只要比較利率」挑欄位（exportKeys） ----------
-{
-  const EK = globalThis.AssistantExportKeys, gs = (ids) => CC.build(X.products, ids, { meta: X.meta }).groups.filter((g) => g.id !== "ai");
-  const usd = gs(["P761", "P762", "P764", "P765"]), inv = gs(["P400", "P528"]), keysOf = (g, label) => g.find((x) => x.label === label).rows.map((r) => r.key).join();
-  const q1 = "客戶擔心宣告利率以後一直往下調，想找條款寫明宣告利率有保底、不會低於某個利率的，只要新光人壽的就好 給我匯出excel 比較表 只要比較利率就好";
-  check("CP11 「只要比較利率就好」→ 利變壽險只匯出「利率」那一組；「只要新光人壽的」不算欄位", (EK(q1, usd) || []).join() === keysOf(usd, "利率"), JSON.stringify(EK(q1, usd)));
-  check("CP11 「只要比較客戶結果就好」→ 利變壽險是「結果」那一組、投資型是「客戶結果」", (EK("給我匯出excel 比較表 只要比較客戶結果就好", usd) || []).join() === keysOf(usd, "結果") && (EK("匯出 Excel，只要客戶結果", inv) || []).join() === keysOf(inv, "客戶結果"));
-  check("CP11 欄位名稱也認得：「只看解約費用跟保單借款」；agent 給的 fields 也收", (EK("存成 Excel，只要解約費用跟保單借款", inv) || []).join() === "surrender_schedule,loan_ratio" && (EK("匯出 Excel，只要費用", inv) || []).join() === keysOf(inv, "費用") && (EK("匯出", usd, ["宣告利率"]) || []).join() === "declared_rate", JSON.stringify([EK("存成 Excel，只要解約費用跟保單借款", inv), EK("匯出", usd, ["宣告利率"])]));
-  check("CP11 沒說只要哪些（「存成 Excel」「只看差異」、匯出前面挑商品的「只要身故保本的」）→ 全部欄位", EK("這張表存成 Excel 給我", usd) === null && EK("只看差異，再匯出 PDF", inv) === null && EK("只要身故保本的拉出來比，再存成 Excel", inv) === null && (EK("只匯出解約費用", inv) || []).join() === "surrender_schedule");
-}
-
-// ---------- CP11 小助手：問上市時間、有哪幾張的句子交給 agent；AI 回答的問題留在對話框 ----------
-{
-  const N = X.products.map((p) => p.name), q = "今年同業新出的外幣變額年金有哪幾張？跟我們的豐祿人生比比看，費用差在哪。", A = globalThis.AssistantAnswerOf;
-  check("CP11 「今年同業新出的…跟我們的豐祿人生比比看，費用差在哪」→ 交給 agent（不是跳到費用那一列）；法巴商品名稱（法商法國巴黎人壽…）也認得", globalThis.AssistantComplex(q, N) && globalThis.AssistantComplex("跟我們的豐祿人生比比看", N) && !globalThis.AssistantComplex("國泰的投資型拉出來比", N));
-  check("CP11 AI 回覆扣掉「已打開比較表…」與編號，剩下回答問題的部分", A("已打開比較表：法巴 1 張、國泰 2 張 [P485][P540]。費用差異：豐祿人生不收帳戶管理費 [P485]") === "費用差異：豐祿人生不收帳戶管理費" && A("已打開比較表：法巴 1 張、國泰 2 張 [P683][P705]") === "" && A("已打開比較表：法巴 1 張、台灣人壽 2 張；費用上豐祿人生不收帳戶管理費 [P485]") === "費用上豐祿人生不收帳戶管理費");
-}
-
-// ---------- CP11 小助手：問問題（解釋、多少、哪張、為什麼）交給 agent 回答，指令照舊由規則做 ----------
-{
-  const Q = globalThis.AssistantIsQuestion;
-  const asks = ["解釋年化金年齡", "解釋年金化年齡", "解約費用是多少？", "哪張借款成數最高", "為什麼這張的帳戶管理費是條款未載明", "保單維護費是什麼", "國泰跟我們的差在哪", "這幾張有沒有加值給付", "年金化年齡最晚幾歲", "豐祿人生適合什麼客戶", "費用比我們低的那幾張，它們是怎麼做到的？是真的便宜，還是錢從別的地方收回來？", "費用比我們低的那幾張它們是怎麼做到的是真的便宜還是錢從別的地方收回來"];
-  const cmds = ["只看解約費用", "把我們的美元利變跟國泰、富邦同類的拉出來比", "可以幫我匯出 Excel 嗎？", "能不能放大字", "只看差異", "投影", "加入國泰", "找相似商品", "怎麼匯出"];
-  check("CP11 問問題的句子交給 agent 回答（不只跳到那一列）；指令（匯出、放大、只看差異）照舊", asks.every(Q) && !cmds.some(Q), JSON.stringify({ miss: asks.filter((x) => !Q(x)), extra: cmds.filter(Q) }));
-}
-
-// ---------- CP11 小助手：先讀完整句再分工（2026-12-15「最底下『投資標的』出現『條款未載明（4）』是什麼意思？」被規則當成打開投資標的） ----------
-{
-  const U = (s) => globalThis.AssistantUseRules(s, globalThis.AssistantParse(s, { onCompare: true }), []);
-  const ai = ["最底下『投資標的』出現『條款未載明（4）』是什麼意思？", "最底下投資標的出現條款未載明4是什麼意思", "只看差異，再匯出 PDF", "等一下要投影給主管看，幫我切成投影的樣子", "解約費用是多少", "這句規則聽不懂的話", "國泰去年美元利變賣了多少張？"];
-  const rules = ["看投資標的", "投資標的", "只看解約費用", "這張表存成 Excel 給我", "放大字", "好，放大字", "帶我去看最近的法規", "把凱基的拿掉", "把我們的台幣投資型跟國泰、凱基的拉出來比"];
-  check("CP11 問問題、一句有兩段要求的交給 AI；整句就是一個簡單指令的規則直接做", ai.every((s) => !U(s)) && rules.every(U), JSON.stringify({ ai: ai.filter(U), rules: rules.filter((s) => !U(s)) }));
 }
 
 // ---------- CP17 相似商品工作台（F72）：勾屬性、agent 讀條款、程式查證 ----------
@@ -551,7 +467,6 @@ else {
   const tb = CC.build(P, ["A1", "A3", "A4"], { meta: META, docs: { fields: AF } }), b = row(tb, "account_fee").cells, x = row(tb, "maint_fee").cells;
   check("CP15 帳戶管理費：每月費率台幣也取 4 位（0.0167% 不會變 0.02%），原始值不變、點格子有頁碼", b.A1.display === "0.0167%／月，收 2 年" && b.A1.cells[0].display === "0.0167%" && J(b.A1.value) === J(R10) && b.A1.cells[0].rounding.digits === 4 && /#page=6$/.test(b.A1.source.url));
   check("CP15 文件寫「無」跟沒有資料分開；管理費不混進保費費用", b.A3.display === "無" && !b.A3.missing && b.A4.missing && x.A3.missing && x.A1.display === "NT$100／月，滿 300 萬免收" && row(tb, "front_fee").cells.A1.value === 2.345);
-  check("CP15 小助手：「看管理費」→ 帳戶管理費、「看維護費」→ 保單維護費", pa("看管理費", oc).key === "account_fee" && pa("看後收費用", oc).key === "account_fee" && pa("看維護費", oc).key === "maint_fee");
   if (CL) {
     const ad = Object.entries(CL).filter(([k, v]) => k !== "_meta" && v.admin), by = (k) => ad.filter(([, v]) => v.admin.kind === k);
     check("CP15 clauses.json：每張表 10 年都有數字、每月不超過 0.5%、不會愈收愈高、有原文與螢光底", by("table").length > 120 && by("table").every(([, { admin: a }]) => a.rates.length === 10 && a.rates.every((v, i) => v >= 0 && v <= 0.5 && (!i || v <= a.rates[i - 1])) && a.rates[0] > 0 && a.excerpt && a.hl.length), String(by("table").length));
@@ -1485,22 +1400,7 @@ else {
     && /tipLabels: YEARS\.map/.test(gjs) && /\(o\.tipLabels \|\| o\.labels\)\[i\]/.test(ch));
   check("CP87 投資標的組成：三條堆疊長條（標的類型、風險等級含未載明、計價幣別前 5 種＋其他＋未載明），沒有標的資料不顯示；「查看全部標的」在側邊面板列出每一檔；小助手與 numbers.js 改說「公司業績」、加兩條算法",
     /bar\(t\("標的類型"\), kinds\)\}\$\{bar\(t\("風險等級"\), risks\)\}\$\{bar\(t\("計價幣別"\), curSegs\)\}/.test(gjs) && /curs\.slice\(0, 5\)/.test(gjs) && /e\.code !== "not_found"/.test(gjs) && /id="pdFundsAll">\$\{t\("查看全部標的"\)\}/.test(gjs) && /R\.openSheet\(\{ title: t\("可連結投資標的（\{n\}）", \{ n \}\)/.test(gjs)
-    && /在商品頁下方的「公司業績」/.test(ajs) && /names: \["業績趨勢", "公司業績"/.test(nb) && /names: \["商品頁每年持有成本"/.test(nb) && /names: \["投資標的組成"\]/.test(nb));
-}
-// ---------- CP67 小助手聽得懂「精算用」（F155） ----------
-{
-  const pa = (q) => globalThis.AssistantParse(q) || {}, ajs = readFileSync(resolve(ROOT, "js/assistant.js"), "utf8"), tool = readFileSync(resolve(ROOT, "agent/tools/compare.js"), "utf8");
-  check("CP67 「匯出給精算」「匯出長表」→ 精算用 Excel；「要 CSV」「匯出長表 CSV」→ 長表 CSV；「匯出 PDF」「匯出 Excel」照舊",
-    pa("匯出給精算").format === "actuarial" && pa("匯出長表").format === "actuarial" && pa("要 CSV").format === "csv" && pa("匯出長表 CSV").format === "csv" && pa("匯出 PDF").format === "pdf" && pa("匯出 Excel").format === "xlsx" && pa("交辦給精算").type !== "export");
-  // CP67 原本也檢查投資標的表回「沒有精算用格式」：這部分停用，2026-12-20 改成不寫精算用（F169），由 CP96 檢查
-  check("CP67 小助手照做；agent 的 ui_action 也可以選 actuarial、csv",
-    /if \(format === "actuarial" \|\| format === "csv"\)/.test(ajs) && /enum: \["xlsx", "pdf", "actuarial", "csv"\]/.test(tool));
-}
-// ---------- CP93 小助手說「匯出 Excel」也出精算用那份（F167） ----------
-{
-  const ajs = readFileSync(resolve(ROOT, "js/assistant.js"), "utf8");
-  check("CP93 小助手「匯出 Excel」：保險商品比較表改出精算用 Excel（跟匯出視窗的按鈕一樣），回「已開啟 Excel 預覽」不寫精算用；投資標的表照舊出比較用 Excel",
-    /funds = T && T\.kind === "funds";\n    if \(format === "xlsx" && !funds\) format = "actuarial";/.test(ajs) && !/已開啟精算用 Excel 預覽/.test(ajs));
+    && /names: \["業績趨勢", "公司業績"/.test(nb) && /names: \["商品頁每年持有成本"/.test(nb) && /names: \["投資標的組成"\]/.test(nb));
 }
 // ---------- CP95 匯出的檔名不寫「精算用」（F168） ----------
 {
@@ -1511,8 +1411,9 @@ else {
 // ---------- CP96 畫面與小助手回覆不寫「精算用」（F169） ----------
 {
   const gjs = readFileSync(resolve(ROOT, "js/pages.js"), "utf8"), ajs = readFileSync(resolve(ROOT, "js/assistant.js"), "utf8"), code = (x) => x.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
-  check("CP96 商品資料庫的按鈕叫「匯出 Excel（n）」；投資標的表說「匯出給精算」出比較用 Excel、要 CSV 回「只能匯出 Excel 或 PDF」；畫面上的字（t(\"…\")）都不寫精算",
-    /id="pAct" disabled>\$\{t\("匯出 Excel"\)\}/.test(gjs) && /t\("匯出 Excel（\{n\}）", \{ n \}\) : t\("匯出 Excel"\)/.test(gjs) && /if \(format === "actuarial" && funds\) format = "xlsx";/.test(ajs) && /投資標的比較表只能匯出 Excel 或 PDF/.test(ajs)
+  // 小助手匯出的部分停用：2026-12-20 小助手只回答問題、不再匯出（F173）
+  check("CP96 商品資料庫的按鈕叫「匯出 Excel（n）」；畫面上的字（t(\"…\")）都不寫精算",
+    /id="pAct" disabled>\$\{t\("匯出 Excel"\)\}/.test(gjs) && /t\("匯出 Excel（\{n\}）", \{ n \}\) : t\("匯出 Excel"\)/.test(gjs)
     && ![gjs, ajs].some((x) => /t\("[^"]*精算[^"]*"/.test(code(x))));
 }
 // ---------- CP107 頁名跟著分頁（F171） ----------

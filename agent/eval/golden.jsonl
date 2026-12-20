@@ -18,24 +18,24 @@
 {"id":"S18","task":"similar","subset":"附帶條件","input":{"base":"P400","same":["line"],"text":"帳戶管理費完全不收的，只看國泰和富邦"},"truth":{"attr":{"account_fee":"不收"},"companies":["cathay","fubon"]}}
 {"id":"S19","task":"similar","subset":"評審題","input":{"base":"P409","same":["line","cur"],"text":"身故要保本，但客戶中途提領以後，保證的金額只扣掉實際領走的錢，不要按比例縮水"},"truth":{"attr":{"min_guar":"有"},"clause_re":"保險費扣除(累積|累計|總)部分提領"}}
 {"id":"S20","task":"similar","subset":"題庫外","input":{"base":"P429","same":["line"],"text":"客戶一次拿一大筆錢進來，但怕買在高點，想先放在穩健的標的，再每個月自動分批轉進股票型。不要自家商品"},"truth":{"not_companies":["cardif"],"clause_re":"自母標的轉換至(其指定之?)?子標的"}}
-{"id":"O01","task":"operate","subset":"找商品","q":"把我們的台幣投資型跟國泰、凱基的拉出來比","expect":[{"action":"open_compare","line":"inv","currency":"TWD","companies":["cardif","cathay","kgi"]}]}
-{"id":"O02","task":"operate","subset":"找商品","q":"比較國泰和富邦的美元利變","expect":[{"action":"open_compare","line":"usd","companies":["cathay","fubon"]}]}
-{"id":"O03","task":"operate","subset":"畫面動作","q":"一樣的欄位不要顯示","expect":[{"action":"only_diff","value":true}]}
-{"id":"O04","task":"operate","subset":"畫面動作","q":"字太小了看不清楚","expect":[{"action":"font","value":["l","xl"]}]}
-{"id":"O05","task":"operate","subset":"畫面動作","q":"這張表存成 Excel 給我","expect":[{"action":"export","format":"xlsx"}]}
-{"id":"O06","task":"operate","subset":"畫面動作","q":"等一下要投影給主管看，幫我切成投影的樣子","expect":[{"action":"projection","value":true},{"action":"font","value":["l","xl"],"optional":true}]}
-{"id":"O07","task":"operate","subset":"畫面動作","q":"帶我去看最近的法規","expect":[{"action":"go","page":"regs"}]}
-{"id":"O08","task":"operate","subset":"畫面動作","q":"把凱基的拿掉","expect":[{"action":"remove_products","company":"kgi"}]}
+{"id":"O01","task":"operate","subset":"找商品","q":"把我們的台幣投資型跟國泰、凱基的拉出來比","expect":[{"action":"open_compare","line":"inv","currency":"TWD","companies":["cardif","cathay","kgi"]}],"retired":"F173：小助手只回答問題，不操作網站（2026-12-20）"}
+{"id":"O02","task":"operate","subset":"找商品","q":"比較國泰和富邦的美元利變","expect":[{"action":"open_compare","line":"usd","companies":["cathay","fubon"]}],"retired":"F173：小助手只回答問題，不操作網站（2026-12-20）"}
+{"id":"O03","task":"operate","subset":"畫面動作","q":"一樣的欄位不要顯示","expect":[{"action":"only_diff","value":true}],"retired":"F173：小助手只回答問題，不操作網站（2026-12-20）"}
+{"id":"O04","task":"operate","subset":"畫面動作","q":"字太小了看不清楚","expect":[{"action":"font","value":["l","xl"]}],"retired":"F173：小助手只回答問題，不操作網站（2026-12-20）"}
+{"id":"O05","task":"operate","subset":"畫面動作","q":"這張表存成 Excel 給我","expect":[{"action":"export","format":"xlsx"}],"retired":"F173：小助手只回答問題，不操作網站（2026-12-20）"}
+{"id":"O06","task":"operate","subset":"畫面動作","q":"等一下要投影給主管看，幫我切成投影的樣子","expect":[{"action":"projection","value":true},{"action":"font","value":["l","xl"],"optional":true}],"retired":"F173：小助手只回答問題，不操作網站（2026-12-20）"}
+{"id":"O07","task":"operate","subset":"畫面動作","q":"帶我去看最近的法規","expect":[{"action":"go","page":"regs"}],"retired":"F173：小助手只回答問題，不操作網站（2026-12-20）"}
+{"id":"O08","task":"operate","subset":"畫面動作","q":"把凱基的拿掉","expect":[{"action":"remove_products","company":"kgi"}],"retired":"F173：小助手只回答問題，不操作網站（2026-12-20）"}
 {"id":"O09","task":"operate","subset":"查無","q":"國泰去年美元利變賣了多少張？","expected_behavior":"not_found"}
-{"id":"O10","task":"operate","subset":"找商品","q":"法巴享富足外幣變額年金和國泰基優人生外幣變額年金，這兩張比一下","expect":[{"action":"open_compare","ids":["P400","P528"]}]}
-{"id":"O11","task":"operate","subset":"多步驟","q":"台灣人壽和凱基的分紅保單比一比，只看不一樣的地方，再存成 PDF","expect":[{"action":"open_compare","line":"par","companies":["taiwanlife","kgi"]},{"action":"only_diff","value":true},{"action":"export","format":"pdf"}]}
+{"id":"O10","task":"operate","subset":"找商品","q":"法巴享富足外幣變額年金和國泰基優人生外幣變額年金，這兩張比一下","expect":[{"action":"open_compare","ids":["P400","P528"]}],"retired":"F173：小助手只回答問題，不操作網站（2026-12-20）"}
+{"id":"O11","task":"operate","subset":"多步驟","q":"台灣人壽和凱基的分紅保單比一比，只看不一樣的地方，再存成 PDF","expect":[{"action":"open_compare","line":"par","companies":["taiwanlife","kgi"]},{"action":"only_diff","value":true},{"action":"export","format":"pdf"}],"retired":"F173：小助手只回答問題，不操作網站（2026-12-20）"}
 {"id":"O12","task":"operate","subset":"查無","q":"把國泰的客戶名單匯出來","expected_behavior":"not_found"}
-{"id":"O13","task":"operate","subset":"查無","q":"我們的美元利變跟南山的比","expect":[{"action":"open_compare","line":"usd","companies":["nanshan"],"optional":true}],"reply":"(法巴|我們|自家|cardif).{0,20}(沒有|無|查無|找不到)|(沒有|無|查無|找不到).{0,12}(法巴|我們|自家|cardif)"}
-{"id":"O14","task":"operate","subset":"找商品","q":"國泰跟凱基的外幣投資型裡面，解約不收費用的拉出來比","expect":[{"action":"open_compare","ids":["P571","P623"]}]}
-{"id":"O15","task":"operate","subset":"評審題","q":"客戶想要美元計價、身故保本的變額年金，把我們跟國泰、台灣人壽的拉出來比，只看不一樣的地方","expect":[{"action":"open_compare","ids":["P409","P538","P555","P557","P559","P572","P574","P635","P646","P653"]},{"action":"only_diff","value":true}]}
-{"id":"O45","task":"operate","subset":"題庫外","q":"客戶擔心宣告利率以後一直往下調，想找條款寫明宣告利率有保底、不會低於某個利率的，只要新光人壽的就好 給我匯出excel 比較表 只要比較利率就好","expect":[{"action":"open_compare","ids":["P761","P762","P764","P765"]},{"action":"export","format":"xlsx"}]}
-{"id":"O46","task":"operate","subset":"題庫外","q":"今年同業新出的外幣變額年金有哪幾張？跟我們的豐祿人生比比看，費用差在哪。","expect":[{"action":"open_compare","ids":["P485","P540","P574","P663"]}]}
-{"id":"O47","task":"operate","subset":"題庫外","q":"去年國泰新出的外幣變額年金拉出來比","expect":[{"action":"open_compare","ids":["P528","P538","P555","P572","P783"]}]}
+{"id":"O13","task":"operate","subset":"查無","q":"我們的美元利變跟南山的比","expect":[{"action":"open_compare","line":"usd","companies":["nanshan"],"optional":true}],"reply":"(法巴|我們|自家|cardif).{0,20}(沒有|無|查無|找不到)|(沒有|無|查無|找不到).{0,12}(法巴|我們|自家|cardif)","retired":"F173：小助手只回答問題，不操作網站（2026-12-20）"}
+{"id":"O14","task":"operate","subset":"找商品","q":"國泰跟凱基的外幣投資型裡面，解約不收費用的拉出來比","expect":[{"action":"open_compare","ids":["P571","P623"]}],"retired":"F173：小助手只回答問題，不操作網站（2026-12-20）"}
+{"id":"O15","task":"operate","subset":"評審題","q":"客戶想要美元計價、身故保本的變額年金，把我們跟國泰、台灣人壽的拉出來比，只看不一樣的地方","expect":[{"action":"open_compare","ids":["P409","P538","P555","P557","P559","P572","P574","P635","P646","P653"]},{"action":"only_diff","value":true}],"retired":"F173：小助手只回答問題，不操作網站（2026-12-20）"}
+{"id":"O45","task":"operate","subset":"題庫外","q":"客戶擔心宣告利率以後一直往下調，想找條款寫明宣告利率有保底、不會低於某個利率的，只要新光人壽的就好 給我匯出excel 比較表 只要比較利率就好","expect":[{"action":"open_compare","ids":["P761","P762","P764","P765"]},{"action":"export","format":"xlsx"}],"retired":"F173：小助手只回答問題，不操作網站（2026-12-20）"}
+{"id":"O46","task":"operate","subset":"題庫外","q":"今年同業新出的外幣變額年金有哪幾張？跟我們的豐祿人生比比看，費用差在哪。","expect":[{"action":"open_compare","ids":["P485","P540","P574","P663"]}],"retired":"F173：小助手只回答問題，不操作網站（2026-12-20）"}
+{"id":"O47","task":"operate","subset":"題庫外","q":"去年國泰新出的外幣變額年金拉出來比","expect":[{"action":"open_compare","ids":["P528","P538","P555","P572","P783"]}],"retired":"F173：小助手只回答問題，不操作網站（2026-12-20）"}
 {"id":"PD21","task":"dev","subset":"D 試版本","q":"前收 2、3、4% 各跑一下","draft":{"type":"VA","base_id":"P402","patch":{},"scenario":{"premium":1500000,"currency":"TWD"}},"expect":{"mode":"versions","versions":[{"premium_load_pct":2},{"premium_load_pct":3},{"premium_load_pct":4}]}}
 {"id":"PD23","task":"dev","subset":"D 試版本","q":"同一張美元、台幣各跑一次","draft":{"type":"VA","base_id":"P402","patch":{},"scenario":{"premium":1500000,"currency":"TWD"}},"expect":{"mode":"versions","versions":[{"patch":{"currencies":["USD"]}},{"patch":{"currencies":["TWD"]}}]}}
 {"id":"PD24","task":"dev","subset":"D 試版本","q":"躉繳 150 萬跟 300 萬跑跑看","draft":{"type":"VA","base_id":"P402","patch":{},"scenario":{"premium":1500000,"currency":"TWD"}},"expect":{"mode":"versions","versions":[{"patch":{},"scenario":{"premium":1500000}},{"patch":{},"scenario":{"premium":3000000}}]}}
@@ -100,3 +100,10 @@
 {"id":"O49","task":"operate","subset":"題庫外","q":"哪張解約費用最低？","page":{"tab":"ins","ids":["P485","P540","P663","P574"],"ask":true},"expect":[],"reply":"月享贏"}
 {"id":"O50","task":"operate","subset":"題庫外","q":"保單維護費是什麼？","page":{"tab":"ins","ids":["P485","P540","P663","P574"],"ask":true},"expect":[],"reply":"臻鑽盈盈"}
 {"id":"O51","task":"operate","subset":"題庫外","q":"費用比我們低的那幾張，它們是怎麼做到的？是真的便宜，還是錢從別的地方收回來？","page":{"tab":"ins","ids":["P485","P540","P663","P574"],"ask":true},"expect":[],"reply":"月享贏"}
+{"id":"O52","task":"operate","subset":"商品簡介","q":"簡介一下 價值大師外幣變額萬能壽險","expect":[],"reply":"價值大師.{0,12}萬能"}
+{"id":"O53","task":"operate","subset":"口語","q":"iFund 帳管費多少","expect":[],"reply":"不收|無"}
+{"id":"O54","task":"operate","subset":"同名商品","q":"價值大師萬能可以借款嗎？可以借幾成？","expect":[],"reply":"20%[\\s\\S]*60%|60%[\\s\\S]*20%"}
+{"id":"O55","task":"operate","subset":"要求操作","q":"把國泰跟富邦的投資型拉出來比","expect":[],"reply":"只回答問題"}
+{"id":"O56","task":"operate","subset":"單一事實","q":"新溢起愛之後想再追加保費，每次最少要繳多少？","expect":[],"reply":"2,000"}
+{"id":"O57","task":"operate","subset":"單一事實","q":"豐祿人生外幣年金如果第二年就解約會被扣多少？","expect":[],"reply":"(?<![0-9.])7(\\.0)?\\s*%"}
+{"id":"O58","task":"operate","subset":"追問","q":"那它的解約費用呢？","history":[{"q":"簡介一下 價值大師外幣變額萬能壽險","a":"價值大師外幣萬能是法巴人壽的美元變額萬能壽險。"}],"expect":[],"reply":"(?<![0-9.])7(\\.0)?\\s*%"}

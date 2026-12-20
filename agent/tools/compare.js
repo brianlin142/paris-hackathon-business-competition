@@ -19,13 +19,14 @@ const err = (e) => ({ error: e.message || String(e), refs: [] });
 
 export const compare_table = {
   name: "compare_table", readOnly: true, maxChars: 16000,
-  description: "產生比較表（2–10 張，程式算的；跟網頁上的比較表同一份數字）。列照險種出現：同一險種＝共通欄位＋該險種專屬欄位（投資型有帳戶價值比、保費費用、帳戶管理費、保單維護費、保險成本、解約費率、部分提領、身故保障、年金化…），不同險種混在一起＝共通欄位＋資金效率與風險。值都是條款、商品說明書、官網公告印出來的；「條款未載明」＝文件沒寫或兩份文件不一致，不要猜；「無」＝文件寫明不收或不提供；「未提供」＝查過完整文件，沒有這一項給付或選擇權；「不適用」＝這個險種沒有這個欄位；not_stated_for_all 是每張都沒載明的欄位。可選 rounding_mode（company 依各公司慣例，預設；unified 統一基準）。",
+  description: "產生比較表（2–10 張，程式算的；只給 1 張＝那張商品的完整規格；跟網頁上的比較表同一份數字）。列照險種出現：同一險種＝共通欄位＋該險種專屬欄位（投資型有帳戶價值比、保費費用、帳戶管理費、保單維護費、保險成本、解約費率、部分提領、身故保障、年金化…），不同險種混在一起＝共通欄位＋資金效率與風險。值都是條款、商品說明書、官網公告印出來的；「條款未載明」＝文件沒寫或兩份文件不一致，不要猜；「無」＝文件寫明不收或不提供；「未提供」＝查過完整文件，沒有這一項給付或選擇權；「不適用」＝這個險種沒有這個欄位；not_stated_for_all 是每張都沒載明的欄位。可選 rounding_mode（company 依各公司慣例，預設；unified 統一基準）。",
   schema: { type: "object", additionalProperties: false, required: ["ids"], properties: {
-    ids: { type: "array", minItems: 2, maxItems: CC.MAX, items: { type: "string" } }, rounding_mode: { type: "string", enum: ["company", "unified"] } } },
+    ids: { type: "array", minItems: 1, maxItems: CC.MAX, items: { type: "string" } }, rounding_mode: { type: "string", enum: ["company", "unified"] } } },
   run({ ids, kind = "insurance", rounding_mode }) {
     try {
       if (kind === "funds") return NO_MOCK;
-      const t = CC.build(products(), ids, { meta: site().meta, docs: docs(), roundingMode: rounding_mode });
+      const one = new Set(ids).size === 1;   // 一張：那張商品的完整規格（簡介用，2026-12-20）；每張都一樣才隱藏的列也留著
+      const t = CC.build(products(), ids, { meta: site().meta, docs: docs(), roundingMode: rounding_mode, ...(one ? { min: 1, keepSame: true } : {}) });
       return { table: CC.compact(t), refs: t.products.map((p) => p.id) };
     } catch (e) { return err(e); }
   },

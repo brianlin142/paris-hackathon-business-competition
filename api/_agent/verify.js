@@ -98,7 +98,8 @@ export function marksOf(answer, passages) {
     const g = bi(s), found = [...blank.matchAll(tokRe())].map((m) => ({ t: m[0].trim(), id: (refAt.find(([i]) => i > m.index) || [])[1], tight: refAt.some(([i]) => i >= m.index + m[0].length && i <= m.index + m[0].length + 2), near: blank.slice(0, m.index).replace(/\s+/g, "").slice(-14) + blank.slice(m.index).replace(/\s+/g, "").slice(0, m[0].replace(/\s+/g, "").length + 14), ord: /第\s*$/.test(blank.slice(0, m.index)) && /^\d+\s*(?:保單)?年度?$/.test(m[0].trim()) })).filter(({ t, ord }) => !ord && (numOf(t) && (!/^\d$/.test(numOf(t)) || /\D$/.test(t))) || /[%％]/.test(t)), toks = found.map((x) => x.t);
     // 每一段原文的每一句打分：跟這句話相近的字越多越好，有這句話的數字再加分
     let best = null, top = 0;
-    for (const p of pool) for (const seg of segs(p.text)) { const n = toks.filter((t) => want(seg, t)).length, sc = over(g, bi(seg)) + 6 * n; if (sc > top) { top = sc; best = { p, seg }; } }
+    const unitToks = toks.filter((t) => /\D$/.test(t));   // 打分只算有單位的數字：「投保年齡 20–50 歲」的 20 不能配到「保證期間 20 年」
+    for (const p of pool) for (const seg of segs(p.text)) { const n = unitToks.filter((t) => want(seg, t)).length, sc = over(g, bi(seg)) + 6 * n; if (sc > top) { top = sc; best = { p, seg }; } }
     if (!best || top < 6) return;
     const text = strip(s).replace(/[。！？!?]$/, "");
     if (k === 0) { const n = toks.map((t) => want(best.seg, t)).find(Boolean); out.push({ text, id: best.p.id, doc: best.p.doc, page: best.p.page, quote: best.seg, want: n || text, ...(best.p.hl ? { hl: best.p.hl } : {}) }); return; }   // 沒有數字：用這句話找原文裡一樣的詞（PEN.words），再擴成整句

@@ -49,6 +49,8 @@ export const get_product = {
     if (!p) return { error: "找不到商品 " + id, refs: [] };
     const out = {};
     for (const k of DETAIL) if (p[k] != null && p[k] !== "—") out[k] = p[k];
+    // 費用摘要的原始寫法（「—」「最高 0%」）模型會照抄（2026-12-20 實測）：改成話
+    if (out.fees && typeof out.fees === "object") out.fees = Object.fromEntries(Object.entries(out.fees).map(([k, v]) => [k, v === "—" || v == null ? "文件未載明" : /^最高\s*0(?:\.0+)?\s*%$/.test(String(v)) ? "不收" : v]));
     out.company_name = coName(p.co);
     out.line_name = LINES[p.line] || p.line;
     const formatted = {};

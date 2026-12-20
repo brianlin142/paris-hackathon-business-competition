@@ -1884,4 +1884,10 @@ Object.assign(window.I18N_EN, {
   "尚未公布實現率": "No rate published yet",
   "適用期間：{x}": "Applies: {x}",
   "{y} 年宣告的{k}（{l}）": "{k}, declared {y} ({l})",
+  // 小助手只回答問題（F173）：新的錯誤訊息與範例問題
+  "AI 沒有回應，請再問一次": "The AI didn't respond. Please ask again.",
+  "簡介一下價值大師外幣變額萬能壽險": "Give me an overview of the BNP Paribas Value Master foreign-currency variable universal life policy",
+  "iFund 的保單借款最多可以借幾成？": "What is the maximum policy loan ratio for iFund?",
+  "保富人生第 3 年解約要扣多少？": "How much is the surrender charge for Bao Fu Life in year 3?",
+  "最近金管會有什麼新規定？": "What new FSC rules came out recently?",
 });

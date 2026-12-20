@@ -60,11 +60,14 @@ export const textOf = (o, k) => (typeof o === "string" ? (SKIP_KEYS.has(k) ? "" 
 const normalizeAll = (o) => { if (!o || typeof o !== "object") return; for (const [k, v] of Object.entries(o)) { if (typeof v === "string") o[k] = normalizeRefs(v); else normalizeAll(v); } };
 export const normalizeRefs = (s) => String(s).replace(/[【［\[]\s*([A-Z]{1,2}-?[A-Za-z0-9_]+)\s*[】］\]]/g, "[$1]");
 
+// 字串裡直接換行、Tab（有的模型這樣寫 JSON，2026-12-20 DeepSeek 實測）：改成 \n、\t 再解析
+const escCtl = (s) => { let out = "", str = false, esc = false; for (const ch of s) { if (str && !esc && (ch === "\n" || ch === "\r" || ch === "\t")) { out += ch === "\t" ? "\\t" : ch === "\n" ? "\\n" : ""; continue; } if (esc) esc = false; else if (ch === "\\") esc = str; else if (ch === '"') str = !str; out += ch; } return out; };
+const LONG = 420, SHORT = 280;   // 小助手回答的長度上限（拿掉出處後的字數）：超過 LONG 請模型縮到 SHORT 字內
 const parseFinal = (t) => {
   const s = String(t || "").trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "");
   try { return JSON.parse(s); } catch (e) {}
   const m = s.match(/\{[\s\S]*\}/);
-  if (m) try { return JSON.parse(m[0]); } catch (e) {}
+  if (m) { try { return JSON.parse(m[0]); } catch (e) {} try { return JSON.parse(escCtl(m[0])); } catch (e) {} }
   return null;
 };
 
@@ -73,13 +76,15 @@ const parseFinal = (t) => {
  *  backup（主要模型忙碌時用同一家的短任務模型接著跑，F72）, ctx（傳給每個工具的範圍，F72）, finish（(result, evidence) → { result, check }：這種產出自己的查證，取代 verify）,
  *  商品開發 agent（F95）另外用：mask（api/_agent/mask.js：送模型前每則訊息去識別化，模型回的文字與工具參數換回原文）, route（[{provider, model}]：只用這些模型，忽略 PREFER）,
  *  system（取代 systemPrompt()）, tier（"quick"：用各家的短任務設定，Claude 是 effort low） } */
-export async function runAgent({ request, skill, complete = defaultComplete, registry = DEFAULT_REGISTRY, skills, budget = BUDGET, emit = () => {}, signal, picked, ctx = {}, finish, backup, prefetch = [], prefetchNote = "夠回答就直接寫答案，不夠再呼叫工具", presetBy = "user", mask, route, system, tier } = {}) {
+export async function runAgent({ request, skill, complete = defaultComplete, registry = DEFAULT_REGISTRY, skills, budget = BUDGET, emit = () => {}, signal, picked, ctx = {}, finish, backup, prefetch = [], prefetchNote = "夠回答就直接寫答案，不夠再呼叫工具", presetBy = "user", mask, route, system, tier, callMs = 0 } = {}) {
   const t0 = Date.now();
   const avoid = new Set();   // 這次執行裡逾時過的模型不再試，不然每一步都要再等一次
   const ask = async (o) => {
     const note = (list) => { for (const a of list || []) if (a.code === "timeout") avoid.add(`${a.provider}:${a.model}`); };
     try {
-      const r = await complete({ ...o, ...(mask ? { messages: mask.deep(o.messages) } : {}), signal, picked, ...(route ? { route } : { prefer }), ...(tier ? { tier } : {}), ...(backup && !route ? { backup, avoid, totalMs: CALL_MS } : {}) });
+      const go = (lim) => complete({ ...o, ...(mask ? { messages: mask.deep(o.messages) } : {}), signal, picked, ...(route ? { route } : { prefer }), ...(tier ? { tier } : {}), ...(backup && !route ? { backup, avoid, totalMs: CALL_MS } : {}), ...lim });
+      // callMs（小助手，F173）：模型服務偶爾卡住不回（實測 30 秒才換下一家），一次呼叫只等 callMs；卡住就照預設的等法再呼叫一次
+      const r = callMs ? await go({ firstByteMs: callMs, totalMs: callMs }).catch((e) => { if ((signal && signal.aborted) || e.code === "cancelled" || e.code === "no_key") throw e; return go({}); }) : await go({});
       if (backup) note(r.attempts);
       if (mask) { r.text = mask.unmask(r.text || ""); for (const c of r.toolCalls || []) c.args = mask.undeep(c.args); }   // 模型看到的是代號；程式與畫面用原文
       return r;
@@ -99,6 +104,7 @@ export async function runAgent({ request, skill, complete = defaultComplete, reg
     if (!result || result.error) return;
     if (result.proposal) proposals.push(result.proposal);
     if (name === "search_docs") for (const x of result.results || []) { if (x.ref && x.type !== "filing") passages.push({ id: x.ref, doc: x.type, page: x.page, text: x.text }); }   // 小助手的出處（sourcesOf）
+    if (name === "compare_table" && result.table && (result.table.products || []).length <= 4) for (const { id } of result.table.products) for (const q of Object.values((quotes() || {})[id] || {})) { if (q && q.excerpt && q.page && ["clause", "prospectus", undefined].includes(q.doc)) passages.push({ id, doc: q.doc || "clause", page: q.page, text: q.excerpt, ...(q.hl ? { hl: q.hl } : {}) }); }   // 小助手問 1–4 張的規格（簡介）：每一格的條款原文也拿來畫底線
     if (name === "table_cell") for (const c of result.cells || []) { const x = c.source || {}, h = (((quotes() || {})[c.id] || {})[result.key] || {}).hl; if (x.excerpt && x.page && ["clause", "prospectus"].includes(x.doc)) passages.push({ id: c.id, doc: x.doc, page: x.page, text: x.excerpt, ...(h ? { hl: h } : {}) }); }   // 比較表那一格的條款原文（已逐格對過 PDF）：底線點了用比較表同一個螢光筆位置
     if (name === "read_doc" && result.text && result.doc !== "filing") passages.push({ id: (result.refs || [])[0], doc: result.doc, page: result.page, text: result.text });
     if ((name === "dev_try_versions" || name === "dev_enumerate") && Array.isArray(result.versions)) { versions.push(...result.versions); versionsBase = result.base || null; }
@@ -176,9 +182,23 @@ export async function runAgent({ request, skill, complete = defaultComplete, reg
     messages.push({ role: "assistant", content: last.text || "（空白）" }, { role: "user", content: `（系統）輸出格式不對：${why}。請只回一個符合 skill「輸出格式」的 JSON，不要其他文字。` });
     try { const again = await ask({ messages }); rounds++; tokens += (again.usage && (again.usage.in + again.usage.out)) || 0; const x = parseFinal(again.text); if (x) { result = x; last = again; } } catch (e) { if (e.code === "cancelled") throw e; }
   }
+  if (outName === "operate" && !finish && last && (!result || typeof result.reply !== "string")) {   // 小助手沒回答（有的模型把工具參數當成答案寫出來，2026-12-20 實測）：請它照格式回答一次
+    messages.push({ role: "assistant", content: last.text || "（空白）" }, { role: "user", content: "（系統）這不是回答。請根據上面的工具結果回答使用者的問題，只回一個 JSON：{\"reply\": \"…\", \"not_found\": false}，不要其他文字。" });
+    try { const again = await ask({ messages }); rounds++; tokens += (again.usage && (again.usage.in + again.usage.out)) || 0; const x = parseFinal(again.text); if (x && typeof x.reply === "string") { result = x; last = again; } } catch (e) { if (e.code === "cancelled") throw e; }
+  }
   if (!result) { formatErrors = ["模型沒有回 JSON"]; result = outName === "operate" ? { reply: (last && last.text) || "（沒有產生結果）" } : { not_found: false, answer: (last && last.text) || "（沒有產生結果）", sources: [], followups: [] }; }
   else formatErrors = validate(OUTPUTS[outName], result);
   normalizeAll(result); // 有的模型寫【M-rates】、［P101］：所有文字欄位統一成 [ ]
+  if (outName === "operate" && typeof result.reply === "string") {
+    // 小助手：工具結果裡沒有的出處編號（[P0]、婉拒時亂附的 [P101]）拿掉（2026-12-20 實測）
+    result.reply = result.reply.replace(/\s*\[([A-Z]{1,2}-?[A-Za-z0-9_-]+)\]/g, (m, id) => (refs.has(id) ? m : "")).replace(/\s*\[([a-z]+_[a-z_]+)\]/g, (m, n) => (registry.has(n) ? "" : m)).replace(/\s*\[[A-Z]\]/g, "").replace(/[、，,]\s*(?=[。；，、]|$)/g, "");   // 模型把工具名稱或沒編號的 [K] 當出處：拿掉（留下的「、」一起拿掉）
+    // 太長（拿掉出處後超過 LONG 字）：請模型縮短一次，只刪不加（2026-12-20 實測簡介、優缺點會寫到 500 字以上）
+    const plain = result.reply.replace(/\s*\[[^\]]+\]/g, "");
+    if (plain.length > LONG && Date.now() - t0 < budget.ms) {
+      const msgs = [messages[0], { role: "user", content: `使用者的問題：${String(request).split("\n\n（")[0]}\n\n你的回答：\n${result.reply}\n\n（系統）回答太長（${plain.length} 字）。請縮到 ${SHORT} 字內：保留第一句結論、回答問題需要的數字與每句的出處 [P…]，刪掉次要的細節，不要加新的內容。只回 JSON：{"reply": "…", "not_found": false}` }];
+      try { const again = await ask({ messages: msgs }); rounds++; tokens += (again.usage && (again.usage.in + again.usage.out)) || 0; const x = parseFinal(again.text); if (x && typeof x.reply === "string" && x.reply.replace(/\s*\[[^\]]+\]/g, "").length < plain.length) { x.reply = x.reply.replace(/\s*\[([A-Z]{1,2}-?[A-Za-z0-9_-]+)\]/g, (m, id) => (refs.has(id) ? m : "")); result = { ...result, reply: x.reply }; } } catch (e) { if (e.code === "cancelled") throw e; }
+    }
+  }
   if (incomplete) result.incomplete = incomplete;
   if (outName === "operate" && result.not_found === true) actions.length = 0;   // 說了「資料庫沒有」就不動畫面：模型有時一邊說沒有、一邊還是匯出（F67）
   let done = finish ? finish(result, evidence.join("\n")) : null;

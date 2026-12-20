@@ -429,14 +429,20 @@ delete process.env.OLLAMA_THINK;
   check("小助手先用 Ollama 的 deepseek-v4.1-flash:1017", (await first({ skill: "operate" }))[0] === "ollama" && calls[0].body.model === "deepseek-v4.1-flash:1017");
   check("Ollama 沒額度（402）→ 換 Gemini", (await first({ skill: "operate" }, { ...all, ollama: () => err(402) })).slice(0, 2).join() === "ollama,gemini");
   check("使用者自己選了模型 → 照使用者選的", (await first({ skill: "operate", picked: "gemini:gemini-3.5-flash" }))[0] === "gemini");
-  const turns = [{ text: "", toolCalls: [{ id: "1", name: "ui_action", args: { action: "export", format: "xlsx" } }] }, { text: '{"reply":"資料庫沒有這項資料","not_found":true}', toolCalls: [] }];
-  const none = await runAgent({ request: "把客戶名單匯出來", skill: "operate", complete: async () => ({ ...turns.shift(), usage: { in: 1, out: 1 }, provider: "fake", model: "m" }) });
-  check("小助手說「資料庫沒有」時，不做任何畫面動作", none.result.not_found === true && !none.actions, JSON.stringify(none.actions));
-  const { prepareOperate } = await import("../api/_agent/operate.js"), ask = "把我們跟國泰身故保本的外幣變額年金拉出來比", seq = [
-    { name: "ui_action", args: { action: "open_compare", ids: ["P400", "P528"] } }, { name: "list_candidates", args: { where: [{ field: "min_guar", is: ["有"] }, { field: "cur", is: ["外幣"] }], companies: ["cardif", "cathay"] } }, { name: "ui_action", args: { action: "open_compare", ids: ["P409", "P538"] } }];
-  const g = await runAgent({ request: ask, skill: "operate", ...prepareOperate(ask), complete: async () => { const c = seq.shift(); return { text: c ? "" : '{"reply":"好","not_found":false}', toolCalls: c ? [{ id: "x" + seq.length, ...c }] : [], usage: { in: 1, out: 1 }, provider: "fake", model: "m" }; } });
-  check("小助手：有挑選條件時，沒篩過的商品開不了比較表，篩過的才行", /不在篩過的商品裡/.test(g.steps[0].error || "") && g.actions.length === 1 && g.actions[0].ids.join() === "P409,P538", JSON.stringify(g.actions));
-  check("小助手：沒有挑選條件時照舊不擋", Object.keys(prepareOperate("把我們的美元利變跟國泰、富邦同類的拉出來比")).length === 0);
+  // F173（2026-12-20）：小助手只回答問題。operate 不能用 ui_action；模型硬要呼叫也只拿到錯誤，final 沒有畫面動作；也不再為了開比較表記篩過的商品
+  const { prepareOperate } = await import("../api/_agent/operate.js"), { loadAll } = await import("../api/_agent/skills.js");
+  const turns = [{ text: "", toolCalls: [{ id: "1", name: "ui_action", args: { action: "open_compare", ids: ["P400", "P528"] } }] }, { text: '{"reply":"小助手只回答問題，這個請用畫面上的按鈕。","not_found":false}', toolCalls: [] }];
+  const op = await runAgent({ request: "把我們跟國泰的投資型拉出來比", skill: "operate", ...prepareOperate("把我們跟國泰的投資型拉出來比"), complete: async () => ({ ...turns.shift(), usage: { in: 1, out: 1 }, provider: "fake", model: "m" }) });
+  check("QA09 小助手只回答問題：operate 沒有 ui_action，模型呼叫了也被擋、沒有畫面動作", !loadAll().skills.get("operate").tools.includes("ui_action") && !!op.steps[0].error && !(op.actions || []).length && /只回答問題/.test(op.result.reply), JSON.stringify([op.steps, op.actions]));
+  const pre = prepareOperate("把我們跟國泰身故保本的外幣變額年金拉出來比");
+  check("QA10 不再記篩過、備查時間篩過的商品（ctx.filter、ctx.launch 停用）；要操作網站的話提醒模型只說一句", !(pre.ctx && (pre.ctx.filter || pre.ctx.launch)) && /小助手不能操作網站/.test(pre.request) && !/小助手不能操作網站/.test(prepareOperate("iFund 的保單借款最多可以借幾成？").request || ""), JSON.stringify(pre).slice(0, 300));
+  {   // F173：小助手一次模型呼叫只等 callMs；卡住（逾時）就照預設的等法再呼叫一次，使用者照樣拿到回答
+    const pre2 = prepareOperate("iFund 的保單借款最多可以借幾成？"), seen = [];
+    const o2 = await runAgent({ request: "iFund 的保單借款最多可以借幾成？", skill: "operate", ...pre2, prefetch: [], complete: async (opts) => { seen.push(opts.firstByteMs || 0); if (seen.length === 1) throw Object.assign(new Error("upstream_error"), { code: "upstream_error", attempts: [{ provider: "fake", model: "m", code: "timeout" }] }); return { text: JSON.stringify({ reply: "iFund 保單借款最高 50% [P781]", not_found: false }), toolCalls: [], usage: { in: 1, out: 1 }, provider: "fake", model: "m" }; } });
+    check("QA11 小助手一次呼叫最多等 10 秒，卡住再呼叫一次（第二次用預設的等法）", pre2.callMs === 10000 && seen[0] === 10000 && seen[1] === 0 && /50%/.test(o2.result.reply), JSON.stringify([pre2.callMs, seen, o2.result]));
+    const o3 = await runAgent({ request: "哪些變額年金不收解約費用？", skill: "operate", prefetch: [], complete: async () => ({ text: JSON.stringify({ reply: "共 14 張 [list_candidates]，查無其他 [find_products]。也是 60%[K]、[K]。", not_found: false }), toolCalls: [], usage: { in: 1, out: 1 }, provider: "fake", model: "m" }) });
+    check("QA12 回答裡的工具名稱（[list_candidates]）拿掉", o3.result.reply === "共 14 張，查無其他。也是 60%。", o3.result.reply);
+  }
   {   // 小助手的出處（2026-12-18）：問條款先檢索；答案引用的商品配到最像的那一段，final.sources 帶文件與頁碼，前端做成「原文」按鈕
     const { sourcesOf } = await import("../api/_agent/verify.js");
     const ps = [{ id: "P485", doc: "clause", page: 6, text: "要保人得申請保險單借款，其可借金額上限為保單帳戶價值的百分之五十" }, { id: "P485", doc: "prospectus", page: 3, text: "投資標的簡介與管理機構" }];
@@ -460,16 +466,11 @@ delete process.env.OLLAMA_THINK;
     check("小助手：今年新出的外幣變額年金（同業）＝P540、P663、P574（P789 不收錄，F114），清單帶上市年月", r.products.map((p) => p.id).sort().join() === "P540,P574,P663" && r.products.every((p) => p.launch >= "2026"), JSON.stringify(r).slice(0, 300));
     check("小助手：find_products 也能用上市年月篩、回 launch", f.total > 0 && f.products.every((p) => p.launch >= "2026-09"));
   }
-  {   // 問某段時間新出的：程式擋沒用上市年月篩過的商品，點名的自家商品可以直接放；「去年」有終點（2026-12-15）
+  {   // 問某段時間新出的：list_candidates 用上市年月篩；「去年」有終點（2026-12-15）
     const { list_candidates } = await import("../agent/tools/clauses.js"), { LAUNCH_WORDS } = await import("../api/_agent/operate.js");
-    const q = "今年同業新出的外幣變額年金有哪幾張？跟我們的豐祿人生比比看，費用差在哪。", pre = prepareOperate(q), s3 = [
-      { name: "similar_products", args: { base: "P485", companies: ["cathay", "taiwanlife"] } }, { name: "ui_action", args: { action: "open_compare", ids: ["P485", "P538", "P540"] } },
-      { name: "list_candidates", args: { launched_from: "2026", sub: "變額年金", cur: "外幣", not_companies: ["cardif"] } }, { name: "ui_action", args: { action: "open_compare", ids: ["P485", "P540", "P574", "P663"] } }];
-    const got = await runAgent({ request: q, skill: "operate", ...pre, complete: async () => { const c = s3.shift(); return { text: c ? "" : '{"reply":"好","not_found":false}', toolCalls: c ? [{ id: "z" + s3.length, ...c }] : [], usage: { in: 1, out: 1 }, provider: "fake", model: "m" }; } });
-    check("小助手：問今年新出的，沒用上市年月篩過的（P538 是 2025 年）開不了；篩過的加上點名的豐祿人生 P485 可以開", pre.ctx.launch && pre.ctx.launch.named.has("P485") && /P538/.test(got.steps[1].error || "") && /備查時間/.test(got.steps[1].error || "") && got.actions.length === 1 && got.actions[0].ids.join() === "P485,P540,P574,P663", JSON.stringify(got.steps.map((x) => x.error || "ok")));
     const y = list_candidates.run({ launched_from: "2025", launched_to: "2025", sub: "變額年金", cur: "外幣", companies: ["cathay"] });
     check("小助手：去年新出的（launched_from、launched_to 都寫 2025）只有 2025 年上市的", y.total > 0 && y.products.every((p) => p.launch >= "2025" && p.launch < "2026") && y.products.some((p) => p.id === "P538"), JSON.stringify(y.products.map((p) => p.id + p.launch)));
-    check("小助手：問上市時間的句子才擋，「今年的宣告利率」「國泰的投資型拉出來比」不擋", ["去年國泰新推出的美元利變有哪些", "最近半年上市的投資型", "2025 年核准的變額年金"].every((x) => LAUNCH_WORDS.test(x)) && !LAUNCH_WORDS.test("今年國泰美元利變的宣告利率") && !prepareOperate("把國泰的投資型拉出來比").ctx);
+    check("小助手：問上市時間的句子認得出來，「今年的宣告利率」不算", ["去年國泰新推出的美元利變有哪些", "最近半年上市的投資型", "2025 年核准的變額年金"].every((x) => LAUNCH_WORDS.test(x)) && !LAUNCH_WORDS.test("今年國泰美元利變的宣告利率"));
   }
   {   // 問眼前這張表的問題：畫面（表上的商品）接在問題後面，先跑好 compare_table，模型一輪就能回答（2026-12-15 正式網站問「解釋年化金年齡」只回「資料庫沒有這項資料」）
     const { cleanPage } = await import("../api/_agent/operate.js"), page = { tab: "ins", ids: ["P485", "P540", "P663", "X1", 3], ask: true }, pre = prepareOperate("解釋年化金年齡", page);
@@ -479,7 +480,7 @@ delete process.env.OLLAMA_THINK;
     const dev = prepareOperate("什麼是保單維護費", { tab: "dev", base: "P402", ask: true }), cmd = prepareOperate("只看差異", { tab: "ins", ids: ["P485", "P540"], ask: false });
     const nn = prepareOperate("最底下『投資標的』出現『條款未載明（4）』是什麼意思？", { tab: "ins", ids: ["P485", "P540"], none: ["帳戶類型限制", "上架銀行", 3, "x".repeat(60)], ask: true });
     check("小助手：表格最下面收起來的「條款未載明（n）」是哪幾個欄位，寫進畫面說明（不認得的丟掉）", /條款未載明（2）/.test(nn.request) && /帳戶類型限制、上架銀行/.test(nn.request) && /不屬於上面任何一組/.test(nn.request), nn.request.slice(-200));
-    check("小助手：商品開發分頁只說草稿起點、不先算比較表；不是問問題（ask false）不先算；沒有畫面照舊", /商品開發/.test(dev.request) && !(dev.prefetch || []).some((x) => x.tool === "compare_table" || x.tool === "market_position") && /（畫面）/.test(cmd.request) && !cmd.prefetch && !prepareOperate("只看差異", null).request && !prepareOperate("x", { ids: "P485" }).request);
+    check("小助手：商品開發分頁只說草稿起點、不先算比較表；不是問問題（ask false）不先算；沒有畫面照舊", /商品開發/.test(dev.request) && !(dev.prefetch || []).some((x) => x.tool === "compare_table" || x.tool === "market_position") && /（畫面）/.test(cmd.request) && !cmd.prefetch && /小助手不能操作網站/.test(prepareOperate("只看差異", null).request) && !prepareOperate("x", { ids: "P485" }).request);
   }
   {   // 表上的草案欄（F127）：畫面說明寫明草案不是市場商品；有白名單供應商時去識別化＋只走白名單（R24），沒有就不送草案
     const page = { tab: "ins", ids: ["P402"], ask: true, drafts: [{ name: "享富足低費版", base: "P402", changes: [{ field: "保費費用", from: "2.5%–0%", to: "0.5%" }] }, { name: 3, changes: [] }] };
@@ -540,14 +541,10 @@ delete process.env.OLLAMA_THINK;
       && !off.route && !off.mask && !(off.ctx && off.ctx.draft) && /保單借款成數 20% → 50%/.test(off.direct) && !/20% → 50%/.test(off.request) && !offOther.direct && /改了什麼不會送來/.test(offOther.request)
       && !("patch" in cleanPageOf({ ...page, patch: ["x"] })) && !("patch" in cleanPageOf({ ...page, patch: { no_such_field: 1 } })), (on.request || "").slice(-300));
   }
-  {   // 條件寫在條款裡（宣告利率保底）：search_clauses 搜過的也算篩過；公司寫名稱也收（2026-12-15 正式網站只開了 2 張，還混進沒寫保底的 P763）
+  {   // 條件寫在條款裡（宣告利率保底）：search_clauses 找得到寫了這個條件的那一段；公司寫名稱也收（2026-12-15）
     const s0 = { name: "search_clauses", args: { terms: ["宣告利率", "不得低於|不低於"], match: "all", companies: ["新光人壽"] } };
-    const q = "客戶擔心宣告利率以後一直往下調，想找條款寫明宣告利率有保底、不會低於某個利率的，只要新光人壽的就好 給我匯出excel 比較表 只要比較利率就好", s2 = [
-      s0, { name: "ui_action", args: { action: "open_compare", ids: ["P761", "P762", "P764", "P765"] } }, { name: "ui_action", args: { action: "export", format: "xlsx", fields: ["利率"] } }];
-    const ctx = prepareOperate(q), got = await runAgent({ request: q, skill: "operate", ...ctx, complete: async () => { const c = s2.shift(); return { text: c ? "" : '{"reply":"好","not_found":false}', toolCalls: c ? [{ id: "y" + s2.length, ...c }] : [], usage: { in: 1, out: 1 }, provider: "fake", model: "m" }; } });
     const { search_clauses } = await import("../agent/tools/clauses.js"), sc = search_clauses.run(s0.args, {}), same = (sc.passages || []).find((x) => (x.products["新光人壽"] || []).length === 4);
     check("小助手：宣告利率保底搜條款 → 新光 P761、P762、P764、P765 同一段寫「不得低於本契約之預定利率」，P763 不在那一段", same && same.products["新光人壽"].join() === "P761,P762,P764,P765" && /不得低於本契約之預定利率/.test(same.text), JSON.stringify(sc).slice(0, 300));
-    check("小助手：搜過條款的商品可以開比較表；匯出帶 fields", got.actions.length === 2 && got.actions[0].ids.length === 4 && got.actions[1].fields.join() === "利率" && ["P761", "P762", "P763", "P764", "P765"].every((id) => ctx.ctx.filter.ok.has(id)), JSON.stringify(got.actions));
   }
   check("其他 skill 的順序不變（Gemini 先）", (await first({ skill: "research" }))[0] === "gemini");
 }
@@ -563,13 +560,12 @@ const right = EV.truthIds(Q("S03")).slice(0, 3);
 check("EV01 找相似商品：全對才算對；挑錯、挑太少都不算", EV.grade(Q("S03"), sim(right)).pass && !EV.grade(Q("S03"), sim(right.concat("P402"))).pass && !EV.grade(Q("S03"), sim(right.slice(0, 1))).pass);
 check("EV01 找相似商品：查無的題目挑了就錯；引用查證照格子算", EV.grade(Q("S05"), sim([])).pass && !EV.grade(Q("S05"), sim(["P402"])).pass && EV.grade(Q("S05"), sim([])).quotes.ok === 1);
 const op = (actions, result = { reply: "好" }) => ({ actions, result });
-check("EV01 小助手：動作對才算對；參數錯、多做、沒做都不算", EV.grade(Q("O05"), op([{ action: "export", format: "xlsx" }])).pass && !EV.grade(Q("O05"), op([{ action: "export", format: "pdf" }])).pass
-  && !EV.grade(Q("O05"), op([{ action: "export", format: "xlsx" }, { action: "go", page: "home" }])).pass && !EV.grade(Q("O05"), op([])).pass);
-check("EV01 小助手：開錯公司不算", EV.grade(Q("O10"), op([{ action: "open_compare", ids: ["P528", "P400"] }])).pass && !EV.grade(Q("O10"), op([{ action: "open_compare", ids: ["P400", "P529"] }])).pass);
-const script = [{ text: "", toolCalls: [{ id: "c1", name: "ui_action", args: { action: "export", format: "xlsx" } }], usage: { in: 100, out: 10 } }, { text: '{"reply":"已匯出","not_found":false}', toolCalls: [], usage: { in: 120, out: 8 } }];
-const one = await EV.runOne(Q("O05"), { provider: "ollama", model: "inkling-2-small", call: async (o) => ({ ...script.shift(), provider: o.route[0].provider, model: o.route[0].model }) });
+check("EV01 小助手（F173 只回答問題）：回答對到 reply 才算對；做了任何畫面動作、答得出來卻說查無都不算；畫面動作的題目停用（retired）", EV.grade(Q("O57"), op([], { reply: "第 2 年解約扣 7% [P485]" })).pass && !EV.grade(Q("O57"), op([], { reply: "第 2 年扣 8%" })).pass
+  && !EV.grade(Q("O57"), op([{ action: "export", format: "xlsx" }], { reply: "7%" })).pass && !EV.grade(Q("O57"), op([], { reply: "資料庫沒有", not_found: true })).pass && !Q("O05") && !Q("O10") && EV.load().every((q) => !q.retired));
+const script = [{ text: '{"reply":"豐祿人生外幣年金第 2 年解約扣保單帳戶價值的 7% [P485]。","not_found":false}', toolCalls: [], usage: { in: 1000, out: 100 } }];
+const one = await EV.runOne(Q("O57"), { provider: "ollama", model: "inkling-2-small", call: async (o) => ({ ...script.shift(), provider: o.route[0].provider, model: o.route[0].model }) });
 const sum = EV.summary([one], "inkling-2-small").operate;
-check("EV01 跑一題：經過真的執行迴圈與工具，算得出分數、token、費用", one.pass && one.usage.in === 220 && sum.pass_rate === "100%" && sum.usd_per_run > 0, JSON.stringify(one));
+check("EV01 跑一題：經過真的執行迴圈與工具，算得出分數、token、費用", one.pass && one.usage.in > 0 && sum.pass_rate === "100%" && sum.usd_per_run > 0, JSON.stringify(one));
 
 // ---------- 商品開發 agent（F95–F102）：AT01–AT06、AG06–AG12、SK03 ----------
 {

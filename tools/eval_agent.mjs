@@ -2,7 +2,7 @@
  *   node --env-file=.env tools/eval_agent.mjs --models ollama:inkling-2-small,ollama:deepseek-v4.1-flash:1017 [--task similar|operate|dev] [--ids S01,O02] [--repeat 2] [--concurrency 3] [--out 結果.json]
  * 題目 agent/eval/golden.jsonl。標準答案不寫死：truth 寫條件，由程式從比較表欄位（CompareCore.attrList）與條款全文算，資料更新時跟著變。
  *   找相似商品（similar）：答對＝挑的每一張都符合，而且至少 3 張（符合的不到 3 張就全部）；查無的題目要一張都不挑。
- *   小助手（operate）：答對＝該做的畫面動作都做了、參數對、沒有多做；查無的題目不能做任何動作，not_found 要是 true。
+ *   小助手（operate）：F173 起只回答問題（畫面動作的題目標 retired 停用）：不能做任何畫面動作，reply 要對到 q.reply；查無的題目 not_found 要是 true。題目可帶 history（前面的問答）。
  *     題目可帶 page（使用者正在看的比較表）；expect 是空的＝只回答不動畫面，not_found 不能是 true，reply 要對到 q.reply。
  *   商品開發（dev，F95–F102）：versions／propose 的鍵與值跟標準答案完全一樣、沒有多改；ask 要追問而且沒有提議；refuse 不下結論、沒有禁語；
  *   另外每題記編造數字、禁語、改用模板句與時間。題目的 draft 是草稿（起點、修改、試算條件），用 prepareDev 準備。 */
@@ -19,7 +19,7 @@ import { complete, PROVIDERS } from "../api/_ai/providers.js";
 
 const CC = globalThis.CompareCore;
 export const GOLDEN = new URL("../agent/eval/golden.jsonl", import.meta.url);
-export const load = () => readFileSync(GOLDEN, "utf8").split("\n").filter((l) => l.trim()).map((l) => JSON.parse(l));
+export const load = () => readFileSync(GOLDEN, "utf8").split("\n").filter((l) => l.trim()).map((l) => JSON.parse(l)).filter((q) => !q.retired);   // retired：停用的題目（F173 起小助手不操作網站，畫面動作的題目停用；編號不重用）
 
 // 每百萬 token 美元 [輸入, 輸出]（ollama.com/pricing，2026-12-14；Claude 是 Anthropic 標準價）；不算快取折扣，所以是上限。deepseek-v4.1-flash 是離峰價，平日 12:00–18:00 UTC 加倍
 const PRICE = { "claude-opus-5-5": [4, 20], "inkling-2-small": [0.3, 1], "deepseek-v4.1-flash": [0.15, 0.6], "glm-5.3-flash": [0.15, 0.5], "deepseek-v4-pro": [0.66, 1.98] };
@@ -154,7 +154,7 @@ export const grade = (q, fin) => (q.task === "similar" ? gradeSimilar(q, fin) : 
 export async function runOne(q, { provider, model, call = complete }) {
   const route = [{ provider, model }], usage = { in: 0, out: 0 }, t0 = Date.now();
   const asked = async (o) => { const r = await call({ ...o, route }); usage.in += r.usage.in; usage.out += r.usage.out; return r; };
-  const opts = q.task === "similar" ? { ...prepare({ kind: "insurance", ...q.input }), skill: "similar" } : q.task === "dev" ? { ...prepareDev(q.draft, q.q), request: q.q } : { request: q.q, skill: "operate", ...prepareOperate(q.q, q.page) };
+  const opts = q.task === "similar" ? { ...prepare({ kind: "insurance", ...q.input }), skill: "similar" } : q.task === "dev" ? { ...prepareDev(q.draft, q.q), request: q.q } : { request: q.q, skill: "operate", ...prepareOperate(q.q, q.page, q.history) };
   try {
     const { messages, steps, ...fin } = await runAgent({ ...opts, complete: asked });
     return { id: q.id, task: q.task, subset: q.subset, ...grade(q, { ...fin, steps }), ms: Date.now() - t0, usage, calls: fin.tool_calls, ...(fin.result.incomplete ? { incomplete: fin.result.incomplete } : {}), steps: steps.map((s) => ({ tool: s.tool, args: s.args, error: s.error })), result: fin.result };

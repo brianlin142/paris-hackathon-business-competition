@@ -16,6 +16,13 @@
 
 ## 紀錄（新的在上）
 
+### 2026-12-20 全站的下拉選單都換成往下展開的清單（F176）
+
+- 使用者要求：「其他頁的下拉選單也一起換掉」（接 F175）。
+- 新檔 `js/fancy-select.js`（`window.FancySelect`，在 `core.js` 之後載入）：從 `js/pages.js` 搬出 `fancySelect`、改成自動：`MutationObserver` 看 `document.body`，現有與之後加進來的 `<select>` 都換（`multiple`、`size > 1`、`data-native` 除外；還沒畫出來的等到有寬度再換）。按鈕放在 select 前面，兩個疊在同一格（`display: inline-grid`／撐滿整欄時 `grid`），原本的 select 透明留在原位撐版面，所以各頁大小不變；按鈕的字級、粗細、內距、圓角照 select 算好的樣式，沒框線的（商品開發的險種、幣別）照樣沒框。清單改放 `body` 下、`position: fixed`（表格、側邊面板、視窗的 overflow 切不到），一次只開一個；捲動、resize、換頁關閉。程式改 `value`／`selectedIndex`（包一層 setter）、換選項、`hidden`、`disabled` 都跟著更新；選了發 `input`、`change`。`js/pages.js` 拿掉自己的 `fancySelect` 與呼叫。`index.html`：`.fsel*` 改寫（列印時顯示原本的 select）。
+- 測試：CP111 的 pages.js 呼叫與 `position: absolute` 標停用、行為改看新檔；新增 CP112。
+- 驗證：本機 headless Chrome：新聞（3 個）、法規（2）、商品資料庫（3）、商品開發（5）、後台資料來源（2）與使用者與權限（12）、登入頁的選單都換掉，按鈕與原本 select 尺寸相同（例：篩選 208×49、表格權限 77×38）；新聞公司清單、後台權限在表格裡打開都在框下方 6px；新聞選保誠人壽 → 值 pru、列表跟著篩；商品開發險種選變額萬能 → VUL；幣別鍵盤 ↓↓ Enter 有效。
+
 ### 2026-12-20 商品資料庫的下拉選單一律往下展開（F175）
 
 - 使用者回報：公司選單選了「合作金庫人壽」再打開，清單跑到上面去，要跟險種、幣別一樣往下。原因：macOS 原生 `<select>` 會把目前選的那一項對齊到框上，險種、幣別看起來正常只是因為選的是第一項。

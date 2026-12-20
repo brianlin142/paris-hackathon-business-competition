@@ -503,23 +503,31 @@ mark.vf { background: var(--warn-soft); color: inherit; border-bottom: 2px solid
 
 /* ---------- 商品資料庫：列表與詳細頁 ---------- */
 .filters.pfilters { grid-template-columns: minmax(0, 2fr) repeat(3, minmax(0, 1fr)); }
-/* 商品資料庫的下拉選單（F175）：自己畫的清單，一律在框的正下方展開；原本的 <select> 藏在底下當資料來源 */
-.fsel { position: relative; }
-.fsel .fsel-native { position: absolute; inset: 0; width: 100%; opacity: 0; pointer-events: none; }
-.fsel-b { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; padding: 10px 12px; font-size: 16px; color: var(--ink); text-align: left; background: var(--surface); border: 1px solid var(--line-strong); border-radius: 6px; cursor: pointer; transition: border-color .15s ease, box-shadow .15s ease; }
+/* 全站的下拉選單（F175、F176，js/fancy-select.js）：原本的 <select> 留在原位撐版面（透明），上面蓋按鈕；清單放在 body 下、fixed，一律在框的正下方展開 */
+.fsel { position: relative; display: inline-grid; vertical-align: middle; max-width: 100%; min-width: 0; }
+.fsel.fsel-full { display: grid; width: 100%; }
+.fsel > .fsel-b, .fsel > .fsel-native { grid-area: 1 / 1; }
+.fsel > .fsel-native { opacity: 0; pointer-events: none; margin: 0; }
+.fsel-b { position: relative; z-index: 1; display: flex; align-items: center; justify-content: space-between; gap: 6px; width: 100%; min-width: 0; margin: 0; color: var(--ink); text-align: left; line-height: inherit; background: var(--surface); border: 1px solid var(--line-strong); cursor: pointer; transition: border-color .15s ease, box-shadow .15s ease; }
+.fsel-b.fsel-plain { border-color: transparent; }
+.fsel-b.fsel-clear { background: transparent; }
 .fsel-b span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.fsel-b svg { flex: none; color: var(--ink-2); transform: rotate(0deg); transition: transform .24s cubic-bezier(.2, .8, .2, 1); }
-.fsel-b:hover { border-color: var(--ink-3, var(--muted)); }
+.fsel-b:disabled { opacity: .55; cursor: not-allowed; }
+.fsel-i { flex: none; color: var(--ink-2); transition: transform .24s cubic-bezier(.2, .8, .2, 1); }
+.fsel-b:hover:not(:disabled):not(.fsel-plain) { border-color: var(--muted); }
 .fsel-b:focus-visible { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 20%, transparent); }
-.fsel.open .fsel-b { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 20%, transparent); }
-.fsel.open .fsel-b svg { transform: rotate(180deg); }
-.fsel-l { position: absolute; top: calc(100% + 6px); left: 0; min-width: 100%; z-index: 40; max-height: 340px; overflow-y: auto; overscroll-behavior: contain; padding: 6px; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; box-shadow: var(--shadow); opacity: 0; transform: translateY(-6px) scale(.98); transform-origin: top center; transition: opacity .16s ease, transform .2s cubic-bezier(.2, .8, .2, 1); }
-.fsel.open .fsel-l { opacity: 1; transform: none; }
-.fsel-o { display: flex; align-items: center; gap: 8px; padding: 9px 12px 9px 8px; border-radius: 6px; font-size: 16px; white-space: nowrap; cursor: pointer; }
+.fsel.open .fsel-b:not(.fsel-plain) { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 20%, transparent); }
+.fsel.open .fsel-i { transform: rotate(180deg); }
+.fsel-l { position: fixed; z-index: 80; overflow-y: auto; overscroll-behavior: contain; padding: 6px; background: var(--surface); color: var(--ink); border: 1px solid var(--line); border-radius: 10px; box-shadow: var(--shadow); opacity: 0; transform: translateY(-6px) scale(.98); transform-origin: top center; transition: opacity .16s ease, transform .2s cubic-bezier(.2, .8, .2, 1); }
+.fsel-l.up { transform: translateY(6px) scale(.98); transform-origin: bottom center; }
+.fsel-l.on { opacity: 1; transform: none; }
+.fsel-o { display: flex; align-items: center; gap: 8px; padding: .5em .8em .5em .5em; border-radius: 6px; white-space: nowrap; cursor: pointer; }
+.fsel-o.off { color: var(--muted); cursor: default; }
 .fsel-ck { flex: none; color: var(--accent); visibility: hidden; }
 .fsel-o[aria-selected="true"] { font-weight: 600; }
 .fsel-o[aria-selected="true"] .fsel-ck { visibility: visible; }
-.fsel-o.act { background: var(--surface-2); }   /* 關鍵字、公司、險種、幣別（F144）；已追蹤 2026-12-20 拿掉 */
+.fsel-o.act:not(.off) { background: var(--surface-2); }
+@media print { .fsel-b { display: none; } .fsel > .fsel-native { opacity: 1; } }   /* 關鍵字、公司、險種、幣別（F144）；已追蹤 2026-12-20 拿掉 */
 /* 點欄名排序（F118）：箭頭朝下＝新到舊／Z 到 A，朝上＝舊到新／A 到 Z；沒排序的欄滑過時淡淡出現 */
 .th-s { display: inline-flex; align-items: center; gap: 6px; }
 .th-sort { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; display: inline-flex; align-items: center; border-radius: 4px; }
@@ -1820,6 +1828,7 @@ html.projecting .asst.big { height: calc(100vh - 40px); }
 <script src="real-db.js"></script>
 <script src="js/mock-summaries.js"></script>
 <script src="core.js"></script>
+<script src="js/fancy-select.js"></script>
 <script src="charts.js"></script>
 <script src="views-intel.js"></script>
 <script src="views-product.js"></script>

@@ -1436,12 +1436,30 @@ else {
     && /\.pk-c \{ display: grid; grid-template-rows: 0fr;/.test(h) && /#pPicked\.open \.pk-c \{ grid-template-rows: 1fr;/.test(h) && /#pPicked\.open \.p-pk-i \{ transform: rotate\(0deg\); \}/.test(h));
 }
 // ---------- CP111 商品資料庫的下拉選單一律往下展開（F175） ----------
+// 停用（F176，2026-12-20）：pages.js 的 fancySelect 與 ["#pfCo", "#pfLine", "#pfCur"] 那一行、清單 position: absolute 的寫法，
+//   搬到全站共用的 js/fancy-select.js（自動換掉每一個 <select>，清單改 position: fixed）；行為部分改看新檔，新的見 CP112
 {
-  const gjs = readFileSync(resolve(ROOT, "js/pages.js"), "utf8"), h = readFileSync(resolve(ROOT, "index.html"), "utf8");
-  check("CP111 公司、險種、幣別改用自己畫的清單（fancySelect）：原本的 <select> 留著當資料來源、選了發 change；清單在框的正下方（top: calc(100% + 6px)）；listbox／option、aria-expanded、↑↓ Enter Esc",
-    /\["#pfCo", "#pfLine", "#pfCur"\]\.forEach\(\(s\) => fancySelect\(v\.querySelector\(s\)\)\)/.test(gjs) && /sel\.dispatchEvent\(new Event\("change", \{ bubbles: true \}\)\)/.test(gjs) && /new MutationObserver\(/.test(gjs)
-    && /role="listbox"/.test(gjs) && /role="option"/.test(gjs) && /aria-expanded/.test(gjs) && /k === "ArrowDown"/.test(gjs) && /k === "Escape"/.test(gjs)
-    && /\.fsel-l \{ position: absolute; top: calc\(100% \+ 6px\);/.test(h) && /\.fsel \.fsel-native \{ position: absolute;[^}]*opacity: 0; pointer-events: none; \}/.test(h));
+  const gjs = readFileSync(resolve(ROOT, "js/fancy-select.js"), "utf8"), pjs = readFileSync(resolve(ROOT, "js/pages.js"), "utf8"), h = readFileSync(resolve(ROOT, "index.html"), "utf8");
+  check("CP111 公司、險種、幣別改用自己畫的清單：原本的 <select> 留著當資料來源、選了發 change；listbox／option、aria-expanded、↑↓ Enter Esc（F176 起由 js/fancy-select.js 自動換）",
+    /\$\{t\("公司"\)\}<\/label><select id="pfCo"|id="pfCo"/.test(pjs) && /sel\.dispatchEvent\(new Event\("change", \{ bubbles: true \}\)\)/.test(gjs) && /new MutationObserver\(/.test(gjs)
+    && /setAttribute\("role", "listbox"\)/.test(gjs) && /role="option"/.test(gjs) && /aria-expanded/.test(gjs) && /k === "ArrowDown"/.test(gjs) && /k === "Escape"/.test(gjs)
+    && /<script src="js\/fancy-select\.js"><\/script>/.test(h));
+}
+// ---------- CP112 全站的下拉選單都換成往下展開的清單（F176） ----------
+{
+  const fjs = readFileSync(resolve(ROOT, "js/fancy-select.js"), "utf8"), pjs = readFileSync(resolve(ROOT, "js/pages.js"), "utf8"), h = readFileSync(resolve(ROOT, "index.html"), "utf8");
+  const css = h.slice(h.indexOf("/* 全站的下拉選單（F175、F176"), h.indexOf("@media print { .fsel-b"));
+  check("CP112 js/fancy-select.js 自動換掉頁面上現有與之後加進來的 <select>（multiple、size > 1、data-native 除外）；pages.js 不再自己叫 fancySelect",
+    /new MutationObserver\(\(ms\) => ms\.forEach\(\(m\) => m\.addedNodes\.forEach\(scan\)\)\)\.observe\(document\.body, \{ childList: true, subtree: true \}\)/.test(fjs)
+    && /sel\.multiple \|\| sel\.size > 1 \|\| sel\.hasAttribute\("data-native"\)/.test(fjs) && !/fancySelect/.test(pjs)
+    && h.indexOf('<script src="js/fancy-select.js">') > h.indexOf('<script src="core.js">'));
+  check("CP112 清單放在 body 下、position: fixed，在框的正下方（r.bottom + 6），下面剩不到 140px 才往上；捲動、改視窗大小、換頁都會關",
+    /\.fsel-l \{ position: fixed;/.test(css) && /list\.style\.top = up \? "" : `\$\{r\.bottom \+ 6\}px`/.test(fjs) && /below < 140 && above > below/.test(fjs)
+    && /addEventListener\("scroll"/.test(fjs) && /addEventListener\("resize"/.test(fjs) && /addEventListener\("hashchange"/.test(fjs));
+  check("CP112 大小照原本的 select（字級、粗細、內距、圓角），原本的 select 留在同一格撐版面；程式改 value／selectedIndex 按鈕跟著變；選了發 input、change",
+    /b\.fontSize = cs\.fontSize; b\.fontWeight = cs\.fontWeight; b\.borderRadius = cs\.borderRadius;/.test(fjs) && /\.fsel > \.fsel-b, \.fsel > \.fsel-native \{ grid-area: 1 \/ 1; \}/.test(css)
+    && /Object\.defineProperty\(sel, "value"/.test(fjs) && /Object\.defineProperty\(sel, "selectedIndex"/.test(fjs)
+    && /sel\.dispatchEvent\(new Event\("input", \{ bubbles: true \}\)\); sel\.dispatchEvent\(new Event\("change", \{ bubbles: true \}\)\)/.test(fjs));
 }
 // ---------- CP68 觀測站解約金例表進長表（F154） ----------
 {

@@ -101,7 +101,6 @@
       const curs = [...new Set(r.data.flatMap(curList))].sort(curOrder);
       v.querySelector("#pfCur").insertAdjacentHTML("beforeend", curs.map((c) => `<option value="${c}" ${pf.cur === c ? "selected" : ""}>${c}</option>`).join(""));
     }).catch(() => {});
-    ["#pfCo", "#pfLine", "#pfCur"].forEach((s) => fancySelect(v.querySelector(s)));   // 一律往下展開（F175）
     v.querySelector("#pfQ").onfocus = () => SEARCH.load();
     v.querySelector("#pfQ").oninput = (e) => { pf.q = e.target.value.trim(); pf.page = 1; loadProducts(v); };
     v.querySelector("#pfCo").onchange = (e) => { pf.company = e.target.value; pf.page = 1; loadProducts(v); };
@@ -197,67 +196,6 @@
     box.innerHTML = pickedRows();
     const h = v.querySelector("#pResH"); if (h) h.hidden = !picked.length;
     v.querySelectorAll("#pList [data-pick]").forEach((x) => (x.checked = picked.includes(x.dataset.pick)));
-  }
-
-  // 下拉選單（F175，使用者 2026-12-20）：macOS 原生 <select> 會把「目前選的那一項」對齊到選單上，選了後面的公司清單就往上跑；
-  // 改成自己畫的清單，一律在框的正下方展開（淡入＋往下滑），選中的打勾。原本的 <select> 留著當資料來源（選項、selected、onchange 都照舊），
-  // 換選項時（MutationObserver）跟著更新；鍵盤：↑↓ 移動、Enter／空白選、Esc 關、Home／End、打字跳到開頭相同的項目
-  const CK = `<svg class="fsel-ck" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
-  function fancySelect(sel) {
-    if (!sel || sel.dataset.fancy) return; sel.dataset.fancy = "1";
-    const wrap = document.createElement("div"), id = sel.id, lab = document.querySelector(`label[for="${id}"]`);
-    wrap.className = "fsel"; sel.parentNode.insertBefore(wrap, sel); wrap.appendChild(sel);
-    sel.classList.add("fsel-native"); sel.tabIndex = -1; sel.setAttribute("aria-hidden", "true");
-    wrap.insertAdjacentHTML("beforeend", `<button type="button" class="fsel-b" id="${id}B" aria-haspopup="listbox" aria-expanded="false" aria-controls="${id}L"></button><div class="fsel-l" id="${id}L" role="listbox" hidden${lab ? ` aria-label="${esc(lab.textContent)}"` : ""}></div>`);
-    const btn = wrap.querySelector(".fsel-b"), list = wrap.querySelector(".fsel-l");
-    if (lab) lab.htmlFor = btn.id;
-    let act = -1, timer = 0, typed = "", typedAt = 0;
-    const isOpen = () => wrap.classList.contains("open");
-    const sync = () => { const o = sel.options[sel.selectedIndex]; btn.innerHTML = `<span>${esc(o ? o.text : "")}</span>${CHEV}`; };
-    const render = () => (list.innerHTML = [...sel.options].map((o, i) => `<div class="fsel-o" role="option" id="${id}O${i}" data-i="${i}" aria-selected="${i === sel.selectedIndex}">${CK}<span>${esc(o.text)}</span></div>`).join(""));
-    const setAct = (i, scroll = true) => {
-      act = Math.max(0, Math.min(sel.options.length - 1, i));
-      list.querySelectorAll(".fsel-o").forEach((x) => x.classList.toggle("act", +x.dataset.i === act));
-      const x = list.querySelector(`[data-i="${act}"]`); if (!x) return;
-      btn.setAttribute("aria-activedescendant", x.id);
-      if (scroll) { const t0 = x.offsetTop, b0 = t0 + x.offsetHeight; if (t0 < list.scrollTop) list.scrollTop = t0 - 6; else if (b0 > list.scrollTop + list.clientHeight) list.scrollTop = b0 - list.clientHeight + 6; }
-    };
-    const outside = (e) => { if (!wrap.contains(e.target)) close(); };
-    function open() {
-      if (isOpen()) return;
-      clearTimeout(timer); render(); list.hidden = false; list.scrollTop = 0;
-      void list.offsetWidth; wrap.classList.add("open"); btn.setAttribute("aria-expanded", "true");
-      setAct(Math.max(0, sel.selectedIndex));
-      document.addEventListener("pointerdown", outside, true);
-    }
-    function close() {
-      if (!isOpen()) return;
-      wrap.classList.remove("open"); btn.setAttribute("aria-expanded", "false"); btn.removeAttribute("aria-activedescendant");
-      document.removeEventListener("pointerdown", outside, true);
-      timer = setTimeout(() => { if (!isOpen()) list.hidden = true; }, 200);   // 等淡出做完再藏
-    }
-    const choose = (i) => { if (i !== sel.selectedIndex) { sel.selectedIndex = i; sel.dispatchEvent(new Event("change", { bubbles: true })); } sync(); close(); btn.focus(); };
-    btn.onclick = () => (isOpen() ? close() : open());
-    btn.onkeydown = (e) => {
-      const k = e.key, n = sel.options.length;
-      if (k === "Escape") { if (isOpen()) { e.preventDefault(); e.stopPropagation(); close(); } return; }
-      if (k === "Tab") return close();
-      if (!isOpen()) { if (["ArrowDown", "ArrowUp", "Enter", " "].includes(k)) { e.preventDefault(); open(); } return; }
-      if (k === "ArrowDown") { e.preventDefault(); setAct(act + 1); }
-      else if (k === "ArrowUp") { e.preventDefault(); setAct(act - 1); }
-      else if (k === "Home") { e.preventDefault(); setAct(0); }
-      else if (k === "End") { e.preventDefault(); setAct(n - 1); }
-      else if (k === "Enter" || k === " ") { e.preventDefault(); if (act >= 0) choose(act); }
-      else if (k.length === 1) {   // 打字跳到開頭相同的項目（連續打 0.6 秒內算同一串）
-        const now = Date.now(); typed = now - typedAt < 600 ? typed + k : k; typedAt = now;
-        const hit = [...sel.options].findIndex((o) => o.text.toLowerCase().startsWith(typed.toLowerCase())); if (hit >= 0) setAct(hit);
-      }
-    };
-    list.addEventListener("click", (e) => { const o = e.target.closest(".fsel-o"); if (o) choose(+o.dataset.i); });
-    list.addEventListener("mousemove", (e) => { const o = e.target.closest(".fsel-o"); if (o && +o.dataset.i !== act) setAct(+o.dataset.i, false); });
-    new MutationObserver(() => { sync(); if (isOpen()) { render(); setAct(Math.max(0, sel.selectedIndex)); } }).observe(sel, { childList: true, subtree: true, attributes: true });
-    sel.addEventListener("change", sync);
-    sync();
   }
 
   // ================= 商品詳細 =================

@@ -1728,6 +1728,7 @@ else {
   check("CP113 數字表只畫那一格，不接上下幾列", s2.length === 1 && s2[0].every((v, i) => Math.abs(v - nr[0][i]) < 1e-3), JSON.stringify(s2));
   const names = ["P427", "P428", "P429", "P430"].flatMap((id) => FL[id].funds.map((f) => FL._funds[f[0]].name));
   check("CP113 標的名稱沒有混進表格左欄的「動態／靜態」分類字", names.length > 2500 && names.every((n) => !/靜態|^動態|動態$/.test(n)) && names.filter((n) => /動態/.test(n)).length < 40);
+  check("CP113 預先讀條款時，放在網站裡的不去要 /api/pdf（不會被記成打不開而改開官網）", /const pdfHead = [\s\S]{0,120}if \(\(await sitePdf\(\)\)\[`\$\{pid\}\|\$\{doc\}`\]\) throw/.test(cjs));
   const pjs = R("js/position.js"), sp = J("data/site-pdf.json");
   check("CP113 商品開發的「原文」開比較表同一格的那一份、那一頁；台灣人壽擋伺服器的說明書都放在網站裡", /R\.openCellSource\(QKEY\[f\.key\], s\.id\)/.test(pjs) && /R\.openCellSource = /.test(cjs)
     && ["P652", "P655", "P656", "P657", "P658", "P659", "P660", "P661", "P662", "P663", "P664", "P665", "P666", "P672", "P673", "P674", "P675"].every((id) => sp[`${id}|prospectus`]) && sp["b41377b5cfdf|web"]);

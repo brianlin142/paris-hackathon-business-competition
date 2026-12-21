@@ -946,7 +946,10 @@
   // 保險公司擋伺服器、檔案空間也還沒有的，網站裡放一份（F114，data/site-pdf.json）：直接讀，不經 /api/pdf
   let sitePdfP = null;
   const sitePdf = () => (sitePdfP = sitePdfP || fetch("data/site-pdf.json").then((r) => (r.ok ? r.json() : {})).catch(() => ({})));
-  const pdfHead = (pid, doc, priority) => keep(pdfHeads, `${pid}|${doc}`, 12, () => pdfPart(pid, doc, 0, 0, priority).catch((e) => { if (e.code === "blocked") pdfBlocked.add(`${pid}|${doc}`); throw e; }));
+  const pdfHead = (pid, doc, priority) => keep(pdfHeads, `${pid}|${doc}`, 12, async () => {
+    if ((await sitePdf())[`${pid}|${doc}`]) throw new Error("site");   // 放在網站裡的不經 /api/pdf：預先讀時也不去要，不然會被記成打不開、點了改開官網（F178）
+    return pdfPart(pid, doc, 0, 0, priority).catch((e) => { if (e.code === "blocked") pdfBlocked.add(`${pid}|${doc}`); throw e; });
+  });
   // cMap：很多銀行、保險公司的 PDF 用預先定義的中文字碼（UniCNS、ETen-B5…），字型檔內嵌了也要這份對照表才知道是哪個字；沒給就整頁一個中文字都畫不出來（使用者 2026-12-21 回報兆豐的 DM）。
   // pdf.js、對照表、標準字型都放在網站裡（vendor/pdfjs/），不靠外部 CDN
   const PDF_BASE = new URL("vendor/pdfjs/", document.baseURI).href;

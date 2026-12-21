@@ -615,7 +615,7 @@
     const table = assemble("insurance", ps.map((p) => ({ id: p.id, name: p.short && p.auto ? p.short : p.name, full_name: p.name, company: p.co, company_name: coName(p.co), line: p.line, line_name: LINES[p.line] || p.line,
       layer: layerOf(p), premium_structure: premiumStructure(p, fieldsOf(p.id)), is_self: isSelf(p), cur_class: curClass(p.cur), src: p.src || null, as_of: lastVer(p) || meta.today || null, is_mock: false,
       filed: p.approved || null, fresh: freshness(p, opts.today),   // 備查日、「新上市」標記（F142、F143）
-      docs: { clause: srcOf(p), registry: registryOf(p), prospectus: (prosOf(p.id) || {}).url || null } })),
+      docs: { clause: srcOf(p), registry: registryOf(p), prospectus: (prosOf(p.id) || {}).url || null, registry_page: (docs.registry && docs.registry[p.id]) || null } })),   // registry_page：觀測站這張商品的頁面（F178）
     groups, cellOf, baseId, opts, meta, roundingMode);
     return Object.assign(table, { layer: only, layer_name: only ? LAYERS[only] : null, coi });
   }
@@ -703,13 +703,13 @@
     ] },
     MANAGED_ROWS,
   ];
-  /** 這張保單的標的清單（視窗的勾選清單用）：[{ id, name, type, type_name, cur, risk, manager }]；沒有資料丟 not_found */
+  /** 這張保單的標的清單（視窗的勾選清單用）：[{ id, name, type, type_name, cur, risk, manager, page 說明書頁碼 }]；沒有資料丟 not_found */
   function policyFunds(products, pid, opts = {}) {
     const p = (products || []).find((x) => x.id === pid); if (!p) throw err("not_found", "找不到商品 " + pid);
     const L = fundLinks(opts.docs, pid); if (!L) throw err("not_found", "這張保單沒有標的資料 " + pid);
     return { policy_id: pid, policy_name: p.name, company: p.co, company_name: coName(p.co), as_of: L.as_of, total: L.funds.length,
       counts: Object.fromEntries(FUND_KINDS.map((k) => [k, L.funds.filter((f) => f.type === k).length])),
-      funds: L.funds.map((f) => ({ id: f.id, name: f.name, type: f.type, type_name: FUND_KIND_NAME[f.type], cur: f.cur || null, risk: f.risk == null ? null : f.risk, manager: f.manager || null })) };
+      funds: L.funds.map((f) => ({ id: f.id, name: f.name, type: f.type, type_name: FUND_KIND_NAME[f.type], cur: f.cur || null, risk: f.risk == null ? null : f.risk, manager: f.manager || null, page: f.page })) };
   }
   /** 一張保單的標的比較表（F112）。pid：保單編號；ids：這張保單的標的鍵（省略＝全部，只在 ≤ FUND_MAX 檔時可以）；opts：{ docs, products, meta, base, roundingMode } */
   function buildPolicyFunds(products, pid, ids, opts = {}) {

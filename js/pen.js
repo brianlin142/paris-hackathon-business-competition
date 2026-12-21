@@ -1,5 +1,6 @@
 /* js/pen.js — 條款原文的螢光筆：引用原文裡只畫哪幾個字、每一筆什麼時候畫（F80）。純函式，網頁與 tools/test_compare.mjs（CP26）共用，掛在 globalThis.PEN。
  *   words(quote, value) → [[起, 訖)…]：AI 讀條款、工作台、知識庫的引用沒有事先算好的位置，在引用裡找跟 value 一樣的數字（含中文數字），沒有數字就找一樣的詞；都沒有時畫第一小句。位置是去掉空白後的第幾個字
+ *   cnOf(n) → 1–999 的中文寫法（找條款首頁的中文日期用，F178）
  *   edges(str) → 一串字裡每個字的 [左緣, 右緣]（0–1），照全形、半形字寬比例切
  *   tidy(rects, ratio) → 同一行重疊或相連的接成一筆、高低對齊，由上往下、由左往右排；ratio 是頁高÷頁寬
  *   spread(items, rects, W, H) → 在一句話裡的螢光筆換成整句（前一個標點到下一個標點；同一句畫了兩段，中間的小句也接起來）；在表格裡的只畫那個數字（F123）。items 是那一頁的字與位置
@@ -102,12 +103,15 @@
   /** 螢光筆的方框 → 在一句話裡的換成整句（前一個標點到下一個標點，標點不畫）；在表格裡的（那一欄每一格都很短、沒有句號逗號）照舊只畫那個數字。
    * rects 是 0–1 比例 [x0, y0, x1, y1]；W、H 是頁寬、頁高（跟 items 同一套座標）。對不到字的方框照舊。 */
   function spread(items, rects, W, H) {
-    const segs = segmentsOf(items), keep = [], picks = new Map(), spans = new Map();
+    // 「樣本」「樣張」的浮水印跟內文疊在一起，字級是內文的好幾倍：不算一行字，不然整塊都會被塗滿（F178）
+    const hs = items.flatMap((x) => (x.s && x.s.trim() ? [...x.s.trim()].map(() => x.y1 - x.y0) : [])).sort((a, b) => a - b), mid = hs[hs.length >> 1] || 0;
+    const segs = segmentsOf(items.filter((x) => x.y1 - x.y0 <= mid * 3)), keep = [], picks = new Map(), spans = new Map();
     for (const r of rects) {
       const [rx0, ry0, rx1, ry1] = [r[0] * W, r[1] * H, r[2] * W, r[3] * H], hit = [];
       segs.forEach((g, gi) => g.cs.forEach((c, k) => { const cx = (c.x0 + c.x1) / 2, cy = (c.y0 + c.y1) / 2; if (cx >= rx0 && cx <= rx1 && cy >= ry0 && cy <= ry1) hit.push([gi, k]); }));
       if (!hit.length) { keep.push(r.slice(0, 4)); continue; }
       const g = segs[hit[0][0]], blk = blockOf(segs, g), longest = Math.max(...blk.map((x) => x.cs.length));
+      if (g.cs.filter((c) => /[\u3400-\u9fff]/.test(c.c)).length < g.cs.length * 0.15) { keep.push(r.slice(0, 4)); continue; }   // 那一段幾乎沒有中文字：數字表的一格或一列，不接上下幾列（F178）
       if (longest < 14 && !blk.some((x) => x.cs.some((c) => /[，。；]/.test(c.c)))) { keep.push(r.slice(0, 4)); continue; }   // 表格：只畫數字
       const cs = blk.flatMap((x) => x.cs.map((c) => Object.assign(c, { g: x }))), idx = hit.filter(([gi]) => blk.includes(segs[gi])).map(([gi, k]) => cs.indexOf(segs[gi].cs[k]));
       let a = Math.min(...idx), b = Math.max(...idx);
@@ -147,5 +151,5 @@
     const total = Math.min(MAX, 380 + 110 * (n - 1)), w = widths.map((x) => Math.sqrt(Math.max(x, 1e-4))), all = w.reduce((a, b) => a + b, 0); let t = LEAD;
     return w.map((x) => { const d = total * x / all, o = [Math.round(t), Math.round(d)]; t += d; return o; });
   }
-  globalThis.PEN = { words, edges, tidy, spread, timing, sq, MAX, LEAD };
+  globalThis.PEN = { cnOf, words, edges, tidy, spread, timing, sq, MAX, LEAD };
 })();

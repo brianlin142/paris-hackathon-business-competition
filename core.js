@@ -466,8 +466,8 @@ ${[...groups].map(([k, v]) => k + "\n" + v.join("\n")).join("\n")}${rest.length 
     pptx: "https://cdnjs.cloudflare.com/ajax/libs/pptxgenjs/3.12.0/pptxgen.bundle.js",
     xlsx: "https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js",
     exceljs: "https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js",
-    pdf: "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js",
-    pdfw: "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js",
+    pdf: "vendor/pdfjs/pdf.min.js",
+    pdfw: "vendor/pdfjs/pdf.worker.min.js",
   };
   const MIME = { md: "text/markdown", csv: "text/csv", html: "text/html", txt: "text/plain", json: "application/json" };
   R.saveFile = async (filename, data, textFallback) => {

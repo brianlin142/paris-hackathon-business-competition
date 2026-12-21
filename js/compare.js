@@ -117,7 +117,7 @@
     let m = head.match(/^(.+?)商品條款$/); if (m) return `${window.I18N.d(m[1])} policy terms${tail}`;
     m = head.match(/^(.+?)官網宣告利率$/); if (m) return `${window.I18N.d(m[1])} official declared rate${tail}`;
     m = head.match(/^(.+?)(?:官網|網站)的商品 DM$/); if (m) return `Product brochure on the ${window.I18N.d(m[1])} website`;
-    m = head.match(/^(.+?)官網(商品頁|資金停泊帳戶宣告利率|各年度分紅宣告|保單紅利說明)$/); if (m) return `${window.I18N.d(m[1])} official website: ${{ 商品頁: "product page", 資金停泊帳戶宣告利率: "cash account declared rates", 各年度分紅宣告: "dividend declarations", 保單紅利說明: "policy dividend notes" }[m[2]]}`;
+    m = head.match(/^(.+?)官網(商品頁|保險商品頁|資金停泊帳戶宣告利率|各年度分紅宣告|保單紅利說明)$/); if (m) return `${window.I18N.d(m[1])} official website: ${{ 商品頁: "product page", 保險商品頁: "insurance product page", 資金停泊帳戶宣告利率: "cash account declared rates", 各年度分紅宣告: "dividend declarations", 保單紅利說明: "policy dividend notes" }[m[2]]}`;
     m = head.match(/^(.+?)(?:投資標的平台|投資標的專區|投資型保險專區)(（MoneyDJ）)?$/); if (m) return `${window.I18N.d(m[1])} investment options platform${m[2] ? " (MoneyDJ)" : ""}`;   // 全委帳戶近況（F146）
     return t(head) + tail;
   };
@@ -538,16 +538,18 @@
   // 商品 DM、官網上的 PDF（F121，data/web-pdf.json，tools/web_pdf.mjs 產生）：{ docs: { 編號: 原網址 }, hl: { 商品: { 欄位: 螢光筆 } } }；
   // 經 /api/pdf?doc=web&id=編號 轉送，在網站裡的檢視器開。by：原網址 → 編號
   let webPdfP = null;
-  const webPdf = () => (webPdfP = webPdfP || fetch("data/web-pdf.json").then((r) => (r.ok ? r.json() : {})).catch(() => ({})).then((W) => Object.assign({ docs: {}, hl: {} }, W, { by: Object.fromEntries(Object.entries(W.docs || {}).map(([k, u]) => [u, k])) })));
+  const getObj = (u) => fetch(u, { cache: "no-cache" }).then((r) => (r.ok ? r.json() : {})).catch(() => ({}));
+  const webPdf = () => (webPdfP = webPdfP || Promise.all([getObj("data/web-pdf.json"), getObj("data/hl-manual.json")]).then(([W, M]) => { const hl = Object.assign({}, W.hl); for (const [id, o] of Object.entries(M.web || {})) hl[id] = Object.assign({}, hl[id], Object.fromEntries(Object.entries(o).map(([k, v]) => [k, v.map((h) => Object.assign({ exact: true }, h))]))); return Object.assign({}, W, { hl, cells: M.cells || {} }); }).then((W) => Object.assign({ docs: {}, hl: {} }, W, { by: Object.fromEntries(Object.entries(W.docs || {}).map(([k, u]) => [u, k])) })));
   // T：哪一張表（省略＝頁面上的比較表；標的視窗傳自己的表）；doc：開 PDF 用的商品編號與名稱（標的的說明書是保單的）
-  async function openCell(key, pid, subId, T = st.table, doc = null) {
+  async function openCell(key, pid, subId, T = st.table, doc = null, quiet = false) {   // quiet：不開面板，直接開面板上那個原文連結（商品開發分頁，R.openCellSource）
+    const ins = quiet || st.tab === "ins";
     const row = T.groups.flatMap((g) => g.rows).find((r) => r.key === key), p = T.products.find((x) => x.id === pid);
     if (!row || !p) return;
-    if (p.is_draft && row.cells[pid] && row.cells[pid].draft === "same" && T.base_id) return openCell(key, T.base_id, subId, T, doc);   // 沿用原版的格子：看原版的來源
+    if (p.is_draft && row.cells[pid] && row.cells[pid].draft === "same" && T.base_id) return openCell(key, T.base_id, subId, T, doc, quiet);   // 沿用原版的格子：看原版的來源
     const sub = subId == null ? null : (row.subs || []).find((x) => x.id === subId), c = sub ? CC.subCell(row.cells[pid], sub) : row.cells[pid];
     let s = c.source; const k = s.kind, seq = (openSeq += 1), has = !c.missing && !c.na, lang = curLang();
     // 沒有自帶段落的條款欄位（解約、後收費用以外）讀原文段落資料（F71）；段落在條款還是說明書、第幾頁，以它為準
-    if (!doc && st.tab === "ins" && k === "clause" && has && !s.excerpt && !c.coi && !c.nohl) {   // 保險成本選了別的年齡（F135）：原文段落標的是 45 歲那一列，不用，只開到那一頁；備查日不是最新一版的日期（F142，nohl）同理
+    if (!doc && ins && k === "clause" && has && !s.excerpt && !c.coi && !c.nohl) {   // 保險成本選了別的年齡（F135）：原文段落標的是 45 歲那一列，不用，只開到那一頁；備查日不是最新一版的日期（F142，nohl）同理
       const all = await quotes(), q = all[pid] && all[pid][key] && Object.assign({ doc: "clause" }, all[pid][key]), u = q && p.docs && (q.doc === "cost" || q.doc === "registry" ? s.url : p.docs[q.doc] || (q.doc === "clause" && p.docs.registry));
       if (seq !== openSeq) return;   // 等資料時又點了別格：只開最後點的
       if (u && q.doc === "registry") s = Object.assign({}, s, q);   // 網址已經指到觀測站那一個分頁、那幾個字
@@ -560,6 +562,9 @@
       if (seq !== openSeq) return;
       if (id) web = { id, hl: (W.hl[pid] || {})[key] || null };
     }
+    // 螢光筆不在寫的那一頁：檢視器會開到螢光筆那一頁，來源卡的頁碼也寫那一頁（F178）
+    const hlNow = has && (web ? web.hl : (sub && s.sub && s.sub[sub.id]) || s.hl), pgs = (hlNow || []).map((h) => h.page);
+    if (pgs.length && !pgs.includes(s.page)) s = Object.assign({}, s, { page: Math.min(...pgs), url: s.url && s.url.replace(/#page=\d+$/, `#page=${Math.min(...pgs)}`) });
     const title = `${esc(t(row.label))}${sub ? `　${sub.scenario ? `${esc(sub.scenario)}　` : ""}${t("第 {n} 年", { n: sub.year })}` : ""}`;
     // 項目與順序照規格「格子詳細資料的項目」：原始數值、取位只有程式取過位的數字才有；條款未載明改列查過哪些文件
     const num = has && (c.rule || c.rounding), DOC = { clause: "商品條款", prospectus: "商品說明書" };
@@ -595,31 +600,117 @@
       ...(c.basis === "absent_in_full_clause" ? [[t("判斷依據"), esc(t(key === "declared_rate" ? "條款與商品說明書都沒有貨幣帳戶" : p.line === "inv" ? "條款與商品說明書都沒有這項給付" : "完整條款裡沒有這一項"))]] : []),
       ...(c.missing && c.checked ? [[t("查過的文件"), c.checked.length ? c.checked.map((x) => esc(t(x))).join("、") : esc(t("尚未收錄文件"))]] : []),
     ];
-    const meta = [s.page != null && t("第 {n} 頁", { n: s.page }), s.as_of && t("資料日期 {d}", { d: s.as_of })].filter(Boolean).join("・");
-    const srcCard = (box) => (has || k === "ai" ? `<div class="cx-src-card"><div class="cx-src-t"><span class="cx-kind k-${k}" title="${esc(t("來源類別"))}">${esc(t(s.kind_label))}</span><span data-i18n-skip>${esc(srcLabel(s.label))}</span></div>${meta ? `<div class="cx-src-m tnum">${esc(meta)}</div>` : ""}${box}</div>` : box);
+    const metaOf = () => [s.page != null && t("第 {n} 頁", { n: s.page }), s.as_of && t("資料日期 {d}", { d: s.as_of })].filter(Boolean).join("・");
+    const srcCard = (box, meta = metaOf()) => (has || k === "ai" ? `<div class="cx-src-card"><div class="cx-src-t"><span class="cx-kind k-${k}" title="${esc(t("來源類別"))}">${esc(t(s.kind_label))}</span><span data-i18n-skip>${esc(srcLabel(s.label))}</span></div>${meta ? `<div class="cx-src-m tnum">${esc(meta)}</div>` : ""}${box}</div>` : box);
     const docName = s.doc === "prospectus" ? "說明書" : s.doc === "cost" ? "保險商品成本分析" : "條款";
     // 側邊面板不放「打開 PDF」按鈕，也不印原文段落（使用者 2026-12-12 要求）：有原文的只放一個連結，點了在網站裡的檢視器開到那一頁，用螢光筆畫出那個數字或關鍵詞（F69、F80）
     // 只印在觀測站網頁上的值（doc "registry"）沒有 PDF 可以開：另開觀測站那一個分頁，停在那一列並標亮（F89）
     // 有頁碼的條款、說明書、成本分析都給連結（F121：原本只有帶原文段落的才有），沒有段落的開到那一頁
-    const reg = s.doc === "registry", none = (reg && !s.url) || (c.basis === "absent_in_full_clause" && !s.hl), link = web ? srcLink(/DM$/.test(s.label) ? "DM 原文" : "官網原文") : s.web && s.url ? srcLink(/DM$/.test(s.label) ? "打開商品 DM" : "打開官網頁面") : (s.excerpt || (s.page && (k === "clause" || k === "ai"))) && !none ? srcLink(reg ? "觀測站原文" : s.doc === "prospectus" ? "說明書原文" : s.doc === "cost" ? "成本分析原文" : "條款原文") : "";
+    // 沒有頁碼、也不是官網網址的格子：開能佐證的那一份（F178，otherSrc）
+    const other = !doc && !web && T.kind !== "funds" && !p.is_draft && !(s.web && s.url) && !(s.excerpt || s.page) || (c.basis === "absent_in_full_clause" && !s.hl) || c.missing ? (doc || p.is_draft || T.kind === "funds" ? null : await otherSrc(key, p, c, s, T)) : null;
+    if (seq !== openSeq) return;
+    if (other && other.label) s = Object.assign({}, s, { label: other.label }, other.pdf && other.pdf.doc === "web" ? { page: other.pdf.page, as_of: other.as_of || null } : {});
+    if (other && other.rows) dl.push(...other.rows);
+    const reg = s.doc === "registry", none = (reg && !s.url) || (c.basis === "absent_in_full_clause" && !s.hl), link = web ? srcLink(/DM$/.test(s.label) ? "DM 原文" : "官網原文") : s.web && s.url ? srcLink(/DM$/.test(s.label) ? "打開商品 DM" : "打開官網頁面") : (s.excerpt || (s.page && (k === "clause" || k === "ai"))) && !none ? srcLink(reg ? "觀測站原文" : s.doc === "prospectus" ? "說明書原文" : s.doc === "cost" ? "成本分析原文" : "條款原文") : other ? srcLink(other.link) : "";
     const trial = key === "av_ratio" && st.tab === "ins" && !p.is_draft && !doc && has && !sub;   // 自己改條件試算（F134）
     const coiT = key === "coi" && st.tab === "ins" && !p.is_draft && !doc && !sub && !c.na && (has || !!c.coi);   // 保險成本選年齡、性別（F135）
     const pdfArgs = { pid: doc ? doc.pid : pid, doc: s.doc || "clause", page: s.page, url: s.url, name: `${t(docName)}｜${doc ? doc.name : p.name}` };
-    R.openSheet({ title, cls: "cx-sheet", body: `
+    const sheet = { title, cls: "cx-sheet", body: `
       <p class="cx-who">${who}</p>
       <div class="cx-big ${String(c.display).length > 14 ? "long" : ""} ${k === "mock" || k === "assumption" ? "k-soft" : ""}">${has ? `<span data-i18n-skip>${esc(tv(c.display))}</span>${c.tag ? `<span class="cx-tag cx-sc">${esc(c.tag)}</span>` : ""}` : `<span class="cx-miss">${esc(t(c.display))}</span>`}${fmtTag(k)}${numInfo ? window.UI.info(numInfo) : ""}</div>${acct}
       ${dl.length ? `<ul class="cx-list">${dl.map(([a, b]) => `<li><span>${a}</span><span>${b}</span></li>`).join("")}</ul>` : ""}
       ${srcCard(`<div class="cx-src" id="cxSrc">${link}</div>`)}${trial ? `<section class="cx-trial" id="cxTrial" hidden></section>` : ""}${coiT ? coiForm() : ""}`,
       mount: (el) => {
-        if (trial) avTrial(el.querySelector("#cxTrial"), pid, c);
-        if (coiT) coiMount(el, pid);
+        if (trial && !quiet) avTrial(el.querySelector("#cxTrial"), pid, c);
+        if (coiT && !quiet) coiMount(el, pid);
         const box = el.querySelector("#cxSrc");
-        if (web) { box.firstElementChild.onclick = () => openPdf({ pid: web.id, doc: "web", page: s.page || 1, url: s.url, name: `${s.label}｜${p.name}`, hl: web.hl }); return; }
+        if (web) { box.firstElementChild.onclick = () => openPdf({ pid: web.id, doc: "web", page: s.page || 1, url: s.url, name: `${s.label}｜${p.name}`, hl: web.hl, seek: web.hl ? null : numSeek(c) }); return; }
+        if (other && link) {   // F178
+          if (c.missing) kbLink(box, p, row);   // 本機版有知識庫：找得到相關段落就換成那一段
+          if (other.open) { box.firstElementChild.onclick = () => window.open(other.open, "_blank", "noopener"); return; }
+          loadPdf(other.pdf.pid, other.pdf.doc, other.pdf.url).catch(() => {});
+          box.firstElementChild.onclick = () => openPdf(other.pdf); return;
+        }
         if (link && (reg || s.web)) { box.firstElementChild.onclick = () => window.open(s.url, "_blank", "noopener"); return; }   // 要 noopener：瀏覽器才會捲到網址指定的字
         if (link) loadPdf(pdfArgs.pid, pdfArgs.doc, s.url).then((d) => d.getPage(Math.min(s.page || 1, d.numPages))).catch(() => {});   // 面板一開就先讀，點連結時多半已經好了（F78）
-        if (link) box.firstElementChild.onclick = () => openPdf(Object.assign({}, pdfArgs, { hl: (sub && s.sub && s.sub[sub.id]) || s.hl, find: k === "ai" ? s.excerpt : null, want: k === "ai" && has ? c.display : "" }));
+        if (link) box.firstElementChild.onclick = async () => {
+          const hl = (sub && s.sub && s.sub[sub.id]) || s.hl, seek = hl || k === "ai" ? null : await seekOf(key, pid, c, s, doc);
+          openPdf(Object.assign({}, pdfArgs, { hl, seek, find: k === "ai" ? s.excerpt : null, want: k === "ai" && has ? c.display : "" }));
+        };
         else if (!none && !doc && k !== "draft") kbLink(box, p, row);   // 「未提供」是全文都沒有：沒有哪一句可以給
-      } });
+      } };
+    if (!quiet) return void R.openSheet(sheet);
+    const el = document.createElement("div"); el.innerHTML = sheet.body; sheet.mount(el);
+    const b = el.querySelector("#cxSrc button"); if (b) b.click(); return !!b;
+  }
+  /** 開比較表同一格的原文（商品開發分頁的「原文」用，F178）→ 有沒有連結可以開。key 是比較表的欄位 */
+  R.openCellSource = async (key, pid) => openCell(key, pid, null, (await API.compareTable([pid], { min: 1 })).data, null, true);
+
+  // ================= 沒有事先算好螢光筆、沒有頁碼的格子（F178） =================
+  // seek：{ list: [正規式或字串…], pages }，開到那一頁後在頁面的字裡找，找到就畫；pages 是從那一頁起往後最多找幾頁，near 是那一頁、下一頁、上一頁（標的清單常跨頁）。字串是標的名稱：表格把名稱切成幾行，找得到前六成就算
+  const lit = (x) => String(x).normalize("NFKC").replace(/\s+/g, "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const dateRe = (d) => { const m = /^(\d{4})-(\d\d)-(\d\d)$/.exec(d || ""); if (!m) return null; const cn = (x) => PEN.cnOf(x).join("|"); return new RegExp(`(?:${m[1] - 1911}|${m[1]})(?:年|[./-])0?${+m[2]}(?:月|[./-])0?${+m[3]}(?!\\d)日?|(?:${cn(m[1] - 1911)})年(?:${cn(+m[2])})月(?:${cn(+m[3])})日`); };
+  const CUR_RE = { USD: /美元|美金/, EUR: /歐元/, GBP: /英鎊/, AUD: /澳幣|澳元/, NZD: /紐西?蘭?幣|紐元/, JPY: /日圓|日幣|日元/, CNY: /人民幣/, HKD: /港幣/, CAD: /加拿大幣|加幣/, ZAR: /南非幣/, TWD: /新[臺台]幣/ };
+  const curSeek = (c) => (String(c.display).match(/[A-Z]{3}/g) || []).map((x) => CUR_RE[x]).filter(Boolean);
+  // 顯示文字裡的百分比、三位數以上的金額（原文可能多寫 0、有千分位、用萬當單位）；小的數字到處都有，不找
+  const numSeek = (c) => {
+    const list = [...String(c.display).matchAll(/([\d,]+(?:\.\d+)?)(萬)?(%)?/g)].map((m) => {
+      const v = +m[1].replace(/,/g, "") * (m[2] ? 1e4 : 1); if (!v || !(m[3] || v >= 100)) return null;
+      if (m[3]) return new RegExp(`(?<![\\d.])${lit(v)}${Number.isInteger(v) ? "(?:\\.0+)?" : "0*"}%`);
+      return new RegExp(`(?<![\\d.,])(?:${lit(v)}|${lit(v.toLocaleString("en-US"))}${v >= 1e4 && v % 100 === 0 ? `|${lit(v / 1e4)}萬` : ""})(?![\\d]|,\\d)`);
+    }).filter(Boolean);
+    return list.length ? { list } : null;
+  };
+  const FUND_KEY = { fund_n_fund: "fund", fund_n_etf: "etf", fund_n_managed: "managed", fund_n_money: "money", payout: "managed" };
+  async function seekOf(key, pid, c, s, doc) {
+    if (doc) return doc.fund ? { list: [doc.fund], near: true } : null;   // 標的比較視窗：畫那一檔的名稱
+    if (FUND_KEY[key]) {   // 幾檔幾個：畫那一頁上這一類標的的名稱
+      const L = await API.policyFunds(pid).then((r) => r.data, () => null), l = L ? L.funds.filter((f) => f.type === FUND_KEY[key] && f.page === s.page).map((f) => f.name) : [];
+      return l.length ? { list: l, near: true } : null;
+    }
+    if (key === "fund_rebate") { const l = [...new Set((c.detail || []).flatMap(([a, b]) => (b === "無" ? [a] : [b])))]; return l.length ? { list: l.map((x) => new RegExp(lit(x))), all: true } : null; }
+    if (key === "launch") { const re = (dateRe(c.display) || dateRe(c.value)); return re ? { list: [re], pages: 3, plain: true } : null; }
+    if (key === "currency") { const l = curSeek(c); return l.length ? { list: l, pages: 3 } : null; }
+    return numSeek(c);
+  }
+  // 上架銀行只有名單、沒有網址的：先用同一張商品在那家銀行網站的 DM，沒有才開銀行的商品列表頁（2026-12-21 逐張核對過列在上面）
+  const HNCB = "https://www.hncb.com.tw/wps/portal/HNCB/wealth/insurance/personal_insurance/";
+  const BANK_SITE = { 兆豐銀行: ["megabank.com.tw", "https://www.megabank.com.tw/personal/wealth/insurance/product-type"], 永豐銀行: ["sinopac.com", "https://bank.sinopac.com/sinopacBT/personal/insurance/product/life.html"], 華南銀行: ["hncb.com.tw", null] };
+  const dms = (p, T) => T.groups.flatMap((g) => g.rows).map((r) => r.cells[p.id]).map((x) => x && x.source).filter((x) => x && x.web && x.url).map((x) => ({ url: x.url, label: x.label, as_of: x.as_of, name: p.name }));   // 這張商品其他格子用到的 DM、官網文件
+  const webDoc = (id, url, list, hl = null) => {
+    const x = list.find((y) => y.url.replace(/#.*$/, "") === url) || list[0] || { label: "商品 DM" }, page = hl ? hl[0].page : 1;
+    return { link: "DM 原文", label: x.label, as_of: x.as_of, pdf: { pid: id, doc: "web", page, url, name: `${x.label}｜${x.name || ""}`, hl: hl && hl.map((h) => Object.assign({ exact: true }, h)) } };
+  };
+  /** 沒有頁碼、連結的格子要開哪裡 → { link 連結的字, label 來源, pdf 檢視器的參數 ｜ open 另開的網址, rows 多列的項目 }；真的沒有就 null */
+  async function otherSrc(key, p, c, s, T) {
+    const d = p.docs || {}, url = d.registry || d.clause;
+    const clause = (link, seek, rows) => (url ? { link, label: c.missing ? null : `${p.company_name}商品條款`, rows, pdf: { pid: p.id, doc: "clause", page: 1, url, name: `${t("條款")}｜${p.name}`, seek } } : null);
+    if (c.missing || c.basis === "absent_in_full_clause") return clause("條款全文");   // 查過沒有：開整份條款給人核對
+    const isDoc = /商品條款$/.test(s.label || "") || !s.url;
+    if (key === "code") {
+      const code = String(c.display).split(/[、／]/)[0], page = d.registry_page || "", at = /proc=VIE/.test(page) ? `VIE${code.replace(/\+$/, "")}` : p.company === "cathay" ? `${code}.pdf` : null;
+      if (page && at) return { link: "觀測站原文", label: "保險業公開資訊觀測站", open: `${page}#:~:text=${encodeURIComponent(at)}` };
+      const file = decodeURIComponent(String(p.src || "").replace(/[?#].*$/, "").split("/").pop());
+      return clause("條款原文", { list: [new RegExp(lit(code))], pages: 3 }, file.toUpperCase().startsWith(code.toUpperCase()) ? [[t("依據"), `<span data-i18n-skip>${esc(t("官網條款的檔名"))} ${esc(file)}</span>`]] : null);
+    }
+    if (key === "launch") return clause("條款原文", { list: [(dateRe(c.display) || dateRe(c.value))].filter(Boolean), pages: 4, plain: true });
+    if (key === "company") return clause("條款原文", { list: [p.company === "cardif" ? /法國巴黎人壽|巴黎人壽/ : new RegExp(lit(p.company_name))], pages: 3 });
+    if (key === "currency") {   // 條款整份沒寫幣別的（F178）：開有寫的那份 DM
+      const W = await webPdf(), m = (W.cells[p.id] || {}).currency, d0 = m && W.docs[m.web];
+      return d0 ? webDoc(m.web, d0, dms(p, T), m.hl) : clause("條款原文", { list: curSeek(c), pages: 12 });
+    }
+    if (key === "banks" && !s.url) {
+      const W = await webPdf(), cells = dms(p, T);
+      for (const b of String(c.display).split("、")) {
+        const [host, list] = BANK_SITE[b] || []; if (!host) continue;
+        const dm = cells.map((x) => x.url.replace(/#.*$/, "")).find((u) => u.includes(host) && W.by[u]);
+        if (dm) return Object.assign(webDoc(W.by[dm], dm, cells), { label: `${b}網站的商品 DM` });
+        const u = list || (host === "hncb.com.tw" ? HNCB + (p.layer === "annuity" ? "annuity_insurance" : p.line === "inv" ? "investment_insurance" : "life_insurance") : null);
+        if (u) return { link: "打開官網頁面", label: `${b}官網保險商品頁`, open: u };
+      }
+    }
+    if (!isDoc && /^https?:/.test(s.url)) return { link: /insprod\.tii/.test(s.url) ? "保發中心查詢頁" : "打開官網頁面", open: s.url };
+    return clause("條款全文");
   }
 
   // ================= 保險成本：自己選年齡、性別（F135） =================
@@ -826,7 +917,7 @@
     if (keep) { const box = B.querySelector(".cx"); box.scrollTop = keep.top; box.scrollLeft = keep.left; }
     const nb = B.querySelector("#cxFxNone"); if (nb) nb.onclick = () => { fx.none = !fx.none; fxTable(); };
     B.querySelectorAll("[data-fxc]").forEach((td) => {
-      const open = () => { const [key, id] = td.dataset.fxc.split("|"), x = T.products.find((q) => q.id === id); openCell(key, id, null, T, fx.cross ? { pid: x.rep.id, name: x.rep.name } : { pid: fx.pid, name: fx.name }); };   // 跨商品：開值取自的那份說明書
+      const open = () => { const [key, id] = td.dataset.fxc.split("|"), x = T.products.find((q) => q.id === id); openCell(key, id, null, T, Object.assign(fx.cross ? { pid: x.rep.id, name: x.rep.name } : { pid: fx.pid, name: fx.name }, { fund: x.name })); };   // 跨商品：開值取自的那份說明書
       td.onclick = open; td.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); open(); } };
     });
   }
@@ -856,20 +947,24 @@
   let sitePdfP = null;
   const sitePdf = () => (sitePdfP = sitePdfP || fetch("data/site-pdf.json").then((r) => (r.ok ? r.json() : {})).catch(() => ({})));
   const pdfHead = (pid, doc, priority) => keep(pdfHeads, `${pid}|${doc}`, 12, () => pdfPart(pid, doc, 0, 0, priority).catch((e) => { if (e.code === "blocked") pdfBlocked.add(`${pid}|${doc}`); throw e; }));
+  // cMap：很多銀行、保險公司的 PDF 用預先定義的中文字碼（UniCNS、ETen-B5…），字型檔內嵌了也要這份對照表才知道是哪個字；沒給就整頁一個中文字都畫不出來（使用者 2026-12-21 回報兆豐的 DM）。
+  // pdf.js、對照表、標準字型都放在網站裡（vendor/pdfjs/），不靠外部 CDN
+  const PDF_BASE = new URL("vendor/pdfjs/", document.baseURI).href;
+  const openDoc = (o) => { const lib = window.pdfjsLib; lib.GlobalWorkerOptions.workerSrc = R.LIB.pdfw; return lib.getDocument({ cMapUrl: `${PDF_BASE}cmaps/`, cMapPacked: true, standardFontDataUrl: `${PDF_BASE}standard_fonts/`, ...o }); };
   /** 商品文件 → pdf.js 的文件物件；同一份只開一次（換格子再開不用重讀）。 */
   const loadPdf = (pid, doc, url) => keep(pdfDocs, `${pid}|${doc}`, 4, async () => {
     const local = /^data\/clauses\/insinfo\//.test(url || "") ? url.replace(/#.*$/, "") : (await sitePdf())[`${pid}|${doc}`];   // 觀測站條款（F77）與 data/site-pdf/（F114）就在網站裡
-    if (local) { await R.loadScript(R.LIB.pdf); const lib = window.pdfjsLib; lib.GlobalWorkerOptions.workerSrc = R.LIB.pdfw; return lib.getDocument({ url: local }).promise; }
+    if (local) { await R.loadScript(R.LIB.pdf); return openDoc({ url: local }).promise; }
     const [head] = await Promise.all([pdfHead(pid, doc), R.loadScript(R.LIB.pdf)]);
-    const lib = window.pdfjsLib; lib.GlobalWorkerOptions.workerSrc = R.LIB.pdfw;
-    if (head.size <= PDF_HEAD) return lib.getDocument({ data: head.buf.slice() }).promise;   // slice：pdf.js 會把資料整塊移走
+    const lib = window.pdfjsLib;
+    if (head.size <= PDF_HEAD) return openDoc({ data: head.buf.slice() }).promise;   // slice：pdf.js 會把資料整塊移走
     const parts = new Map(), range = new lib.PDFDataRangeTransport(head.size, head.buf.slice());
     const part = (k) => (k === 0 ? Promise.resolve(head) : keep(parts, k, Infinity, () => pdfPart(pid, doc, k, head.size)));
     const at = (pos) => (pos < PDF_HEAD ? 0 : 1 + Math.floor((pos - PDF_HEAD) / PDF_PART)), startOf = (k) => (k === 0 ? 0 : PDF_HEAD + (k - 1) * PDF_PART);
     // pdf.js 開檔時一定會讀檔尾的目錄與檔頭附近的頁面清單，而且讀完一段才知道下一段：先同時抓這幾段，不用一段等一段
     const last = at(head.size - 1), ahead = [...new Set([last, 1, last - 1, 2, last - 2])].filter((k) => k > 0 && k <= last);
     ahead.forEach((k) => part(k).catch(() => {}));
-    const task = lib.getDocument({ range, disableAutoFetch: true, disableStream: true });
+    const task = openDoc({ range, disableAutoFetch: true, disableStream: true });
     range.requestDataRange = async (begin, end) => {
       try {
         const ks = []; for (let k = at(begin); k <= at(end - 1); k++) ks.push(k);
@@ -882,7 +977,7 @@
   }, (d) => d.destroy());
 
   // 先畫要看的那一頁，其他頁捲到附近才讀；hl 是要用螢光筆畫的數字或關鍵詞（0–1 比例座標，F80）。打不開或超過 PDF_WAIT 就給「開原檔」。
-  async function openPdf({ pid, doc, page, url, name, hl, find, want }) {
+  async function openPdf({ pid, doc, page, url, name, hl, find, want, seek }) {
     const raw = url ? url.replace(/#.*$/, "") : "";
     if (raw && pdfBlocked.has(`${pid}|${doc}`)) { window.open(url, "_blank", "noopener"); return; }   // 已經知道這裡打不開：直接開保險公司的原檔
     const orig = (cls) => (raw ? `<a class="btn ${cls}" href="${esc(url)}" target="_blank" rel="noopener noreferrer">${t("開原檔")} ↗</a>` : "");
@@ -890,8 +985,8 @@
       body: `<div class="cx-pdf-bar"><span class="cx-pdf-pg tnum" id="cxPdfPg"></span>${orig("ghost")}</div><div class="cx-pdf-view" id="cxPdfView"><div class="cx-pdf-msg">${t("載入中…")}</div></div>` });
     const view = body.querySelector("#cxPdfView"), pg = body.querySelector("#cxPdfPg");
     const alive = () => document.body.contains(view);
-    let pdf, n, target, vp0, timer; const marks = {};
-    (hl || []).forEach((h) => { marks[h.page] = h.rects; });
+    let pdf, n, target, vp0, timer, plain = false; const marks = {};   // plain：標的名稱、人工核對過的位置照原樣畫，不放大成整句
+    (hl || []).forEach((h) => { marks[h.page] = h.rects; if (h.exact) plain = true; });
     const hits = Object.keys(marks).map(Number), goal = hits.length && !marks[page] ? Math.min(...hits) : page;   // 要畫的字可能在段落的下一頁
     try {
       const ready = (async () => {
@@ -899,8 +994,12 @@
         const pp = await pdf.getPage(target); vp0 = pp.getViewport({ scale: 1 });
         // 沒有事先算好的位置（工作台的引用原文，F72）：在那一頁的文字裡找，只畫跟 want 一樣的數字或詞；找不到就只開到那一頁
         if (find && !(hl && hl.length)) { const rs = await findRects(pp, find, want).catch(() => []); if (rs.length) marks[target] = rs; }
+        if (seek && !Object.keys(marks).length) for (const i of (seek.near ? [target, target + 1, target - 1] : Array.from({ length: seek.pages || 1 }, (_, k) => target + k)).filter((x) => x >= 1 && x <= n)) {   // F178：那一頁（或往後幾頁、前後一頁）找得到才畫
+          const p1 = i === target ? pp : await pdf.getPage(i), rs = await seekRects(p1, seek).catch(() => []);
+          if (rs.length) { marks[i] = rs; if (seek.plain || typeof seek.list[0] === "string") plain = true; target = i; vp0 = p1.getViewport({ scale: 1 }); break; }
+        }
         // 一句話畫整句、表格只畫數字（F123）：用那一頁的字與位置把螢光筆放大到前後的標點；讀不到字就照原來的
-        await Promise.all(Object.keys(marks).map(async (i) => { if (+i >= 1 && +i <= n) marks[i] = await spreadOn(pdf, +i, marks[i]).catch(() => marks[i]); }));
+        await Promise.all(Object.keys(marks).map(async (i) => { if (!plain && +i >= 1 && +i <= n) marks[i] = await spreadOn(pdf, +i, marks[i]).catch(() => marks[i]); }));
       })();
       await Promise.race([ready, new Promise((_, no) => { timer = setTimeout(() => no(new Error("timeout")), PDF_WAIT); })]);
     } catch (e) {
@@ -963,14 +1062,31 @@
     let all = ""; const at = items.map((x) => { const a = all.length; all += sq(x.str); return [a, all.length]; });
     let i = -1, len = want.length;
     for (; len >= 8; len = Math.floor(len * 0.7)) { i = all.indexOf(want.slice(0, len)); if (i >= 0) break; }
-    if (i < 0) return [];
+    return i < 0 ? [] : rectsAt(vp, items, at, PEN.words(all.slice(i, i + len), want0).map(([p, q]) => [i + p, i + q]));
+  }
+  // 頁面的字串流裡第幾個字到第幾個字 → 方框（0–1 比例）
+  function rectsAt(vp, items, at, ranges) {
     const out = [];
-    for (const [p, q] of PEN.words(all.slice(i, i + len), want0)) items.forEach((x, k) => { const [a, b] = at[k], s = Math.max(a, i + p), e = Math.min(b, i + q); if (e <= s) return;
+    for (const [p, q] of ranges) items.forEach((x, k) => { const [a, b] = at[k], s = Math.max(a, p), e = Math.min(b, q); if (e <= s) return;
       const ed = PEN.edges(sq(x.str)), [, , , , tx, ty] = x.transform, h = x.height || Math.abs(x.transform[3]) || 10;
       const [x0, y0] = vp.convertToViewportPoint(tx + x.width * ed[s - a][0], ty + h * 0.9), [x1, y1] = vp.convertToViewportPoint(tx + x.width * ed[e - a - 1][1], ty - h * 0.2);
       const r = [x0 / vp.width, y0 / vp.height, x1 / vp.width, y1 / vp.height], l = out[out.length - 1];
       if (l && l.p === p && Math.abs(l[1] - r[1]) < (r[3] - r[1]) / 2 && r[0] - l[2] < 0.02) l[2] = r[2]; else out.push(Object.assign(r, { p })); });   // 同一個詞被切成好幾段：接成一筆
     return out;
+  }
+
+  // 在一頁的字裡找 seek.list 的每一項（F178）：正規式畫第一處（all：每一處），字串（標的名稱）找全名，找不到就找前面六成以上
+  async function seekRects(pp, { list, all: every }) {
+    const vp = pp.getViewport({ scale: 1 }), items = (await pp.getTextContent()).items.filter((x) => x.str && x.str.trim());
+    let all = ""; const at = items.map((x) => { const a = all.length; all += sq(x.str); return [a, all.length]; }), ranges = [];
+    const put = (a, b) => { if (b > a && !ranges.some(([p, q]) => a < q && b > p)) ranges.push([a, b]); };
+    for (const x of list) {
+      const n0 = ranges.length;
+      if (x instanceof RegExp) { for (const m of all.matchAll(new RegExp(x.source, "g"))) { put(m.index, m.index + m[0].length); if (!every) break; } continue; }
+      const w = sq(x); for (let len = w.length; len >= Math.max(Math.min(4, w.length), Math.ceil(w.length * 0.6)); len--) { const i = all.indexOf(w.slice(0, len)); if (i >= 0) { put(i, i + len); break; } }
+      if (ranges.length === n0) for (let len = w.length - 1; len >= 6; len--) { const i = all.indexOf(w.slice(0, len)); if (i >= 0 && at.some((q) => q[1] === i + len)) { put(i, i + len); break; } }   // 名稱的第二行被隔壁欄的字隔開：第一行剛好在一段字的結尾才算
+    }
+    return rectsAt(vp, items, at, ranges.sort((a, b) => a[0] - b[0]));
   }
 
   // 本機版有知識庫時，找這張商品條款裡的相關段落，放同樣的「條款原文」連結（F41）；正式網站回 local_only，什麼都不顯示

@@ -85,14 +85,17 @@
     R.openSheet({ title: label(f) + info(s.notes.map((n) => t(n))), cls: "cx-sheet", body: `<dl class="cx-dl">${rows.map(([a, b]) => `<dt>${esc(a)}</dt><dd data-i18n-skip>${esc(b)}</dd>`).join("")}</dl>${list.map(([h, l]) => `<div class="cx-info"><h3>${t(h)}</h3><dl class="cx-dl">${l.map(([a, b]) => `<dt>${esc(a)}</dt><dd data-i18n-skip>${esc(b)}</dd>`).join("")}</dl></div>`).join("")}` });
   }
   function openCell(f, s) {
-    const c = s.cells[f.key] || {}, src = c.source, rows = [[t("商品"), name(s.name)], ...(f.key === "riy10" ? [] : [[t("來源"), src ? t({ prospectus: "商品說明書", registry: "保險業公開資訊觀測站" }[src.kind] || "保單條款") : "—"], [t("頁碼"), src && src.page ? t("第 {n} 頁", { n: src.page }) : "—"]])];
+    const c = s.cells[f.key] || {}, src = c.source, rows = [[t("商品"), name(s.name)], ...(f.key === "riy10" ? [] : [[t("來源"), src ? t({ prospectus: "商品說明書", registry: "保險業公開資訊觀測站", web: "官網" }[src.kind] || "保單條款") : "—"], [t("頁碼"), src && src.page ? t("第 {n} 頁", { n: src.page }) : "—"]])];
     if (f.key === "riy10" && s.cost.computable && s.cost.riy) for (const y of Object.keys(s.cost.riy).map(Number).sort((a, b) => a - b)) rows.push([t("持有 {n} 年後解約", { n: y }), pct(s.cost.riy[y])]);
-    R.openSheet({ title: label(f), cls: "cx-sheet", body: `<div class="cx-big long">${show(f, s)}</div><dl class="cx-dl">${rows.map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join("")}</dl>${s.src && f.key !== "riy10" ? `<div class="cx-src"><button type="button" class="linklike cx-src-a" id="ptSrc">${t(src && src.kind === "prospectus" ? "說明書原文" : "條款原文")}</button></div>` : ""}`,
+    R.openSheet({ title: label(f), cls: "cx-sheet", body: `<div class="cx-big long">${show(f, s)}</div><dl class="cx-dl">${rows.map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join("")}</dl>${s.src && f.key !== "riy10" ? `<div class="cx-src"><button type="button" class="linklike cx-src-a" id="ptSrc">${t({ prospectus: "說明書原文", web: "官網原文" }[src && src.kind] || "條款原文")}</button></div>` : ""}`,
       mount: (el) => { const b = el.querySelector("#ptSrc"); if (b) b.onclick = () => openSrc(f, s, src); } });
   }
   // 原文在網站裡的 PDF 檢視器開（F121：原本另開保險公司的網址）；比較表有同一格的螢光筆就一起畫（欄位對照 QKEY）
-  const QKEY = { front_load_max: "front_fee", acct_fee_total: "account_fee", maint_fee: "maint_fee", bonus: "bonus", loan_ratio: "loan_ratio", issue_age_max: "issue_age", min_premium: "min_amount", gmdb_va: "min_guarantee", coverage_end_age: "coverage_end", db_types: "death_type", currencies: "currency", premium_mode: "pay_term", fund_payout_rate: "payout", free_switches: "switch_fee" };
+  const QKEY = { front_load_max: "front_fee", acct_fee_total: "account_fee", maint_fee: "maint_fee", bonus: "bonus", loan_ratio: "loan_ratio", issue_age_max: "issue_age", min_premium: "min_amount", gmdb_va: "min_guarantee", coverage_end_age: "coverage_end", db_types: "death_type", currencies: "currency", premium_mode: "pay_term", fund_payout_rate: "payout", free_switches: "switch_fee",
+    surrender_y1: "surrender_schedule", surrender_years: "surrender_schedule", load_structure: "front_fee", annuity_start_year: "annuity_age" };
   async function openSrc(f, s, src) {
+    // 比較表有同一格：開的就是比較表那一格的原文（DM、說明書、條款哪一份、哪一頁、畫哪裡都跟著它，F178）；沒有才照這裡記的頁碼開
+    if (QKEY[f.key] && R.openCellSource && (await R.openCellSource(QKEY[f.key], s.id).catch(() => false))) return;
     const doc = src && src.kind === "prospectus" ? "prospectus" : "clause", page = (src && src.page) || 1;
     const all = await API.compareQuotes().then((r) => r.data || {}, () => ({})), q = QKEY[f.key] && (all[s.id] || {})[QKEY[f.key]];
     const hl = q && q.hl && q.page === page && (q.doc || "clause") === doc ? q.hl : null;

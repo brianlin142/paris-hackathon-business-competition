@@ -1,6 +1,6 @@
 /* tools/test_compare.mjs — 比較表共用核心（F58–F67）的測試 CP01–CP22（不需要網路、不需要模型）：node tools/test_compare.mjs
  * 對應 docs/plan-比較表.md 第 4 節。只測對外看得到的行為：給一批商品編號，比較表資料長怎樣。用小的假商品，另外用真的 real-data.js 跑一次。 */
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import "../js/decimal-rules.js";
@@ -639,8 +639,9 @@ else {
   check("CP19 data/pdf-hosted.json：空的（還沒上傳）或每一份都有網址，而且都在清單上（等上傳的只有 PENDING）", !ks.length || (w.every((x) => hj[x.key] || PENDING.includes(x.key)) && ks.every((k) => PDF.target(...k.split("|")) && /^https:\/\/[a-z0-9.-]+\.blob\.vercel-storage\.com\/insurer-pdf\//.test(hj[k]))), String(ks.length));
   // F114：保險公司擋伺服器、檔案空間也還沒有的，網站裡直接放一份（data/site-pdf/），檢視器直接讀
   const rj = (r) => JSON.parse(readFileSync(resolve(ROOT, r), "utf8")), sp = rj("data/site-pdf.json"), spk = Object.keys(sp).filter((k) => k !== "_說明"), cl = rj("data/clauses/clauses.json"), live = new Set(X.products.map((p) => p.id));
-  const spOk = (k) => { const [id, doc] = k.split("|"), f = resolve(ROOT, sp[k]); return live.has(id) && sp[k] === `data/site-pdf/${id}-${doc}.pdf` && existsSync(f) && readFileSync(f).subarray(0, 5).toString() === "%PDF-"; };
-  const spWhy = (k) => { const [id, doc] = k.split("|"), p = X.products.find((x) => x.id === id), u = ((cl.products || cl)[id] || {}).url || ""; return PENDING.includes(k) || (doc === "clause" && p.co === "fubon" && !/^data\/clauses\/insinfo\//.test(u)) || (doc === "prospectus" && p.co === "taiwanlife"); };   // F121：台灣人壽的說明書也擋伺服器，小份的先放網站裡
+  const wdoc = rj("data/web-pdf.json").docs;   // F178：擋伺服器的官網 DM 也放一份，檔名是 web-<文件代號>.pdf
+  const spOk = (k) => { const [id, doc] = k.split("|"), f = resolve(ROOT, sp[k]); return (doc === "web" ? !!wdoc[id] && sp[k] === `data/site-pdf/web-${id}.pdf` : live.has(id) && sp[k] === `data/site-pdf/${id}-${doc}.pdf`) && existsSync(f) && readFileSync(f).subarray(0, 5).toString() === "%PDF-"; };
+  const spWhy = (k) => { const [id, doc] = k.split("|"), p = X.products.find((x) => x.id === id), u = ((cl.products || cl)[id] || {}).url || ""; return PENDING.includes(k) || doc === "web" || (doc === "clause" && p.co === "fubon" && !/^data\/clauses\/insinfo\//.test(u)) || (doc === "prospectus" && p.co === "taiwanlife"); };   // F121：台灣人壽的說明書也擋伺服器，小份的先放網站裡
   check("CP35 data/site-pdf.json：每一份都是現售商品、檔案在、是 PDF，而且只放擋伺服器的（等上傳的都有）", spk.length && spk.every(spOk) && spk.every(spWhy) && PENDING.every((k) => spk.includes(k)), spk.filter((k) => !spOk(k) || !spWhy(k)).join() || String(spk.length));
   const mg = H.merge({ "P1|clause": "a", "P2|prospectus": "x/slim/2" }, { "P2|prospectus": "x/2", "P3|prospectus": "x/slim/3", "P1|clause": "b" });
   check("CP19 重新上傳原檔不會蓋掉壓小的版本，其他的照樣更新", mg["P1|clause"] === "b" && mg["P2|prospectus"] === "x/slim/2" && mg["P3|prospectus"] === "x/slim/3");
@@ -1704,6 +1705,32 @@ else {
     && ["中國信託銀行", "玉山銀行", "台新銀行", "星展銀行", "滙豐銀行", "渣打銀行", "各銀行官網的保險商品頁"].every((k) => ed.includes(`"${k}":`)));
   check("CP129 抓取程式：遇到轉址（銀行擋程式）就停、不繞過，中信改讀瀏覽器存下來的清單；同一個網站間隔 1 秒以上；下架的保留並記日期",
     /class Blocked/.test(py) && /ctbc-inslist\.json/.test(py) && /removed/.test(py) && /first_seen/.test(py) && /wait = 1\.\d - \(time\.time\(\)/.test(py));
+}
+// ---------- CP113 每一格都跳得到原文（F178）：PDF 的字畫得出來、檔案開得到、螢光筆畫在對的地方 ----------
+{
+  await import("../js/pen.js");
+  const R = (f) => readFileSync(resolve(ROOT, f), "utf8"), J = (f) => JSON.parse(R(f)), cjs = R("js/compare.js"), core = R("core.js"), has = (f) => existsSync(resolve(ROOT, f));
+  check("CP113 pdf.js 與中文字型對照表（cMap）、標準字型放在網站裡，開 PDF 時有帶上：沒有內嵌字型對照的 DM 才不會只剩色塊沒有字",
+    /pdf: "vendor\/pdfjs\/pdf\.min\.js"/.test(core) && ["pdf.min.js", "pdf.worker.min.js", "LICENSE", "cmaps/UniCNS-UTF16-H.bcmap", "cmaps/ETen-B5-H.bcmap", "cmaps/UniCNS-UCS2-H.bcmap"].every((f) => has("vendor/pdfjs/" + f))
+    && readdirSync(resolve(ROOT, "vendor/pdfjs/standard_fonts")).length > 10 && /cMapUrl/.test(cjs) && /cMapPacked: true/.test(cjs) && /standardFontDataUrl/.test(cjs) && (cjs.match(/getDocument\(/g) || []).length === 1);
+  const M = J("data/hl-manual.json"), W = J("data/web-pdf.json"), ids = new Set(X.products.map((p) => p.id)), okR = (r) => r.length === 4 && r.every((v) => v >= 0 && v <= 1) && r[0] < r[2] && r[1] < r[3], okH = (l) => l.length && l.every((h) => h.page >= 1 && h.rects.length && h.rects.every(okR));
+  const badH = []; for (const [id, o] of Object.entries(M.quotes)) for (const [k, x] of Object.entries(o)) if (!ids.has(id) || !(!x.hl || okH(x.hl)) || !(!x.sub || Object.values(x.sub).every(okH)) || !(x.hl || x.sub)) badH.push(id + k);
+  for (const [id, o] of Object.entries(M.web)) for (const [k, l] of Object.entries(o)) if (!ids.has(id) || !okH(l)) badH.push(id + k);
+  for (const [id, o] of Object.entries(M.cells)) for (const [k, x] of Object.entries(o)) if (!ids.has(id) || !W.docs[x.web] || !okH(x.hl)) badH.push(id + k);
+  check("CP113 data/hl-manual.json：商品都在、頁碼與方框都合理、DM 都在 web-pdf.json", !badH.length && Object.keys(M.web).length > 100, badH.slice(0, 5).join());
+  const F = J("data/compare-fields.json"), FL = J("data/fund-links.json"), docs = { clauses: CL, prospectus: J("data/prospectus/prospectus.json"), fields: F, funds: FL, registry: J("data/prospectus/insinfo-links.json"), registryPdf: J("data/clauses/insinfo.json") }, none = [];
+  for (const p of X.products) { const T = CC.build(X.products, [p.id], { meta: X.meta, docs, min: 1 }), d = T.products[0].docs || {}; if (!d.registry && !d.clause) for (const r of T.groups.flatMap((g) => g.rows)) { const c = r.cells[p.id]; if (!c.na && c.link !== "funds" && !(c.source && c.source.url)) none.push(p.id + r.key); } }
+  check("CP113 每一格都有原文可以開：自己有網址，不然那張商品有條款", !none.length, none.slice(0, 5).join());
+  const it = (s, x, y, h = 10, w = [...s].length * h) => ({ s, x0: x, y0: y, x1: x + w, y1: y + h }), body = Array.from({ length: 12 }, (_, i) => it(i === 5 ? "被保險人保險年齡達一百一十歲仍生存時，本公司給付" : "本公司依本契約約定給付保險金後，本契約效力終止。", 20, 100 + i * 16)), wm = it("樣本", 10, 90, 200);
+  const q = [[20 + 90, 180, 20 + 140, 190].map((v, i) => v / (i % 2 ? 800 : 600))], s1 = PEN.spread([...body, wm], q, 600, 800);
+  check("CP113 「樣本」浮水印不算一行字：螢光筆只畫那一句，不會塗滿整塊", s1.length === 1 && (s1[0][3] - s1[0][1]) * 800 < 14, JSON.stringify(s1));
+  const nums = Array.from({ length: 6 }, (_, i) => [it(`${50 + i}`, 20, 100 + i * 12, 8, 14), it(`${810 - i}`, 36, 100 + i * 12, 8, 20), it(`1,${556 + i},438`, 58, 100 + i * 12, 8, 50)]).flat(), nr = [[58, 100, 108, 108].map((v, i) => v / (i % 2 ? 800 : 600))], s2 = PEN.spread(nums, nr, 600, 800);
+  check("CP113 數字表只畫那一格，不接上下幾列", s2.length === 1 && s2[0].every((v, i) => Math.abs(v - nr[0][i]) < 1e-3), JSON.stringify(s2));
+  const names = ["P427", "P428", "P429", "P430"].flatMap((id) => FL[id].funds.map((f) => FL._funds[f[0]].name));
+  check("CP113 標的名稱沒有混進表格左欄的「動態／靜態」分類字", names.length > 2500 && names.every((n) => !/靜態|^動態|動態$/.test(n)) && names.filter((n) => /動態/.test(n)).length < 40);
+  const pjs = R("js/position.js"), sp = J("data/site-pdf.json");
+  check("CP113 商品開發的「原文」開比較表同一格的那一份、那一頁；台灣人壽擋伺服器的說明書都放在網站裡", /R\.openCellSource\(QKEY\[f\.key\], s\.id\)/.test(pjs) && /R\.openCellSource = /.test(cjs)
+    && ["P652", "P655", "P656", "P657", "P658", "P659", "P660", "P661", "P662", "P663", "P664", "P665", "P666", "P672", "P673", "P674", "P675"].every((id) => sp[`${id}|prospectus`]) && sp["b41377b5cfdf|web"]);
 }
 console.log(`\n${pass} 通過，${bad} 失敗`);
 process.exit(bad ? 1 : 0);

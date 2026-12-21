@@ -95,8 +95,9 @@
 | `data/clauses/text.json.br` | 條款全文（F72；`tools/clause_text.mjs` 產生） | 格式見 `data.md` 3.10；只有 agent（`api/_agent/clauses.js`）讀 |
 | `data/pdf-hosted.json` | 放在網站檔案空間的保險公司 PDF `{"商品編號\|clause或prospectus": 網址}`（F74） | `tools/host_pdfs.mjs` 寫；`api/pdf.js` 讀 |
 | `data/site-pdf.json` | 擋伺服器、檔案空間還沒有的 PDF，放在網站裡直接讀（F114）`{"商品編號\|clause或prospectus": 路徑}` | 人工放；格式見 `data.md`；只有 `js/compare.js` 讀 |
-| `data/site-pdf/` | 上面那 15 份 PDF（F114 的 13 份＋台灣人壽說明書 P635、P640，F121）（`{商品編號}-{clause或prospectus}.pdf`，[整批]） | 跟保險公司官網原檔一樣 |
+| `data/site-pdf/` | 上面那 52 份 PDF（`{商品編號}-{clause或prospectus}.pdf`、`web-{文件代號}.pdf`，[整批]）：F114、F121 的 15 份，F178 加台灣人壽說明書 17 份與擋伺服器的官網 DM | 跟保險公司官網原檔一樣 |
 | `data/web-pdf.json` | 商品 DM、官網上的 PDF（F121）`{ _說明, docs: { 網址 sha1 前 12 碼: 原網址 }, hl: { 商品編號: { 欄位: 螢光筆 } } }` | `tools/web_pdf.mjs` 產生；`api/pdf.js`（`doc=web`）與 `js/compare.js` 讀；原檔在 `data/web-pdf/`（不進 git） |
+| `data/hl-manual.json` | 人工核對過的螢光筆位置（F178）`{ _說明, quotes, web, cells }` | 格式見 `data.md`；`js/api.js` `compareQuotes()` 與 `js/compare.js` `webPdf()` 讀，蓋過自動算的 |
 | `data/rag/` | 條款檢索的資料（`tools/build_rag.mjs` 產生，F81） | 格式見 `data.md` 3.12；只有 `api/_rag/search.js` 讀 |
 | `data/rag/docs.json.br` | 文件清單、商品對照、章節標題 | |
 | `data/rag/text.br` | 每一段的文字 | |
@@ -213,3 +214,15 @@
 | `deploy/` | 部署設定 | 不部署到 Vercel（`.vercelignore`） |
 | `deploy/server/` | ballast-server 的設定（F53） | |
 | `deploy/server/compose.yml` | 伺服器版的 compose | `name: product-intel-radar`；服務 `web`：`build`（context `../..`、`args.GIT_COMMIT_SHA`）、`image: product-intel-radar-web`、`env_file: ../../.env`、`environment`（`HOST=0.0.0.0`、`PORT=3000`、`DEPLOY_TARGET=server`）、`ports: 127.0.0.1:3200:3000`、`restart: unless-stopped`、`mem_limit: 512m`、`healthcheck`（`node -e fetch('/healthz')`，15 秒一次）；沒有 volume（資料在 Upstash、Blob）；不含 `ballast`（R18） |
+
+### 2.15 `vendor/`
+
+| 路徑 | 用途 | 重點 |
+|---|---|---|
+| `vendor/` | 網站裡自己放的第三方函式庫（F178） | 目前只有 pdf.js；不改內容 |
+| `vendor/pdfjs/` | pdf.js 3.11.174（取自 npm `pdfjs-dist`，Apache-2.0） | `core.js` `R.LIB.pdf`／`pdfw` 與 `js/compare.js` `openDoc()` 用 |
+| `vendor/pdfjs/pdf.min.js` | pdf.js 主程式 | 掛 `window.pdfjsLib`；原檔 |
+| `vendor/pdfjs/pdf.worker.min.js` | pdf.js 的 worker | 原檔 |
+| `vendor/pdfjs/LICENSE` | 授權 | Apache-2.0 |
+| `vendor/pdfjs/cmaps/` | 中日韓字型對照表（[整批]） | 沒有它，沒內嵌對照表的 DM 只剩色塊、沒有字 |
+| `vendor/pdfjs/standard_fonts/` | 標準字型（[整批]） | PDF 沒內嵌標準字型時用 |

@@ -463,10 +463,11 @@
   // compare-quotes.json（F76，跟 compare-fields.json 同一次產生）優先；沒有的欄位用 quotes.json，舊 key 對到新 key
   const QUOTE_KEY = { pay: "pay_term", distribution: "payout" };
   async function mockCompareQuotes() {
-    const [q, x] = await Promise.all([getJSON("data/clauses/quotes.json"), getJSON("data/compare-quotes.json")]); if (!q && !x) throw new Error("quotes.json");
+    const [q, x, m] = await Promise.all([getJSON("data/clauses/quotes.json"), getJSON("data/compare-quotes.json"), getJSON("data/hl-manual.json")]); if (!q && !x) throw new Error("quotes.json");
     const out = {};
     for (const [id, o] of Object.entries(q || {})) out[id] = Object.assign({}, o, ...Object.entries(QUOTE_KEY).filter(([k]) => o && o[k]).map(([k, n]) => ({ [n]: o[k] })));
     for (const [id, o] of Object.entries(x || {})) out[id] = Object.assign({}, out[id], o);
+    for (const [id, o] of Object.entries((m && m.quotes) || {})) for (const [k, v] of Object.entries(o)) out[id] = Object.assign({}, out[id], { [k]: Object.assign({}, (out[id] || {})[k], v, v.sub ? { sub: Object.assign({}, ((out[id] || {})[k] || {}).sub, v.sub) } : {}) });   // 人工核對過的螢光筆（F178）蓋過自動算的
     return ok(out);
   }
   // ---------------- 規格定位（F90：js/position-core.js；只有投資型，草稿不存） ----------------

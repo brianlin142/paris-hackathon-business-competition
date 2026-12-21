@@ -1,7 +1,7 @@
 /* js/assistant.js — 小助手（F66、F173）：任何一頁按 ⌘K／Ctrl+K 叫出右下角的小對話框，打字或用講的問問題。
  *   只回答問題（2026-12-20 使用者要求：操作網站的部分全部拿掉，F173）：每一句都交給 agent（skill operate，api/agent.js）回答，不開比較表、不匯出、不換頁、不改畫面。
  *   ask(q)：送 { request, skill:"operate", page, history } → final.result.reply 顯示在對話框；final.marks 畫底線（markHTML，點了開原文螢光筆，F165）；
- *           final.sources 沒有底線時列「原文」按鈕；程式查證有數字找不到時明講。
+ *           底線配不到時用 final.sources 的第一個出處畫結論句（不再列「原文」按鈕，2026-12-21）；程式查證有數字找不到時明講。
  *   pageNow()：使用者眼前的畫面（比較表上的商品、表格最下面「條款未載明（n）」收起來的欄位 none、商品開發草稿的起點與修改 patch（F132）、表上的草案欄 drafts（F127）），
  *             讓「這張表」「這幾張」問得到；history：前面最多 3 輪問答（「那它的解約費用呢」接得上）。
  *   瀏覽器：靠 window.R、window.API、R.compareCtl（只讀畫面狀態）。 */
@@ -80,31 +80,25 @@
     const el = doc.getElementById("asstLog"); if (!el) return;
     el.innerHTML = log.length ? log.map((m, mi) => m.who === "me"
       ? `<div class="asst-m me">${esc(m.text)}</div>`
-      : `<div class="asst-m bot ${m.kind || ""}"><span>${m.marks && m.marks.length ? markHTML(m.text, m.marks, mi) : esc(R.refText(refOnce(m.text)))}</span></div>${m.src && m.src.length && !(m.marks && m.marks.length) ? srcHTML(m.src) : ""}`).join("")
+      : `<div class="asst-m bot ${m.kind || ""}"><span>${m.marks && m.marks.length ? markHTML(m.text, m.marks, mi) : esc(noCode(R.refText(refOnce(m.text))))}</span></div>`).join("")
       + (busy ? `<div class="asst-m bot wait"><i></i><i></i><i></i></div>` : "")
       : chipsHTML(EXAMPLES);
     el.querySelectorAll("[data-ex]").forEach((b) => (b.onclick = () => ask(b.dataset.ex)));
-    el.querySelectorAll("[data-src]").forEach((b) => (b.onclick = () => openSrc(b.dataset.src)));
-    el.querySelectorAll("[data-cite]").forEach((b) => (b.onclick = () => { const [i, k] = b.dataset.cite.split("|"), m = log[+i]; if (m && m.marks) openCite(m.marks[+k]); }));
+    el.querySelectorAll("[data-cite]").forEach((b) => (b.onclick = (e) => { e.preventDefault(); const [i, k] = b.dataset.cite.split("|"), m = log[+i]; if (m && m.marks) openCite(m.marks[+k]); }));
     el.scrollTop = el.scrollHeight;
   }
-  // 回答引用的條款、說明書原文（2026-12-18）：「原文：豐祿人生 條款第 6 頁」，點了在網站的 PDF 檢視器開到那一頁
-  // 商品名稱的專名：拿掉公司、幣別與險種用語，「享富足外幣變額年金保險」→「享富足」
-  const coreOf = (n) => String(n || "").replace(/^(法商)?.{2,6}人壽/, "").replace(/^(外幣計價|新臺幣計價|美元|外幣)+/, "").split(/外幣|美元|澳幣|新臺幣|台幣|變額|萬能|利率變動|分紅|不分紅|年金|終身|壽險|保險|定期|[(（－–-]/)[0];
-  const srcName = (id) => { const p = R.prod ? R.prod(id) : null; return p ? coreOf(p.name) || R.pname(p) : id; };
   const DOC_NAME = { clause: "條款", prospectus: "說明書" };
-  const srcHTML = (list) => `<div class="asst-ex">${list.map((x) => `<button type="button" data-src="${esc(`${x.id}|${x.doc}|${x.page}`)}">${esc(t("原文：{name} {doc}第 {n} 頁", { name: srcName(x.id), doc: t(DOC_NAME[x.doc] || "條款"), n: x.page }))}</button>`).join("")}</div>`;
-  function openSrc(v) {
-    const [id, doc, page] = String(v).split("|"), p = R.prod ? R.prod(id) : null; if (!R.openClausePdf || !p) return;
-    R.openClausePdf({ pid: id, doc, page: +page || 1, url: doc === "clause" ? p.src : null, name: `${t(DOC_NAME[doc] || "條款")}｜${p.name}` });
-  }
   // 回答裡的結論句與引用的數字畫底線（2026-12-19）：點了在網站的 PDF 檢視器開到原文那一句，螢光筆畫出來（同比較表的條款原文，F80／F123）
   // marks 照回答的順序：每一段在剩下的字裡找，找不到就不畫（不讓底線落在不對的地方）
   // 同一則回答裡同一個出處只在第一次出現時標（不然每句後面都掛同一張商品名）
   const refOnce = (text) => { const seen = new Set(); return String(text || "").replace(/\s*\[([A-Z]+[A-Za-z0-9_-]*)\]/g, (m, id) => (seen.has(id) ? "" : (seen.add(id), m))); };
+  // 模型有時把商品編號寫在括號裡（「真鑫富外幣壽險（P785）」）：使用者看不懂，顯示時拿掉（2026-12-21）
+  const noCode = (x) => String(x).replace(/\s*[（(]P\d+(?:[、,，]\s*P\d+)*[)）]/g, "");
+  // 有底線的回答：出處由底線帶（點了開原文），句尾的 [P…] 不再換成「（商品全名）」（2026-12-21）
   function markHTML(text, marks, mi) {
-    const s = R.refText(refOnce(text)); let at = 0, out = "";
-    marks.forEach((x, k) => { const w = R.refText(String((x && x.text) || "")).trim(), i = w ? s.indexOf(w, at) : -1; if (i < 0) return; out += `${esc(s.slice(at, i))}<button type="button" class="asst-cite" data-cite="${mi}|${k}">${esc(w)}</button>`; at = i + w.length; });
+    // 用 <a>（不用 <button>：按鈕一律當 inline-block，後面的「。」「，」會掉到下一行開頭）
+    const s = noCode(String(text || "").replace(REFS, "")); let at = 0, out = "";
+    marks.forEach((x, k) => { const w = noCode(R.refText(String((x && x.text) || ""))).trim(), i = w ? s.indexOf(w, at) : -1; if (i < 0) return; out += `${esc(s.slice(at, i))}<a href="#" class="asst-cite" data-cite="${mi}|${k}">${esc(w)}</a>`; at = i + w.length; });
     return out + esc(s.slice(at));
   }
   // 比較表那一格的原文（hl：比較表事先算好的螢光筆位置，畫整句）；其他條款段落：在那一頁找原文那一句（quote），螢光筆只畫 want（回答引用的數字或結論那一句）
@@ -216,11 +210,13 @@
     say(String(res.reply || "").trim() || t("AI 沒有回應，請再問一次"), res.reply ? "" : "err");
     cite(fin, vf);
   }
-  /** 回答下面接「原文」按鈕；程式查證有數字在查到的資料裡找不到時，明講是哪幾個數字（2026-12-18） */
+  /** 回答的底線（結論句與數字，點了開原文）；程式查證有數字在查到的資料裡找不到時，明講是哪幾個數字（2026-12-18） */
   function cite(fin, vf) {
     const src = (fin.sources || []).filter((x) => x && /^P\d+$/.test(x.id) && DOC_NAME[x.doc] && x.page > 0), last = [...log].reverse().find((m) => m.who === "bot");
-    if (src.length && last) last.src = src;
     const marks = (fin.marks || []).filter((x) => x && /^P\d+$/.test(x.id) && x.text);   // 結論句與數字的底線（markHTML）
+    // 程式配不到原文那一句（例如只查到說明書的段落）：結論句照樣畫底線，點了開第一個出處那一頁（2026-12-21 使用者不要下面一排「原文」按鈕）
+    const head = last ? String(last.text).split(/[。！？\n]/)[0].split(/\s*\[/)[0].split(/[：:]/)[0].trim() : "";
+    if (!marks.length && src.length && head.length >= 4) marks.push({ text: head, id: src[0].id, doc: src[0].doc, page: src[0].page });
     if (marks.length && last) last.marks = marks;
     const nums = [...new Set(((vf && vf.flagged) || []).flatMap((f) => (f.problems || []).map((x) => (String(x).match(/^數字 (\S+) 在這次的工具結果裡找不到/) || [])[1]).filter(Boolean)))];
     if (nums.length) say(t("這幾個數字在查到的資料裡找不到，請核對：{list}", { list: nums.slice(0, 6).join("、") }), "none");

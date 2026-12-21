@@ -11,6 +11,7 @@ import { clamp, validate } from "./schema.js";
 import { loadAll, catalog } from "./skills.js";
 import { OUTPUTS, TABLE_FROM } from "./outputs.js";
 import { site, quotes } from "./data.js";
+import { coreOf } from "./operate.js";
 import { verify, sourcesOf, marksOf } from "./verify.js";
 
 export const BUDGET = { toolCalls: 12, tokens: 60000, ms: 240000 }; // 工程預設
@@ -104,7 +105,7 @@ export async function runAgent({ request, skill, complete = defaultComplete, reg
     if (!result || result.error) return;
     if (result.proposal) proposals.push(result.proposal);
     if (name === "search_docs") for (const x of result.results || []) { if (x.ref && x.type !== "filing") passages.push({ id: x.ref, doc: x.type, page: x.page, text: x.text }); }   // 小助手的出處（sourcesOf）
-    if (name === "compare_table" && result.table && (result.table.products || []).length <= 4) for (const { id } of result.table.products) for (const q of Object.values((quotes() || {})[id] || {})) { if (q && q.excerpt && q.page && ["clause", "prospectus", undefined].includes(q.doc)) passages.push({ id, doc: q.doc || "clause", page: q.page, text: q.excerpt, ...(q.hl ? { hl: q.hl } : {}) }); }   // 小助手問 1–4 張的規格（簡介）：每一格的條款原文也拿來畫底線
+    if (name === "compare_table" && result.table) for (const { id } of result.table.products) for (const q of Object.values((quotes() || {})[id] || {})) { if (q && q.excerpt && q.page && ["clause", "prospectus", undefined].includes(q.doc)) passages.push({ id, doc: q.doc || "clause", page: q.page, text: q.excerpt, ...(q.hl ? { hl: q.hl } : {}) }); }   // 小助手問的商品、或使用者表上的商品（不限張數；原本限 4 張，表上 5 張以上就沒有底線，2026-12-21 拿掉）：每一格的條款原文也拿來畫底線
     if (name === "table_cell") for (const c of result.cells || []) { const x = c.source || {}, h = (((quotes() || {})[c.id] || {})[result.key] || {}).hl; if (x.excerpt && x.page && ["clause", "prospectus"].includes(x.doc)) passages.push({ id: c.id, doc: x.doc, page: x.page, text: x.excerpt, ...(h ? { hl: h } : {}) }); }   // 比較表那一格的條款原文（已逐格對過 PDF）：底線點了用比較表同一個螢光筆位置
     if (name === "read_doc" && result.text && result.doc !== "filing") passages.push({ id: (result.refs || [])[0], doc: result.doc, page: result.page, text: result.text });
     if ((name === "dev_try_versions" || name === "dev_enumerate") && Array.isArray(result.versions)) { versions.push(...result.versions); versionsBase = result.base || null; }
@@ -217,7 +218,7 @@ export async function runAgent({ request, skill, complete = defaultComplete, reg
   if (done) result = done.result;
   const check = done ? done.check : verify(outName === "research" ? result.answer || "" : textOf(result), refs, evidence.join("\n"));
   const sources = outName === "operate" ? sourcesOf(textOf(result), passages) : [];   // 小助手：答案引用的條款、說明書在哪一頁，前端做成「原文」按鈕
-  const marks = outName === "operate" ? marksOf(String((result && result.reply) || ""), passages) : [];   // 小助手：結論句與引用的數字畫底線，點了開原文那一句（螢光筆）
+  const marks = outName === "operate" ? marksOf(String((result && result.reply) || ""), passages, Object.fromEntries([...new Set(passages.map((x) => x.id))].map((id) => [id, coreOf((site().products.find((p) => p.id === id) || {}).name)]))) : [];   // 小助手：結論句與引用的數字畫底線，點了開原文那一句（螢光筆）
   const table = TABLE_FROM[outName] && lastResult[TABLE_FROM[outName]]; // 程式算的表（比較表、受影響商品），前端直接畫
   const final = { type: "final", skill: active ? active.name : DEFAULT_SKILL, output: outName, result, ...(formatErrors.length ? { format_errors: formatErrors } : {}),
     ...(table ? { data: table } : {}), ...(drafts.length ? { drafts } : {}), ...(actions.length ? { actions } : {}), ...(proposals.length ? { proposals } : {}), ...(versions.length ? { versions, versions_base: versionsBase } : {}), ...(Object.keys(refInfo).length ? { ref_info: refInfo } : {}), ...(sources.length ? { sources } : {}), ...(marks.length ? { marks } : {}), tool_calls: calls, rounds, tokens, ms: Date.now() - t0, provider: last && last.provider, model: last && last.model, refs: [...refs] };

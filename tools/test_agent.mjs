@@ -460,6 +460,18 @@ delete process.env.OLLAMA_THINK;
     const k = marksOf("兩張都是帳戶價值的 50%。保富人生寫可借上限 50% [P635]，iFund 也是 50% [P781]。借款本息超過帳戶價值 80% 會書面通知 [P781]。", ps);
     check("QA07 模型回答的底線：結論句整句、其他句子的數字配它後面那個出處的原文那一句（中文數字照原文寫法給螢光筆）", k.length === 4 && k[0].text === "兩張都是帳戶價值的 50%" && k[1].id === "P635" && k[2].id === "P781" && k[2].want === "五十%" && k[3].want === "八十%" && /書面通知/.test(k[3].quote) && !marksOf("沒有段落 [P1]。", []).length, JSON.stringify(k));
   }
+  {   // 底線（2026-12-21）：表上 5 張以上也畫；「A 跟 B 差在…：數字…」冒號前是結論、後面的數字一個一個畫；一句引用兩張時數字配前面提到的那一張；前端不再列「原文」按鈕
+    const { marksOf } = await import("../api/_agent/verify.js");
+    const ps = [{ id: "P785", doc: "clause", page: 15, text: "1.解約費用 第 1 年:2%、第 2 年:1%、第 3 年起:0%" }, { id: "P787", doc: "clause", page: 14, text: "一、保費費用 保戶專案(註 1) 保險費的 1.5%" }, { id: "P787", doc: "clause", page: 14, text: "1.解約費用 第 1 年:1%、第 2 年起:0%" }];
+    const k = marksOf("真鑫富與真吉富差在保費費用與解約費率：真鑫富解約費率 2%；真吉富保費費用 1.5%、解約費率 1% [P785][P787]。", ps, { P785: "真鑫富", P787: "真吉富" });
+    const at = (t) => k.find((x) => x.text === t) || {};
+    check("QA13 結論長句：冒號前畫成結論，冒號後的數字各自畫；一句引用兩張時，數字配它前面提到的那一張（真吉富的 1% 不配到真鑫富）", k[0] && k[0].text === "真鑫富與真吉富差在保費費用與解約費率" && at("2%").id === "P785" && at("1.5%").id === "P787" && at("1%").id === "P787" && at("1%").page === 14, JSON.stringify(k.map((x) => [x.text, x.id, x.page])));
+    const ids = ["P785", "P787", "P635", "P640", "P781"], q = "真鑫富與真吉富差在哪", pre = prepareOperate(q, { tab: "ins", ids, ask: true });
+    const o = await runAgent({ request: q, skill: "operate", ...pre, complete: async () => ({ text: JSON.stringify({ reply: "兩張保單借款成數都是 50% [P785][P787]。真鑫富解約費率第 1 年 2% [P785]；真吉富保費費用 1.5% [P787]。", not_found: false }), toolCalls: [], usage: { in: 1, out: 1 } }) });
+    check("QA14 表上 5 張商品時，比較表每一格的原文也拿來畫底線（原本限 4 張，超過就整則沒有底線）", o.steps[0].tool === "compare_table" && (o.marks || []).length >= 3 && (o.marks || []).some((x) => x.text === "1.5%" && x.id === "P787"), JSON.stringify((o.marks || []).map((x) => [x.text, x.id])));
+    const js = readFileSync(new URL("../js/assistant.js", import.meta.url), "utf8");
+    check("QA15 小助手回答下面不再列「原文」按鈕；配不到原文那一句時，結論句照樣畫底線、點了開第一個出處那一頁", !/srcHTML|data-src/.test(js) && /marks\.push\(\{ text: head, id: src\[0\]\.id/.test(js));
+  }
   {   // 「今年同業新出的外幣變額年金」：上市年月篩選；幣別、細類寫在外面、細類只寫開頭也收（2026-12-15 DeepSeek 實測會這樣寫）
     const { list_candidates } = await import("../agent/tools/clauses.js"), { find_products } = await import("../agent/tools/data.js");
     const r = list_candidates.run({ launched_from: "2026", sub: "變額年金", cur: "外幣", not_companies: ["cardif"] }), f = find_products.run({ line: "inv", launched_from: "2026-09", limit: 30 });

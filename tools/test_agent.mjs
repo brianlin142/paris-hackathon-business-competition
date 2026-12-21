@@ -216,7 +216,16 @@ const agentApi = await import("../api/agent.js");
     pv && pv.紅利實現率 && pv.紅利實現率.網站商品編號 === pid.pid && pv.refs.includes(pid.pid) && /不分紅保單/.test(dv.run({ company: "aia" }).結果 || "") && !dv.run({ company: "aia" }).商品
     && dv.run({}).各公司.length === Object.keys(D.companies).length && dv.run({}).沒有分紅保單.length >= 4 && /不是排名/.test(dv.run({}).說明));
 }
-check("工具註冊表：34 個工具（2026-12-13 加 search_docs、read_doc；2026-12-15 加商品開發的 6 個 dev_、小助手的 fee_cost、數字怎麼來的 number_method、table_cell、market_position；2026-12-16 加草稿改動的影響 draft_impact；2026-12-19 加市場業績統計 market_stats、全委帳戶 managed_account、宣告利率歷史 declared_rates；2026-12-20 加紅利實現率 dividend_realization），都有 schema 與描述，資料工具都是唯讀", TOOLS.length === 34 && TOOLS.every((t) => t.schema && t.description && t.readOnly === true));
+// MS05 銀行架上商品（F148）：bank_shelf 讀 REAL_DATA.shelf（九家銀行），回官網列出的商品與上架銀行，不是銷量
+{
+  const bs = REGISTRY.get("bank_shelf"), all = bs.run({}), es = bs.run({ bank: "玉山", company: "cardif" }), pd = bs.run({ product_id: "P677" }), al = bs.run({ company: "allianz" }), no = bs.run({ bank: "國泰世華" });
+  check("MS05 bank_shelf：沒給條件回九家銀行概況（依張數排、法巴上架家數）；給銀行＋公司回那家銀行的法巴商品、有網站商品編號的帶編號；給商品編號回上架的 5 家銀行；給公司回各銀行張數；沒有的銀行回清楚的錯誤並列出有的銀行；都帶 M-shelf、說明不是銷量",
+    all.銀行數 === 9 && all.各銀行.every((b, i) => !i || all.各銀行[i - 1].官網列出 >= b.官網列出) && all.法巴上架銀行數 >= 6 && /不是銷量/.test(all.資料說明)
+    && es.銀行 === "玉山銀行" && es.符合 >= 10 && es.商品.every((x) => x.保險公司 === "法巴人壽") && es.商品.some((x) => /^P\d+$/.test(x.網站商品 || ""))
+    && pd.上架銀行.length === 5 && pd.上架銀行.includes("中國信託銀行") && al.公司 === "安聯人壽" && al.上架銀行數 >= 5
+    && /華南銀行/.test(no.error) && /渣打銀行/.test(no.error) && [all, es, pd, al, no].every((r) => (r.refs || []).includes("M-shelf")) && bs.readOnly === true);
+}
+check("工具註冊表：35 個工具（2026-12-13 加 search_docs、read_doc；2026-12-15 加商品開發的 6 個 dev_、小助手的 fee_cost、數字怎麼來的 number_method、table_cell、market_position；2026-12-16 加草稿改動的影響 draft_impact；2026-12-19 加市場業績統計 market_stats、全委帳戶 managed_account、宣告利率歷史 declared_rates；2026-12-20 加紅利實現率 dividend_realization；2026-12-21 加銀行架上清單 bank_shelf），都有 schema 與描述，資料工具都是唯讀", TOOLS.length === 35 && TOOLS.every((t) => t.schema && t.description && t.readOnly === true));
 let tr = T.find_products.run({ line: "usd", limit: 5 });
 check("find_products：依險種篩選，回傳 P… 編號", tr.total > 0 && tr.products.length === 5 && tr.products.every((p) => p.line === "usd" && /^P\d+/.test(p.id)) && tr.refs.length === 5);
 const pid = tr.products[0].id;
@@ -323,7 +332,7 @@ check("SK02 使用者在介面直接選 skill → 全文放進 context、只給�
 // ---------- api/agent.js ----------
 keys(FAKE);
 let ag = await (await agentApi.GET(new Request("http://x/api/agent"))).json();
-check("GET /api/agent：列出 skill 與工具、預算", ag.ok && ag.skills.some((s) => s.name === "research") && ag.tools.length === 34 && ag.budget.toolCalls === 12);
+check("GET /api/agent：列出 skill 與工具、預算", ag.ok && ag.skills.some((s) => s.name === "research") && ag.tools.length === 35 && ag.budget.toolCalls === 12);
 const agentPost = async (body, headers = {}) => {
   const r = await agentApi.POST(new Request("http://x/api/agent", { method: "POST", headers: { "content-type": "application/json", ...headers }, body: JSON.stringify(body) }));
   return { status: r.status, lines: r.status === 200 ? (await r.text()).trim().split("\n").map((l) => JSON.parse(l)) : [await r.json()] };
@@ -340,7 +349,7 @@ check("POST /api/agent：final 帶 skill、結果、供應商；查證通過", a
   let called = 0; route({ gemini: () => { called++; return openaiText("{}"); }, ollama: () => { called++; return openaiText("{}"); }, groq: () => { called++; return openaiText("{}"); } });
   const d = await agentPost({ request: "我現在這樣做出來的改動會有什麼影響嗎", skill: "operate", page: { tab: "dev", ids: [], base: "P485", type: "VA", premium: 1500000, currency: "TWD", edited: true, patch: { loan_ratio: 50, surrender_by_year: [8, 7, 6, 4] }, ask: true } });
   const fin = d.lines.find((l) => l.type === "final");
-  check("POST /api/agent：商品開發分頁問改動的影響、白名單沒有模型 → 程式直接回答（不呼叫模型），說得出改了哪幾項、費用與市場位置怎麼變", d.status === 200 && called === 0 && fin && fin.by === "program" && /保單借款成數 20% → 50%/.test(fin.result.reply) && /持有 5 年 0\.4% → 0%/.test(fin.result.reply) && /跟 36 個一樣/.test(fin.result.reply), JSON.stringify(d.lines).slice(0, 300));
+  check("POST /api/agent：商品開發分頁問改動的影響、白名單沒有模型 → 程式直接回答（不呼叫模型），說得出改了哪幾項、費用與市場位置怎麼變", d.status === 200 && called === 0 && fin && fin.by === "program" && /保單借款成數 20% → 50%/.test(fin.result.reply) && /持有 5 年 0\.4% → 0%/.test(fin.result.reply) && /跟 37 個一樣/.test(fin.result.reply), JSON.stringify(d.lines).slice(0, 300));
 }
 check("POST /api/agent：request 空白 400、不存在的 skill 回 error 事件", (await agentPost({ request: " " })).status === 400 && (await agentPost({ request: "x", skill: "nope" })).lines.at(-1).type === "error");
 keys({ ...FAKE, ACCESS_CODE: "team" });
@@ -513,10 +522,11 @@ delete process.env.OLLAMA_THINK;
     const got = await runAgent({ request: q, skill: "operate", ...pre, complete: async (o) => { seen = o.messages[1].content; return { text: '{"reply":"表上沒有一張比豐祿人生便宜 [P485]","not_found":false}', toolCalls: [], usage: { in: 1, out: 1 }, provider: "fake", model: "m" }; } });
     check("小助手：問費用的分析題，先把比較表和標準化費用試算都算好給模型", got.steps.map((x) => x.tool).join() === "compare_table,fee_cost" && /cost_per_year_pct/.test(seen) && /cheaper_than_base/.test(seen) && !prepareOperate("解釋年金化年齡", { tab: "ins", ids: ["P485", "P540"], ask: true }).prefetch.some((x) => x.tool === "fee_cost"));
   }
+  // 變額年金競品系列 50 → 51、借款成數有值 42 → 43（F148）：中信官網列出國泰新好基利外幣變額年金，這個系列算銀行上架（S1），進比較範圍
   {   // 數字怎麼來的（2026-12-15 使用者問「每年費用率（10 年）市場全距 -0.12%」，AI 不知道是哪一張、怎麼算的）
     const N = await import("../agent/tools/numbers.js"), { cleanPage } = await import("../api/_agent/operate.js"), page = { tab: "dev", ids: [], base: "P400", type: "VA", premium: 1500000, currency: "TWD", ask: true, patch: { premium_load_pct: 1 }, edited: false };
     const mp = N.market_position.run({ field: "每年費用率（10 年）" }, { page: cleanPage(page) }), low = mp.why && Object.entries(mp.why).find(([k]) => /^最低/.test(k));
-    check("數字：market_position 說出市場全距的最低、最高是哪一張（-0.12% 是國泰新豐利888），拆項看得出是加值給付造成的，用到的費率附頁碼", mp.range === "-0.12% – 1.04%" && /新豐利888/.test(mp.lowest[0].name) && mp.lowest[0].value === "-0.12%" && /臻鑽旺旺/.test(mp.highest[0].name) && low && low[1].parts["加值給付"]["持有10年"] === -0.12 && /0\.3%/.test(low[1].fees_used["加值給付"]) && /第 \d+ 頁/.test(low[1].fees_used["加值給付"]) && mp.known + mp.cannot_compute === 50 && mp.start.value === "0.23%" && mp.refs.includes("P400"), JSON.stringify(mp).slice(0, 300));
+    check("數字：market_position 說出市場全距的最低、最高是哪一張（-0.12% 是國泰新豐利888），拆項看得出是加值給付造成的，用到的費率附頁碼", mp.range === "-0.12% – 1.04%" && /新豐利888/.test(mp.lowest[0].name) && mp.lowest[0].value === "-0.12%" && /臻鑽旺旺/.test(mp.highest[0].name) && low && low[1].parts["加值給付"]["持有10年"] === -0.12 && /0\.3%/.test(low[1].fees_used["加值給付"]) && /第 \d+ 頁/.test(low[1].fees_used["加值給付"]) && mp.known + mp.cannot_compute === 51 && mp.start.value === "0.23%" && mp.refs.includes("P400"), JSON.stringify(mp).slice(0, 300));
     const mpNew = N.market_position.run({ field: "每年持有成本（持有 10 年後解約）" }, { page: cleanPage(page) });
     check("數字：改名後的列名（F138、F139）對得到，舊的叫法也對得到；回傳用新名稱", mpNew.range === mp.range && mp.field === "每年持有成本（持有 10 年後解約）" && N.fieldOf("解約費用（第 1 年）").key === "surrender_y1" && N.fieldOf("解約費用率（逐年）").key === "surrender_y1" && N.fieldOf("解約費用率").key === "surrender_y1" && N.fieldOf("每年持有成本（持有 1 年後解約）").key === "riy1" && N.fieldOf("每年費用率（1 年）").key === "riy1", mpNew.field + " " + mp.field);
     check("數字：商品開發分頁收險種、保費、幣別、改過沒有；沒改過時不收草稿的修改", !("patch" in cleanPage(page)) && cleanPage(page).premium === 1500000 && cleanPage({ ...page, premium: "x", currency: "BTC", type: "Z" }).premium === undefined && N.market_position.run({ field: "riy10" }, { page: { ...cleanPage(page), edited: true } }).draft && !N.market_position.run({ field: "riy10" }, { page: { ...cleanPage(page), edited: true } }).start);
@@ -531,14 +541,14 @@ delete process.env.OLLAMA_THINK;
     const N = await import("../agent/tools/numbers.js"), { cleanPage: cleanPageOf } = await import("../api/_agent/operate.js"), patch = { loan_ratio: 50, surrender_by_year: [8, 7, 6, 4] }, st = { type: "VA", base_id: "P485", patch, scenario: { premium: 1500000, currency: "TWD" } };
     const r = N.draft_impact.run({}, { draft: st }), loan = r.market.find((x) => x.field === "保單借款成數"), yrs = r.market.find((x) => x.field === "解約費用收取年數"), txt = N.impactText(r);
     check("影響：draft_impact 列出改了哪幾項（原版 → 草稿）、每一項改前改後的市場位置、持有 1／3／5／10 年費用率的變化、跟這幾項有關的法規檢核與還缺的資料、改動成本",
-      r.changes.map((c) => `${c.label} ${c.from} → ${c.to}`).join("；") === "保單借款成數 20% → 50%；解約費用（逐年 %） 8%、7%、6%、4%、2%、1% → 8%、7%、6%、4%" && loan.before.低於 === 42 && loan.after.相同 === 36 && loan.market.median === "50%" && loan.better === "越高對保戶越好"
+      r.changes.map((c) => `${c.label} ${c.from} → ${c.to}`).join("；") === "保單借款成數 20% → 50%；解約費用（逐年 %） 8%、7%、6%、4%、2%、1% → 8%、7%、6%、4%" && loan.before.低於 === 43 && loan.after.相同 === 37 && loan.market.median === "50%" && loan.better === "越高對保戶越好"
       && yrs.from === "6 年" && yrs.to === "4 年" && r.cost.per_year_pct["持有5年"].原版 === 0.4 && r.cost.per_year_pct["持有5年"].草稿 === 0 && r.cost.per_year_pct["持有10年"].差 === 0 && /USD 46,296（TWD 1,500,000 換算）/.test(r.cost.trial)
       && r.rules.related.some((x) => x.id === "R12" && x.need && /還款期限/.test(x.need[0])) && r.changes[0].cost_to_change === "低" && r.refs.includes("D0") && /持有 5 年 0\.4% → 0%/.test(txt) && !/R\d+/.test(txt), JSON.stringify(r).slice(0, 300));
     const money = N.impactAnswer("經過這樣的改動之後如果客戶在第五年解約他會少付多少錢", st), all = N.impactAnswer("這樣費用會變多嗎", st), loanQ = N.impactAnswer("改完借款成數在市場上排第幾", st), ruleQ = N.impactAnswer("這樣改有沒有違反法規", st), wide = N.impactAnswer("我現在這樣做出來的改動會有什麼影響嗎", st);
     check("影響：問一件事第一句就回答那件事、沒問的不寫（第 5 年解約少付多少 → 金額；沒說年數 → 1–10 年哪幾年變；借款成數排第幾 → 只說那一欄；法規 → 只說法規）；問得籠統才全面說、先一句總結",
       /^第 5 年末解約，客戶少付 USD 926（約 TWD 30,000）/.test(money) && /第 5 年的解約費率原版 2%、草稿 0%/.test(money) && !/市場位置|法規|最接近/.test(money)
       && /^持有 5 年解約少付 USD 926（約 TWD 30,000）、持有 6 年解約少付 USD 463（約 TWD 15,000）；持有 1–4、7–10 年解約不變/.test(all)
-      && /^保單借款成數 20% → 50%：在有值的 42 個競品系列裡，原版比 42 個都低，草稿比 2 個高、跟 36 個一樣/.test(loanQ) && !/解約費用收取年數|USD/.test(loanQ)
+      && /^保單借款成數 20% → 50%：在有值的 43 個競品系列裡，原版比 43 個都低，草稿比 2 個高、跟 37 個一樣/.test(loanQ) && !/解約費用收取年數|USD/.test(loanQ)
       && /^這次的修改沒有讓法規檢核新觸發任何規則/.test(ruleQ) && /還款期限/.test(ruleQ) && !/USD|競品/.test(ruleQ)
       && /^主要影響：持有 5、6 年解約的費用會變/.test(wide) && /法規檢核/.test(wide) && N.yearIn("第五年解約") === 5 && N.yearIn("持有 10 年") === 10 && N.yearIn("今年") === null, money + "\n" + all.split("\n")[0] + "\n" + loanQ.split("\n")[0]);
     check("影響：沒改、沒有草稿時說清楚", N.draft_impact.run({}, { draft: { ...st, patch: {} } }).note === "草稿跟原版一樣，沒有改" && /沒有草稿的修改/.test(N.draft_impact.run({}, {}).error));

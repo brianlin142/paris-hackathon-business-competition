@@ -44,6 +44,8 @@
 1. 逐家看中信、國泰世華、台北富邦、玉山、台新、星展、滙豐、渣打的保險商品頁（有的要 JS 才出現，用瀏覽器看網路請求找 API）。
 2. 寫 `scripts/fetch_bank_shelf.py` → `data/market/bank-shelf.json`，格式跟 `REAL_DATA.shelf.banks[]` 一樣（`{ id, name, count, by_company, items[{ co, insurer, product, line, currency }] }`），網頁與 agent 讀的時候併進既有三家。
 3. 網站：市場頁銀行通路、商品頁「哪些銀行在賣」。
+4. **六家完成（2026-12-21）**，見 PROGRESS。實際做法：檔案改成 `data/market/bank-shelf.js`（`globalThis.BANK_SHELF`，跟 `first-approved.js` 一樣在 `js/data-fixes.js` 之前載入、agent 也 import），由 data-fixes 併進 `REAL_DATA.shelf` 並補商品的上架銀行；市場數據「銀行架上商品」卡（`js/bank-shelf.js`）；小助手 `bank_shelf`。中信對程式回 302，改讀瀏覽器存下來的同一份 JSON；台新只列精選、星展只列產險與電銷，標在 `scope`、`note`。國泰世華、台北富邦待做。
+   - 維護：每月重跑 `python3 scripts/fetch_bank_shelf.py`（快取一天內不重抓；中信先用瀏覽器打開 `https://www.ctbcbank.com/content/twrbo/setting/insdata.inslist.json` 存到 `data/market/cache/bank-shelf/ctbc-inslist.json`），commit 產出的 js；新出現的對不到的商品不會自動新增。
 
 ## AI 可檢索
 

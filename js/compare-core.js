@@ -191,6 +191,9 @@
   const lastVer = (p) => (p.versions || []).reduce((m, v) => (v && v.d && v.d > m ? v.d : m), "") || null;   // 目前條款的日期（最新版本）
   const clauseSrc = (p, meta) => source("clause", `${coName(p.co)}商品條款`, { url: p.src, as_of: lastVer(p) || (meta && meta.today) });
   const shelfSrc = (p, meta) => source("clause", "銀行官網上架清單", { url: p.src || null, as_of: meta && meta.today });
+  // 上架銀行（F148）：對到六家銀行清單的商品有 bankSrc（列出這張的銀行官網頁）；投資型沒有的不連條款（條款不是上架清單）
+  const bankSrc = (p, meta) => (p.bankSrc ? source("clause", `${p.bankSrc.bank}官網保險商品頁`, { url: p.bankSrc.url, as_of: p.bankSrc.as_of || (meta && meta.today) })
+    : p.line === "inv" ? source("clause", "銀行官網上架清單", { as_of: meta && meta.today }) : shelfSrc(p, meta));
   const rateSrc = (p) => source("clause", `${coName(p.co)}官網宣告利率`, { url: p.rateSrc || null, as_of: p.declaredMonth || null });
   const baseSrc = (p, meta) => (p.line === "inv" ? clauseSrc(p, meta) : shelfSrc(p, meta));
   const issueDate = (s) => { const m = String(s || "").match(/^(\d{2,3})-(\d{1,2})$/); return m ? `${+m[1] + 1911}-${m[2].padStart(2, "0")}` : s || null; };   // 說明書的民國年月
@@ -407,7 +410,7 @@
     row("launch", "備查日", { cell: launchCell, info: "保險公司向保險局報備之日期，非實際開賣日。" }),   // 原「本版上市日」（F142）
     row("tii_status", "保發中心銷售狀態", { cell: tiiStatusCell, info: "保險事業發展中心「保險商品查詢資料庫」的標示；所有版本皆停售才標示「已停售」。" }),   // F158
     row("tii_filing", "核備日期與文號", { cell: tiiFilingCell, info: "保險事業發展中心「保險商品查詢資料庫」登載的最新一版核備文號與核備日期。" }),   // F158
-    row("banks", "上架銀行", { cell: (p, c) => { const m = textCell((p.banks || []).join("、"), c.shelf); return m.missing && fieldOf(c, "banks") ? fieldCell(c, "banks") : m; } }),
+    row("banks", "上架銀行", { cell: (p, c) => { const m = textCell((p.banks || []).join("、"), c.bank); return m.missing && fieldOf(c, "banks") ? fieldCell(c, "banks") : m; } }),
   ] };
   const R_ = {   // 好幾層共用的列：同一個 key 同一個寫法
     front_fee: row("front_fee", "保費費用", { unit: "%", better: "low", cell: (p, c) => orOld(c, "front_fee", { unit: "%" }, () => numCell(p.premCharge, "front_fee", c, "%", c.base)) }),
@@ -601,7 +604,7 @@
     const fields = docs.fields || {}, conflicts = (fields._meta && fields._meta.conflicts) || {}, fieldsOf = (id) => (id !== "_meta" && fields[id]) || null;
     const batch = { common: coverCommon(ps, fieldsOf) }, { only, groups } = groupsFor(ps), coi = coiWho(opts.coi);
     for (const g of groups) for (const r of g.rows) if (r.key === "coi") r.label = coiLabel(coi);
-    const ctx = new Map(ps.map((p) => [p.id, { p, co: p.co, cc: curClass(p.cur), roundingMode, base: baseSrc(p, meta), shelf: shelfSrc(p, meta), sur: surrenderSchedule(p, clauseOf(p.id), fieldsOf(p.id) && fieldsOf(p.id).surrender_schedule),
+    const ctx = new Map(ps.map((p) => [p.id, { p, co: p.co, cc: curClass(p.cur), roundingMode, base: baseSrc(p, meta), shelf: shelfSrc(p, meta), bank: bankSrc(p, meta), sur: surrenderSchedule(p, clauseOf(p.id), fieldsOf(p.id) && fieldsOf(p.id).surrender_schedule),
       clause: clauseOf(p.id), pros: prosOf(p.id), src: srcOf(p), registry: (docs.registry && docs.registry[p.id]) || null, registryPdf: pdfOf(p), fields: withTii(fieldsOf(p.id), docs.tii && docs.tii[p.id]), conflicts: conflicts[p.id] || [], batch, funds: fundLinks(docs, p.id), coi,
       tii: (docs.tii && docs.tii[p.id]) || null, tiiMeta: (docs.tii && docs.tii._meta) || null }]));
     const cellOf = (def, it) => {

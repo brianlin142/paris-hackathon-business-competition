@@ -5,10 +5,13 @@
  * declared_rates（F147）：各公司官網宣告利率最近 36 個月（data/market/declared-rates.json，含停售商品；2022 年起的在 declared-rates-history.json），
  *   計算跟商品頁「宣告利率歷史」、市場數據「各公司宣告利率」同一份（js/declared-rates.js）。編號：M-declared。
  * dividend_realization（F147）：各公司官網公布的分紅保單紅利實現率（data/market/dividend-realization.json），計算跟商品頁「紅利實現率」、
- *   市場數據「分紅保單紅利實現率」同一份（js/dividend-realization.js）。依法規不比較公司或商品優劣：只並列原文數字。編號：M-dividend。 */
+ *   市場數據「分紅保單紅利實現率」同一份（js/dividend-realization.js）。依法規不比較公司或商品優劣：只並列原文數字。編號：M-dividend。
+ * bank_shelf（F148）：9 家銀行官網列出的保險商品（REAL_DATA.shelf，js/data-fixes.js 併進 data/market/bank-shelf.js 的六家），
+ *   計算跟市場數據「銀行架上商品」同一份（js/bank-shelf.js）。張數是官網列出的商品，不是銷量。編號：M-shelf。 */
 import "../../js/market-stats.js";
 import "../../js/declared-rates.js";
 import "../../js/dividend-realization.js";
+import "../../js/bank-shelf.js";
 import "../../js/decimal-rules.js";
 import { market, site } from "../../api/_agent/data.js";
 
@@ -224,4 +227,49 @@ export const dividend_realization = {
   },
 };
 
-export default [market_stats, managed_account, declared_rates, dividend_realization];
+const BS = globalThis.BankShelf;
+export const bank_shelf = {
+  name: "bank_shelf", readOnly: true,
+  description: "9 家銀行（華南、兆豐、永豐、中國信託、玉山、台新、星展、滙豐、渣打）官網列出的保險商品清單。"
+    + "可以查某家銀行架上有哪些商品、各險種幾張、哪些保險公司最多（bank）；某家保險公司在哪些銀行上架、各幾張（company）；某張商品在哪些銀行（product_id 或 query）；"
+    + "都不給回各銀行概況。問銀行通路、銀行貨架、哪家銀行在賣、上架銀行時用。張數只是官網列出的商品，不是銷量；台新只列精選商品，星展的壽險商品不公開。",
+  schema: { type: "object", additionalProperties: false, properties: {
+    bank: { type: "string", description: "銀行名稱，例如「玉山」「中國信託銀行」" },
+    company: { type: "string", enum: Object.keys(BS.CO_NAME), description: "保險公司代碼" },
+    product_id: { type: "string", pattern: "^P\\d+$", description: "網站商品編號（P…）" },
+    query: { type: "string", description: "商品名稱的一部分" },
+    line: { type: "string", enum: ["inv", "par", "usd", "mort"], description: "險種：inv 投資型、par 分紅、usd 利變壽險、mort 房貸壽險" },
+    limit: { type: "integer", minimum: 1, maximum: 60, description: "最多列幾張商品，預設 30" } } },
+  run({ bank, company, product_id, query, line, limit = 30 }) {
+    const sh = site().shelf;
+    if (!sh || !sh.banks) return { error: "沒有銀行架上清單", refs: [] };
+    const refs = ["M-shelf"], scope = (b) => (b.scope === "full" ? null : b.note || b.scope_label);
+    const base = { 資料說明: "各銀行官網列出的保險商品；張數是官網列出的商品，不是銷量，也不一定是架上全部商品" };
+    const card = (i) => ({ 銀行: i.bank, 保險公司: i.insurer, 商品: i.product, 險種: i.line_name || i.category, 幣別: i.currency, ...(i.pid ? { 網站商品: i.pid } : {}) });
+    if (product_id || query) {
+      const hits = BS.search(sh, { pid: product_id, q: query, co: company, line, bank });
+      const banks = [...new Set(hits.map((h) => h.bank))];
+      return Object.assign(base, { 符合: hits.length, 上架銀行: banks, 商品: hits.slice(0, limit).map(card), refs: refs.concat([...new Set(hits.map((h) => h.pid).filter(Boolean))]) });
+    }
+    if (bank) {
+      const bv = BS.bankView(sh, bank);
+      if (!bv) return Object.assign(base, { error: `沒有「${bank}」的清單；有的銀行：${sh.banks.map((b) => b.name).join("、")}`, refs });
+      const items = bv.items.filter((i) => (!company || i.co === company) && (!line || i.line === line));
+      return Object.assign(base, { 銀行: bv.name, 清單日期: bv.as_of, ...(scope(bv) ? { 範圍: scope(bv) } : {}), 官網列出: bv.count,
+        各險種: Object.fromEntries(Object.entries(bv.lines).map(([k, n]) => [BS.LINE_NAME[k], n]).concat([["其他", bv.other]])),
+        各保險公司: bv.companies.map((c) => `${c.name} ${c.n} 張`), 符合: items.length, 列出: Math.min(limit, items.length),
+        商品: items.slice(0, limit).map((i) => card(Object.assign({ bank: bv.name }, i))), 來源: (bv.sources || []).map((x) => x.url), refs: refs.concat([...new Set(items.slice(0, limit).map((i) => i.pid).filter(Boolean))]) });
+    }
+    if (company) {
+      const cv = BS.companyView(sh, company), hits = line ? BS.search(sh, { co: company, line }) : null;
+      return Object.assign(base, { 公司: cv.name, 上架銀行數: cv.banks.length, 官網列出: cv.total, 各銀行: cv.banks.map((r) => `${r.bank} ${r.n} 張`),
+        ...(hits ? { 險種: BS.LINE_NAME[line], 符合: hits.length, 商品: hits.slice(0, limit).map(card) } : {}), refs });
+    }
+    const mv = BS.marketView(sh, "cardif");
+    return Object.assign(base, { 銀行數: mv.banks.length, 官網共列出: mv.total, 法巴上架銀行數: mv.self_banks, 法巴上架張數: mv.self_items, 最新清單日期: mv.as_of,
+      各銀行: mv.banks.map((b) => ({ 銀行: b.name, 官網列出: b.count, 法巴: b.self, 投資型: b.lines.inv, 分紅: b.lines.par, 利變壽險: b.lines.usd, 房貸壽險: b.lines.mort, 其他: b.other,
+        最多的保險公司: b.companies.slice(0, 3).map((c) => `${c.name} ${c.n} 張`), 清單日期: b.as_of, ...(scope(b) ? { 範圍: scope(b) } : {}) })), 說明: "依官網列出張數排序", refs });
+  },
+};
+
+export default [market_stats, managed_account, declared_rates, dividend_realization, bank_shelf];

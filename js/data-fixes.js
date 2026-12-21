@@ -398,7 +398,41 @@
       }
       if (data.meta && data.meta.counts) data.meta.counts.shelf = sh.banks.reduce((n, b) => n + b.count, 0);
     }
+    if (sh && sh.banks) bankShelf(data, done);
     if (data.meta && data.meta.counts) data.meta.counts.products = ps.length;
+  }
+
+  // 另外六家銀行的架上清單（F148）：data/market/bank-shelf.js（scripts/fetch_bank_shelf.py）在這支之前載入。
+  // 併進 data.shelf.banks，再把每家銀行（含既有三家）架上的商品對到資料庫的商品，補進 p.banks：
+  // 同一家公司、名稱去公司名與括號標點後相同；對不到時再去掉「定期給付型」（銀行常省略），而且只對到一張才算。
+  const PRE = /^(法商法國巴黎人壽|法國巴黎人壽|法巴人壽|英屬百慕達商友邦人壽|友邦人壽|英屬百慕達商安達人壽|安達人壽|國泰人壽|凱基人壽|中國人壽|台灣人壽|南山人壽|富邦人壽|新光人壽|遠雄人壽|第一金人壽|合作金庫人壽|全球人壽|保誠人壽|安聯人壽|元大人壽|台新人壽)/;
+  const nameKey = (s) => String(s || "").normalize("NFKC").replace(PRE, "").replace(/[()（）\[\]【】\-－—–_\s、,，]/g, "");
+  const looseKey = (s) => nameKey(s).replace(/定期給付型/g, "");
+  function bankShelf(data, done) {
+    const B = root.BANK_SHELF || globalThis.BANK_SHELF, sh = data.shelf;
+    const have = new Set(sh.banks.map((b) => b.id));
+    for (const b of (B && B.banks) || []) if (!have.has(b.id)) sh.banks.push(JSON.parse(JSON.stringify(b)));
+    const exact = new Map(), loose = new Map();
+    const put = (m, k, p) => (m.get(k) || m.set(k, []).get(k)).push(p);
+    for (const p of data.products) { put(exact, p.co + "|" + nameKey(p.name), p); put(loose, p.co + "|" + looseKey(p.name), p); }
+    for (const b of sh.banks) for (const it of b.items) {
+      if (it.removed || !it.co) continue;
+      const hit = exact.get(it.co + "|" + nameKey(it.product)) || loose.get(it.co + "|" + looseKey(it.product)) || [];
+      if (hit.length !== 1) continue;
+      const p = hit[0];
+      it.pid = p.id;
+      if (it.page && !p.bankSrc) p.bankSrc = { bank: b.name, url: it.page, as_of: b.as_of || null };   // 比較表「上架銀行」的出處：第一家有網址的銀行頁面
+      if ((p.banks || []).includes(b.name)) continue;
+      const was = (p.banks || []).join("、");
+      p.banks = (p.banks || []).concat(b.name);
+      p.pros = (p.pros || []).map((x) => (/家銀行上架/.test(x) ? `${p.banks.length} 家銀行上架（${p.banks.join("、")}）` : x));
+      done.push({ id: p.id, field: "banks", was, now: p.banks.join("、") });
+    }
+    if (data.meta && data.meta.counts) data.meta.counts.shelf = sh.banks.reduce((n, b) => n + b.count, 0);
+    const add = ((B && B.banks) || []).filter((b) => !have.has(b.id));
+    if (add.length && Array.isArray(data.sources) && !data.sources.some((s) => s.id === "bank_shelf_more"))
+      data.sources.push({ id: "bank_shelf_more", name: "銀行官網保險商品列表（中信、玉山、台新、星展、滙豐、渣打）", type: "銀行官網", freq: "手動執行（scripts/fetch_bank_shelf.py）",
+        status: "ok", last: add.map((b) => b.as_of).sort().pop(), items: add.reduce((n, b) => n + b.count, 0) });
   }
 
   /** 直接改 data.products，回傳改了哪些 [{ id, field, was, now }]；重複呼叫不會再改。 */

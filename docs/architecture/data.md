@@ -45,7 +45,7 @@
 
 ### 3.2 `real-data.js`：`window.REAL_DATA`
 
-抽錯的值由 `js/data-fixes.js` 在載入後更正（F73）：`feat.dist`（連同 `dividend`、`pros`）、`premCharge`（連同 `feat.front`、`fees.front`、`cons`）、`src`（爬蟲沒抓到條款網址的法巴 8 張）、`cur`（P769 記成台幣，改成美元）。商品上下架（F109）也在這裡：新收錄的商品加進 `products`（帶 `added` {`list`、`title`、`url`、`as_of`}：在哪份清單看到；投資型的 `coverage`、`pay`、`age`、`min`、`fees`、`premCharge`、`surrMax`、`dividend`、`deathType`、`minGuar`、`feat`、`pros`、`cons` 是從條款全文、`clauses.json`、`compare-fields.json` 推出來的，爬蟲沒跑過這幾張），只在一家銀行上架、那家下架的移到新的區塊 `retired`（同商品欄位，`status` 改「已下架」，加 `retired` {`date`、`why`、`list`、`title`、`url`、`as_of`}；編號不再用）；保發中心每一版都標示停售的 16 張（F157，`STOPPED`）也移到 `retired`（`status` 改「已停售」，`retired` {`date` 停售日、`why`、`title`、`url`、`as_of`}）；查不到現售或缺格超過兩成、補不到的（F114）移到 `dropped`（同商品欄位，`status` 改「不收錄」，加 `dropped` {`date`、`why`}；編號不再用），`banks` 拿掉下架的銀行，`shelf` 加新上架的列、下架的列寫 `removed`，並重算 `shelf.banks[].count`、`by_company` 與 `meta.counts.products`、`shelf`。直接讀檔的程式要自己呼叫 `DATA_FIXES.apply(data)`；`kb/`、`tools/translate-data.mjs` 沒有用到這些欄位，不套用。
+抽錯的值由 `js/data-fixes.js` 在載入後更正（F73）：`feat.dist`（連同 `dividend`、`pros`）、`premCharge`（連同 `feat.front`、`fees.front`、`cons`）、`src`（爬蟲沒抓到條款網址的法巴 8 張）、`cur`（P769 記成台幣，改成美元）。商品上下架（F109）也在這裡：新收錄的商品加進 `products`（帶 `added` {`list`、`title`、`url`、`as_of`}：在哪份清單看到；投資型的 `coverage`、`pay`、`age`、`min`、`fees`、`premCharge`、`surrMax`、`dividend`、`deathType`、`minGuar`、`feat`、`pros`、`cons` 是從條款全文、`clauses.json`、`compare-fields.json` 推出來的，爬蟲沒跑過這幾張），只在一家銀行上架、那家下架的移到新的區塊 `retired`（同商品欄位，`status` 改「已下架」，加 `retired` {`date`、`why`、`list`、`title`、`url`、`as_of`}；編號不再用）；保發中心每一版都標示停售的 16 張（F157，`STOPPED`）也移到 `retired`（`status` 改「已停售」，`retired` {`date` 停售日、`why`、`title`、`url`、`as_of`}）；查不到現售或缺格超過兩成、補不到的（F114）移到 `dropped`（同商品欄位，`status` 改「不收錄」，加 `dropped` {`date`、`why`}；編號不再用），`banks` 拿掉下架的銀行，`shelf` 加新上架的列、下架的列寫 `removed`，並重算 `shelf.banks[].count`、`by_company` 與 `meta.counts.products`、`shelf`。另外六家銀行的清單（F148，`data/market/bank-shelf.js`，見 3.20）也在這裡併進 `shelf.banks`（原本三家在前），對到的商品 `banks` 接上那家銀行、`pros` 改「N 家銀行上架」、加 `bankSrc` {`bank`、`url` 清單頁、`as_of`}（比較表「上架銀行」的出處），`sources` 加一筆 `bank_shelf_more`。直接讀檔的程式要自己呼叫 `DATA_FIXES.apply(data)`；`kb/`、`tools/translate-data.mjs` 沒有用到這些欄位，不套用。
 
 寫入：爬蟲 repo `scripts/export_radar.py`。讀取：`real-merge.js`、`real-db.js`、`views-market.js`、`js/chartlab.js`、`tools/translate-data.mjs`（經 `R.REAL`、`D.REAL`）。
 
@@ -56,7 +56,7 @@
 | `news`（31 筆） | `id` str、`d` str（日期）、`t` str（標題）、`src` str、`real` bool、`auto` bool、`url` str、`gist` str（一行主旨）、`lines` str[]、`imp` int（1–5）、`why` str、`prods` str[]、`prodCount` int、`srcId` str、`cat` str、`co` str[]、`ch` str、`cur` str、`seg` str、`ev` str?、`en` {}?、`sum` str[]（重點摘要）、`impact` {}（`dir`、說明）、`ai` {}（AI 判讀） |
 | `regs`（67 筆） | `id` str、`d` str、`t` str、`src` str、`real` bool、`auto` bool、`url` str、`gist` str、`lines` str[]、`imp` int、`why` str、`prods` str[]、`prodCount` int、`srcId` str、`topic` str、`status` str、`analysis` str、`design` str[]（商品設計建議）、`affected` str[]（受影響險種）、`ai` {} |
 | `market` | `supply` {`as_of`、`from_12m`、`conclusions`、`companies`、`quarters`、`recent`}；`demand` {`as_of`、`lines`、`conclusions`、`ytd_label`、`ytd_last_label`、`ytd`、`monthly`、`annual`、`investment_ref`、`source`}；`companies` {`period`、`n_companies`、`conclusions`、`indicators`、`growth_trend`、`source`}；`fx_share` {`title`、`press`、`date`、`url`、`pdf`、`points`}；`macro` {`series`、`cbc`、`curve`、`assets`、`spread`、`conclusions`}；`audience` {`mortgage_age`、`mortgage_terms`、`mortgage_stock`、`population`、`conclusions`} |
-| `shelf` | `as_of` str、`banks` [{`id`、`name`、`count`、`by_company`、`items` [{`co`、`insurer`、`product`、`line`、`category`、`currency`、`first_seen`、`removed`、`baseline`}]}] |
+| `shelf` | `as_of` str、`banks` [{`id`、`name`、`count`、`by_company`、`items` [{`co`、`insurer`、`product`、`line`、`category`、`currency`、`first_seen`、`removed`、`baseline`}]}]；套用 data-fixes 後多六家（F148），這六家另有 `scope`、`note`、`as_of`、`sources`，列有 `code`、`listed`、`url`、`page`、`pid`（對到的本站商品） |
 | `retired`（只在套用 data-fixes 後有，F109） | 已下架（F109）、已停售（F157）而移出的商品（欄位同 `products`，另有 `retired` {}） |
 | `dropped`（只在套用 data-fixes 後有，F114） | 不收錄的 13 張：沒有條款，或缺格超過兩成、沒有公開來源補（欄位同 `products`，另有 `dropped` {`date`、`why`}） |
 | `rates` | `months` str[]、`latest` str、`prev` str、`market` {}、`dist` [{`co`、`n`、`min`、`p25`、`med`、`p75`、`max`}]、`moves` {}、`history` [{}]、`last_change` str、`movers` [{}]、`series` [{}]、`companies` [{}]、`market_trend` [{}] |
@@ -418,6 +418,22 @@ declared-rates-history.json（只有小助手 history=true 時讀）：同樣的
 - `not_covered`：友邦、遠雄、第一金、合庫、全球（官網原文寫沒有分紅保單）、安聯（只有一張分紅商品，第四保單年度起才分紅，還沒有實現率揭露）。
 - 只有最新一年的：新光（官網只放最新一份，舊檔名 404）、國泰（檔名固定、每年覆蓋）；網際網路檔案館都沒有舊年度，寫在 `source.history`。凱基有兩張商品的查詢回 403，照規則不重試、不繞過，記在 `_meta.missing`。
 - 讀的程式：`js/dividend-realization.js`（網頁經 `js/api.js` `dividendRealization()`：商品頁「紅利實現率」、市場數據「分紅保單紅利實現率」；agent 經 `api/_agent/data.js` `market("dividend-realization")`：`agent/tools/market.js` `dividend_realization`）。依法規，實現率不能當作未來紅利的保證，也不得拿來比較公司或商品優劣；三處都只並列原文，公司依固定順序（`ORDER`）列出。
+
+### 3.20 六家銀行的架上清單 `data/market/bank-shelf.js`（進 git；F148）
+
+`python3 scripts/fetch_bank_shelf.py` 產生（`--bank ctbc,esun,…` 只抓這幾家；`--offline` 只用 `data/market/cache/bank-shelf/` 的快取，快取一天內不重抓）；不手改。是 JS 不是 JSON：跟 `data/prospectus/first-approved.js` 一樣在 `js/data-fixes.js` 之前載入（`index.html`、`api/_agent/data.js`、`tools/test_compare.mjs`），`vercel.json` 的 `api/ai.js`、`api/rag.js` 列在 `includeFiles`，`api/agent.js` 由 `data/market/*.js*` 帶上。
+
+```
+globalThis.BANK_SHELF = { generated_by, banks: [
+  { id: "b_ctbc"|"b_esun"|"b_taishin"|"b_dbs"|"b_hsbc"|"b_sc", name, scope: "full"|"featured"|"partial", note?（官網原文或沒收的原因）,
+    as_of, sources: [{ title, url }], count（沒下架的列數）, by_company: { 公司代碼或保險公司名: 張數 },
+    items: [{ co（本站公司代碼，沒有的 null）, insurer, product, code?（名稱後的代碼）, listed?（中信「m/d上架」）, line: "inv"|"par"|"usd"|"mort"|null,
+              category（銀行的分類，多個用「、」接）, currency（只看名稱：美元、澳幣、日圓、人民幣、歐元、外幣，其他 null）, url?（條款或 DM）, page（清單頁）, first_seen, removed }] } ] }
+```
+
+- `scope`：台新 `featured`（官網寫只列精選商品）、星展 `partial`（壽險商品名稱沒公開，只有電銷與產險）；其他 `full`。
+- 套用 data-fixes 後每列可能多 `pid`：同公司、名稱去掉公司前綴與括號標點後一模一樣的商品；對不到時再去掉「定期給付型」比一次，只在剛好一張時採用。
+- 讀的程式：`js/data-fixes.js` `bankShelf()`；`js/bank-shelf.js`（`globalThis.BankShelf`：`marketView`、`bankView`、`findBank`、`search`、`companyView`）給市場數據「銀行架上商品」卡（`views-market.js`）與 agent `bank_shelf`（`agent/tools/market.js`）；`js/position-core.js` `statusOf` 用它判斷現售（S1）。
 
 ## 規格定位草稿檔（F129，2026-12-16）
 

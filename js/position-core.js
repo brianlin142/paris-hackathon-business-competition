@@ -155,7 +155,7 @@
     const ev = [], core = coreName(recs[0].stem), type = recs[0].product_type;
     for (const b of ctx.shelf || []) for (const it of b.items || []) {
       if (it.removed || it.co !== recs[0].company) continue; const k = shelfKey(it.product);
-      if (coreName(k) === core && (type === "VA" ? /年金/ : type === "VUL" && !/變額壽險/.test(recs[0].stem) ? /萬能/ : /變額壽險/).test(k)) ev.push({ source: b.name, url: b.url || null, date: ctx.shelfAsOf || null });
+      if (coreName(k) === core && (type === "VA" ? /年金/ : type === "VUL" && !/變額壽險/.test(recs[0].stem) ? /萬能/ : /變額壽險/).test(k)) ev.push({ source: b.name, url: it.page || b.url || null, date: b.as_of || ctx.shelfAsOf || null });   // F148 起每家銀行有自己的清單日期與清單頁
     }
     if (recs.every((r) => r.discontinued)) return { status: "S4", evidence: [] };
     if (ev.length) return { status: "S1", evidence: ev };

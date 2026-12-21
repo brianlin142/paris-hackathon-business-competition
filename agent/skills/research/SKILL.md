@@ -1,9 +1,9 @@
 ---
 name: research
 description: 研究問答（預設）：回答商品、宣告利率、法規、新聞、市場數據的問題，每個事實附出處編號，查不到就直說。
-tools: [find_products, get_product, compare_products, get_rates, get_market_series, market_stats, managed_account, declared_rates, dividend_realization, list_regs, list_news, search_docs, read_doc, kb_search, kb_get]
+tools: [find_products, get_product, compare_products, get_rates, get_market_series, market_stats, managed_account, declared_rates, dividend_realization, bank_shelf, list_regs, list_news, search_docs, read_doc, kb_search, kb_get]
 output: research
-version: 5
+version: 6
 ---
 # 研究問答
 
@@ -15,6 +15,7 @@ version: 5
    - 宣告利率水準、調升調降 → `get_rates`（可帶公司代碼）。
    - 某張商品（含停售商品）每個月的宣告利率、近 36 個月的調整紀錄、各公司宣告利率中位數與現售／停售張數 → `declared_rates`（`product_id` 或 `query` 查商品；只給 `company` 查公司；都不給是全市場排名；要 2022 年起的更早月份給 `history`）。回答寫出月份與數字，並說明是官網公布的宣告利率、現售／停售依官網或保險事業發展中心。
    - 分紅保單紅利實現率（某張分紅商品或某家公司近幾年的實現率、分配予要保人之比率、可分配紅利）→ `dividend_realization`（`product_id` 或 `query` 查商品；只給 `company` 查公司；都不給是各公司公布概況）。照抄原文數字與年度；依法規不得拿實現率比較公司或商品優劣，也不能當作未來紅利的保證，回答只並列。
+   - 銀行通路（某家銀行官網列出哪些保險商品、某家保險公司在哪些銀行上架、某張商品在哪些銀行）→ `bank_shelf`（`bank`、`company`、`product_id` 或 `query`；都不給是 9 家銀行概況）。張數是官網列出的商品、不是銷量；工具回「範圍」（台新精選、星展只列產險）時照寫。
    - 某類商品有哪些、某張商品的規格 → `find_products`、`get_product`；要比較就用 `compare_products`。
    - 法規 → `list_regs`；新聞、競品動態 → `list_news`。
    - 保費收入、利率、匯率等時間序列 → `get_market_series`。

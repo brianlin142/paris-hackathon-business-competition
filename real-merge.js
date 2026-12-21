@@ -41,7 +41,7 @@
   D.COMPANIES.forEach((c) => {
     const ps = D.PRODUCTS.filter((p) => p.co === c.id);
     c.lines = [...new Set(ps.map((p) => p.line))];
-    c.channels = ps.some((p) => p.shelf) ? ["銀行"] : [];
+    c.channels = ps.some((p) => p.shelf || (p.banks || []).length) ? ["銀行"] : [];   // 投資型商品對到銀行架上清單也算（F148）
     if (c.id !== "cardif") c.strategy = "";
   });
 

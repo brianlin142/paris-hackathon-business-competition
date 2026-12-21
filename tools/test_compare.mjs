@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import "../js/decimal-rules.js";
 import "../js/compare-core.js";
 import "../data/prospectus/first-approved.js";
+import "../data/market/bank-shelf.js";   // 網頁與 agent 都在 data-fixes 之前載入（F148）
 import "../js/data-fixes.js";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -300,12 +301,13 @@ else {
 // ---------- CP17 相似商品工作台（F72）：勾屬性、agent 讀條款、程式查證 ----------
 {
   const docs = { clauses: CL }, A = (id) => CC.attrList(X.products, { base: id, docs }), ids = (o) => CC.sameAs(X.products, { docs, ...o }), by = new Map(X.products.map((p) => [p.id, p]));
-  check("CP17 勾選項目帶基準的值；基準沒資料的不能勾", A("P400").find((a) => a.key === "line").value === "投資型" && A("P400").find((a) => a.key === "banks").available === false);
+  // 基準沒資料的例子原本用 P400；F148 起 P400 對到中信的清單、有上架銀行，改用國泰 P538（沒有銀行清單列它）
+  check("CP17 勾選項目帶基準的值；基準沒資料的不能勾", A("P400").find((a) => a.key === "line").value === "投資型" && A("P538").find((a) => a.key === "banks").available === false && A("P400").find((a) => a.key === "banks").available === true);
   check("CP17 沒有逐年表的解約費用年限（依繳費次數）不給勾", A("P634").find((a) => a.key === "surrender").available === false);
   const one = ids({ base: "P400", same: ["line", "cur"] }), two = ids({ base: "P400", same: ["line", "cur", "surrender"] });
   check("CP17 勾愈多愈少、每一張都符合、不含基準", two.total > 0 && two.total < one.total && two.ids.every((id) => one.ids.includes(id)) && one.ids.every((id) => id !== "P400" && by.get(id).line === "inv" && CC.curClass(by.get(id).cur) === "FX"), `${one.total} ${two.total}`);
   check("CP17 建議先選的最多 7 張、每家最多 3 張", one.picked.length === 7 && Object.values(one.picked.reduce((o, id) => (o[by.get(id).co] = (o[by.get(id).co] || 0) + 1, o), {})).every((n) => n <= 3));
-  check("CP17 每個能勾的屬性都查得動；不認得的屬性、基準沒資料的屬性回清楚的錯誤", A("P528").filter((a) => a.available).every((a) => ids({ base: "P528", same: [a.key] }).total >= 0) && throws(() => ids({ base: "P400", same: ["nope"] })).code === "bad_request" && throws(() => ids({ base: "P400", same: ["banks"] })).code === "bad_request");
+  check("CP17 每個能勾的屬性都查得動；不認得的屬性、基準沒資料的屬性回清楚的錯誤", A("P528").filter((a) => a.available).every((a) => ids({ base: "P528", same: [a.key] }).total >= 0) && throws(() => ids({ base: "P400", same: ["nope"] })).code === "bad_request" && throws(() => ids({ base: "P538", same: ["banks"] })).code === "bad_request");
   {   // 勾選項目用比較表同一份資料（compare-fields.json），照比較表分組
     const full = { clauses: CL, fields: JSON.parse(readFileSync(resolve(ROOT, "data/compare-fields.json"), "utf8")) }, L = (id) => CC.attrList(X.products, { base: id, docs: full }).filter((a) => a.available), v = (id, k) => (L(id).find((a) => a.key === k) || {}).value;
     const avg = (line) => { const ps = X.products.filter((p) => p.line === line); return ps.reduce((n, p) => n + L(p.id).length, 0) / ps.length; };
@@ -822,8 +824,9 @@ else {
   const c4 = of("P400", "clause"), s4 = of("P400", "prospectus");
   check("CP27 同一份文件只列一筆，有商品全名、文號、日期、頁碼（由小到大不重複）", c4.length === 1 && s4.length === 1 && c4[0].title === "法商法國巴黎人壽享富足外幣變額年金保險(乙型)" && /^\d{4}-\d\d-\d\d$/.test(c4[0].date) && s4[0].filing === docs.prospectus.P400.filing && s4[0].date === "2026-07"
     && c4[0].pages.length > 1 && c4[0].pages.every((n, i, a) => !i || n > a[i - 1]) && !c4[0].url.includes("#"), JSON.stringify([c4, s4]));
-  const used = (id) => new Set(tb.groups.flatMap((g) => g.rows).map((r) => r.cells[id]).filter((c) => !c.missing && !c.na).map((c) => c.source.doc));
-  check("CP27 表上有值的格子用到的文件都在清單裡，沒用到的不列", ["P400", "P538"].every((id) => [...used(id)].every((d) => of(id, d).length === 1) && ls.filter((x) => x.product === id && x.doc).every((x) => used(id).has(x.doc))));
+  // 沒有文件類別的來源（官網宣告利率、銀行官網保險商品頁，F148）用名稱區分，一個來源一筆
+  const used = (id) => new Set(tb.groups.flatMap((g) => g.rows).map((r) => r.cells[id]).filter((c) => !c.missing && !c.na).map((c) => c.source.doc || c.source.label)), key = (x) => x.doc || x.name;
+  check("CP27 表上有值的格子用到的文件都在清單裡，沒用到的不列", ["P400", "P538"].every((id) => [...used(id)].every((d) => ls.filter((x) => x.product === id && key(x) === d).length === 1) && ls.filter((x) => x.product === id).every((x) => used(id).has(key(x)))));
   const only = tb.groups.flatMap((g) => g.rows).filter((r) => r.key === "surrender_schedule");
   check("CP27 只看差異時只算印出來的列；全部「條款未載明」的列不算", CC.sourceDocs(tb, only).every((d) => d.doc === "clause" && d.pages.length === 1) && CC.sourceDocs(tb, tb.groups.flatMap((g) => g.rows).filter((r) => Object.values(r.cells).every((c) => c.missing || c.na))).length === 0);
   const tr = CC.sourceDocs(CC.build(X.products, ["P682", "P711"], { meta: X.meta, docs })), reg = tr.find((d) => d.product === "P682" && d.doc === "registry"), cost = tr.find((d) => d.product === "P682" && d.doc === "cost"), shelf = tr.find((d) => d.product === "P682" && !d.doc);
@@ -910,11 +913,12 @@ else {
   const addedAll = added.concat((X.dropped || []).filter((p) => p.added)).sort((a, b) => +a.id.slice(1) - +b.id.slice(1));   // F114 不收錄的 P789 也是這次加的
   check("CP33 加 23 張（P776–P798）、移出 2 張；meta 的張數跟著改（F114 之後 384 張，F157 移出已停售的 16 張後 368 張）", X.products.length === 368 && X.meta.counts.products === 368 && addedAll.length === 23 && addedAll.every((p, i) => p.id === "P" + (776 + i)) && new Set(X.products.map((p) => p.id)).size === 368);
   check("CP33 新的投資型都有條款網址、核准日與清單出處，條款抽得到欄位", inv.length === 15 && inv.every((p) => p.auto && p.src && p.versions.length === 1 && p.launch === p.versions[0].d.slice(0, 7) && p.added.url && p.added.as_of && FD[p.id] && Object.keys(FD[p.id]).length > 10));
-  check("CP33 新的上架清單商品：一家銀行、戰場在收錄範圍", added.filter((p) => p.shelf).every((p) => p.banks.length === 1 && ["par", "usd", "mort"].includes(p.line) && p.added.list));
+  const LIST_BANK = { mega: "兆豐銀行", sinopac: "永豐銀行", hncb: "華南銀行" };   // F148 起別家銀行的清單也對得到，第一家仍是加進來時那家
+  check("CP33 新的上架清單商品：第一家是加進來時那家銀行、戰場在收錄範圍", added.filter((p) => p.shelf).every((p) => p.banks[0] === LIST_BANK[p.added.list] && ["par", "usd", "mort"].includes(p.line) && p.added.list));
   check("CP33 下架的移到 retired，編號不再用、狀態「已下架」附依據", R.filter((p) => p.status === "已下架").map((p) => p.id).join() === "P681,P729" && R.filter((p) => p.status === "已下架").every((p) => p.status === "已下架" && p.retired.date === "2026-12-14" && p.retired.url) && !by.P681 && !by.P729);
-  check("CP33 別家還在賣的只拿掉永豐", by.P697.banks.join() === "華南銀行" && by.P739.banks.join() === "兆豐銀行" && by.P739.pros[0] === "1 家銀行上架（兆豐銀行）");
+  check("CP33 別家還在賣的只拿掉永豐（F148 起另外對到的銀行接在後面）", by.P697.banks[0] === "華南銀行" && by.P739.banks[0] === "兆豐銀行" && ![by.P697, by.P739].some((p) => p.banks.includes("永豐銀行")) && by.P739.pros[0] === `${by.P739.banks.length} 家銀行上架（${by.P739.banks.join("、")}）`);
   const sb = Object.fromEntries(X.shelf.banks.map((b) => [b.id, b])), live = (b) => b.items.filter((i) => !i.removed);
-  check("CP33 上架清單：兆豐 108、永豐 19（4 列下架、4 列新上架），張數與各公司數重算", sb.b_mega.count === 108 && live(sb.b_mega).length === 108 && sb.b_sinopac.count === 19 && sb.b_sinopac.items.filter((i) => i.removed === "2026-12-14").length === 4 && X.meta.counts.shelf === 246 && Object.values(sb.b_sinopac.by_company).reduce((a, b) => a + b, 0) === 19);
+  check("CP33 上架清單：兆豐 108、永豐 19（4 列下架、4 列新上架），張數與各公司數重算", sb.b_mega.count === 108 && live(sb.b_mega).length === 108 && sb.b_sinopac.count === 19 && sb.b_sinopac.items.filter((i) => i.removed === "2026-12-14").length === 4 && ["b_hncb", "b_mega", "b_sinopac"].reduce((n, k) => n + sb[k].count, 0) === 246 && X.meta.counts.shelf === X.shelf.banks.reduce((n, b) => n + b.count, 0) && Object.values(sb.b_sinopac.by_company).reduce((a, b) => a + b, 0) === 19);
   const Y = JSON.parse(JSON.stringify(RAW)); globalThis.DATA_FIXES.apply(Y); const again = globalThis.DATA_FIXES.apply(Y);
   check("CP33 重複套用不會重複加、重複移出", again.length === 0 && Y.products.length === 368 && Y.retired.length === 18 && Y.dropped.length === 13 && Y.shelf.banks.find((b) => b.id === "b_mega").items.length === 108);
 }
@@ -1663,6 +1667,43 @@ else {
     && !labels(T(["P700", "P701"])).includes("免體檢上限") && labels(T(["P677", "P747"])).includes("免體檢上限") && /hideMissing && list\.every/.test(cc)
     && /key: "nonmed_limit", re: \/免體檢/.test(op) && /key: "discount", re: \/高保\[額費\]/.test(op)
     && ["高保費折減", "免體檢上限", "不用體檢就能投保的最高保額，依投保年齡分段；數字取自商品說明書或 DM 的投保規則。", "超過額度", "體檢保額＝危險保額，累計所有投資型商品"].every((k) => en.includes(`"${k}":`)));
+}
+// ---------- CP128–CP129 銀行架上商品：中信、玉山、台新、星展、滙豐、渣打官網的保險商品清單（F148） ----------
+{
+  await import("../js/bank-shelf.js");
+  const BS = globalThis.BankShelf, SRC = globalThis.BANK_SHELF, by = Object.fromEntries(X.products.map((p) => [p.id, p])), sb = Object.fromEntries(X.shelf.banks.map((b) => [b.id, b]));
+  const IDS = ["b_ctbc", "b_esun", "b_taishin", "b_dbs", "b_hsbc", "b_sc"], live = (b) => b.items.filter((i) => !i.removed), pids = new Set(X.products.map((p) => p.id));
+  check("CP128 bank-shelf.js：六家銀行各有範圍（台新只列精選、星展只列一部分，附官網原文說明）、清單日期、官網來源網址；張數＝沒下架的列數＝各公司加總；每列有清單頁網址、不收條款附件或標的一覽表",
+    SRC.banks.map((b) => b.id).join() === IDS.join() && SRC.banks.every((b) => b.as_of && b.sources.length && b.sources.every((x) => /^https:\/\//.test(x.url)) && b.count === live(b).length && Object.values(b.by_company).reduce((a, n) => a + n, 0) === b.count && b.items.every((i) => /^https:\/\//.test(i.page) && i.product && i.insurer && i.first_seen))
+    && SRC.banks.filter((b) => b.scope !== "full").map((b) => b.id + ":" + b.scope).join() === "b_taishin:featured,b_dbs:partial" && /精選商品/.test(sb.b_taishin.note) && /沒有商品名稱/.test(sb.b_dbs.note)
+    && SRC.banks.flatMap((b) => b.items).every((i) => !/批註條款|附加條款$|標的一覽表$|\d+\/\d+上架/.test(i.product)) && sb.b_sc.items.every((i) => i.co === "pru"));
+  const linked = X.shelf.banks.flatMap((b) => b.items.filter((i) => i.pid).map((i) => [b, i]));
+  const Y = JSON.parse(JSON.stringify(RAW)); globalThis.DATA_FIXES.apply(Y); const again = globalThis.DATA_FIXES.apply(Y);
+  check("CP128 data-fixes 併進 REAL_DATA.shelf（原本三家在前、六家接在後），meta 張數重算；只對同公司、一對一的商品；商品上架銀行照順序接在後面、優點文字跟著改；再套一次不會重複",
+    X.shelf.banks.map((b) => b.id).join() === ["b_hncb", "b_mega", "b_sinopac", ...IDS].join() && X.meta.counts.shelf === X.shelf.banks.reduce((n, b) => n + b.count, 0)
+    && linked.every(([b, i]) => pids.has(i.pid) && by[i.pid].co === i.co && by[i.pid].banks.includes(b.name)) && linked.length >= 170
+    && by.P677.banks.join() === "華南銀行,兆豐銀行,中國信託銀行,玉山銀行,台新銀行" && by.P677.pros[0] === "5 家銀行上架（華南銀行、兆豐銀行、中國信託銀行、玉山銀行、台新銀行）" && by.P416.banks.join() === "玉山銀行"
+    && again.length === 0 && Y.products.filter((p) => (p.banks || []).length).length === X.products.filter((p) => (p.banks || []).length).length);
+  const tb = CC.build(X.products, ["P400", "P416"], { meta: X.meta, docs: { clauses: CL } }), bc = tb.groups.flatMap((g) => g.rows).find((r) => r.key === "banks").cells, src = X.sources.find((x) => x.id === "bank_shelf_more");
+  check("CP128 比較表「上架銀行」：有清單頁的出處是那家銀行的官網保險商品頁（網址、日期）；資料來源表有一筆「銀行官網保險商品列表」，張數＝六家加總",
+    bc.P400.value.includes("中國信託銀行") && bc.P400.source.label === "中國信託銀行官網保險商品頁" && /ctbcbank\.com.*ins_inv/.test(bc.P400.source.url) && bc.P400.source.as_of === sb.b_ctbc.as_of
+    && bc.P416.source.label === "玉山銀行官網保險商品頁" && /esunbank\.com/.test(bc.P416.source.url)
+    && src && src.type === "銀行官網" && src.items === IDS.reduce((n, k) => n + sb[k].count, 0) && /fetch_bank_shelf\.py/.test(src.freq));
+  const mv = BS.marketView(X.shelf, "cardif"), bv = BS.bankView(X.shelf, "玉山"), sr = BS.search(X.shelf, { pid: "P677" }), cv = BS.companyView(X.shelf, "allianz");
+  check("CP129 BankShelf：marketView 依張數排、險種＋其他＝張數、法巴上架家數與張數、標出只列一部分的銀行；bankView 用簡稱也找得到；search 用商品編號找到 5 家；companyView 各銀行加總＝總數",
+    mv.banks.every((b, i) => !i || mv.banks[i - 1].count >= b.count) && mv.banks.every((b) => Object.values(b.lines).reduce((a, n) => a + n, 0) + b.other === b.count) && mv.total === X.meta.counts.shelf
+    && mv.self_banks === mv.banks.filter((b) => b.self).length && mv.self_items === mv.banks.reduce((n, b) => n + b.self, 0) && mv.partial.join() === "台新銀行,星展銀行"
+    && bv.name === "玉山銀行" && bv.items.length === sb.b_esun.count && new Set(sr.map((x) => x.bank)).size === 5 && cv.banks.reduce((n, b) => n + b.n, 0) === cv.total && !BS.findBank(X.shelf, "國泰世華"));
+  const R = (f) => readFileSync(resolve(ROOT, f), "utf8"), html = R("index.html"), vm = R("views-market.js"), vc = JSON.parse(R("vercel.json")), sa = R("api/_agent/data.js"), en = R("js/i18n-en.js"), ed = R("js/i18n-data-en.js"), py = R("scripts/fetch_bank_shelf.py");
+  const inc = (f) => vc.functions[f].includeFiles;
+  check("CP129 網頁與部署：bank-shelf.js 在 data-fixes 之前載入、BankShelf 在它之後；市場數據有「銀行架上商品」卡（點銀行展開清單、能開商品頁、兩張工作表）；agent import 同一份；vercel 三支函式都帶這個檔；英文字典有卡片與銀行、公司名稱",
+    html.indexOf("data/market/bank-shelf.js") > html.indexOf("data/prospectus/first-approved.js") && html.indexOf("data/market/bank-shelf.js") < html.indexOf("js/data-fixes.js") && html.indexOf("js/bank-shelf.js") > html.indexOf("js/data-fixes.js")
+    && /id: "shelf"/.test(vm) && /data-sbank/.test(vm) && /data-spid/.test(vm) && /R\.openProduct/.test(vm) && /BS\.marketView/.test(vm) && sa.indexOf("data/market/bank-shelf.js") > -1 && sa.indexOf("data/market/bank-shelf.js") < sa.indexOf("js/data-fixes.js")
+    && ["api/ai.js", "api/rag.js"].every((f) => inc(f).includes("data/market/bank-shelf.js")) && inc("api/agent.js").includes("data/market/*.js*")
+    && ["銀行架上商品", "官網列出的清單", "官網只列精選商品", "官網只列一部分", "各銀行架上商品", "架上商品清單"].every((k) => en.includes(`"${k}":`))
+    && ["中國信託銀行", "玉山銀行", "台新銀行", "星展銀行", "滙豐銀行", "渣打銀行", "各銀行官網的保險商品頁"].every((k) => ed.includes(`"${k}":`)));
+  check("CP129 抓取程式：遇到轉址（銀行擋程式）就停、不繞過，中信改讀瀏覽器存下來的清單；同一個網站間隔 1 秒以上；下架的保留並記日期",
+    /class Blocked/.test(py) && /ctbc-inslist\.json/.test(py) && /removed/.test(py) && /first_seen/.test(py) && /wait = 1\.\d - \(time\.time\(\)/.test(py));
 }
 console.log(`\n${pass} 通過，${bad} 失敗`);
 process.exit(bad ? 1 : 0);

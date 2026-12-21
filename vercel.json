@@ -2,15 +2,15 @@
   "functions": {
     "api/ai.js": {
       "maxDuration": 300,
-      "includeFiles": "{real-data.js,data/prospectus/first-approved.js,js/data-fixes.js,data/rag/*.br}"
+      "includeFiles": "{real-data.js,data/prospectus/first-approved.js,data/market/bank-shelf.js,js/data-fixes.js,data/rag/*.br}"
     },
     "api/agent.js": {
       "maxDuration": 300,
-      "includeFiles": "{real-data.js,agent/**,js/*.js,data/position*.json,data/compare-fields.json,data/compare-quotes.json,data/fund-links.json,data/clauses/*.json,data/clauses/text.json.br,data/prospectus/*.js*,data/rag/*.br,data/market/*.json,data/tii/tii-status.json}"
+      "includeFiles": "{real-data.js,agent/**,js/*.js,data/position*.json,data/compare-fields.json,data/compare-quotes.json,data/fund-links.json,data/clauses/*.json,data/clauses/text.json.br,data/prospectus/*.js*,data/rag/*.br,data/market/*.js*,data/tii/tii-status.json}"
     },
     "api/rag.js": {
       "maxDuration": 30,
-      "includeFiles": "{real-data.js,data/prospectus/first-approved.js,js/data-fixes.js,data/rag/*.br}"
+      "includeFiles": "{real-data.js,data/prospectus/first-approved.js,data/market/bank-shelf.js,js/data-fixes.js,data/rag/*.br}"
     },
     "api/pdf.js": {
       "regions": ["hkg1"],

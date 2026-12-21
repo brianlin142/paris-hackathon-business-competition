@@ -191,6 +191,34 @@
           { name: "各商品紅利實現率", rows: [["公司", "商品", "代碼", "銷售狀態", "宣告年", "官網年度", "年度紅利實現率", "終期紅利實現率", "分配予要保人之比率%", "可分配紅利"],
             ...mv.companies.flatMap((c) => DV.companyView(DVD, c.co).list.flatMap((p) => p.years.map((y) => [T(c.name), p.name, p.code || "", p.status || "", y.decl, y.label || "", y.annual ? y.annual.text : "", y.terminal ? y.terminal.text : "", y.ratio ?? "", y.distributable ? y.distributable.text : ""])))] }] });
     }
+    // 銀行架上商品（F148）：9 家銀行官網列出的保險商品（REAL_DATA.shelf，js/data-fixes.js 併進另外六家）；計算在 js/bank-shelf.js，agent 的 bank_shelf 用同一份
+    const BS = window.BankShelf, SH = R.REAL && R.REAL.shelf;
+    if (BS && SH && SH.banks) {
+      const mv = BS.marketView(SH, "cardif"), lineKeys = Object.keys(BS.LINE_NAME);
+      const top = (b) => b.companies.slice(0, 3).map((c) => `${esc(T(c.co ? R.coName(c.co) : c.name))}（${c.n}）`).join("、");
+      let open = null;
+      out.push({ id: "shelf", title: "銀行架上商品", big: T("{n} 家銀行", { n: mv.banks.length }),
+        sub: T("法巴在 {k} 家上架 {m} 張；官網共列出 {t} 張", { k: mv.self_banks, m: mv.self_items, t: mv.total }),
+        chartTitle: "各銀行官網列出的保險商品",
+        note: T("{n} 家銀行官網共列出 {t} 張保險商品，法巴在其中 {k} 家有 {m} 張。", { n: mv.banks.length, t: mv.total, k: mv.self_banks, m: mv.self_items })
+          + T("張數是官網列出的商品，不是銷量，也不一定是架上全部商品。"),
+        src: esc(T("各銀行官網的保險商品頁（{n} 家）", { n: mv.banks.length })), upd: mv.as_of || "",
+        draw: (el) => {
+          const listHTML = (id) => {
+            const bv = BS.bankView(SH, id);
+            return `<h2 class="sec-h sec-h2">${esc(T(bv.name))}（${bv.count}）${info(T(bv.note || bv.scope_label) + "・" + T("清單日期 {d}", { d: bv.as_of || "—" }))}</h2><div class="tw tw-plain"><table class="t"><thead><tr><th>${T("保險公司")}</th><th>${T("商品")}</th><th>${T("險種")}</th><th>${T("幣別")}</th></tr></thead><tbody>${bv.items.map((i) => `<tr${i.pid ? ` class="click" data-spid="${i.pid}"` : ""}><td>${esc(T(i.co ? R.coName(i.co) : i.insurer))}</td><td>${esc(i.product)}</td><td>${esc(T(i.line_name || i.category || "其他"))}</td><td>${esc(T(i.currency || "—"))}</td></tr>`).join("")}</tbody></table></div>`;
+          };
+          const paint = () => {
+            el.innerHTML = `<div class="tw tw-plain"><table class="t t-lg"><thead><tr><th>${T("銀行")}</th><th class="num">${T("官網列出")}</th><th class="num">${T("法巴")}</th>${lineKeys.map((l) => `<th class="num">${T(BS.LINE_NAME[l])}</th>`).join("")}<th class="num">${T("其他")}</th><th>${T("最多的保險公司")}</th><th class="num">${T("清單日期")}</th></tr></thead>
+              <tbody>${mv.banks.map((b) => `<tr class="click${open === b.id ? " sel" : ""}" data-sbank="${b.id}"><td>${esc(T(b.name))}${b.scope !== "full" ? info(T(b.note || b.scope_label)) : ""}</td><td class="num">${b.count}</td><td class="num">${b.self || "—"}</td>${lineKeys.map((l) => `<td class="num">${b.lines[l] || "—"}</td>`).join("")}<td class="num">${b.other || "—"}</td><td>${top(b)}</td><td class="num">${b.as_of || "—"}</td></tr>`).join("")}</tbody></table></div>${open ? listHTML(open) : ""}`;
+            el.querySelectorAll("[data-sbank]").forEach((tr) => (tr.onclick = () => { open = open === tr.dataset.sbank ? null : tr.dataset.sbank; paint(); }));
+            el.querySelectorAll("[data-spid]").forEach((tr) => (tr.onclick = () => R.openProduct(tr.dataset.spid)));
+          };
+          paint();
+        },
+        sheets: () => [{ name: "各銀行架上商品", rows: [["銀行", "官網列出", "法巴", ...lineKeys.map((l) => BS.LINE_NAME[l]), "其他", "範圍", "清單日期", "來源"], ...mv.banks.map((b) => [T(b.name), b.count, b.self, ...lineKeys.map((l) => b.lines[l]), b.other, T(b.note || b.scope_label), b.as_of || "", ((b.sources || [])[0] || {}).url || ""])] },
+          { name: "架上商品清單", rows: [["銀行", "保險公司", "商品", "險種", "銀行分類", "幣別", "網站商品編號"], ...mv.banks.flatMap((b) => BS.bankView(SH, b.id).items.map((i) => [T(b.name), T(i.co ? R.coName(i.co) : i.insurer), i.product, i.line_name || "", i.category || "", i.currency || "", i.pid || ""]))] }] });
+    }
     const mech = D.COMPANIES.map((c) => { const ps = R.allProducts().filter((p) => p.auto && p.line === "inv" && p.co === c.id); return { co: c.id, self: c.self, n: ps.length, free: ps.filter((p) => p.premCharge === 0).length, dist: ps.filter((p) => p.feat.dist).length, stop: ps.filter((p) => p.feat.stop).length, bonus: ps.filter((p) => p.feat.bonus).length, front: R.median(ps.map((p) => p.premCharge)), surr: R.median(ps.map((p) => p.surrMax)) }; }).filter((m) => m.n).sort((a, b) => (b.self ? 1 : 0) - (a.self ? 1 : 0) || b.n - a.n);
     const me0 = mech.find((m) => m.self);
     if (me0) {

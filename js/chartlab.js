@@ -55,7 +55,7 @@
           影響方向: { neg: "不利", pos: "有利", neu: "中性" }[(n.impact || {}).dir] || "中性", 建議負責: (n.ai || {}).owner || null, 來源: n.src, _id: n.id })) },
       { id: "regs", name: "法規", source: "保發中心法規資料庫、金管會", desc: "每列一則法規異動、函釋或草案",
         rows: D.REGS.map((g) => ({ 日期: g.d, 標題: g.t, 主題: g.topic, 狀態: g.status, 優先度: g.imp ?? null, 建議負責: (g.ai || {}).owner || null, _id: g.id })) },
-      X.shelf && { id: "shelf", name: "銀行上架商品", source: "兆豐、華南、永豐銀行官網", desc: "每列一張銀行目前上架的保險商品",
+      X.shelf && { id: "shelf", name: "銀行上架商品", source: "各銀行官網的保險商品頁", desc: "每列一張銀行目前上架的保險商品",
         rows: X.shelf.banks.flatMap((b) => b.items.filter((i) => !i.removed).map((i) => ({ 銀行: b.name, 保險公司: i.co ? R.coName(i.co) : i.insurer, 險種: i.line ? lineName(i.line) : i.category || "其他", 商品: i.product, 幣別: i.currency || null }))) },
       MC.series && { id: "macro_monthly", name: "總體經濟指標（月底）", source: "FRED（聖路易聯準銀行）；宣告利率為各公司官網", desc: "美債 10 年期與 2 年期殖利率、聯準會利率目標上限、美元兌新台幣、美元利變宣告利率市場中位數，每月月底值（近 5 年）",
         rows: Object.values(MC.series).flatMap((s) => s.monthly.map(([m, v]) => ({ 月份: m, 指標: s.name, 數值: v, 單位: s.unit })))

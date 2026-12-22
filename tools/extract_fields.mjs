@@ -56,7 +56,7 @@ export function choose(c, q) {
   const kind = c && (c.v == null || (c.absent && !q?.absent)) && q && q.v != null ? "prospectus" : c ? "clause" : q ? "prospectus" : null;
   return kind && { x: kind === "clause" ? c : q, kind };
 }
-const KEEP = ["value", "display", "unit", "detail", "rates", "plans", "pay", "cells", "cond", "formula", "basis", "ages"];   // basis：「無」「未提供」的依據，explicit 文件明寫、absent_in_full_clause 完整文件裡沒有這一項
+const KEEP = ["value", "display", "unit", "detail", "rates", "plans", "pay", "cells", "cond", "formula", "basis", "ages", "row"];   // row：保障槓桿看的那一列 { y, nth }，畫線用（F183）   // basis：「無」「未提供」的依據，explicit 文件明寫、absent_in_full_clause 完整文件裡沒有這一項
 /** 一張商品 → { fields, spans（原文位置）, conflicts } */
 export function readProduct(p, docs) {
   const fields = {}, spans = {}, conflicts = [];
@@ -84,9 +84,13 @@ export function readProduct(p, docs) {
     const r1 = (x) => Math.round(x * 10) / 10, n = (x) => x.toLocaleString("en-US");
     put("av_ratio", "prospectus", ill, { value: ill.av5, display: `${r1(ill.av5).toFixed(1)}%`, unit: "%", formula: `第 5 年帳戶價值 ${n(ill.z5[0])} ÷ 累計已繳保費 ${n(ill.paid5)} ＝ ${r1(ill.av5).toFixed(1)}%` });
     put("loss_y1", "prospectus", ill, { value: ill.l1, display: `${r1(ill.l1).toFixed(1)}%`, unit: "%", cells: null, formula: `1 − 第 1 年解約金 ${n(ill.z1[1])} ÷ 已繳保費 ${n(ill.paid1)} ＝ ${r1(ill.l1).toFixed(1)}%` });
-    // 保障槓桿：範例第 1 年的身故給付 ÷ 第 1 年保費（0% 情境）。印的身故給付要和範例文字寫的基本保額對得上（甲型＝基本保額；保額加帳戶價值的＝兩者相加；門檻法則撐高的 ≥ 基本保額）
-    const base = ill.said && (ill.said.sa || ill.said.pct * ill.paid1 / 100), d = ill.death1;
-    if (!/年金/.test(p.sub) && d && ill.paid1 && (!base || d >= base - 1) && d / ill.paid1 < 400) { const x = r1(d / ill.paid1); put("leverage", "prospectus", ill, { value: x, display: `${n(x)} 倍`, unit: "倍", cells: null, detail: [...(base ? [["範例基本保額", n(Math.round(base))]] : [])], formula: `範例第 1 年身故給付 ${n(d)} ÷ 第 1 年保費 ${n(ill.paid1)} ＝ ${n(x)} 倍（0% 情境）` }); }
+    // 保障槓桿：身故給付 ÷ 累計已繳保費（0% 情境），看繳費期滿那一年（F183；原本用第 1 年，分期繳的分母只有一年的保費，會高估）。
+    // 第 1 年印的身故給付要和範例文字寫的基本保額對得上（甲型＝基本保額；保額加帳戶價值的＝兩者相加；門檻法則撐高的 ≥ 基本保額）
+    const base = ill.said && (ill.said.sa || ill.said.pct * ill.paid1 / 100), d = ill.death1, L = ill.lev;
+    if (!/年金/.test(p.sub) && d && ill.paid1 && (!base || d >= base - 1) && L && L.death / L.paid < 400) {
+      const x = r1(L.death / L.paid), how = L.y === 1 ? `範例第 1 年身故給付 ${n(L.death)} ÷ 已繳保費 ${n(L.paid)}` : L.open ? `範例每年持續繳費，看第 ${L.y} 年：身故給付 ${n(L.death)} ÷ 累計已繳保費 ${n(L.paid)}` : `繳費期滿（第 ${L.y} 年）身故給付 ${n(L.death)} ÷ 累計已繳保費 ${n(L.paid)}`;
+      put("leverage", "prospectus", { ...ill, b: Math.max(ill.b, L.b) }, { value: x, display: `${n(x)} 倍`, unit: "倍", cells: null, detail: [...(base ? [["範例基本保額", n(Math.round(base))]] : []), ...(L.y > 1 ? [["看哪一年", L.open ? `第 ${L.y} 年（範例每年持續繳費）` : `第 ${L.y} 年（繳費期滿）`]] : [])], formula: `${how} ＝ ${n(x)} 倍（0% 情境）`, row: L.nth != null ? { y: L.y, nth: L.nth } : null });
+    }
   }
   return { fields, spans, conflicts };
 }

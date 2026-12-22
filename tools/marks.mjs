@@ -201,9 +201,16 @@ export function findMarks(key, field, text, { win = null, ex = null } = {}) {
   }
   // 其他算出來的值（保障槓桿、身故總額比、DM 的第 1 年損耗）：原文沒有印「1.4 倍」，畫公式裡用到、原文印著的金額或比值（2026-12-16 補）
   if (FORMULA.has(key) && f.formula) {
+    // 公式寫了「第 N 年」（保障槓桿看繳費期滿那一年，F183）：同一個金額表上好幾列都有時，畫第 N 年那一列的
+    const S = String(text || "").normalize("NFKC"), yr = (String(f.formula).match(/第 (\d+) 年/) || [])[1];
+    const pos = []; { let i = 0; for (const ch of S) { if (!/\s/.test(ch)) for (let k = 0; k < ch.length; k++) pos.push(i + k); i += ch.length; } }   // F.at 是去掉空白後的位置 → 原文位置
+    const head = (x) => { const o = pos[F.at(x.a)] ?? 0; return S.slice(S.lastIndexOf("\n", o - 1) + 1, o).trim().split(/\s+/)[0]; };
+    // 保障槓桿寫了第 N 年：只在那一列找，那一列沒印就不畫（不拿別列、別欄剛好一樣的數字充數）
+    const strict = key === "leverage" && !!yr, first = (ok, nth) => { const xs = ns.filter(ok), inRow = yr ? xs.filter((x) => head(x) === yr) : []; return (nth != null && inRow[nth]) || inRow[0] || (strict ? null : xs[0]); };   // nth：那一列第幾個同樣的數字（0% 情境那一格，f.row）
+    const wan = /單位[:：]?\s*(?:新臺幣|美元|美金)?\s*萬元/.test(S);   // DM 的表用萬當單位才換成萬找；不然 50,000 會畫到表裡第 5 年的「5」（F183）
     const hit = [...String(f.formula).split("＝")[0].matchAll(/(?:身故給付|身故總額（[^）]*）|基本保額|保額|保費|比值) ([\d,.]+)(%?)/g)].map((m) => {
       const v = +m[1].replace(/,/g, ""), pct = !!m[2];
-      return ns.find((x) => near(x.v, v) && (pct ? x.u === "%" : !x.u || x.u === "$")) || (!pct && v >= 1e4 && ns.find((x) => near(x.v, v / 1e4) && (!x.u || x.u === "$")));   // DM 的表用萬當單位
+      return first((x) => near(x.v, v) && (pct ? x.u === "%" : !x.u || x.u === "$"), /^身故給付/.test(m[0]) && f.row ? f.row.nth : null) || (!pct && wan && v >= 1e4 && first((x) => near(x.v, v / 1e4) && (!x.u || x.u === "$")));
     }).filter(Boolean);
     if (hit.length) { [...new Set(hit)].forEach(num); return { main: merge(out(got)), sub }; }
   }

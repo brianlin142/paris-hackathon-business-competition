@@ -893,7 +893,7 @@ else {
   const M = { sources: { s: { title: "甲銀行網站的商品 DM", url: "https://example.com/a.pdf", as_of: "2026-01" } }, no_account: ["N"], facts: { A: { issue_age: { display: "0–70 歲", value: 70, src: "s", page: 2 }, min_amount: { display: "USD 1萬", src: "s", override: true } } },
     examples: { A: { src: "s", example: { who: "40 歲男", term: "2 年期", pay: "年繳", sa: 100000, premium: 40000, page: 3 }, par: { y10: 250000, y20: 300000, low10: 150000, low20: null, rates: [5.5, 3], page: 3 }, cv1: 10000, ratio: { who: "35 歲男", term: "2 年期", y: { 5: 70, 10: 104 }, rate: 1.75, page: 5 } } } };
   const p = { id: "A", cur: "USD", line: "par", declared: null, banks: [] }, a = webFields(p, M, {}, "par");
-  check("CP32 DM 範例換算：年繳保費、槓桿、身故總額比、第 1 年損耗", a.std_premium.display === "USD 4萬（2 年期，保額 USD 10萬）".replace("4萬", "40,000") && a.leverage.value === 2.5 && a.par_death_total.value === 250 && a.loss_y1.value === 75 && a.par_scenario_rates.display === "最可能 5.5%／較低 3.0%" && a.par_surrender_ratio.value === 104);
+  check("CP32 DM 範例換算：年繳保費、槓桿、身故總額比、第 1 年損耗", a.std_premium.display === "USD 4萬（2 年期，保額 USD 10萬）".replace("4萬", "40,000") && a.leverage.value === 1.3 && /累積保費（年繳保費 40,000 × 2 年 ＝ 80,000）/.test(a.leverage.formula) && a.par_death_total.value === 250 && a.loss_y1.value === 75 && a.par_scenario_rates.display === "最可能 5.5%／較低 3.0%" && a.par_surrender_ratio.value === 104);
   check("CP32 每個值都帶標題、網址、頁碼、日期", Object.values(a).every((f) => f.doc === "web" && f.title && f.url && f.as_of) && a.issue_age.page === 2);
   const h = webFields(p, M, { issue_age: { display: "0–80 歲" }, min_amount: { display: "USD 2萬" }, par_scenario_rates: { display: "最可能 3.5%" }, pay_term: { display: "2 年／6 年" } }, "par");
   check("CP32 條款、說明書已經有的不蓋掉；情境報酬率跟條款不一樣時不換", !h.issue_age && !h.min_amount && !h.par_scenario_rates && h.par_surrender_ratio.display === "2 年 104%");
@@ -901,7 +901,7 @@ else {
   check("CP32 沒有貨幣帳戶的寫「無（無貨幣帳戶）」，有值的不動", noAccount({ id: "N" }, M, {}).declared_rate.value === 0 && !noAccount({ id: "N" }, M, { declared_rate: {} }).declared_rate && !noAccount(p, M, {}).declared_rate);
   const ids = new Set(X.products.concat(X.retired || [], X.dropped || []).map((x) => x.id)), web = Object.entries(FD).filter(([k]) => k !== "_meta").flatMap(([id, o]) => Object.entries(o).filter(([, f]) => f.doc === "web").map(([k, f]) => [id, k, f]));
   check("CP32 真資料：補的值都在收錄過的商品上、來源都查得到", web.length > 800 && web.every(([id]) => ids.has(id)) && Object.entries(W.facts).every(([id, o]) => ids.has(id) && Object.values(o).every((f) => W.sources[f.src])) && Object.values(W.examples).every((e) => W.sources[e.src]));
-  check("CP32 真資料：投保年齡下限小於上限、宣告利率與槓桿在合理範圍", web.every(([, k, f]) => (k !== "issue_age" || (() => { const [x, y] = f.display.match(/\d+/g).map(Number); return x < y && y === f.value && y <= 90; })()) && (k !== "declared_rate" || f.value == null || f.value < 5) && (k !== "leverage" || (f.value >= 1 && f.value < 400) || f.display === "813.0 倍" && /1 年期/.test(JSON.stringify(f.detail)))));
+  check("CP32 真資料：投保年齡下限小於上限、宣告利率與槓桿在合理範圍", web.every(([, k, f]) => (k !== "issue_age" || (() => { const [x, y] = f.display.match(/\d+/g).map(Number); return x < y && y === f.value && y <= 90; })()) && (k !== "declared_rate" || f.value == null || f.value < 5) && (k !== "leverage" || ((f.value >= 1 || (/累積保費/.test(f.formula) && f.value > 0.5)) && f.value < 400) || f.display === "813.0 倍" && /1 年期/.test(JSON.stringify(f.detail)))));
   check("CP32 同一份核准文件的兩張：條款讀到的值一樣", Object.entries(TWINS).every(([x, y]) => Object.entries(FD[y]).every(([k, f]) => f.doc === "web" || k === "code" || FD[x][k].display === f.display) && Object.keys(QD[x]).length === Object.keys(QD[y]).length));
   const docs = { clauses: CL, prospectus: J("data/prospectus/prospectus.json"), fields: FD }, c = row(CC.build(X.products, ["P405", "P431"], { meta: X.meta, docs }), "declared_rate").cells, b = row(CC.build(X.products, ["P405", "P431"], { meta: X.meta, docs }), "issue_age").cells.P405;
   check("CP32 畫面：官網宣告利率有出處；DM 連到那一頁；沒有帳戶的是「無」不是缺資料", c.P405.source.web && c.P405.source.label === "法巴人壽官網宣告利率" && !c.P431.missing && /\.pdf.*#page=6$/.test(b.source.url) && b.source.kind === "clause" && b.source.as_of);
@@ -1747,6 +1747,33 @@ else {
   const fit = (a, b) => { const A = bg(a), B = bg(b); let n = 0; A.forEach((x) => { if (B.has(x)) n++; }); return n / Math.max(1, Math.min(A.size, B.size)); };
   const byId = Object.fromEntries(RAW.news.map((n) => [n.id, n])), off = Object.entries(w.MOCK_SUMMARY.news).filter(([id, sum]) => byId[id] && fit(sum, byId[id].t + (byId[id].gist || "")) < 0.3).map(([id]) => id);
   check("CP114 新聞的重點摘要跟那則新聞的標題、主旨對得上（不會顯示別則的摘要）", !off.length && Object.keys(w.MOCK_SUMMARY.news).filter((id) => byId[id]).length >= 20, off.join());
+}
+// ---------- CP115 評審回饋（F183）：商品代碼列停用、上架銀行不寫「條款未載明」、保本率、保障槓桿用累積保費、畫線不畫錯列、新聞不用「核准」 ----------
+{
+  const J = (f) => JSON.parse(readFileSync(resolve(ROOT, f), "utf8")), FD = J("data/compare-fields.json"), docs = { clauses: CL, prospectus: J("data/prospectus/prospectus.json"), fields: FD };
+  const T = CC.build(X.products, ["P401", "P477", "P770"], { meta: X.meta, docs }), keys = T.groups.flatMap((g) => g.rows.map((r) => r.key)), bk = row(T, "banks").cells, ky = row(T, "loss_y1").cells;
+  check("CP115 比較表不再有「商品代碼」列；匯出的商品清單照舊有險種代號", !keys.includes("code") && T.products.find((p) => p.id === "P770").code === "264131MA4BF5W23B11Z100000");
+  check("CP115 銀行官網清單沒有這張：寫「銀行官網未列出」，不是條款未載明、也不開條款", bk.P477.display === "銀行官網未列出" && !bk.P477.missing && bk.P477.noBank && bk.P401.display === "中國信託銀行"
+    && /if \(key === "banks" && c\.noBank\)/.test(readFileSync(resolve(ROOT, "js/compare.js"), "utf8")) && row(T, "banks").info);
+  const many = X.products.filter((p) => (p.banks || []).length >= 3)[0], bm = many && row(CC.build(X.products, [many.id, many.id === "P477" ? "P401" : "P477"], { meta: X.meta, docs }), "banks").cells[many.id];
+  check("CP115 上架很多家的每一家都列出來", !many || bm.display.split("、").length === many.banks.length, many && `${many.id} ${bm.display}`);
+  const T2 = CC.build(X.products, ["P713", "P401"], { meta: X.meta, docs }), k2 = row(T2, "loss_y1").cells;
+  check("CP115 第 1 年保本率＝1 − 損耗，從公式的原始數字算（不從進位過的損耗反推）", row(T, "loss_y1").label === "第 1 年保本率" && ky.P401.display === "90.1%" && /^第 1 年解約金 45,032 ÷ 已繳保費 50,000 ＝ 90\.1%$/.test(ky.P401.formula)
+    && ky.P770.display === "2 年 55%／6 年 43%" && k2.P713.display === "31%" && Math.abs(k2.P713.value - 30.525) < 1e-9, `${ky.P401.display} ${ky.P770.display} ${k2.P713.display}`);
+  const W = J("data/web-facts.json"), yearly = Object.entries(W.examples).filter(([id, e]) => e.example && e.example.pay !== "躉繳" && FD[id] && FD[id].leverage);
+  check("CP115 保障槓桿：年繳的分母是累積保費（年繳保費 × 繳費年期），全球神力美添旺 3.2 倍", FD.P770.leverage.display === "3.2 倍" && /累積保費（年繳保費 36,470 × 6 年 ＝ 218,820）/.test(FD.P770.leverage.formula)
+    && yearly.length > 40 && yearly.every(([id]) => /累積保費/.test(FD[id].leverage.formula)));
+  const inv = Object.entries(FD).filter(([id, f]) => id[0] === "P" && f.leverage && f.leverage.doc === "prospectus");
+  check("CP115 保障槓桿：投資型看繳費期滿那一年的累計已繳保費（一直繳的看第 10 年），不用第 1 年保費", inv.length > 100 && inv.every(([, f]) => !/第 1 年保費/.test(f.leverage.formula)) && FD.P527.leverage.display === "1.7 倍" && FD.P465.leverage.display === "1.4 倍");
+  const { findMarks } = await import("./marks.mjs"), tb = "年度 年齡 帳戶價值 解約金 身故\n1 50 51,609 47,738 70,000\n5 54 64,904 64,904 70,000";
+  const hit = (t) => findMarks("leverage", { formula: "範例第 1 年身故給付 70,000 ÷ 已繳保費 50,000 ＝ 1.4 倍（0% 情境）" }, t).main.map(([a, b]) => t.normalize("NFKC").replace(/\s/g, "").slice(a, b));
+  check("CP115 公式的金額原文沒印時不畫別的數字（50,000 不會畫成第 5 年的「5」）", hit(tb).join() === "70,000"
+    && findMarks("leverage", { formula: "基本保額 700,000 ÷ 累積保費（年繳保費 36,470 × 6 年 ＝ 218,820）＝ 3.2 倍" }, "（單位：新臺幣萬元）\n6 45 20.9 70").main.length === 1, hit(tb).join());
+  const tb10 = "1 50 120,000 2,000,000 2,000,000\n10 59 1,200,000 1,566,979 2,000,000 1,147,252 2,000,000";
+  const h10 = findMarks("leverage", { formula: "範例每年持續繳費，看第 10 年：身故給付 2,000,000 ÷ 累計已繳保費 1,200,000 ＝ 1.7 倍（0% 情境）", row: { y: 10, nth: 1 } }, tb10).main;
+  check("CP115 畫線畫公式寫的那一年、0% 情境那一格", h10.length === 2 && h10.every(([a]) => a > tb10.replace(/\s/g, "").indexOf("1059")) && h10.some(([a]) => a > tb10.replace(/\s/g, "").lastIndexOf("1,147,252")), JSON.stringify(h10));
+  const ms = readFileSync(resolve(ROOT, "js/mock-summaries.js"), "utf8");
+  check("CP115 新聞與摘要不寫「新核准」（改「推出」）", X.news.every((n) => !/新核准/.test(n.t) && !(n.sum || []).some((x) => /核准文號/.test(x))) && !/新核准/.test(ms) && X.news.some((n) => /^凱基人壽推出 1 張投資型商品/.test(n.t)));
 }
 console.log(`\n${pass} 通過，${bad} 失敗`);
 process.exit(bad ? 1 : 0);

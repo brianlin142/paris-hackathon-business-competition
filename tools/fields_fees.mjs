@@ -376,8 +376,8 @@ export function illustrationTables(doc) {
   for (const [n, pi, li] of doc.seg) {
     if (pi > 60) break;
     const l = doc.pages[pi].split("\n")[li], r = tableRow(l);
-    if (r && r[0] === "1" && +r[1] <= 90 && r.length >= 4) { cur = { a: n, page: pi + 1, age: +r[1], head: prev.slice(-110).join(""), rows: new Map([[1, r]]), from: n, to: n + squash(l).length, gap: 0 }; out.push(cur); prev = []; continue; }
-    if (cur && r && +r[0] > Math.max(...cur.rows.keys()) && +r[1] - +r[0] === cur.age - 1) { cur.rows.set(+r[0], r); cur.gap = 0; if (+r[0] <= 10) cur.to = n + squash(l).length; prev = []; continue; }
+    if (r && r[0] === "1" && +r[1] <= 90 && r.length >= 4) { cur = { a: n, page: pi + 1, age: +r[1], head: prev.slice(-110).join(""), rows: new Map([[1, r]]), from: n, to: n + squash(l).length, ends: { 1: n + squash(l).length }, gap: 0 }; out.push(cur); prev = []; continue; }
+    if (cur && r && +r[0] > Math.max(...cur.rows.keys()) && +r[1] - +r[0] === cur.age - 1) { cur.rows.set(+r[0], r); cur.ends[+r[0]] = n + squash(l).length; cur.gap = 0; if (+r[0] <= 10) cur.to = n + squash(l).length; prev = []; continue; }
     prev.push(squash(l)); if (cur && ++cur.gap > 25) cur = null;
   }
   return out.filter((t) => t.rows.size >= 5);
@@ -434,7 +434,20 @@ function illustration(doc, p) {
   const sign = (h) => (h > 0 ? "+" + h : String(h)) + "%";
   const cells = order.map((h) => ({ label: h === 0 ? "0%" : sign(h), values: ys.map((y) => (sc.get(h).by[y] ? { year: y, av: sc.get(h).by[y][0], cv: sc.get(h).by[y][1], paid: year(y) } : null)).filter(Boolean) }));
   const av5 = z[5][0] / year(5) * 100, l1 = (1 - z[1][1] / year(1)) * 100;
-  return { a: t0.a, b: t0.to, v: [Math.round(av5 * 100) / 100, Math.round(l1 * 100) / 100], cells, age: first.age, gender: pr.gender, premium: pr.text, cond: `${first.age} 歲${pr.gender ? pr.gender : ""}，${pr.text}`, av5, l1, z5: z[5], z1: z[1], death1: z[1][2], said: saidAmount(doc, first), paid5: year(5), paid1: year(1), display: `${av5.toFixed(1)}%`, order };
+  return { a: t0.a, b: t0.to, v: [Math.round(av5 * 100) / 100, Math.round(l1 * 100) / 100], cells, age: first.age, gender: pr.gender, premium: pr.text, cond: `${first.age} 歲${pr.gender ? pr.gender : ""}，${pr.text}`, av5, l1, z5: z[5], z1: z[1], death1: z[1][2], said: saidAmount(doc, first), paid5: year(5), paid1: year(1), lev: payEnd(z, year, pr.yrs, t0), display: `${av5.toFixed(1)}%`, order };
+}
+/** 保障槓桿看的那一年（F183）：繳費期滿那一年（之後累計已繳保費都不再增加；躉繳＝第 1 年）；
+ *  範例文字寫「繳 20 年」、表只印到第 20 年的用那一年；範例一直繳到表的最後一列的看第 10 年（open）。回 { y, death, paid, open, b（那一列的結尾）} 或 null */
+function payEnd(z, year, yrs, t) {
+  const ys = Object.keys(z).map(Number).filter((y) => Number.isFinite(year(y))).sort((a, b) => a - b);
+  let y = ys.find((k, i) => i < ys.length - 1 && ys.slice(i + 1).every((j) => year(j) === year(k))), open = false;
+  if (y == null && yrs && ys.includes(yrs)) y = yrs;
+  if (y == null && ys.includes(10)) { y = 10; open = true; }
+  if (y == null || !z[y] || !(z[y][2] > 0)) return null;
+  // 那一列同一個身故給付數字可能每個情境都印一次：記下 0% 情境那一格是這一列裡第幾個這個數字（從 0 數，緊接在 0% 帳戶價值後面的那一個），畫線用
+  const r = t.rows.get(y) || [], vs = r.map(val), av = vs.lastIndexOf(z[y][0]), same = vs.map((v, i) => (v === z[y][2] ? i : -1)).filter((i) => i >= 0);
+  const k = av < 0 ? -1 : same.findIndex((i) => i >= av);
+  return { y, death: z[y][2], paid: year(y), open, b: (t.ends && t.ends[y]) || t.to, nth: same.length > 1 && k >= 0 ? k : null };
 }
 /** 範例文字寫的基本保額（「約定基本保額為美元11萬元」「基本保額 57,000.00 美元」「所繳保險費之 140%」回 { pct }）；讀不到回 null */
 function saidAmount(doc, t) {
@@ -463,8 +476,8 @@ export function premiumOf(doc, t, t0) {
     return { cum: f, text: lump ? `躉繳 ${money(curName, n1)}` : `第 1 年繳 ${money(curName, n1)}，5 年共 ${money(curName, f(5))}`, gender };
   }
   const mon20 = near.match(new RegExp(`要保人每月繳付(?:目標)?保險費${M}${X},連續繳[付交](?:目標保險費)?(\\d+)年`));   // 法巴 P446、P447
-  if (mon20) { const n = amt(mon20) * 12, yrs = +mon20[3]; return { cum: (y) => n * Math.min(y, yrs), text: `每月繳 ${money(curName, n / 12)}，繳 ${yrs} 年`, gender }; }
-  if (yearly) { const n = amt(yearly), e = near.match(/持續繳費至年滿(\d+)歲/), e2 = near.match(/持續繳費(\d+)年|且(\d+)年皆按時繳交/), yrs = e ? +e[1] - t.age + 1 : e2 ? +(e2[1] || e2[2]) : null; return yrs ? { cum: (y) => n * Math.min(y, yrs), text: `每年繳 ${money(curName, n)}${yrs < 10 ? `，繳 ${yrs} 年` : ""}`, gender } : null; }
+  if (mon20) { const n = amt(mon20) * 12, yrs = +mon20[3]; return { cum: (y) => n * Math.min(y, yrs), yrs, text: `每月繳 ${money(curName, n / 12)}，繳 ${yrs} 年`, gender }; }
+  if (yearly) { const n = amt(yearly), e = near.match(/持續繳費至年滿(\d+)歲/), e2 = near.match(/持續繳費(\d+)年|且(\d+)年皆按時繳交/), yrs = e ? +e[1] - t.age + 1 : e2 ? +(e2[1] || e2[2]) : null; return yrs ? { cum: (y) => n * Math.min(y, yrs), yrs, text: `每年繳 ${money(curName, n)}${yrs < 10 ? `，繳 ${yrs} 年` : ""}`, gender } : null; }
   if (once) { const n = amt(once); return { cum: () => n, text: `躉繳 ${money(curName, n)}`, gender }; }
   return null;
 }

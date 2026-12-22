@@ -35,7 +35,7 @@
       const a = st("cardif"), b = st("cathay"); if (!a.n || !b.n) return "資料庫中沒有相關資料。";
       const fFront = (x, co) => fmtMetric(x, "front_fee", { company: co });
       const fSurr = (x, co) => fmtMetric(x, "surrender_rate", { company: co });
-      return `依兩家官網條款（規則抽取）比較：\n\n| 項目 | 法巴 | 國泰 |\n|---|---|---|\n| 投資型商品數 | ${a.n} 張 | ${b.n} 張 |\n| 條款載明免收前置費用 | ${a.free} 張 | ${b.free} 張 |\n| 有提解／撥回機制 | ${a.dist} 張 | ${b.dist} 張 |\n| 前置費用中位數 | ${fFront(a.front, "cardif")} | ${fFront(b.front, "cathay")} |\n| 解約費用上限中位數 | ${fSurr(a.surr, "cardif")} | ${fSurr(b.surr, "cathay")} |\n\n例：法巴 ${a.ex.map((p) => `${R.pname(p)} [${p.id}]`).join("、")}；國泰 ${b.ex.map((p) => `${R.pname(p)} [${p.id}]`).join("、")}。\n\n條款沒有最低保費、通路與投資標的清單，這部分資料庫中沒有相關資料。\n\n【追問】哪家的投資型商品最多免收前置費用？｜法巴最近新核准了哪些投資型商品？｜最近有哪些法規會影響投資型商品？`;
+      return `依兩家官網條款（規則抽取）比較：\n\n| 項目 | 法巴 | 國泰 |\n|---|---|---|\n| 投資型商品數 | ${a.n} 張 | ${b.n} 張 |\n| 條款載明免收前置費用 | ${a.free} 張 | ${b.free} 張 |\n| 有提解／撥回機制 | ${a.dist} 張 | ${b.dist} 張 |\n| 前置費用中位數 | ${fFront(a.front, "cardif")} | ${fFront(b.front, "cathay")} |\n| 解約費用上限中位數 | ${fSurr(a.surr, "cardif")} | ${fSurr(b.surr, "cathay")} |\n\n例：法巴 ${a.ex.map((p) => `${R.pname(p)} [${p.id}]`).join("、")}；國泰 ${b.ex.map((p) => `${R.pname(p)} [${p.id}]`).join("、")}。\n\n條款沒有最低保費、通路與投資標的清單，這部分資料庫中沒有相關資料。\n\n【追問】哪家的投資型商品最多免收前置費用？｜法巴最近推出了哪些投資型商品？｜最近有哪些法規會影響投資型商品？`;
     },
     [SUGG[2]]: () => {
       const X = D.RATES_REAL; if (!X) return "資料庫中沒有相關資料。";

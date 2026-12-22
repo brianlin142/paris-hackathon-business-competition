@@ -266,8 +266,10 @@ tii-status.json（scripts/export_tii_status.py 從 tii-products.json 產生；F1
 
 ```
 { "_meta": { generated_by, products, clause_docs, prospectus_docs, counts, trad_products, trad_counts, conflicts: { 編號: [{ key, clause, clause_page, prospectus, prospectus_page }] } },
-  "P400": { 欄位 key: { display, value?, unit?, detail?: [[標籤, 文字]], formula?, rates?: [10 年], plans?: [{ name, rates }], pay?: [[繳費次數, 費率]], cells?, cond?, doc: "clause"｜"prospectus"｜"cost"｜"registry"｜"web", page?, sec?, basis?, title?, url?, as_of? } } }
+  "P400": { 欄位 key: { display, value?, unit?, detail?: [[標籤, 文字]], formula?, rates?: [10 年], plans?: [{ name, rates }], pay?: [[繳費次數, 費率]], cells?, cond?, row?: { y, nth }, doc: "clause"｜"prospectus"｜"cost"｜"registry"｜"web", page?, sec?, basis?, title?, url?, as_of? } } }
 ```
+
+- F183：`loss_y1` 照舊存「第 1 年損耗」（`value`、`display`、`formula` 都是損耗），比較表顯示時才換成「第 1 年保本率」（`js/compare-core.js` `keepCell`）。`leverage`＝保障 ÷ 累積保費：DM 範例（`doc: "web"`）年繳的公式是「基本保額 X ÷ 累積保費（年繳保費 Y × N 年 ＝ Z）」，投資型說明書範例是「繳費期滿（第 N 年）身故給付 X ÷ 累計已繳保費 Y」或「範例每年持續繳費，看第 10 年：…」；`row` 是那一列、第幾個同樣的身故給付數字（0% 情境那一格），只給畫線用。
 
 - 欄位 key 跟比較表的列一樣。沒有這個 key＝文件沒寫、讀不準，或兩份文件不一樣（在 `conflicts`），畫面顯示「條款未載明」。文件寫明不收、不提供的是 `display: "無"`；給付類在條款與說明書都沒有的是 `display: "未提供"`（`value: 0`）；`basis` 是這兩種的依據：`explicit` 文件明寫、`absent_in_full_clause` 完整文件裡沒有這一項。`surrender_schedule` 只存 `rates`／`plans`／`pay`，沒有 `display`，畫面的字由 `js/compare-core.js` `surrenderCell()` 寫。
 - 非投資型（F79）：`doc: "registry"` 是觀測站的法定揭露，`sec` 是分頁號（成本分析等附件在第 1 頁），沒有 `page`；`find` 是那一個分頁裡要標亮的字（已編碼的文字片段，第一個是欄名），`docSrc()` 接成 `insinfo-links.json` 的網址＋`#:~:text=…`；`doc: "cost"`（F89）是觀測站附件「保險商品成本分析」PDF `data/clauses/insinfo/{編號}-cost.pdf`，`page` 是第幾頁；`basis: "absent_in_full_clause"` 在非投資型是完整條款裡沒有這一項給付或選擇權，沒有 `page`，`compare-quotes.json` 也沒有這一格。

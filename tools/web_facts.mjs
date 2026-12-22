@@ -32,9 +32,13 @@ export function webFields(p, W, have = {}, layer = "inv") {
     const v = Math.round(x.premium / x.sa * 1e6);
     put("std_premium", E.src, x.page, { value: v, display: `${full(cur, v)}（${x.term}${single ? "・躉繳" : ""}）`, unit: "每百萬保額", detail: [["範例條件", who], ["範例保費", full(cur, x.premium)], ...(x.more || [])], formula: `${n(x.premium)} ÷ 保額 ${n(x.sa)} × 1,000,000 ＝ ${n(v)}` });
   } else if (x) put("std_premium", E.src, x.page, { value: x.premium, display: `${full(cur, x.premium)}（${x.term}，保額 ${money(cur, x.sa)}）`, detail: [["範例條件", who], ["每萬元保額", full(cur, +(x.premium / x.sa * 1e4).toFixed(2))], ["依據", "DM 範例的表定保費，未扣折扣"], ...(x.more || [])] });
-  if (x) {   // 基本保額比保費低、條款又寫「已繳保費取大」的（躉繳利變、分紅）：第 1 年身故至少給已繳保費，就是 1 倍
-    const low = x.sa < x.premium && /保費.*取大/.test((have.death_calc || {}).display || ""), v = low ? 1 : r1(x.sa / x.premium), pay = single ? "躉繳" : "年繳";
-    put("leverage", E.src, x.page, { value: v, display: `${v.toFixed(1)} 倍`, unit: "倍", detail: [["範例條件", who]], formula: low ? `基本保額 ${n(x.sa)} 低於${pay}保費 ${n(x.premium)}，身故時取已繳保費 ＝ 1.0 倍` : `基本保額 ${n(x.sa)} ÷ ${pay}保費 ${n(x.premium)} ＝ ${v.toFixed(1)} 倍` });
+  // 保障槓桿：基本保額 ÷ 累積保費（F183）。年繳的分母是年繳保費 × 繳費年期（表定保費、未扣折扣），不是一年的保費；躉繳就是那一筆。讀不出繳費年期的不算
+  const years = single ? 1 : parseInt(x && x.term), cum = x && years > 0 ? x.premium * years : null;
+  if (x && cum) {   // 基本保額比累積保費低、條款又寫「已繳保費取大」的（躉繳利變、分紅、短年期儲蓄）：身故至少給已繳保費，就是 1 倍
+    const low = x.sa < cum && /保費.*取大/.test((have.death_calc || {}).display || ""), v = low ? 1 : r1(x.sa / cum);
+    const den = single ? `躉繳保費 ${n(x.premium)}` : `累積保費（年繳保費 ${n(x.premium)} × ${years} 年 ＝ ${n(cum)}）`;   // 算出來的累積保費寫在括號的等號後面：DM 沒印這個數字，畫線不去找它
+    put("leverage", E.src, x.page, { value: v, display: `${v.toFixed(1)} 倍`, unit: "倍", detail: [["範例條件", who], ...(single ? [] : [["累積保費", "年繳保費 × 繳費年期；表定保費，未扣折扣"]])],
+      formula: low ? `基本保額 ${n(x.sa)} 低於${den}，身故時取已繳保費 ＝ 1.0 倍` : `基本保額 ${n(x.sa)} ÷ ${den} ＝ ${v.toFixed(1)} 倍` });
   }
   if (x && par) {
     const pc = (v) => `${Math.round(v / x.sa * 100)}%`, row = (a, b) => [a != null && `第 10 年 ${pc(a)}`, b != null && `第 20 年 ${pc(b)}`].filter(Boolean).join("、");

@@ -611,7 +611,7 @@
     if (seq !== openSeq) return;
     if (other && other.label) s = Object.assign({}, s, { label: other.label }, other.pdf && other.pdf.doc === "web" ? { page: other.pdf.page, as_of: other.as_of || null } : {});
     if (other && other.rows) dl.push(...other.rows);
-    const reg = s.doc === "registry", none = (reg && !s.url) || (c.basis === "absent_in_full_clause" && !s.hl), link = web ? srcLink(/DM$/.test(s.label) ? "DM 原文" : "官網原文") : s.web && s.url ? srcLink(/DM$/.test(s.label) ? "打開商品 DM" : "打開官網頁面") : (s.excerpt || (s.page && (k === "clause" || k === "ai"))) && !none ? srcLink(reg ? "觀測站原文" : s.doc === "prospectus" ? "說明書原文" : s.doc === "cost" ? "成本分析原文" : "條款原文") : other ? srcLink(other.link) : "";
+    const reg = s.doc === "registry", none = (reg && !s.url) || (c.basis === "absent_in_full_clause" && !s.hl), link = web ? srcLink(/DM$/.test(s.label) ? "DM 原文" : "官網原文") : s.web && s.url ? srcLink(/DM$/.test(s.label) ? "打開商品 DM" : "打開官網頁面") : (s.excerpt || (s.page && (k === "clause" || k === "ai"))) && !none ? srcLink(reg ? "觀測站原文" : s.doc === "prospectus" ? "說明書原文" : s.doc === "cost" ? "成本分析原文" : "條款原文") : other && other.link ? srcLink(other.link) : "";
     const trial = key === "av_ratio" && st.tab === "ins" && !p.is_draft && !doc && has && !sub;   // 自己改條件試算（F134）
     const coiT = key === "coi" && st.tab === "ins" && !p.is_draft && !doc && !sub && !c.na && (has || !!c.coi);   // 保險成本選年齡、性別（F135）
     const pdfArgs = { pid: doc ? doc.pid : pid, doc: s.doc || "clause", page: s.page, url: s.url, name: `${t(docName)}｜${doc ? doc.name : p.name}` };
@@ -685,6 +685,8 @@
   async function otherSrc(key, p, c, s, T) {
     const d = p.docs || {}, url = d.registry || d.clause;
     const clause = (link, seek, rows) => (url ? { link, label: c.missing ? null : `${p.company_name}商品條款`, rows, pdf: { pid: p.id, doc: "clause", page: 1, url, name: `${t("條款")}｜${p.name}`, seek } } : null);
+    // 銀行官網清單都沒有這張（F183）：上架資訊不在條款裡，不開條款；列出查過哪幾家銀行
+    if (key === "banks" && c.noBank) { const B = (globalThis.BANK_SHELF || {}).banks || []; return { rows: B.length ? [[t("查過的銀行"), `<span data-i18n-skip>${esc(B.map((b) => b.name).join("、"))}</span>`]] : [] }; }
     if (c.missing || c.basis === "absent_in_full_clause") return clause("條款全文");   // 查過沒有：開整份條款給人核對
     const isDoc = /商品條款$/.test(s.label || "") || !s.url;
     if (key === "code") {

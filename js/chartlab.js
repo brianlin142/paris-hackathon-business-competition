@@ -48,8 +48,8 @@
         rows: D.MARKET.fx.points.map((p) => ({ 年度: p.y, "外幣保單占比(%)": p.fx })) },
       { id: "company_indicators", name: "壽險公司經營指標", source: "保險局壽險財務業務指標（7191）", desc: "各公司保費收入變動率與 13 個月繼續率",
         rows: D.COMPANIES.filter((c) => c.k7191).map((c) => ({ 公司: c.name, 期間: c.k7191.period, "保費收入變動率(%)": c.k7191.growth, 變動率排名: c.k7191.rank, "13個月繼續率(%)": c.k7191.keep })) },
-      sup.companies && { id: "supply", name: "投資型商品供給（各公司）", source: "各公司官網商品條款", desc: "各公司銷售中、外幣、近 12 個月新核准與修正的投資型商品數",
-        rows: sup.companies.map((c) => ({ 公司: R.coName(c.co) || c.company, 銷售中商品數: c.on_sale, 系列數: c.families, 外幣商品數: c.foreign, 近12月新核准: c.new_12m, 近12月修正: c.revised_12m, 最新核准日: c.latest_approval })) },
+      sup.companies && { id: "supply", name: "投資型商品供給（各公司）", source: "各公司官網商品條款", desc: "各公司銷售中、外幣、近 12 個月新推出與修正的投資型商品數",
+        rows: sup.companies.map((c) => ({ 公司: R.coName(c.co) || c.company, 銷售中商品數: c.on_sale, 系列數: c.families, 外幣商品數: c.foreign, 近12月新推出: c.new_12m, 近12月修正: c.revised_12m, 最新備查日: c.latest_approval })) },
       { id: "news", name: "情報", source: "金管會、新聞 RSS、爬蟲比對（宣告利率、新商品、銀行上架）", desc: "每列一則情報，含 AI 判讀的優先度與建議負責部門",
         rows: R.allNews().map((n) => ({ 日期: n.d, 標題: n.t, 分類: n.cat, 公司: n.co.map(R.coName).join("、") || null, 險種: n.lines.map(lineName).join("、") || null, 優先度: n.imp,
           影響方向: { neg: "不利", pos: "有利", neu: "中性" }[(n.impact || {}).dir] || "中性", 建議負責: (n.ai || {}).owner || null, 來源: n.src, _id: n.id })) },
@@ -121,7 +121,7 @@
     if (aggFn === "share") return "kpi_rate";
     const f = String(field || "");
     if (!f || datasetId === "macro_cbc") return null;
-    if (/^(張數|筆數|數量|年度|人數|樣本數|人口|優先度|變動率排名|上架銀行數|銷售中商品數|系列數|外幣商品數|近12月新核准|近12月修正)$/.test(f)) return null;
+    if (/^(張數|筆數|數量|年度|人數|樣本數|人口|優先度|變動率排名|上架銀行數|銷售中商品數|系列數|外幣商品數|近12月新推出|近12月修正)$/.test(f)) return null;
     if (/前置費用|保費費用/.test(f)) return "front_fee";
     if (/解約費用/.test(f)) return "surrender_rate";
     if (/管理費|後收/.test(f)) return "back_fee";

@@ -468,6 +468,10 @@
       p.src = url; done.push({ id: p.id, field: "src", was: null, now: url });
     }
     if (data && data.products && data.shelf) lineup(data, done);   // 上下架只對完整的爬蟲資料（有銀行貨架）做，測試用的假資料不動
+    // 新商品的用字（F183）：保險業的「核准」是專有名詞（跟備查、核備是不同的審查方式），爬蟲寫的「新核准 N 張」改成「推出 N 張」，來源說明拿掉「與核准文號」
+    const word = (x) => (typeof x === "string" ? x.replace(/新核准/g, "推出").replace(/商品條款與核准文號/g, "商品條款") : x);
+    for (const n of (data && data.news) || []) { n.t = word(n.t); if (Array.isArray(n.sum)) n.sum = n.sum.map(word); }   // 只是用字，不記進 done（done 是商品欄位的更正）
+    const sup = data && data.market && data.market.supply; if (sup && Array.isArray(sup.conclusions)) sup.conclusions = sup.conclusions.map(word);
     // 備查日（F117；2026-12-18 前叫上市日、首次核准日，F142）：data/prospectus/first-approved.js（觀測站）要先載入；觀測站查不到的商品用條款第一版的日期
     const FA = root.FIRST_APPROVED || globalThis.FIRST_APPROVED || {};
     for (const p of ps) { const d = FA[p.id] || ((p.versions || [])[0] || {}).d || null; if (d && p.approved !== d) p.approved = d; }

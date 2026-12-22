@@ -30,14 +30,14 @@
   // ---------- 三張海報的內容（依資料自動挑選） ----------
   function posters() {
     const out = [];
-    // 1. 競品動態：最新一則競品新商品；關鍵數字＝近 90 天競品新核准張數
+    // 1. 競品動態：最新一則競品新商品；關鍵數字＝近 90 天競品新推出張數
     const comp = R.allNews().filter((n) => n.cat === "競品新商品");
     if (comp.length) {
       const n = comp[0], recent = comp.filter((x) => R.daysAgo(x.d) <= 90), by = {};
       recent.forEach((x) => x.co.forEach((c) => (by[c] = (by[c] || 0) + (x.prodCount || (x.prods || []).length || 1))));
       const rows = Object.entries(by).map(([c, v]) => ({ label: R.coName(c), v })).sort((a, b) => b.v - a.v).slice(0, 4);
       out.push({ key: "comp", kind: t("競品動態"), title: n.t, desc: R.firstSentence(R.newsSummary(n)), date: n.d,
-        num: rows.reduce((a, r) => a + r.v, 0), unit: t("張"), cap: t("近 90 天競品新核准商品"), chart: hbars(rows, (v) => `${v} ${t("張")}`),
+        num: rows.reduce((a, r) => a + r.v, 0), unit: t("張"), cap: t("近 90 天競品新推出商品"), chart: hbars(rows, (v) => `${v} ${t("張")}`),
         open: () => R.openNews(n.id) });
     }
     // 2. 金融市場：本月宣告利率；關鍵數字＝市場中位數，圖＝各公司中位數

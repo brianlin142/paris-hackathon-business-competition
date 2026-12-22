@@ -43,6 +43,14 @@ export function show(key, v) {
   return String(v) + u;
 }
 
+/** 版本改了哪些鍵的整段前後文字（F179）：逐年費率整串列出，套用卡才看得出整串都改了；rules 攤平成 rules.<鍵> */
+export function shownOf(draft, patch) {
+  const out = {};
+  for (const [k, v] of Object.entries(patch || {})) if (k === "rules") for (const [rk, rv] of Object.entries(v || {})) out["rules." + rk] = { label: labelOf("rules." + rk), from: show("rules." + rk, currentOf(draft, "rules." + rk)), to: show("rules." + rk, rv) };
+  else out[k] = { label: labelOf(k), from: show(k, currentOf(draft, k)), to: show(k, v) };
+  return out;
+}
+
 // ---------- 數字來源（R23） ----------
 const CN = { 零: 0, 〇: 0, 一: 1, 二: 2, 兩: 2, 三: 3, 四: 4, 五: 5, 六: 6, 七: 7, 八: 8, 九: 9 };
 const cnNum = (s) => { let total = 0, cur = 0; for (const ch of s) { if (ch in CN) cur = CN[ch]; else { total += (cur || 1) * { 十: 10, 百: 100, 千: 1000 }[ch]; cur = 0; } } return total + cur; };
@@ -113,7 +121,7 @@ export const dev_try_versions = {
       label: { type: "string", maxLength: 30 }, patch: PATCH_SCHEMA,
       scenario: { type: "object", additionalProperties: false, properties: { premium: { type: "number", minimum: 1 }, currency: { type: "string", enum: ["TWD", "USD"] } } } } } } } },
   run(args, ctx) {
-    const st = state(ctx), W = work(ctx), cur = evaluateState(st), out = [];
+    const st = state(ctx), W = work(ctx), cur = evaluateState(st), { draft } = draftOf(st), out = [];
     for (const v of args.versions) {
       const id = "V" + ++W.seq.V, item = { id, label: v.label, patch: v.patch || {}, scenario: v.scenario || null };
       const chk = rangeCheck(v.patch); if (chk.errs.length) { out.push(Object.assign(item, { error: chk.errs.join("；") })); continue; }
@@ -122,7 +130,7 @@ export const dev_try_versions = {
         Object.assign(item, { changed: x.fields.filter((f) => !/^riy/.test(f.key)).map((f) => ({ key: f.key, label: f.label, from: f.from, to: f.to })),
           riy_pct: x.cost.riy ? Object.fromEntries(Object.entries(x.cost.riy).map(([y, c]) => [y, { from: pct(c.from), to: pct(c.to) }])) : null,
           cannot: x.after.cost.computable ? null : x.after.cost.missing_labels, position_riy10: p ? { below: p.below, equal: p.equal, above: p.above } : null,
-          rules: { new: x.rules.new.map(ruleBrief), cleared: x.rules.cleared.map(ruleBrief) }, links: linksFor(Object.keys(v.patch || {})), warnings: chk.warns, full_patch: x.patch });
+          rules: { new: x.rules.new.map(ruleBrief), cleared: x.rules.cleared.map(ruleBrief) }, links: linksFor(Object.keys(v.patch || {})), warnings: chk.warns, full_patch: x.patch, shown: shownOf(draft, v.patch) });
         W.versions[id] = { patch: v.patch || {}, scenario: v.scenario || null };
       } catch (e) { item.error = e.message || String(e); }
       out.push(item);
@@ -233,7 +241,7 @@ export const dev_enumerate = {
       W.versions[id] = { patch: r.patch, scenario: args.scenario || null };
       return { id, label: label.slice(0, 30), patch: r.patch, scenario: args.scenario || null, changed: r.x.fields.filter((f) => !/^riy/.test(f.key)).map((f) => ({ key: f.key, label: f.label, from: f.from, to: f.to })),
         riy_pct: Object.fromEntries(Object.entries(r.x.cost.riy).map(([y, c]) => [y, { from: pct(c.from), to: pct(c.to) }])), cannot: null, position_riy10: r.pos ? { below: r.pos.below, equal: r.pos.equal, above: r.pos.above } : null,
-        rules: { new: r.x.rules.new.map(ruleBrief), cleared: r.x.rules.cleared.map(ruleBrief) }, links: linksFor(Object.keys(r.patch)), warnings: rangeCheck(r.patch).warns, full_patch: r.x.patch };
+        rules: { new: r.x.rules.new.map(ruleBrief), cleared: r.x.rules.cleared.map(ruleBrief) }, links: linksFor(Object.keys(r.patch)), warnings: rangeCheck(r.patch).warns, full_patch: r.x.patch, shown: shownOf(draft, r.patch) };
     });
     return { base: { riy_pct: cur.cost.computable && cur.cost.riy ? Object.fromEntries(Object.entries(cur.cost.riy).map(([k, v]) => [k, pct(v)])) : null, position_riy10: p0 ? { below: p0.below, equal: p0.equal, above: p0.above } : null, scenario: scenarioOf(st), draft_hash: hashOf(st) },
       versions: out, met: hit.length > 0, tried: rows.length, met_count: hit.length, sort: key,
@@ -284,7 +292,7 @@ export const dev_review = {
       const cur = F("currencies"); if (cur && cur.draft) add({ kind: "currency", ref: "currencies", fact: "草稿的幣別：" + [].concat(cur.draft).join("、"), angle: "通路要的幣別有沒有" });
       add({ kind: "no_data", ref: "D0", fact: "網站沒有佣金、通路服務費、各銀行的銷售資料，只能從費用與規格的位置提問題", angle: "要先問哪一家銀行" });
     }
-    W.reviews = W.reviews || {}; for (const it of items) W.reviews[it.id] = it;
+    W.reviews = W.reviews || {}; for (const it of items) W.reviews[it.id] = { ...it, role_name: ROLES[role] };   // role_name：finish 寫 reply 用（F179）
     return { role, role_name: ROLES[role], items, scope_note: scope.note, note: "只把 items 改寫成提問；每題 ref 寫 Q 編號；不要加 items 沒有的事實，不預測審查結果", refs: ["D0", ...items.map((x) => x.id), ...items.filter((x) => /^R\d+$/.test(x.ref)).map((x) => x.ref)] };
   },
 };

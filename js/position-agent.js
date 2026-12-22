@@ -22,8 +22,8 @@
     for (const [k, val] of Object.entries(v.patch || {})) if (k === "rules") for (const [rk, rv] of Object.entries(val || {})) flat.push(["rules." + rk, rv, { rules: { [rk]: rv } }]); else flat.push([k, val, { [k]: val }]);
     const fmt = (x) => (x == null ? t("空白") : x === true ? t("有") : x === false ? t("無") : Array.isArray(x) ? x.join("、") : typeof x === "object" ? JSON.stringify(x) : String(x));
     return { id: v.id, draft_hash: hash, from_version: true, links: v.links || [], warnings: v.warnings || [],
-      items: flat.map(([key, value, patch]) => { const row = key.startsWith("rules.") ? null : window.PositionCore.PATCH_ROW[key] || key, ch = (v.changed || []).find((c) => c.key === row);
-        return { key, row, label: ch ? ch.label : key, from_display: ch ? fmt(ch.from) : "", to_display: ch ? fmt(ch.to) : fmt(value), value, patch, reason: v.label, source: v.id }; }) };
+      items: flat.map(([key, value, patch]) => { const row = key.startsWith("rules.") ? null : window.PositionCore.PATCH_ROW[key] || key, ch = (v.changed || []).find((c) => c.key === row), sh = (v.shown || {})[key];   // shown：整段前後文字（逐年費率整串，F179）；舊版本沒有才用比較表那一格
+        return { key, row, label: sh ? sh.label : ch ? ch.label : key, from_display: sh ? sh.from : ch ? fmt(ch.from) : "", to_display: sh ? sh.to : ch ? fmt(ch.to) : fmt(value), value, patch, reason: v.label, source: v.id }; }) };
   }
   const stale = (p) => !p || p.draft_hash !== R.positionHash();
   /** 唯一寫入草稿的地方：只送勾選的項目，數字由畫面重算 */
@@ -68,7 +68,7 @@
     const r = m.final.result || {}, flagged = (m.verify && m.verify.flagged) || [];
     const ask = r.mode === "ask" && r.ask ? `<div class="pa-ask"><p data-i18n-skip>${esc(R.refText(r.ask.question))}</p>${(r.ask.options || []).map((o, j) => `<button class="btn" type="button" data-opt="${i}|${j}" data-i18n-skip>${esc(R.refText(o))}</button>`).join("")}</div>` : "";
     const quotes = (r.quotes || []).map((q) => `<blockquote class="pa-q"><span class="pa-ref">${esc(R.refName(q.ref) || q.ref)}${q.page ? " p." + q.page : ""}</span><span data-i18n-skip>${esc(q.text)}</span></blockquote>`).join("");
-    const qs = (r.questions || []).length ? `<ol class="pa-qs" data-i18n-skip>${r.questions.map((q) => `<li>${refs(q.text)}</li>`).join("")}</ol>` : "";
+    const qs = (r.questions || []).length ? `<ol class="pa-qs" data-i18n-skip>${r.questions.map((q) => `<li>${refs(String(q.text).replace(/\s*\[Q\d+\]/g, ""))}</li>`).join("")}</ol>` : "";
     return `<div class="pa-ai"><p data-i18n-skip>${refs(r.reply || "")}${info(m.scope, flagged.length ? [t("程式查證有疑問：")].concat(flagged.map((f) => R.refText(f.problem))) : [])}</p>${ask}${qs}${quotes}${(m.final.versions || []).length ? versionsHTML(m, i) : ""}${r.mode === "refuse" || /\[R\d+\]/.test(r.reply || "") ? rulesHTML(m.rules) : ""}</div>`;
   }
   function draw() {

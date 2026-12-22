@@ -622,6 +622,10 @@ check("EV01 跑一題：經過真的執行迴圈與工具，算得出分數、to
   check("AT06 沒有草稿 → 工具丟錯", (() => { try { DT.dev_draft_state.run({}, {}); return false; } catch (e) { return e.code === "no_draft"; } })());
 
   // AT07–AT10 由目標反推（F104；變更文件的 T50–T52）
+  {
+    const sv = DT.dev_try_versions.run({ versions: [{ label: "解約費降", patch: { surrender_by_year: [5, 4, 3, 2, 1, 0] } }] }, st()).versions[0].shown.surrender_by_year;
+    check("AT15 版本帶 shown：逐年解約費整串列出前後（套用卡用，F179）", sv && /、/.test(sv.from) && sv.to === "5%、4%、3%、2%、1%" && sv.label, JSON.stringify(sv));
+  }
   const en = (args, request = "每年費用率壓到 0.2% 以下") => { const c = st({}, request); return { c, r: DT.dev_enumerate.run(args, c) }; };
   const steps = PCx.CONFIG.dev.steps, onGrid = (d, step) => Math.abs(d / step - Math.round(d / step)) < 1e-6;
   let { c: ec, r: er } = en({ target: { metric: "riy10", max: 0.2 }, open: ["premium_load_pct", "surrender_by_year", "maint_fee"] });
@@ -657,9 +661,20 @@ check("EV01 跑一題：經過真的執行迴圈與工具，算得出分數、to
     const run = async (out) => { const p2 = D.prepareDev({ base_id: "P402", patch: {}, scenario: { premium: 1500000, currency: "TWD" } }, "站在法遵的角度挑毛病", { env: {} }); const turns = [{ text: "", toolCalls: [{ id: "r1", name: "dev_review", args: { role: "compliance" } }] }, { text: JSON.stringify(out), toolCalls: [] }, { text: JSON.stringify(out), toolCalls: [] }];
       return runAgent({ ...p2, request: "站在法遵的角度挑毛病", complete: async () => ({ ...turns.shift(), usage: { in: 1, out: 1 }, provider: "fake", model: "m" }) }); };
     let fin = await run({ mode: "review", reply: "從法遵的角度整理了 2 題。", questions: [{ ref: q.id, text: `${q.ref} 這一條要怎麼處理？` }, { ref: "Q99", text: "會不會被要求補件？" }] });
-    check("AT13 挑毛病經過執行迴圈：mode review，對不到題庫的提問拿掉並標出", fin.result.mode === "review" && fin.result.questions.length === 1 && fin.result.questions[0].ref === q.id && (fin.verify.flagged || []).some((f) => /題庫/.test(f.problem)), JSON.stringify(fin.result));
+    const nComp = rv.compliance.items.length, mineQ = fin.result.questions.find((x) => x.ref === q.id);
+    check("AT13 挑毛病經過執行迴圈：mode review，對不到題庫的提問拿掉並標出；題庫每題都列（F179）", fin.result.mode === "review" && fin.result.questions.length === nComp && !fin.result.questions.some((x) => x.ref === "Q99") && mineQ && mineQ.by === "model" && mineQ.text.includes(`[${q.id}]`) && (fin.verify.flagged || []).some((f) => /題庫/.test(f.problem)), JSON.stringify(fin.result).slice(0, 400));
+    check("AT14 挑毛病的 reply 由程式寫：角色、看了哪些資料、題數用括號（F179）", fin.result.reply === `從法遵的角度，看了規則檢核結果，整理出（${nComp}）題。` && !fin.result.fallback, fin.result.reply);
     fin = await run({ mode: "review", reply: "整理了 1 題。", questions: [{ ref: q.id, text: "這格法遵最常退件，一定會被退嗎？" }] });
-    check("AT13 提問裡預測審查結果 → 禁語「預測審查結果」，換成模板句、拿掉提問", fin.result.fallback && !fin.result.questions && fin.result.mode === "answer" && fin.result.banned.includes("預測審查結果"), JSON.stringify(fin.result).slice(0, 300));
+    const swapped = fin.result.questions.find((x) => x.ref === q.id);
+    check("AT13 提問裡預測審查結果 → 那一題換回題庫原文，其他照列，不換成模板句（F179）", !fin.result.fallback && fin.result.mode === "review" && swapped && swapped.by === "bank" && !/退件|會被退/.test(swapped.text) && !fin.result.questions.some((x) => /退件|會被退/.test(x.text) && x.by === "model"), JSON.stringify(fin.result).slice(0, 300));
+    fin = await run({ mode: "answer", reply: "從通路的角度整理出 6 題：" });
+    check("AT14 模型只說「整理出 6 題」沒給 questions → 程式用題庫補齊，mode review（F179）", fin.result.mode === "review" && fin.result.questions.length === nComp && fin.result.questions.every((x) => x.by === "bank" && / \[Q\d+\]？$/.test(x.text)) && !fin.result.fallback, JSON.stringify(fin.result).slice(0, 300));
+    fin = await run({ mode: "review", reply: "x", review: { role: "compliance", questions: [{ ref: q.id, text: `${q.ref} 這一條要先補哪些資料？` }] } });
+    check("AT14 問句包在 review.questions 裡（DeepSeek）也收；結果不留 review 這一層（F179）", fin.result.questions.find((x) => x.ref === q.id).by === "model" && !("review" in fin.result), JSON.stringify(fin.result.questions[0]));
+    fin = await run({ mode: "review", reply: "x", questions: [{ ref: q.id, text: `${q.fact.slice(0, 40)}，要怎麼處理？` }] });
+    check("AT14 改寫的問句抄了題庫的數字、沒寫出處 → 程式在「？」前補出處後查證通過，用模型的問句（F179）", fin.result.questions.find((x) => x.ref === q.id).by === "model" && fin.result.questions.find((x) => x.ref === q.id).text.endsWith(`[${q.id}]？`), JSON.stringify(fin.result.questions.find((x) => x.ref === q.id)));
+    fin = await run({ mode: "review", reply: "x", questions: [{ ref: q.id, text: `${q.ref} 這一條罰款 87654321 元怎麼辦？` }] });
+    check("AT14 改寫的問句有編造的數字 → 那一題換回題庫原文，不用重問模型（F179）", fin.result.questions.find((x) => x.ref === q.id).by === "bank" && !fin.result.fallback && !JSON.stringify(fin.result.questions).includes("87654321"), JSON.stringify(fin.result.questions).slice(0, 300));
     const fd = D.makeFinish({ state: pr.ctx.draft, ctx: { dev: { versions: {}, proposals: {}, reviews: {} } }, asOf: "2026-12-15" })({ mode: "review", reply: "x", questions: [{ ref: "Q1", text: "x" }] }, "");
     check("AT13 沒有呼叫 dev_review 就說挑毛病 → 改成 answer", fd.result.mode === "answer" && !fd.result.questions);
   }
@@ -673,6 +688,7 @@ check("EV01 跑一題：經過真的執行迴圈與工具，算得出分數、to
   check("AG07 groq 沒有 ZDR、gemini 不是付費、nvidia、非示範資料的 ollama 都擋下", rf.route.map((x) => x.provider).join() === "anthropic" && rf.blocked.map((x) => x.provider).join() === "groq,gemini,nvidia,ollama");
   rf = D.routeFor(env({ DEV_AGENT_PROVIDERS: "groq,gemini,nvidia,ollama", GROQ_ZDR: "1", GEMINI_PAID: "1", DEV_AGENT_DEMO_DATA: "1" }));
   check("AG07 開了 ZDR、付費、示範資料就放行（nvidia 一律不用）", rf.route.map((x) => x.provider).join() === "groq,gemini,ollama");
+  check("AG14 側欄用 Ollama 時用主力模型（DeepSeek），不用 quick 的 glm（F179）", rf.route.find((x) => x.provider === "ollama").model === P.PROVIDERS.ollama.model() && rf.route.find((x) => x.provider === "groq").model === P.PROVIDERS.groq.quick(), JSON.stringify(rf.route));
 
   // AG08 遮罩：模型看到代號，工具拿到原文
   const pr = D.prepareDev({ base_id: "P402", patch: {}, scenario: { premium: 1500000, currency: "TWD" }, terms: ["藍海計畫"] }, "法巴享富足的藍海計畫，前收改 3%", { env: env({}) });

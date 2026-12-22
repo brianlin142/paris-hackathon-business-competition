@@ -4,6 +4,7 @@
  *   checkDraft(draft) → 錯誤訊息或 null；prepareDev(draft, request, opts) → runAgent 的參數 { ctx, finish, mask, route, system, budget, tier, skill }。
  *   finish(result, evidence)：數字與編號查證 → 禁語與「目前市場」附日期（PositionCore.verifyNarrative）→ 引用原文 findQuote → mode 要有對應的工具結果；
  *     禁語或編造的數字修一次還不過（runAgent 會請模型修一次）→ reply 換成 templateText，result.fallback = true。
+ *     叫過 dev_review（F179）：題庫每題都列；模型改寫的問句逐題查證，過了才用（by:"model"），否則用題庫的事實＋角度（by:"bank"）；reply 由程式寫，mode 一律 review。
  *   logLine(…)：一行 [dev-agent] JSON（第 6.6 節），只寫遮罩後的內容。
  * 使用者 2026-12-15 決定：沒有「直接改」，所有修改都要使用者在畫面上逐項勾選、按確認。 */
 import { createHash, randomUUID } from "node:crypto";
@@ -27,7 +28,7 @@ export function routeFor(env = process.env) {
     if (!p) blocked.push({ provider: id, why: "沒有這個供應商" });
     else if (!(ALLOW[id] || (() => false))(env)) blocked.push({ provider: id, why: WHY[id] || "不在白名單" });
     else if (!env[p.keyEnv]) blocked.push({ provider: id, why: "沒有金鑰" });
-    else route.push({ provider: id, model: p.quick() });
+    else route.push({ provider: id, model: id === "ollama" ? p.model() : p.quick() });   // Ollama 用主力模型（DeepSeek，F179）：quick 的 glm-5.3-flash 兩輪都把市場位置講反
   }
   return { route, blocked };
 }
@@ -71,6 +72,7 @@ export function bannedIn(text) {
   B.forEach((re, i) => { if (re.test(String(text || ""))) out.push(i < B.length - NAMES.length ? "既有禁語 " + (i + 1) : NAMES[i - (B.length - NAMES.length)]); });
   return out;
 }
+const SEEN = { 主管: "草稿試算、競品位置與規則檢核", 法遵: "規則檢核結果", 通路: "草稿與已收錄競品的費用、規格位置", all: "草稿、競品位置與規則檢核" };
 const textOfResult = (r) => [r.reply, r.ask && r.ask.question, ...((r.ask && r.ask.options) || []), ...((r.questions || []).map((q) => q.text))].filter(Boolean).join("\n");
 
 export function makeFinish({ state, ctx, asOf }) {
@@ -82,16 +84,32 @@ export function makeFinish({ state, ctx, asOf }) {
     // 4. 說了提議或版本卻沒有對應的工具結果 → 改成 answer
     if (res.mode === "propose" && !(res.proposal_id && W.proposals[res.proposal_id])) { flagged.push({ problem: "說了提議但沒有呼叫工具" }); res.mode = "answer"; res.proposal_id = null; }
     if (res.mode === "versions" && !(res.version_ids || []).some((id) => W.versions[id])) { flagged.push({ problem: "說了版本但沒有呼叫工具" }); res.mode = "answer"; res.version_ids = null; }
+    // 挑毛病（F179）：這次叫過 dev_review 就由程式收尾：題庫每一題都列，模型改寫的問句查證過（數字、禁語）才用，否則用題庫的事實＋角度；reply 由程式寫
+    const bank = Object.values(W.reviews || {});
+    if (bank.length) {
+      const given = Array.isArray(res.questions) ? res.questions : res.review && Array.isArray(res.review.questions) ? res.review.questions : [];   // DeepSeek 會包成 review.questions
+      delete res.review;
+      const mine = new Map(given.filter((q) => q && W.reviews[q.ref] && q.text).map((q) => [q.ref, String(q.text)]));
+      for (const q of given) if (q && !W.reviews[q.ref]) flagged.push({ id: q.ref, problem: "提問對不到題庫" });
+      res.questions = bank.map((it) => {
+        const own = mine.get(it.id), txt = own && (own.includes(`[${it.id}]`) ? own : own.replace(/\s*([？?。！!]?)\s*$/, ` [${it.id}]$1`));   // 出處放在句尾標點前：查證以「？」切句
+        const ok = txt && !verify(txt, refs, evidence).flagged.length && !bannedIn(txt).length && !PC().verifyNarrative(txt, { as_of: asOf }).problems.some((p) => !/^數字/.test(p));
+        return { ref: it.id, text: ok ? txt : `${it.fact}，${it.angle} [${it.id}]？`, by: ok ? "model" : "bank" };
+      });
+      const roles = [...new Set(bank.map((it) => it.role_name).filter(Boolean))];
+      res.mode = "review"; res.reply = `從${roles.join("、") || "審查"}的角度，看了${roles.length === 1 ? SEEN[roles[0]] || SEEN.all : SEEN.all}，整理出（${bank.length}）題。`;
+    }
     // 挑毛病（F105）：每題要對到 dev_review 題庫的 Q 編號，對不到的拿掉；一題都沒有就改成 answer
-    if (Array.isArray(res.questions)) res.questions = res.questions.filter((q) => { const ok = W.reviews && W.reviews[q.ref]; if (!ok) flagged.push({ id: q.ref, problem: "提問對不到題庫" }); return ok; });
+    else if (Array.isArray(res.questions)) res.questions = res.questions.filter((q) => { const ok = W.reviews && W.reviews[q.ref]; if (!ok) flagged.push({ id: q.ref, problem: "提問對不到題庫" }); return ok; });
     if (res.mode === "review" && !(res.questions || []).length) { flagged.push({ problem: "說了挑毛病但沒有題庫的提問" }); res.mode = "answer"; res.questions = null; }
     // 3. 引用原文要在條款裡
     if (Array.isArray(res.quotes)) res.quotes = res.quotes.filter((q) => { const f = findQuote(q.ref, q.text); if (!f) { flagged.push({ id: q.ref, problem: "引用的原文不在條款裡" }); return false; } q.page = f.page; return true; });
     // 1. 數字與編號（追問裡的數字來自使用者，不查數字，只查禁語）
-    const v = res.mode === "ask" ? verify("", refs, "") : verify([res.reply || "", ...((res.questions || []).map((q) => q.text))].join("\n"), refs, evidence);
+    const v = res.mode === "ask" || bank.length ? verify("", refs, "") : verify([res.reply || "", ...((res.questions || []).map((q) => q.text))].join("\n"), refs, evidence);
     for (const f of v.flagged) flagged.push({ sentence: f.sentence, problem: f.problems.join("；") });
     // 2. 禁語、目前市場要附日期（數字已在 1 查過）
-    const n = PC().verifyNarrative(textOfResult(res), { as_of: asOf }), banned = bannedIn(textOfResult(res));
+    const said = bank.length ? { ...res, reply: "", questions: res.questions.filter((q) => q.by === "model") } : res;   // 題庫原文與程式寫的 reply 不算模型說的（題庫會寫「條款未載明」的要確認是不收還是沒寫）
+    const n = PC().verifyNarrative(textOfResult(said), { as_of: asOf }), banned = bannedIn(textOfResult(said));
     for (const p of n.problems) if (!/^數字/.test(p)) flagged.push({ problem: p });
     // 5. 有禁語：立刻換成模板句（runAgent 還會請模型修一次，修好了才換回）；編造的數字修過一次還不過也換
     const fallback = banned.length > 0 || (v.flagged.length > 0 && tries >= 2);

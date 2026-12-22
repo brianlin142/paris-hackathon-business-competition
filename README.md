@@ -69,6 +69,7 @@
 - 2026-12-19：保險事業發展中心「保險商品查詢資料庫」標示已停售的 16 張移出網站（使用者決定：停售的全部拿掉），網站剩 368 張；舊連結帶到這些商品時比較表先拿掉再開（F157）。
 - 2026-12-19：比較表、商品頁、小助手看得到保發中心的銷售狀態與核備日期、文號（F158）。
 - 2026-12-19：比較表的匯出視窗只留三顆一樣的按鈕「匯出 Excel」「匯出 CSV」「匯出 PDF」，「匯出 Excel」出的是原本的精算用 Excel（F159）。
+- 2026-12-22：預設模型改成 Ollama Cloud 上最新的 DeepSeek（`deepseek-v4.1-flash:1214`），全站第一順位由 Gemini 改成 DeepSeek（F180）。
 - 2026-12-22：比較表每一格都跳得到原文：DM 的字畫得出來、開不到的 PDF 補上、螢光筆畫錯的位置全部核對過（F178）。
 - 2026-12-22：商品開發 AI 側欄修三個問題：用 Ollama 時改用 DeepSeek（原本的模型會把市場位置講反）、「站在通路角度挑毛病」一定列出題目、套用版本的卡片列出整串逐年費率（F179）。
 - 2026-12-20：精算用匯出改版：Excel 多封面、商品清單、代表年齡、宣告利率歷史、檢查；長表多數值幣別、計費基礎、收取頻率、取得方式，文件寫明不收的寫 0、一格多個數字拆成多列；寬表改成年度／年齡在列、比率顯示成百分比；CSV 表頭改英文代碼（F170）。
@@ -318,6 +319,7 @@
 | F177 | **富盈人生 B 型的解約費率進比較表**（使用者 2026-12-20 要求）：富盈人生（P640，台灣人壽）條款附表一 A 型、B 型各印一張解約費用率表，原本只讀到 A 型。比較表「解約費率」改成跟飛揚一生（P572、P573）一樣分型寫：A 型 7%、5%、3%、1%（收 4 年）／B 型 7%、5%、4%、3%、2%、1%（收 6 年），逐年展開兩型並列、點開是條款第 10 頁兩張表的螢光筆；「部分提領」原本沒填，照條款寫「同解約費率」。分型的商品沒有單一費率，規格定位的市場位置不算這張的解約費率（同 P572、P573）。抽取程式 `tools/fields_fees.mjs` 加讀「商品類型(A 型)／(B 型)」兩張表（`typedSurrender`）；`tools/extract_fields.mjs` 加 `--write`：給編號只重新產生那幾張、寫回檔案，其他商品不動 | P1 | 完成（2026-12-20） | CP123；`#compare?ids=P635,P640,P781` 的解約費率寫「A 型 第 1 年 7%，收 4 年／B 型 第 1 年 7%，收 6 年」 |
 | F178 | **比較表每一格都跳得到原文，而且畫對地方**（使用者 2026-12-21 回報：點「活力成家」的格子，DM 打開只有色塊、沒有字；要求所有格子的跳轉全部查一遍，「完全不能有錯」）：每一格都有連結，開到有寫那個值的那一頁，用螢光筆畫出那個值；「條款未載明」「未提供」開條款全文；只有網頁的（觀測站、保發中心、銀行、官網宣告利率）另開那個網頁。商品開發分頁的「原文」開的跟比較表同一格一樣 | P0 | 完成（2026-12-22） | CP113；368 張商品 20,831 格都有連結；816 份 PDF 都打得開、頁碼都在範圍內 |
 | F179 | **商品開發 AI 側欄修三個問題**（使用者 2026-12-22 同意；本機照示範腳本跑出來的問題）：① 側欄用 Ollama 時改用主力模型（`OLLAMA_MODEL`，預設 DeepSeek），不用短任務的 `glm-5.3-flash`：glm 兩輪都把市場位置講反（畫面「高於 3、低於 11」它說相反）；其他供應商照舊用短任務設定。② 挑毛病（F105）由程式收尾：叫過 `dev_review` 就把題庫每一題都列出來；模型改寫的問句逐題查數字、出處與禁語，過了才用，不過就換回題庫的事實＋角度；開頭一句由程式寫（「從通路的角度，看了草稿與已收錄競品的費用、規格位置，整理出（6）題。」）；畫面上不顯示 Q 編號。原本 glm 五次只有一次列出題目，其他被換成固定說明；DeepSeek 說「整理出 6 題」卻沒給題目，或把題目包在 `review.questions`。③ 「套用版本」的卡片列出整串逐年費率（「8%、7%、6%、4%、2%、1% → 4.5%、3.5%、2.5%、0.5%」），原本只寫第 1 年「8 → 4.5」 | P0 | 完成（2026-12-22） | AT13–AT15、AG14；本機真模型（DeepSeek）照示範腳本跑完 9 步：市場位置正確、通路 6 題都是模型改寫且查證通過、套用卡整串列出 |
+| F180 | **預設模型改成最新的 DeepSeek**（使用者 2026-12-22 要求）：沒設 `AI_PROVIDERS` 時順序改成 Ollama Cloud → Gemini → NVIDIA → Groq → Claude（原本 Gemini 第一）；Ollama 主力模型預設 `deepseek-v4.1-flash:1214`（Ollama Cloud 上最新的 DeepSeek，2026-12-14 上架；原本 1017）。模型選單第一個是 1214、1017 留著當上一版。Vercel 有設 `AI_PROVIDERS` 或 `OLLAMA_MODEL` 的話，以那邊的值為準 | P1 | 完成（test_agent 新增 F180 一項；考卷比過 1017：小助手 12／13 對 13／13、找相似商品 20／20 對 19／20，找相似商品中位數 24 秒對 16 秒、用量約 1.6 倍） | 沒設 `AI_PROVIDERS`、各家都有金鑰時，`/api/ai` 回的第一家是 ollama、模型 `deepseek-v4.1-flash:1214` |
 | F155 | **小助手聽得懂「精算用」**（變更文件的 F151）：「匯出給精算」「匯出長表」「要 CSV」走 F152 的精算用格式 | P1 | 完成（2026-12-19）；2026-12-20 停用（F173：小助手不匯出，匯出用比較表的「匯出」按鈕） | 小助手說「匯出給精算」→ 精算用 Excel 預覽；「要 CSV」→ 下載長表 CSV |
 
 **F36 `.env` 預留的名稱**（工程預設，可增加；完整清單與每個名稱的用途在 `.env.example`，第二份 F35 的名稱也合在裡面）：
@@ -329,7 +331,7 @@
 | `GROQ_API_KEY` | Groq（備援，免費層；console.groq.com） |
 | `OLLAMA_API_KEY` | Ollama Cloud（既有；第二備援） |
 | `ANTHROPIC_API_KEY` | Claude（既有，選用） |
-| `AI_PROVIDERS` | 供應商順序，例如 `gemini,nvidia,groq,ollama`；前一個失敗或 429 就換下一個 |
+| `AI_PROVIDERS` | 供應商順序，例如 `gemini,nvidia,groq,ollama`；前一個失敗或 429 就換下一個；沒設時 `ollama,gemini,nvidia,groq,anthropic`（F180） |
 | `GEMINI_MODEL`、`GEMINI_MODEL_QUICK` | 主力模型、短任務模型（值等 Brian 在 AI Studio 看可用的免費模型再填） |
 | `NVIDIA_MODEL`、`NVIDIA_MODEL_QUICK` | NVIDIA 主力模型、短任務與備援模型 |
 | `GROQ_MODEL` | Groq 模型 |
@@ -350,7 +352,7 @@
 | 前端按需載入 | ExcelJS 4.4.0、SheetJS 0.18.5、PptxGenJS 3.12.0、Mermaid 11.4.1、pdf.js 3.11.174（CDN） | 只有匯出、流程圖、PDF 預覽時才載入，首頁不變慢 |
 | 使用者資料 | 瀏覽器 localStorage／IndexedDB 當快取 | 沒有後端也能完整 demo |
 | AI 伺服器 | Vercel Function `api/ai.js`（Node.js ≥20，NDJSON 串流） | 金鑰只放伺服器；串流讓長報告邊產生邊顯示 |
-| AI 模型 | F42 起依 `AI_PROVIDERS` 順序（預設 Gemini → NVIDIA → Groq → Ollama Cloud → Claude，只用有金鑰的），遇到 429 或錯誤自動換。小助手與找相似商品先用 Ollama `deepseek-v4.1-flash:1017`、關掉思考（2026-12-14 考卷選的，沒額度時照順序換）。Gemini `gemini-3.5-flash`（主力）／`gemini-3.1-flash-lite`（短任務）；NVIDIA `thinkingmachines/inkling-2-mini`（兩種任務都用）；Groq `openai/gpt-oss-120b`／`openai/gpt-oss-20b`；Ollama Cloud DeepSeek V4 Pro（報告）、GLM 5.3 Flash（短任務）、Kimi K3（讀圖）；Claude 當備用（不支援工具呼叫） | Ollama 模型是 2026-10-15 實測繁體中文品質與速度後挑選；Gemini、Groq 有免費層，agent 會呼叫模型很多次。Gemini、Groq 的預設模型 2026-11-27 用 `tools/probe_ai.mjs` 實測串流、工具呼叫、第二輪都可用（`gemini-flash-latest`、`gemini-3.8-flash` 當天 503 忙碌，`gemini-2.5-flash` 已 404）（工程預設） |
+| AI 模型 | F42 起依 `AI_PROVIDERS` 順序（預設 Ollama Cloud → Gemini → NVIDIA → Groq → Claude，只用有金鑰的；2026-12-22 前 Gemini 第一，F180），遇到 429 或錯誤自動換。Ollama 主力用 `deepseek-v4.1-flash:1214`、關掉思考（2026-12-22 改用最新版，F180；原本 2026-12-14 考卷選的 1017），小助手與找相似商品一律先用它，沒額度時照順序換。Gemini `gemini-3.5-flash`（主力）／`gemini-3.1-flash-lite`（短任務）；NVIDIA `thinkingmachines/inkling-2-mini`（兩種任務都用）；Groq `openai/gpt-oss-120b`／`openai/gpt-oss-20b`；Ollama Cloud DeepSeek V4 Pro（報告）、GLM 5.3 Flash（短任務）、Kimi K3（讀圖）；Claude 當備用（不支援工具呼叫） | Ollama 模型是 2026-10-15 實測繁體中文品質與速度後挑選；Gemini、Groq 有免費層，agent 會呼叫模型很多次。Gemini、Groq 的預設模型 2026-11-27 用 `tools/probe_ai.mjs` 實測串流、工具呼叫、第二輪都可用（`gemini-flash-latest`、`gemini-3.8-flash` 當天 503 忙碌，`gemini-2.5-flash` 已 404）（工程預設） |
 | AI agent（規劃，F43–F51） | 單一 agent：`api/agent.js` 執行迴圈＋工具註冊表 `agent/tools/`＋skills `agent/skills/<名稱>/SKILL.md`＋程式查證 | 見第 10 節的架構原則：強的雲端模型用多代理團隊增益很小、token 多好幾倍；能用程式做的不用 agent |
 | 知識庫（規劃，F37–F41；只在本機） | `kb/`（Python 3 標準函式庫 `sqlite3`）建 `kb/data/kb.db`：SQLite FTS5 trigram 關鍵字索引＋本機 Ollama 的 embedding（工程預設 `bge-m3`）存在同一個檔案；`dev-server.js` 用 Node 內建 `node:sqlite` 讀 | 規模小，不用向量資料庫；中文不用斷詞。2026-11-27 實測 Python 3.10（SQLite 3.37.2）與 Node 24（SQLite 3.51.2）都支援 FTS5 trigram；`node:sqlite` 在 Node 24 仍標實驗性（會印警告） |
 | 帳號與團隊共享 | Vercel Function `api/acct.js`、`api/sync.js`＋Upstash Redis（REST） | 不用另外架伺服器；沒設資料庫時網站自動退回本機模式 |

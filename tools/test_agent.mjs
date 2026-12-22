@@ -9,7 +9,7 @@ const ai = await import("../api/ai.js");
 let pass = 0, bad = 0;
 const check = (name, cond, extra = "") => { if (cond) { pass++; console.log("✓", name); } else { bad++; console.log("✗", name, extra); } };
 const keys = (o) => { for (const k of ["GEMINI_API_KEY", "NVIDIA_API_KEY", "GROQ_API_KEY", "OLLAMA_API_KEY", "ANTHROPIC_API_KEY", "AI_PROVIDERS"]) delete process.env[k]; Object.assign(process.env, o); };
-const FAKE = { GEMINI_API_KEY: "fake-gem-111", GROQ_API_KEY: "fake-groq-222", OLLAMA_API_KEY: "fake-oll-333" };
+const FAKE = { GEMINI_API_KEY: "fake-gem-111", GROQ_API_KEY: "fake-groq-222", OLLAMA_API_KEY: "fake-oll-333", AI_PROVIDERS: "gemini,nvidia,groq,ollama" };   // 換手的測試固定用改版前的順序（F180 起預設 Ollama 第一，另有一項測預設）
 console.log = ((log) => (...a) => { if (!String(a[0]).startsWith("[ai]")) log(...a); })(console.log); // 安靜：不印每次呼叫的紀錄
 console.error = () => {};
 
@@ -33,8 +33,9 @@ const msgs = [{ role: "user", content: "宣告利率水準如何？" }];
 // ---------- 供應商順序 ----------
 keys({ OLLAMA_API_KEY: "x" });
 check("順序：只有 Ollama 金鑰（正式網站現況）→ 只用 ollama，跟改版前一樣", JSON.stringify(P.order()) === '["ollama"]');
-keys(FAKE);
-check("順序：沒設 AI_PROVIDERS、三家都有金鑰 → gemini → groq → ollama", P.order().join() === "gemini,groq,ollama");
+keys({ ...FAKE, AI_PROVIDERS: "" });
+check("順序：沒設 AI_PROVIDERS、三家都有金鑰 → ollama（DeepSeek）→ gemini → groq（F180）", P.order().join() === "ollama,gemini,groq", P.order().join());
+check("F180 預設模型：Ollama 用 deepseek-v4.1-flash:1214，可選清單第一個也是它", P.PROVIDERS.ollama.model() === "deepseek-v4.1-flash:1214" && P.choices()[1].id === "deepseek-v4.1-flash:1214", JSON.stringify(P.choices().slice(0, 2)));
 keys({ ...FAKE, AI_PROVIDERS: "groq, ollama,unknown,groq" });
 check("順序：AI_PROVIDERS=groq,ollama（忽略不認得的名稱、重複的名稱）", P.order().join() === "groq,ollama");
 keys({ GROQ_API_KEY: "x", AI_PROVIDERS: "gemini,groq" });
@@ -52,7 +53,7 @@ const stall = (b, init) => new Response(new ReadableStream({ start(c) { c.enqueu
 route({ gemini: stall, nvidia: () => openaiText("接手") });
 nv = await P.complete({ messages: msgs, totalMs: 80 });
 const order4 = P.plan({ tools: [{ name: "a" }], backup: true }).map((x) => x.model).join();
-check("F75 工作台的順序：主要模型 → 備援 → Groq（裝不下條款）最後", order4 === ["gemini-3.5-flash", "thinkingmachines/inkling-2-mini", "deepseek-v4.1-flash:1017", "gemini-3.1-flash-lite", "glm-5.3-flash", "openai/gpt-oss-120b", "openai/gpt-oss-20b"].join(), order4);
+check("F75 工作台的順序：主要模型 → 備援 → Groq（裝不下條款）最後", order4 === ["gemini-3.5-flash", "thinkingmachines/inkling-2-mini", "deepseek-v4.1-flash:1214", "gemini-3.1-flash-lite", "glm-5.3-flash", "openai/gpt-oss-120b", "openai/gpt-oss-20b"].join(), order4);
 route({ gemini: () => err(429), nvidia: () => openaiText("好") });
 await P.complete({ messages: [{ role: "assistant", content: "", tool_calls: [{ id: "x", type: "function", function: { name: "a", arguments: "{}" }, extra_content: { google: { thought_signature: "S" } } }] }, { role: "tool", tool_call_id: "x", content: "{}" }] });
 check("F75 換到別家時拿掉 Gemini 的簽章，送給 Gemini 的照舊", calls[0].body.messages[0].tool_calls[0].extra_content && !calls[1].body.messages[0].tool_calls[0].extra_content);
@@ -435,7 +436,7 @@ delete process.env.OLLAMA_THINK;
   const { runAgent } = await import("../api/_agent/loop.js");
   const said = () => ollamaText('{"reply":"好","not_found":false}'), all = { gemini: () => openaiText('{"reply":"好"}'), groq: () => openaiText('{"reply":"好"}'), ollama: said };
   const first = async (o, h = all) => { keys(FAKE); route(h); await runAgent({ request: "只看差異", ...o }).catch(() => {}); return calls.map((c) => c.who); };
-  check("小助手先用 Ollama 的 deepseek-v4.1-flash:1017", (await first({ skill: "operate" }))[0] === "ollama" && calls[0].body.model === "deepseek-v4.1-flash:1017");
+  check("小助手先用 Ollama 的 deepseek-v4.1-flash:1214（F180 前是 1017）", (await first({ skill: "operate" }))[0] === "ollama" && calls[0].body.model === "deepseek-v4.1-flash:1214");
   check("Ollama 沒額度（402）→ 換 Gemini", (await first({ skill: "operate" }, { ...all, ollama: () => err(402) })).slice(0, 2).join() === "ollama,gemini");
   check("使用者自己選了模型 → 照使用者選的", (await first({ skill: "operate", picked: "gemini:gemini-3.5-flash" }))[0] === "gemini");
   // F173（2026-12-20）：小助手只回答問題。operate 不能用 ui_action；模型硬要呼叫也只拿到錯誤，final 沒有畫面動作；也不再為了開比較表記篩過的商品

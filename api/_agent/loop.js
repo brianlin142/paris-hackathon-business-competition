@@ -18,7 +18,7 @@ export const BUDGET = { toolCalls: 12, tokens: 60000, ms: 240000 }; // 工程預
 export const MAX_RESULT_CHARS = 8000;                                // 每個工具結果交給模型的上限（工程預設）
 export const CALL_MS = 60000;                                        // 有備援模型時，一次模型呼叫最多 60 秒（工程預設）
 export const DEFAULT_SKILL = "research";
-export const PREFER = { operate: "ollama", similar: "ollama" };       // 小助手與找相似商品先用 Ollama 的模型（2026-12-14 考卷選的）；沒有金鑰、沒額度時照 AI_PROVIDERS 的順序
+export const PREFER = { operate: "ollama", similar: "ollama" };       // 小助手與找相似商品先用 Ollama 的模型（2026-12-14 考卷選的；F180 起全站預設也是 Ollama 第一）；沒有金鑰、沒額度時照 AI_PROVIDERS 的順序
 
 const today = () => new Date().toISOString().slice(0, 10);
 const snapshot = () => { try { return site().meta.snapshot_at || site().meta.today || ""; } catch (e) { return ""; } };

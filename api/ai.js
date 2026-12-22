@@ -1,6 +1,6 @@
 /* api/ai.js — AI 代理伺服器（Vercel Function）
  * 前端把 prompt 送到這裡，這裡用藏在環境變數裡的 API 金鑰呼叫模型，再把文字以串流回傳。
- * 模型呼叫都經過 api/_ai/providers.js（F42）：依 AI_PROVIDERS 的順序（沒設時 gemini,nvidia,groq,ollama,anthropic）用有金鑰的供應商，
+ * 模型呼叫都經過 api/_ai/providers.js（F42）：依 AI_PROVIDERS 的順序（沒設時 ollama,gemini,nvidia,groq,anthropic，F180）用有金鑰的供應商，
  * 前一家失敗或 429 就換下一家。金鑰：GEMINI_API_KEY、NVIDIA_API_KEY、GROQ_API_KEY、OLLAMA_API_KEY、ANTHROPIC_API_KEY。
  * ACCESS_CODE（團隊密碼，建議設定）
  * 一般模式的聊天（F84）：body.docs = { q: 這一題, prev: [前幾題] } 時，先找條款與說明書的段落（api/_rag/plan.js passages()）附在最後一則訊息後面；最後一行多 docs（附了哪些商品）。

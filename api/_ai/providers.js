@@ -1,5 +1,5 @@
 /* api/_ai/providers.js — 模型出口（F42）：所有模型呼叫都經過這裡。
- * 依 AI_PROVIDERS 的順序（沒設時 gemini,nvidia,groq,ollama,anthropic）挑「有金鑰的」供應商；
+ * 依 AI_PROVIDERS 的順序（沒設時 ollama,gemini,nvidia,groq,anthropic；2026-12-22 起 Ollama 的 DeepSeek 排第一，F180）挑「有金鑰的」供應商；
  * 前一家失敗（429、5xx、金鑰錯、連不上、逾時…）而且還沒送出任何文字時，自動換下一家。
  * 支援工具呼叫（給 api/agent.js）：Gemini、NVIDIA、Groq 用 OpenAI 相容介面，Ollama 用原生 /api/chat；Claude 用 Messages API 的 tool_use（F95），
  * 但 Claude 不加入其他 agent 的自動輪替（tools:false），只有指定 route（商品開發 agent 的白名單）時才拿來跑工具。
@@ -38,18 +38,19 @@ export const PROVIDERS = {
   ollama: {
     label: "Ollama Cloud", kind: "ollama", keyEnv: "OLLAMA_API_KEY", tools: true, vision: true,
     url: "https://ollama.com/api/chat",
-    model: () => env("OLLAMA_MODEL") || "deepseek-v4.1-flash:1017",   // 2026-12-14 用考卷比過 inkling-2-small（tools/eval_agent.mjs）
+    model: () => env("OLLAMA_MODEL") || "deepseek-v4.1-flash:1214",   // 2026-12-22 改用最新版（F180）；考卷與 1017 比過：答對 32／33 對 32／33、找相似商品慢約五成（tools/eval_agent.mjs）
     quick: () => env("OLLAMA_MODEL_QUICK") || "glm-5.3-flash",    // 翻譯、摘要、分類
     visionModel: () => env("OLLAMA_MODEL_VISION") || "kimi-k3",   // 上傳 DM 圖片的規格抽取
     think: () => (!env("OLLAMA_THINK") || env("OLLAMA_THINK") === "off" ? false : env("OLLAMA_THINK")), // 思考程度，預設關掉：找相似商品一題 68 秒 → 29 秒，答對率差不多（2026-12-14）；關不掉的模型 Ollama 會用最低的
   },
   anthropic: { label: "Claude", kind: "anthropic", keyEnv: "ANTHROPIC_API_KEY", tools: false, vision: true, model: () => CLAUDE, quick: () => CLAUDE },   // tools:false＝不進自動輪替；指定 route 時照樣可以用工具（F95）
 };
-const DEFAULT_ORDER = ["gemini", "nvidia", "groq", "ollama", "anthropic"];
+const DEFAULT_ORDER = ["ollama", "gemini", "nvidia", "groq", "anthropic"];   // 2026-12-22 起預設 DeepSeek（Ollama）第一（F180）；原本 gemini,nvidia,groq,ollama,anthropic
 
 // Ollama 的可選模型（AI 連線狀態視窗）；可用 OLLAMA_MODELS="id|名稱|說明,…" 覆寫
 const OLLAMA_CHOICES = [
-  ["deepseek-v4.1-flash:1017", "DeepSeek V4.1 Flash 1017", "推薦：小助手與找相似商品用這個"],
+  ["deepseek-v4.1-flash:1214", "DeepSeek V4.1 Flash 1214", "推薦：最新版，預設用這個"],
+  ["deepseek-v4.1-flash:1017", "DeepSeek V4.1 Flash 1017", "上一版，比 1214 快"],
   ["deepseek-v4-pro:0813", "DeepSeek V4 Pro", "分析品質好"],
   ["kimi-k3", "Kimi K3", "回答最詳細、可讀圖片，速度較慢"],
   ["glm-5.3", "GLM 5.3", "品質與速度平衡"],

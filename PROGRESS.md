@@ -16,6 +16,18 @@
 
 ## 紀錄（新的在上）
 
+### 2026-12-22 預設模型改成最新的 DeepSeek（F180）
+
+- 使用者要求：模型預設用最新的 DeepSeek。
+- 查 Ollama Cloud 的模型清單（`https://ollama.com/api/tags`，2026-12-22）：DeepSeek 有 `deepseek-v4.1-flash:1214`（2026-12-14）、`deepseek-v4.1-flash:1017`、`deepseek-v4.1-flash`、`deepseek-v4-pro:0813`，最新的是 1214。
+- `api/_ai/providers.js`：Ollama 主力模型預設 1017 → 1214；`DEFAULT_ORDER` 由 gemini,nvidia,groq,ollama,anthropic 改成 ollama,gemini,nvidia,groq,anthropic；`OLLAMA_CHOICES` 第一個是 1214，1017 留著當上一版。小助手、找相似商品原本就先用 Ollama（`PREFER`），這次是其他地方（工作台、研究、翻譯以外的 `/api/ai`）也改成先用 DeepSeek。商品開發側欄照舊只走白名單（R24）。
+- 考卷（本機已登入的 Ollama，每題 1 次，兩個版本同一份題目）：小助手 1214 答對 12／13、1017 13／13（差在 O09「國泰去年美元利變賣了多少張」要說查無；再各跑 3 次：1214 2／3、1017 3／3）；找相似商品 1214 20／20、1017 19／20（S17 1017 一張都沒挑）；找相似商品的中位數 1214 24 秒、1017 16 秒，用量約 1.6 倍（每題約 US$0.031 對 0.020）。這次測試花費約 US$1.13（累計約 US$5.91）。
+- 測試：test_agent 228 通過。換手的測試（429 換下一家、逾時、簽章…）原本靠預設順序，`FAKE` 改成固定帶 `AI_PROVIDERS=gemini,nvidia,groq,ollama`；「沒設 AI_PROVIDERS」那項改成 ollama → gemini → groq，加一項 F180（預設模型與選單第一個）。
+- 整合時的判斷：
+  1. 「預設」照字面做成全站第一順位，不只換小助手用的版本；要改回只在小助手先用，把 Vercel 的 `AI_PROVIDERS` 設成 `gemini,nvidia,groq,ollama` 即可，不用改程式。
+  2. 正式網站實際用哪個，要看 Vercel 有沒有設 `AI_PROVIDERS`、`OLLAMA_MODEL`：有設就以那邊為準，要請 Brian 檢查。
+  3. Ollama Cloud 照用量計費（Gemini 有免費層）；全站先用 DeepSeek 後，用量會算在 Vercel 上那把 `OLLAMA_API_KEY`。
+
 ### 2026-12-22 商品開發 AI 側欄修三個問題（F179）
 
 - 起因：本機照「商品開發 AI 側欄」示範腳本跑（使用者要求），找到三個問題，使用者同意修好。

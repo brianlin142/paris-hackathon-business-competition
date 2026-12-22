@@ -176,7 +176,7 @@
   }).join("");
   /** 純文字（小助手對話框、商品開發 AI 助手、查證訊息、複製、匯出）用 */
   R.refText = (text) => refCore(text, (ids) => `（${ids.map(R.refName).join("、")}）`)
-    .replace(/\s*\[M-rates\]/g, `（${T("宣告利率")}）`).replace(/\s*\[M-[A-Za-z0-9_]+\]/g, `（${T("市場數據")}）`).replace(/\s*\[K\d+\]/g, `（${T("知識庫原文")}）`);
+    .replace(/\s*\[M-rates\]/g, `（${T("宣告利率")}）`).replace(/\s*\[M-[A-Za-z0-9_]+\]/g, `（${T("市場數據")}）`).replace(/\s*\[K\d+\]/g, `（${T("知識庫原文")}）`).replace(/\s*\[U-[A-Za-z0-9_]+\]/g, "");   // [U-guide]：網站導覽（F182），不是資料出處，不顯示
   R.pidText = R.refText;   // F116 的舊名字
   R.citeHTML = (id) => {
     const n = R.news(id), p = R.prod(id), g = R.reg(id), j = R.idea(id);

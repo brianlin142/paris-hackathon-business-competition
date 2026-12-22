@@ -226,7 +226,7 @@ const agentApi = await import("../api/agent.js");
     && pd.上架銀行.length === 5 && pd.上架銀行.includes("中國信託銀行") && al.公司 === "安聯人壽" && al.上架銀行數 >= 5
     && /華南銀行/.test(no.error) && /渣打銀行/.test(no.error) && [all, es, pd, al, no].every((r) => (r.refs || []).includes("M-shelf")) && bs.readOnly === true);
 }
-check("工具註冊表：35 個工具（2026-12-13 加 search_docs、read_doc；2026-12-15 加商品開發的 6 個 dev_、小助手的 fee_cost、數字怎麼來的 number_method、table_cell、market_position；2026-12-16 加草稿改動的影響 draft_impact；2026-12-19 加市場業績統計 market_stats、全委帳戶 managed_account、宣告利率歷史 declared_rates；2026-12-20 加紅利實現率 dividend_realization；2026-12-21 加銀行架上清單 bank_shelf），都有 schema 與描述，資料工具都是唯讀", TOOLS.length === 35 && TOOLS.every((t) => t.schema && t.description && t.readOnly === true));
+check("工具註冊表：35 個工具（2026-12-13 加 search_docs、read_doc；2026-12-15 加商品開發的 6 個 dev_、小助手的 fee_cost、數字怎麼來的 number_method、table_cell、market_position；2026-12-16 加草稿改動的影響 draft_impact；2026-12-19 加市場業績統計 market_stats、全委帳戶 managed_account、宣告利率歷史 declared_rates；2026-12-20 加紅利實現率 dividend_realization；2026-12-21 加銀行架上清單 bank_shelf；2026-12-22 加網站導覽 site_guide），都有 schema 與描述，資料工具都是唯讀", TOOLS.length === 36 && TOOLS.every((t) => t.schema && t.description && t.readOnly === true));
 let tr = T.find_products.run({ line: "usd", limit: 5 });
 check("find_products：依險種篩選，回傳 P… 編號", tr.total > 0 && tr.products.length === 5 && tr.products.every((p) => p.line === "usd" && /^P\d+/.test(p.id)) && tr.refs.length === 5);
 const pid = tr.products[0].id;
@@ -333,7 +333,7 @@ check("SK02 使用者在介面直接選 skill → 全文放進 context、只給�
 // ---------- api/agent.js ----------
 keys(FAKE);
 let ag = await (await agentApi.GET(new Request("http://x/api/agent"))).json();
-check("GET /api/agent：列出 skill 與工具、預算", ag.ok && ag.skills.some((s) => s.name === "research") && ag.tools.length === 35 && ag.budget.toolCalls === 12);
+check("GET /api/agent：列出 skill 與工具、預算", ag.ok && ag.skills.some((s) => s.name === "research") && ag.tools.length === 36 && ag.budget.toolCalls === 12);
 const agentPost = async (body, headers = {}) => {
   const r = await agentApi.POST(new Request("http://x/api/agent", { method: "POST", headers: { "content-type": "application/json", ...headers }, body: JSON.stringify(body) }));
   return { status: r.status, lines: r.status === 200 ? (await r.text()).trim().split("\n").map((l) => JSON.parse(l)) : [await r.json()] };
@@ -441,11 +441,21 @@ delete process.env.OLLAMA_THINK;
   check("使用者自己選了模型 → 照使用者選的", (await first({ skill: "operate", picked: "gemini:gemini-3.5-flash" }))[0] === "gemini");
   // F173（2026-12-20）：小助手只回答問題。operate 不能用 ui_action；模型硬要呼叫也只拿到錯誤，final 沒有畫面動作；也不再為了開比較表記篩過的商品
   const { prepareOperate } = await import("../api/_agent/operate.js"), { loadAll } = await import("../api/_agent/skills.js");
-  const turns = [{ text: "", toolCalls: [{ id: "1", name: "ui_action", args: { action: "open_compare", ids: ["P400", "P528"] } }] }, { text: '{"reply":"小助手只回答問題，這個請用畫面上的按鈕。","not_found":false}', toolCalls: [] }];
+  const turns = [{ text: "", toolCalls: [{ id: "1", name: "ui_action", args: { action: "open_compare", ids: ["P400", "P528"] } }] }, { text: '{"reply":"到上方「市場」→「商品資料庫」，篩選後勾要比的商品，按右上角「建立比較表」。","not_found":false}', toolCalls: [] }];
   const op = await runAgent({ request: "把我們跟國泰的投資型拉出來比", skill: "operate", ...prepareOperate("把我們跟國泰的投資型拉出來比"), complete: async () => ({ ...turns.shift(), usage: { in: 1, out: 1 }, provider: "fake", model: "m" }) });
-  check("QA09 小助手只回答問題：operate 沒有 ui_action，模型呼叫了也被擋、沒有畫面動作", !loadAll().skills.get("operate").tools.includes("ui_action") && !!op.steps[0].error && !(op.actions || []).length && /只回答問題/.test(op.result.reply), JSON.stringify([op.steps, op.actions]));
+  check("QA09 小助手不替使用者操作：operate 沒有 ui_action，模型呼叫了也被擋、沒有畫面動作；改成教步驟，系統先查好 site_guide（F182）", !loadAll().skills.get("operate").tools.includes("ui_action") && op.steps[0].tool === "site_guide" && !!op.steps.find((x) => x.tool === "ui_action").error && !(op.actions || []).length && /建立比較表/.test(op.result.reply), JSON.stringify([op.steps, op.actions]));
   const pre = prepareOperate("把我們跟國泰身故保本的外幣變額年金拉出來比");
-  check("QA10 不再記篩過、備查時間篩過的商品（ctx.filter、ctx.launch 停用）；要操作網站的話提醒模型只說一句", !(pre.ctx && (pre.ctx.filter || pre.ctx.launch)) && /小助手不能操作網站/.test(pre.request) && !/小助手不能操作網站/.test(prepareOperate("iFund 的保單借款最多可以借幾成？").request || ""), JSON.stringify(pre).slice(0, 300));
+  check("QA10 不再記篩過、備查時間篩過的商品（ctx.filter、ctx.launch 停用）；要操作網站的話提醒模型教使用者自己做（F182）", !(pre.ctx && (pre.ctx.filter || pre.ctx.launch)) && /不會替使用者點畫面/.test(pre.request) && !/只回答問題/.test(pre.request) && !/不會替使用者點畫面|網站怎麼用/.test(prepareOperate("iFund 的保單借款最多可以借幾成？").request || ""), JSON.stringify(pre).slice(0, 300));
+  {   // F182（2026-12-22）：網站導覽。導覽裡「」括起來的按鈕名稱都要在畫面的程式裡找得到；問網站怎麼用先查好 site_guide
+    const G = await import("../agent/tools/guide.js"), fs = await import("node:fs");
+    const md = fs.readFileSync(new URL("../agent/guide/site-guide.md", import.meta.url), "utf8"), srcs = [...fs.readdirSync(new URL("../js/", import.meta.url)).filter((f) => f.endsWith(".js")).map((f) => "js/" + f), ...fs.readdirSync(new URL("../", import.meta.url)).filter((f) => f.endsWith(".js")), "index.html"].map((f) => fs.readFileSync(new URL("../" + f, import.meta.url), "utf8")).join("\n");
+    const gone = [...new Set([...md.matchAll(/「([^」]+)」/g)].map((m) => m[1].replace(/（n）$/, "")))].filter((k) => !k.includes("__") && !srcs.includes(k));
+    check("QA16 網站導覽的按鈕名稱都還在畫面的程式裡（改了畫面要回來改 agent/guide/site-guide.md）", G.sections().length >= 10 && G.sections().every((x) => x.keys.length >= 3 && x.body) && !gone.length, gone.join("、"));
+    const top = (q) => G.findGuide(q)[0].title;
+    check("QA17 導覽挑對那一節：整體導覽、匯出、拉出來比、草稿怎麼存、深色模式、字太小、指派任務", /整體/.test(top("可導覽一下網站嗎")) && /匯出/.test(top("比較表怎麼匯出 Excel")) && /商品資料庫/.test(top("把國泰跟富邦的投資型拉出來比")) && /商品開發/.test(top("草稿怎麼存")) && /帳戶/.test(top("怎麼改成深色模式")) && /比較表/.test(top("字太小了看不清楚")) && /帳戶/.test(top("怎麼指派任務給同事")) && G.site_guide.run({ query: "怎麼匯出" }).refs[0] === "U-guide", ["可導覽一下網站嗎", "比較表怎麼匯出 Excel", "草稿怎麼存"].map(top).join(" | "));
+    const tour = prepareOperate("可導覽一下網站嗎"), here = prepareOperate("這頁怎麼用？", null, [], "compare:dev"), onTab = prepareOperate("比較表怎麼匯出 PDF？", { tab: "ins", ids: ["P485", "P540"], ask: true }, [], "compare");
+    check("QA17 問網站怎麼用：先查好 site_guide、說明教步驟不說「只回答問題」；帶 where 時寫出在哪一頁、查導覽也帶頁名；比較表上不先算比較表；問商品不查導覽", tour.prefetch[0].tool === "site_guide" && /網站怎麼用/.test(tour.request) && !/只回答問題/.test(tour.request) && /「商品開發（規格定位）」頁/.test(here.request) && /商品開發/.test(here.prefetch[0].args.query) && /商品開發/.test(G.findGuide(here.prefetch[0].args.query)[0].title) && onTab.prefetch.map((x) => x.tool).join() === "site_guide" && !(prepareOperate("帳戶價值 ÷ 已繳保費 97.5% 是怎麼算的").prefetch || []).some((x) => x.tool === "site_guide") && !(prepareOperate("豐祿人生的解約費用怎麼算？").prefetch || []).some((x) => x.tool === "site_guide"), JSON.stringify([tour.prefetch, here.prefetch, onTab.prefetch]).slice(0, 300));
+  }
   {   // F173：小助手一次模型呼叫只等 callMs；卡住（逾時）就照預設的等法再呼叫一次，使用者照樣拿到回答
     const pre2 = prepareOperate("iFund 的保單借款最多可以借幾成？"), seen = [];
     const o2 = await runAgent({ request: "iFund 的保單借款最多可以借幾成？", skill: "operate", ...pre2, prefetch: [], complete: async (opts) => { seen.push(opts.firstByteMs || 0); if (seen.length === 1) throw Object.assign(new Error("upstream_error"), { code: "upstream_error", attempts: [{ provider: "fake", model: "m", code: "timeout" }] }); return { text: JSON.stringify({ reply: "iFund 保單借款最高 50% [P781]", not_found: false }), toolCalls: [], usage: { in: 1, out: 1 }, provider: "fake", model: "m" }; } });
@@ -502,7 +512,7 @@ delete process.env.OLLAMA_THINK;
     const dev = prepareOperate("什麼是保單維護費", { tab: "dev", base: "P402", ask: true }), cmd = prepareOperate("只看差異", { tab: "ins", ids: ["P485", "P540"], ask: false });
     const nn = prepareOperate("最底下『投資標的』出現『條款未載明（4）』是什麼意思？", { tab: "ins", ids: ["P485", "P540"], none: ["帳戶類型限制", "上架銀行", 3, "x".repeat(60)], ask: true });
     check("小助手：表格最下面收起來的「條款未載明（n）」是哪幾個欄位，寫進畫面說明（不認得的丟掉）", /條款未載明（2）/.test(nn.request) && /帳戶類型限制、上架銀行/.test(nn.request) && /不屬於上面任何一組/.test(nn.request), nn.request.slice(-200));
-    check("小助手：商品開發分頁只說草稿起點、不先算比較表；不是問問題（ask false）不先算；沒有畫面照舊", /商品開發/.test(dev.request) && !(dev.prefetch || []).some((x) => x.tool === "compare_table" || x.tool === "market_position") && /（畫面）/.test(cmd.request) && !cmd.prefetch && /小助手不能操作網站/.test(prepareOperate("只看差異", null).request) && !prepareOperate("x", { ids: "P485" }).request);
+    check("小助手：商品開發分頁只說草稿起點、不先算比較表；不是問問題（ask false）不先算；沒有畫面照舊", /商品開發/.test(dev.request) && !(dev.prefetch || []).some((x) => x.tool === "compare_table" || x.tool === "market_position") && /（畫面）/.test(cmd.request) && (cmd.prefetch || []).map((x) => x.tool).join() === "site_guide" && /不會替使用者點畫面/.test(prepareOperate("只看差異", null).request) && !prepareOperate("x", { ids: "P485" }).request);
   }
   {   // 表上的草案欄（F127）：畫面說明寫明草案不是市場商品；有白名單供應商時去識別化＋只走白名單（R24），沒有就不送草案
     const page = { tab: "ins", ids: ["P402"], ask: true, drafts: [{ name: "享富足低費版", base: "P402", changes: [{ field: "保費費用", from: "2.5%–0%", to: "0.5%" }] }, { name: 3, changes: [] }] };
@@ -536,7 +546,7 @@ delete process.env.OLLAMA_THINK;
     const g = (k) => REGISTRY.get("get_market_series").run({ key: k }), fx = g("usdtwd");
     check("數字：市場數據的其他卡片也查得到（歷年最高、外幣占比、供給排名、同業排名、利差、10 年減 2 年、匯率變動 %）", g("annual").peak_since_2014.year > 2013 && g("fx_share").peak.fx >= g("fx_share").latest.fx && g("supply").companies[0].rank === 1 && g("peers").indicators.length >= 2 && "spread" in g("spread").latest && typeof g("curve").spread_10y_2y.now === "number" && typeof fx.pct_change_vs_1y === "number" && REGISTRY.get("get_rates").run({}).last_change_month);
     const p1 = prepareOperate("每年費用率（10 年）的市場全距 -0.12% 是怎麼來的？", page).prefetch.map((x) => x.tool).join(), p2 = prepareOperate("帳戶價值 ÷ 已繳保費 97.5% 是怎麼算的", { tab: "ins", ids: ["P485", "P540"], ask: true }).prefetch.map((x) => x.tool).join();
-    check("數字：問怎麼來的先查好（商品開發分頁 market_position＋算法；比較表 table_cell＋算法；說「已繳保費」不算問費用）；只操作不查", p1 === "market_position,number_method" && p2 === "compare_table,table_cell,number_method" && !prepareOperate("只看差異", { tab: "ins", ids: ["P485", "P540"], ask: false }).prefetch, p1 + " | " + p2);
+    check("數字：問怎麼來的先查好（商品開發分頁 market_position＋算法；比較表 table_cell＋算法；說「已繳保費」不算問費用）；只操作不查", p1 === "market_position,number_method" && p2 === "compare_table,table_cell,number_method" && prepareOperate("只看差異", { tab: "ins", ids: ["P485", "P540"], ask: false }).prefetch.map((x) => x.tool).join() === "site_guide", p1 + " | " + p2);
   }
   {   // 草稿改動的影響（F132，2026-12-16 使用者問「我現在這樣做出來的改動會有什麼影響嗎」，AI 說網站沒告訴它改了哪一項）
     const N = await import("../agent/tools/numbers.js"), { cleanPage: cleanPageOf } = await import("../api/_agent/operate.js"), patch = { loan_ratio: 50, surrender_by_year: [8, 7, 6, 4] }, st = { type: "VA", base_id: "P485", patch, scenario: { premium: 1500000, currency: "TWD" } };

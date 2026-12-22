@@ -41,7 +41,7 @@ export async function POST(req) {
   }
   const request = similar ? similar.request : body && typeof body.request === "string" ? body.request.trim() : "";
   if (!request || (!similar && request.length > 4000)) return json({ error: "bad_request", message: "request 要 1–4000 字" }, 400);
-  const fast = similar ? {} : body.skill === "operate" ? prepareOperate(request, body.page, body.history) : plan(request, body.skill || undefined);   // 問條款、說明書內容的：先檢索好再問模型（F83）
+  const fast = similar ? {} : body.skill === "operate" ? prepareOperate(request, body.page, body.history, body.where) : plan(request, body.skill || undefined);   // 問條款、說明書內容的：先檢索好再問模型（F83）
   const ac = new AbortController(), enc = new TextEncoder();
   if (fast.direct) {   // 程式直接回答，不問模型：只有草稿的修改、白名單又沒有可用的供應商時（R24）
     const d = typeof fast.direct === "string" ? { reply: fast.direct } : fast.direct;

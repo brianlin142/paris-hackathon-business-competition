@@ -199,8 +199,8 @@
     const ac = (busy = new AbortController()); draw();
     let fin = null, vf = null, err = null;
     try {
-      const page = pageNow();
-      await root.API.agent(Object.assign({ request: q, skill: "operate", model: R.AI && R.AI.model ? R.AI.model() : undefined }, page ? { page } : {}, history.length ? { history } : {}), {
+      const page = pageNow(), where = R.current() + (R.current() === "compare" && ctl() && ctl().state().tab === "dev" ? ":dev" : "");   // where：使用者在哪一頁，問「這頁怎麼用」用（F182）
+      await root.API.agent(Object.assign({ request: q, skill: "operate", where, model: R.AI && R.AI.model ? R.AI.model() : undefined }, page ? { page } : {}, history.length ? { history } : {}), {
         accessCode: R.AI && R.AI.code ? R.AI.code() : "", signal: ac.signal,
         onEvent: (ev) => { if (ev.type === "final") fin = ev; else if (ev.type === "verify") vf = ev; else if (ev.type === "error") err = ev; } });
     } catch (e) { err = e; }

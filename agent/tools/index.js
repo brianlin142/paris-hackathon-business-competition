@@ -10,6 +10,7 @@ import docs from "./docs.js";
 import dev from "./dev.js";
 import numbers from "./numbers.js";
 import market from "./market.js";
+import guide from "./guide.js";
 
 export const USE_SKILL = {
   name: "use_skill", readOnly: true,
@@ -17,6 +18,6 @@ export const USE_SKILL = {
   schema: { type: "object", additionalProperties: false, required: ["name"], properties: { name: { type: "string" } } },
 };
 
-export const TOOLS = [...data, ...kb, ...compare, ...clauses, ...docs, ...dev, ...numbers, ...market, USE_SKILL];
+export const TOOLS = [...data, ...kb, ...compare, ...clauses, ...docs, ...dev, ...numbers, ...market, ...guide, USE_SKILL];
 export const REGISTRY = new Map(TOOLS.map((t) => [t.name, t]));
 export const toolDefs = (names) => TOOLS.filter((t) => !names || names.includes(t.name)).map((t) => ({ name: t.name, description: t.description, schema: t.schema }));

@@ -103,7 +103,11 @@
 {"id":"O52","task":"operate","subset":"商品簡介","q":"簡介一下 價值大師外幣變額萬能壽險","expect":[],"reply":"價值大師.{0,12}萬能"}
 {"id":"O53","task":"operate","subset":"口語","q":"iFund 帳管費多少","expect":[],"reply":"不收|無"}
 {"id":"O54","task":"operate","subset":"同名商品","q":"價值大師萬能可以借款嗎？可以借幾成？","expect":[],"reply":"20%[\\s\\S]*60%|60%[\\s\\S]*20%"}
-{"id":"O55","task":"operate","subset":"要求操作","q":"把國泰跟富邦的投資型拉出來比","expect":[],"reply":"只回答問題"}
+{"id":"O55","task":"operate","subset":"要求操作","q":"把國泰跟富邦的投資型拉出來比","expect":[],"reply":"商品資料庫[\\s\\S]*建立比較表"}
 {"id":"O56","task":"operate","subset":"單一事實","q":"新溢起愛之後想再追加保費，每次最少要繳多少？","expect":[],"reply":"2,000"}
 {"id":"O57","task":"operate","subset":"單一事實","q":"豐祿人生外幣年金如果第二年就解約會被扣多少？","expect":[],"reply":"(?<![0-9.])7(\\.0)?\\s*%"}
 {"id":"O58","task":"operate","subset":"追問","q":"那它的解約費用呢？","history":[{"q":"簡介一下 價值大師外幣變額萬能壽險","a":"價值大師外幣萬能是法巴人壽的美元變額萬能壽險。"}],"expect":[],"reply":"(?<![0-9.])7(\\.0)?\\s*%"}
+{"id":"O59","task":"operate","subset":"網站導覽","q":"可導覽一下網站嗎","expect":[],"reply":"商品資料庫[\\s\\S]*比較表"}
+{"id":"O60","task":"operate","subset":"網站導覽","q":"比較表怎麼匯出成 PDF？","expect":[],"reply":"匯出 PDF"}
+{"id":"O61","task":"operate","subset":"網站導覽","q":"商品開發的草稿要怎麼存起來？","expect":[],"reply":"儲存當前草稿"}
+{"id":"O62","task":"operate","subset":"網站導覽","q":"怎麼把網站換成英文？","expect":[],"reply":"English"}

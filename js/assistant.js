@@ -80,7 +80,7 @@
     const el = doc.getElementById("asstLog"); if (!el) return;
     el.innerHTML = log.length ? log.map((m, mi) => m.who === "me"
       ? `<div class="asst-m me">${esc(m.text)}</div>`
-      : `<div class="asst-m bot ${m.kind || ""}"><span>${m.marks && m.marks.length ? markHTML(m.text, m.marks, mi) : esc(noCode(R.refText(refOnce(m.text))))}</span></div>`).join("")
+      : `<div class="asst-m bot ${m.kind || ""}" data-say-host><span data-say-text>${m.marks && m.marks.length ? markHTML(m.text, m.marks, mi) : esc(noCode(R.refText(refOnce(m.text))))}</span>${m.kind === "err" || !R.sayBtn ? "" : R.sayBtn("asst-say")}</div>`).join("")
       + (busy ? `<div class="asst-m bot wait"><i></i><i></i><i></i></div>` : "")
       : chipsHTML(EXAMPLES);
     el.querySelectorAll("[data-ex]").forEach((b) => (b.onclick = () => ask(b.dataset.ex)));
@@ -119,6 +119,7 @@
     if (!box) return;
     if (busy) { busy.abort(); busy = null; }
     stopRec();
+    if (R.stopSpeak) R.stopSpeak();
     box.hidden = true; doc.getElementById("asstFab").hidden = false;
     doc.documentElement.classList.remove("asst-open");
   }
@@ -170,7 +171,7 @@
       if (rec !== r) return;
       if (!r.done) { before = inp.value.trim(); try { r.start(); } catch (e) { stopRec(); } return; }
       rec = null; micOff();
-      const q = inp.value.trim(); if (q) { inp.value = ""; ask(q); }
+      const q = inp.value.trim(); if (q) { inp.value = ""; ask(q, true); }
     };
     rec = r; btn.setAttribute("aria-pressed", "true"); btn.classList.add("on"); wait();
     try { r.start(); } catch (e) { stopRec(); }
@@ -190,7 +191,8 @@
     return out;
   }
 
-  async function ask(q) {
+  // byVoice：用講的問（麥克風送出）→ 回答念出來（F181），不方便看螢幕時也能用
+  async function ask(q, byVoice) {
     const history = historyNow();
     log.push({ who: "me", text: q });
     if (busy) busy.abort();   // 上一題還在跑：新的一題取代它
@@ -206,9 +208,17 @@
     if (ac.signal.aborted) { draw(); return; }   // 關掉對話框或換了一題
     if (!fin) return say(t("AI 沒有回應，請再問一次"), "err");
     const res = fin.result || {};
-    if (res.not_found) return say(String(res.reply || "").replace(REFS, "").trim() || t("資料庫沒有這項資料"), "none");
+    if (res.not_found) { say(String(res.reply || "").replace(REFS, "").trim() || t("資料庫沒有這項資料"), "none"); return readOut(byVoice && log.length - 1); }
     say(String(res.reply || "").trim() || t("AI 沒有回應，請再問一次"), res.reply ? "" : "err");
+    const at = log.length - 1;
     cite(fin, vf);
+    readOut(byVoice && res.reply ? at : false);
+  }
+  /** 念出第 at 則（回答本身，不是後面補的提醒）；念畫面上看到的字：出處編號、商品代碼已經拿掉 */
+  function readOut(at) {
+    if (at === false || at == null || !R.speak) return;
+    const m = (doc.getElementById("asstLog") || { children: [] }).children[at], txt = m && m.querySelector("[data-say-text]");
+    if (txt) R.speak(txt.innerText, m.querySelector("[data-say]"));
   }
   /** 回答的底線（結論句與數字，點了開原文）；程式查證有數字在查到的資料裡找不到時，明講是哪幾個數字（2026-12-18） */
   function cite(fin, vf) {

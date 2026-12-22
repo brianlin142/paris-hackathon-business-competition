@@ -352,13 +352,26 @@ mark.vf { background: var(--warn-soft); color: inherit; border-bottom: 2px solid
 :root[data-perm="檢視"] [data-need="edit"], :root:not([data-perm="管理員"]) [data-need="admin"] { opacity: .5; cursor: not-allowed; }
 
 /* tour */
-.tour { position: fixed; right: 20px; bottom: calc(20px + env(safe-area-inset-bottom, 0px)); width: min(360px, calc(100% - 32px)); background: var(--surface); border: 1px solid var(--accent); border-radius: 10px; box-shadow: var(--shadow); z-index: 70; padding: 16px; display: flex; flex-direction: column; gap: 10px; }
+.tour { position: fixed; left: 20px; bottom: calc(20px + env(safe-area-inset-bottom, 0px)); width: min(360px, calc(100% - 32px)); background: var(--surface); border: 1px solid var(--accent); border-radius: 10px; box-shadow: var(--shadow); z-index: 70; padding: 16px; display: flex; flex-direction: column; gap: 10px; }
 .tour .steps { display: flex; gap: 4px; }
 .tour .steps i { flex: 1; height: 3px; border-radius: 2px; background: var(--line); }
 .home-sec { display: grid; grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr); gap: 20px; align-items: start; }
 .home-sec > div { display: flex; flex-direction: column; gap: 20px; min-width: 0; }
 .tour .steps i.on { background: var(--accent); }
 .hl { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: 8px; transition: outline-color .3s; }
+.tour-hint { width: min(280px, calc(100% - 32px)); }   /* 第一次登入的提示（F181）：左下角，不蓋住小助手 */
+/* 朗讀的小喇叭（F181，js/read-aloud.js） */
+.say { display: inline-flex; align-items: center; justify-content: center; border: 0; background: none; color: var(--ink2); padding: 4px; border-radius: 6px; cursor: pointer; line-height: 0; transition: color .15s, background-color .15s, opacity .15s; }
+.say:hover { background: var(--surface-2); color: var(--ink); }
+.say.on { color: var(--accent); }
+.d-say { margin-left: 6px; vertical-align: -3px; color: var(--accent); opacity: .7; }
+.d-say:hover, .d-say.on { opacity: 1; background: none; color: var(--accent); }
+.asst-say { flex: none; margin: -2px -6px -2px 0; opacity: 0; }
+.asst-m.bot:hover .asst-say, .asst-say:focus-visible, .asst-say.on { opacity: 1; }
+.asst-m.bot:hover .asst-say:not(:hover) { background: none; }
+@media (hover: none) { .asst-say { opacity: .6; } }
+.btn.sm.icon-sm { padding: 4px 8px; color: var(--ink2); }
+.btn.sm.icon-sm.on { color: var(--accent); }
 
 /* ---------- 首頁：滿版輪播海報（js/home.js） ---------- */
 .view.view-full { max-width: none; padding: 0 0 64px; gap: 0; }
@@ -1830,6 +1843,7 @@ html.projecting .asst.big { height: calc(100vh - 40px); }
 <script src="real-db.js"></script>
 <script src="js/mock-summaries.js"></script>
 <script src="core.js"></script>
+<script src="js/read-aloud.js"></script>
 <script src="js/fancy-select.js"></script>
 <script src="charts.js"></script>
 <script src="views-intel.js"></script>

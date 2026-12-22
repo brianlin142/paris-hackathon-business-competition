@@ -211,7 +211,7 @@
 
   // ---------- login screen ----------
   const BRAND = `<img src="assets/brand/logo.svg" width="40" height="40" alt="">`; // 同頁首 Logo
-  let lockTimer;
+  let lockTimer, switching = false;   // switching：從頭像選單按「切換帳號」來的，帳號欄不帶上次的帳號
   const langSwitch = () => `<div class="seg" role="group" aria-label="${esc(t("語言"))}"><button type="button" data-ui-lang="zh" aria-pressed="${window.I18N.lang === "zh"}">中文</button><button type="button" data-ui-lang="en" aria-pressed="${window.I18N.lang === "en"}">English</button></div>`;
   // 登入成功後（兩種模式共用）：記住登入狀態、套用個人偏好、進首頁
   const finishLogin = (s, remember) => {
@@ -223,10 +223,11 @@
     start(s);
     R.audit("登入", R.me().role);
     R.toast(t("歡迎，{name}", { name: R.me().name }));
+    if (R.tourHint) setTimeout(R.tourHint, 1200);   // 這台電腦第一次登入：角落問一句要不要看導覽（F181）
   };
   const renderLogin = () => {
     const box = document.getElementById("login");
-    const last = get(localStorage, LAST);
+    const last = switching ? "" : get(localStorage, LAST);
     box.innerHTML = `<div class="login-card">
       <div class="login-brand">${BRAND}<div><b>${t("市場數據整合系統")}</b><span>Market Data Integration</span></div></div>
       <div><h1>${t("登入")}</h1><p class="small ink2">${t("法國巴黎人壽・商品開發團隊")}</p></div>
@@ -297,6 +298,7 @@
       finishLogin(s, f.querySelector("#lgRem").checked);
     };
     (user.value ? pw : user).focus();
+    switching = false;
   };
 
   // ---------- user menu ----------
@@ -311,13 +313,17 @@
     pop.innerHTML = `<div class="um-head"><a class="um-me" href="#account" aria-label="${esc(t("前往個人帳戶"))}">${R.avatar(uid)}<span class="um-me-t"><b>${esc(p.name)}</b><span class="small muted">${esc(t(p.roleName))}・${esc(t(p.dept))}</span></span><span class="um-go" aria-hidden="true">›</span></a></div>
       <div class="menu"><button type="button" id="umPw">${t("修改密碼")}</button><button type="button" id="umAi">${t("AI 設定")}</button></div>
       <div class="um-prefs"><div class="um-row"><span class="small ink2">${t("外觀")}</span>${seg("外觀", pref.theme, [["light", t("淺色")], ["dark", t("深色")], ["system", t("跟隨系統")]])}</div>
-        <div class="um-row"><span class="small ink2">${t("語言")}</span>${seg("語言", pref.lang || window.I18N.lang, [["zh", "中文"], ["en", "English"]])}</div></div>
-      <div class="menu"><button type="button" id="umOut">${t("登出")}</button></div>`;
+        <div class="um-row"><span class="small ink2">${t("語言")}</span>${seg("語言", pref.lang || window.I18N.lang, [["zh", "中文"], ["en", "English"]])}</div>
+        ${R.setFontSize ? `<div class="um-row"><span class="small ink2">${t("文字大小")}</span><div class="seg" role="group" aria-label="${esc(t("文字大小"))}">${[["s", "小"], ["m", "中"], ["l", "大"]].map(([v, label]) => `<button type="button" data-um-fs="${v}" data-fs-set="${v}" aria-pressed="${R.fontSize() === v}">${t(label)}</button>`).join("")}</div></div>` : ""}</div>
+      <div class="menu">${R.tour ? `<button type="button" id="umTour">${t("使用教學")}</button>` : ""}<button type="button" id="umSwitch">${t("切換帳號")}</button><button type="button" id="umOut">${t("登出")}</button></div>`;
     const close = () => { pop.hidden = true; document.getElementById("userBtn").setAttribute("aria-expanded", "false"); };
     pop.querySelector(".um-me").onclick = close;
     pop.querySelector("#umPw").onclick = () => { close(); R.pwDialog(); };
     pop.querySelector("#umAi").onclick = () => { close(); R.aiSheet(); }; // AI 設定：連線狀態、團隊密碼、切換模型（boot.js）
     pop.querySelector("#umOut").onclick = () => R.logout();
+    pop.querySelector("#umSwitch").onclick = () => { switching = true; R.logout(); };   // 回到登入畫面、帳號欄空著，直接選另一個帳號（F181）
+    const tourB = pop.querySelector("#umTour"); if (tourB) tourB.onclick = () => { close(); R.tour(0); };
+    pop.querySelectorAll("[data-um-fs]").forEach((b) => (b.onclick = (e) => { e.stopPropagation(); R.setFontSize(b.dataset.umFs); }));   // 全站字體（F63）：跟比較表的「小／中／大」是同一個設定
     pop.querySelectorAll("[data-um-theme]").forEach((b) => (b.onclick = (e) => { e.stopPropagation(); R.acct.updatePrefs(uid, { theme: b.dataset.umTheme }); renderUser(); }));
     pop.querySelectorAll("[data-um-lang]").forEach((b) => (b.onclick = (e) => { e.stopPropagation(); R.acct.updatePrefs(uid, { lang: b.dataset.umLang }); }));
   };

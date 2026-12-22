@@ -147,10 +147,10 @@
       ? `<div class="ag-verify ok">${esc(T("查證：數字 {a}／{b}、出處 {c}／{d} 都對得上這次查到的資料。", { a: vf.numbers_ok, b: vf.numbers, c: vf.refs_ok, d: vf.refs }))}</div>`
       : `<div class="ag-verify warn"><b>${esc(T("查證：{n} 句沒通過（答案裡標黃）", { n: vf.flagged.length }))}</b>・${esc(T("數字 {a}／{b}、出處 {c}／{d}", { a: vf.numbers_ok, b: vf.numbers, c: vf.refs_ok, d: vf.refs }))}<ul>${vf.flagged.map((x) => `<li>${esc(R.refText(x.sentence).slice(0, 80))}<br><span class="small">${esc(R.refText(x.problems.join("；")))}</span></li>`).join("")}</ul></div>`) : "";
     const out = (fin && fin.output) || "research";
-    return `<div class="ai-out">${stepsHTML}${dataHTML(out, fin && fin.data)}<div class="md">${mdAgent(fin ? outputMD(out, res) : a.text, vf && vf.flagged, fin && fin.ref_info)}</div>
+    return `<div class="ai-out" data-say-host>${stepsHTML}${dataHTML(out, fin && fin.data)}<div class="md" data-say-text>${mdAgent(fin ? outputMD(out, res) : a.text, vf && vf.flagged, fin && fin.ref_info)}</div>
       ${res.incomplete ? `<p class="note">⚠ ${esc(T("沒有做完：{r}", { r: res.incomplete }))}</p>` : ""}${verifyHTML}
       ${fin ? `<p class="note">${esc([T("Agent 模式"), skill && T(SKILL_LABEL[skill] || skill), fin.provider && `${fin.provider} · ${fin.model}`, T("工具 {n} 次", { n: fin.tool_calls }), `${Math.round(fin.ms / 1000)} ${T("秒")}`].filter(Boolean).join("・"))}</p>` : ""}
-      <div class="row" style="margin-top:8px">${fin && exportRows(out, res, fin.data) ? `<button class="btn sm" data-agx="${i}">${T("匯出 Excel")}</button>` : ""}<button class="btn sm ghost" data-copy="${i}">${T("複製")}</button></div>
+      <div class="row" style="margin-top:8px">${fin && exportRows(out, res, fin.data) ? `<button class="btn sm" data-agx="${i}">${T("匯出 Excel")}</button>` : ""}<button class="btn sm ghost" data-copy="${i}">${T("複製")}</button>${R.sayBtn ? R.sayBtn("btn sm ghost icon-sm") : ""}</div>
       ${fq.length ? `<div class="row" style="margin-top:8px"><span class="small muted">${T("追問：")}</span>${fq.map((q) => R.refText(q)).map((q) => `<button class="chip btnlike" data-fq="${esc(q)}">${esc(q)}</button>`).join("")}</div>` : ""}</div>`;
   };
   R.askAssistant = (q) => { R.pendingQ = q; R.go("assistant"); };
@@ -175,8 +175,8 @@
       if (t.role === "user") return `<div class="msg u">${esc(t.content)}</div>`;
       if (t.agent) return `<div class="msg a">${agentHTML(t.agent, i)}</div>`;
       const { body, fq } = splitFollow(t.content);
-      return `<div class="msg a"><div class="ai-out"><div class="md">${R.md(body)}</div>${t.meta ? R.aiMeta(t.meta) : ""}
-        <div class="row" style="margin-top:8px">${/\|\s*-{2,}/.test(body) ? `<button class="btn sm" data-tbl="${i}">${T("匯出 Excel")}</button>` : ""}<button class="btn sm ghost" data-copy="${i}">${T("複製")}</button></div>
+      return `<div class="msg a"><div class="ai-out" data-say-host><div class="md" data-say-text>${R.md(body)}</div>${t.meta ? R.aiMeta(t.meta) : ""}
+        <div class="row" style="margin-top:8px">${/\|\s*-{2,}/.test(body) ? `<button class="btn sm" data-tbl="${i}">${T("匯出 Excel")}</button>` : ""}<button class="btn sm ghost" data-copy="${i}">${T("複製")}</button>${R.sayBtn ? R.sayBtn("btn sm ghost icon-sm") : ""}</div>
         ${fq.length ? `<div class="row" style="margin-top:8px"><span class="small muted">${T("追問：")}</span>${fq.map((q) => R.refText(q)).map((q) => `<button class="chip btnlike" data-fq="${esc(q)}">${esc(q)}</button>`).join("")}</div>` : ""}</div></div>`;
     };
     const renderChat = () => {

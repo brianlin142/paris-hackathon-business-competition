@@ -147,13 +147,25 @@
       ["O2", "信心度標示", "AI 從條款抽取的每個欄位都有信心度，低於 70% 標黃並列入待確認清單。", "products"],
       ["O3", "人工覆核", "編輯權限的同事可以確認或修正 AI 抽取的值，修正後標記「已確認」並寫入操作紀錄。", "products"],
       ["O4", "免責標示", "所有 AI 產生的內容都標示「AI 產生，僅供參考」，匯出的報告也會附上。", "assistant"],
-      ["O5", "只用公開資料", "系統只處理新聞、主管機關公告與公司公開商品資訊，不接觸客戶個資；上傳區也有提醒。", "products"],
+      ["O5", "只用公開資料，不拿來訓練", "系統只處理新聞、主管機關公告與公司公開商品資訊，不接觸客戶個資；送給 AI 的是公開資料與提問本身。正式版改用企業 API，資料不用於模型訓練。", "products"],
       ["O6", "符合金管會 AI 指引", "可解釋（附來源與理由）、可追溯（操作紀錄）、人為監督（覆核與回饋）、資料保護（不上傳個資）。", "regs"],
       ["O7", "尊重來源網站與著作權", "抓取前檢查 robots.txt，被拒絕的來源自動停用；只保存摘要與連結，不轉載全文。", "admin"],
+      ["O8", "送 AI 前先遮罩", "商品開發 AI 送出前，本公司名稱、本公司商品名稱與自己登記的代號都換成代號；提問含身分證字號、手機或 Email 時不送出。", "compare?tab=dev"],
+    ];
+    // 資料從哪裡來（F181）：數量照網站現在載入的資料算
+    const prods = R.allProducts(), banks = (((R.REAL || {}).shelf || {}).banks || []).length;
+    const SRC = [
+      ["保險業公開資訊觀測站、各壽險公司官網、保發中心商品資料庫", "商品條款、商品說明書、DM", "程式下載 PDF、抽出欄位；比較表每一格記下文件與頁碼，人工核對", T("{n} 張商品", { n: prods.length })],
+      ["各壽險公司官網", "每月宣告利率（最近 36 個月）", "程式讀官網的宣告利率頁與每月 PDF", T("{n} 家公司", { n: 12 })],
+      ["銀行官網", "架上的保險商品清單", "程式讀官網的商品清單", banks ? T("{n} 家銀行", { n: banks }) : ""],
+      ["金管會、保發中心", "新聞稿、法規草案預告、裁罰、法規異動與函釋", "程式讀官網公告與 RSS", T("{n} 則", { n: D.REGS.length })],
+      ["新聞 RSS（中央社、自由時報、經濟日報）", "標題、重點摘要與原文連結", "RSS，遵守 robots.txt，只存摘要與連結", T("{n} 則", { n: R.allNews().length })],
+      ["政府資料開放平臺、聯徵中心、國發會、FRED", "保費收入、公司指標、房貸、人口、利率", "開放資料 API", ""],
     ];
     v.innerHTML = `<div class="ph"><div><div class="eyebrow">${T("O・AI 可信度與合規設計")}</div><h1>${T("AI 可信度")}</h1><p>${T("評審與法遵最常問的問題：AI 會不會亂講？資料從哪裡來？誰負責？這一頁整理系統怎麼回答這些問題。")}</p></div></div>
       <div class="grid g3">${O.map(([c, t, d, go]) => `<article class="card stack" style="gap:6px"><div class="row between"><span class="mono small muted">${c}</span><a class="small" href="#${go}">${T("在哪裡看到 →")}</a></div><h2 style="font-size:15px">${T(t)}</h2><p class="small ink2">${T(d)}</p></article>`).join("")}
         <article class="card stack" style="gap:6px;background:var(--accent-soft);border-color:var(--accent)"><span class="mono small muted">${T("狀態")}</span><h2 style="font-size:15px">${T("AI 連線：")}${T(R.AI.live ? "即時" : "示範模式")}</h2><p class="small ink2">${T(R.AI.live ? "AI 功能透過團隊伺服器即時產生，費用計入團隊的 API 帳戶。" : "目前未連上 AI 伺服器，AI 功能使用預先產生的示範回覆。點右上角的 AI 狀態輸入團隊密碼後，即可即時產生。")}</p></article></div>
+      <section class="card"><div class="card-h"><h2>${T("資料從哪裡來")}</h2></div><div class="tw"><table class="t"><thead><tr><th>${T("來源")}</th><th>${T("內容")}</th><th>${T("方式")}</th><th class="num">${T("數量")}</th></tr></thead><tbody>${SRC.map(([a, b, c, d]) => `<tr><td>${esc(T(a))}</td><td>${esc(T(b))}</td><td>${esc(T(c))}</td><td class="num tnum">${esc(d)}</td></tr>`).join("")}</tbody></table></div></section>
       <div class="grid g2" style="align-items:start"><section class="card"><div class="card-h"><h2>${T("待人工確認的 AI 抽取結果")}</h2><span class="code">O2・O3</span></div>${low.map((x) => `<div class="row between" style="padding:6px 0;border-bottom:1px solid var(--line)"><button class="chip btnlike" data-open-product="${x.p.id}">${esc(R.coName(x.p.co))}｜${esc(R.pname(x.p))}</button><span class="chip" style="background:var(--warn-soft)">${x.n} ${T("欄待確認")}</span></div>`).join("") || `<div class="note">${T("全部已確認")}</div>`}</section>
         <section class="card"><div class="card-h"><h2>${T("風險評估")}</h2><span class="note">${T("競賽要求：限制與風險")}</span></div><div class="tw"><table class="t"><thead><tr><th>${T("風險")}</th><th>${T("因應")}</th></tr></thead><tbody>
           <tr><td>${T("AI 幻覺（編造不存在的資訊）")}</td><td class="small">${T("只根據資料庫回答、強制附來源編號、查不到直接說沒有；高影響內容需人工覆核")}</td></tr>
@@ -168,23 +180,40 @@
   };
 
   // ================= Demo tour =================
+  // 導覽（F181 更新成現在的網站）：頭像選單「使用教學」打開；這台電腦第一次登入時角落問一句（R.tourHint，記在 radar-tour-v1）
+  const TOUR_KEY = "radar-tour-v1";
+  const tourSeen = () => { try { localStorage.setItem(TOUR_KEY, "1"); } catch (e) { /* 無痕模式 */ } };
   const STEPS = [
-    { t: "1. 首頁：今天最重要的三件事", d: "輪播海報整理今日最重要的動態，順序依登入者的部門調整；內容依爬蟲每天更新的真實資料自動挑選。", go: "home", hl: ".hero" },
-    { t: "2. 點開情報：重點摘要與原文", d: "每則新聞都有重點摘要、來源與原文連結，也會列出這則新聞提到的商品。", go: () => { const n = R.allNews().slice().sort((a, b) => b.imp - a.imp)[0]; return n ? `intel?news=${n.id}` : "intel"; } },
-    { t: "3. 並排比較：法巴與競品的投資型商品", d: "條款欄位並排，差異欄位整列標底色。可在「商品資料庫」勾選 2–4 張商品比較。", go: () => { const inv = R.allProducts().filter((p) => p.auto); const self = inv.find((p) => p.co === "cardif"); const ids = [self].concat(inv.filter((p) => p.co !== "cardif" && p.sub === (self || {}).sub).slice(0, 2)).filter(Boolean).map((p) => p.id); return `compare?ids=${ids.join(",")}`; } },
-    { t: "4. 團隊協作：主管指派任務", d: "主管可以指派個人或小組任務；成員提交文字或檔案後，主管按完成或退回，聊天室會同步收到訊息。", go: "collab" },
-    { t: "5. 問 AI：我們該怎麼回應？", d: "答案附來源編號，點擊可看原文；查不到會直說。", go: "assistant", pre: () => { R.pendingQ = "各家美元利變商品的宣告利率水準如何？"; } },
+    { t: "1. 首頁：今天最重要的動態", d: "輪播海報整理今天最重要的動態，順序依登入者的部門調整。", go: "home", hl: ".hero" },
+    { t: "2. 新聞：重點摘要與原文", d: "每則新聞都有重點摘要、來源與原文連結；按摘要旁的喇叭可以朗讀。", go: () => { const n = R.allNews().slice().sort((a, b) => b.imp - a.imp)[0]; return n ? `intel?news=${n.id}` : "intel"; } },
+    { t: "3. 商品資料庫：找商品、勾選比較", d: "依公司、險種、幣別篩選，勾選 2 張以上按「建立比較表」。", go: "products" },
+    { t: "4. 比較表：每一格都查得到出處", d: "點任何一格，右邊列出數值與出處；點出處直接打開條款或說明書的那一頁，原文畫上螢光筆。", go: () => { const inv = R.allProducts().filter((p) => p.auto); const self = inv.find((p) => p.co === "cardif"); const ids = [self].concat(inv.filter((p) => p.co !== "cardif" && p.sub === (self || {}).sub).slice(0, 2)).filter(Boolean).map((p) => p.id); return `compare?ids=${ids.join(",")}`; } },
+    { t: "5. 商品開發：從現有商品改規格", d: "選一張商品當起點，改費用或條件，馬上看到在市場上的位置與每年持有成本的變化。", go: "compare?tab=dev" },
+    { t: "6. 小助手：任何一頁都能問", d: "按右下角或 ⌘K／Ctrl+K，打字或用講的；用講的問，回答會念出來。", go: null, run: () => { if (R.assistant) R.assistant.open(); } },
+    { t: "7. 右上角頭像：個人設定", d: "文字大小、中英文、深淺色、切換帳號都在這裡，這份導覽也可以從這裡再打開。", go: null, run: () => { if (R.assistant) R.assistant.close(); const b = document.getElementById("userBtn"); if (b && document.getElementById("userPop").hidden) b.click(); } },
   ];
+  R.tourHint = () => {
+    try { if (localStorage.getItem(TOUR_KEY)) return; } catch (e) { return; }
+    if (!R.session || document.querySelector(".tour") || document.documentElement.classList.contains("projecting")) return;
+    const box = document.createElement("div"); box.className = "tour tour-hint"; box.setAttribute("role", "dialog"); box.setAttribute("aria-label", T("使用教學"));
+    box.innerHTML = `<b>${T("第一次使用嗎？")}</b><div class="row between"><button class="btn sm ghost" id="thX">${T("不用了")}</button><button class="btn sm primary" id="thGo">${T("看一分鐘導覽")}</button></div>`;
+    document.body.appendChild(box);
+    box.querySelector("#thX").onclick = () => { tourSeen(); box.remove(); };
+    box.querySelector("#thGo").onclick = () => { tourSeen(); box.remove(); R.tour(0); };
+  };
   R.tour = (i = 0) => {
-    let box = document.querySelector(".tour"); if (!box) { box = document.createElement("div"); box.className = "tour"; box.setAttribute("role", "dialog"); box.setAttribute("aria-label", "Demo 導覽"); document.body.appendChild(box); }
+    const hint = document.querySelector(".tour-hint"); if (hint) hint.remove();
+    let box = document.querySelector(".tour:not(.tour-hint)"); if (!box) { box = document.createElement("div"); box.className = "tour"; box.setAttribute("role", "dialog"); box.setAttribute("aria-label", "Demo 導覽"); document.body.appendChild(box); }
+    tourSeen();
     const s = STEPS[i]; R.closeLayer();
     if (s.pre) s.pre();
-    R.go(typeof s.go === "function" ? s.go() : s.go);
+    const to = typeof s.go === "function" ? s.go() : s.go; if (to) R.go(to);   // go 是 null：留在目前這一頁
     setTimeout(() => { R.$$(".hl").forEach((e) => e.classList.remove("hl")); if (s.hl) { const e = R.$(s.hl); if (e) { e.classList.add("hl"); e.scrollIntoView({ block: "center", behavior: "smooth" }); } } if (s.run) s.run(); }, 80);
     box.innerHTML = `<div class="steps">${STEPS.map((_, k) => `<i class="${k <= i ? "on" : ""}"></i>`).join("")}</div><b>${esc(T(s.t))}</b><p class="small ink2">${esc(T(s.d))}</p><div class="row between"><button class="btn sm ghost" id="tX">${T("結束導覽")}</button><div class="row">${i ? `<button class="btn sm" id="tP">${T("上一步")}</button>` : ""}${i < STEPS.length - 1 ? `<button class="btn sm primary" id="tN">${T("下一步")}</button>` : `<button class="btn sm primary" id="tX2">${T("完成")}</button>`}</div></div>`;
-    box.querySelector("#tX").onclick = () => { box.remove(); R.$$(".hl").forEach((e) => e.classList.remove("hl")); };
+    const end = () => { box.remove(); R.$$(".hl").forEach((e) => e.classList.remove("hl")); const up = document.getElementById("userPop"); if (up && !up.hidden) document.getElementById("userBtn").click(); };
+    box.querySelector("#tX").onclick = end;
     const n = box.querySelector("#tN"); if (n) n.onclick = () => R.tour(i + 1);
     const p = box.querySelector("#tP"); if (p) p.onclick = () => R.tour(i - 1);
-    const x2 = box.querySelector("#tX2"); if (x2) x2.onclick = () => { box.remove(); R.repLang = "zh"; };
+    const x2 = box.querySelector("#tX2"); if (x2) x2.onclick = end;
   };
 })();

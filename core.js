@@ -276,7 +276,7 @@
   R.openDetail = ({ title, date, summary, src, url, link, foot = "" }) => {
     const href = /^https?:\/\//i.test(url || "") ? url : null;
     R.openTop({ title: esc(title), sub: `<span class="tnum">${esc(R.dateLabel(date, false))}</span>`, cls: "detail", body: `
-      <section class="d-sum"><h3>${T("重點摘要")}</h3><p>${esc(summary || T("摘要整理中，請開啟原文查看完整內容。"))}</p></section>
+      <section class="d-sum" data-say-host data-say-gone data-say-pre="${esc(title)}"><h3>${T("重點摘要")}${summary && R.sayBtn ? R.sayBtn("d-say") : ""}</h3><p data-say-text>${esc(summary || T("摘要整理中，請開啟原文查看完整內容。"))}</p></section>
       ${src ? `<div class="d-src">${T("來源：")}${esc(src)}</div>` : ""}
       <div class="d-btns">${href ? `<a class="btn primary lg" href="${esc(href)}" target="_blank" rel="noopener noreferrer">${T("開啟原文")} ↗</a>` : ""}<button class="btn lg" type="button" data-copy-link>${T("複製連結")}</button></div>
       ${foot}`,

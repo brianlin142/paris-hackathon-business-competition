@@ -1733,5 +1733,20 @@ else {
   check("CP113 商品開發的「原文」開比較表同一格的那一份、那一頁；台灣人壽擋伺服器的說明書都放在網站裡", /R\.openCellSource\(QKEY\[f\.key\], s\.id\)/.test(pjs) && /R\.openCellSource = /.test(cjs)
     && ["P652", "P655", "P656", "P657", "P658", "P659", "P660", "P661", "P662", "P663", "P664", "P665", "P666", "P672", "P673", "P674", "P675"].every((id) => sp[`${id}|prospectus`]) && sp["b41377b5cfdf|web"]);
 }
+// ---------- CP114 加分小細節（F181）：朗讀、頭像選單、導覽、資料來源；新聞摘要對得上標題 ----------
+{
+  const R = (f) => readFileSync(resolve(ROOT, f), "utf8"), html = R("index.html"), auth = R("auth.js"), sys = R("views-system.js"), asst = R("js/assistant.js"), ra = R("js/read-aloud.js");
+  const at = (f) => html.indexOf(`<script src="${f}"></script>`);
+  check("CP114 朗讀在 core.js 之後、各頁程式之前載入；不支援語音合成的瀏覽器不放按鈕", at("js/read-aloud.js") > at("core.js") && at("js/read-aloud.js") < at("views-intel.js") && /R\.sayBtn = \(cls = ""\) => \(ok \?/.test(ra));
+  check("CP114 小助手用講的問才自動念回答，打字的不念", /ask\(q, true\)/.test(asst) && /readOut\(byVoice && res\.reply \? at : false\)/.test(asst) && (asst.match(/ask\(q, true\)/g) || []).length === 1);
+  check("CP114 頭像選單：文字大小（跟比較表同一個設定）、使用教學、切換帳號", /data-um-fs/.test(auth) && /R\.setFontSize\(b\.dataset\.umFs\)/.test(auth) && /id="umTour"/.test(auth) && /id="umSwitch"/.test(auth));
+  check("CP114 導覽 7 步、第一次登入只提示一次（radar-tour-v1）", (sys.slice(sys.indexOf("const STEPS = ["), sys.indexOf("R.tourHint = ")).match(/\{ t: "/g) || []).length === 7 && /TOUR_KEY = "radar-tour-v1"/.test(sys) && /setTimeout\(R\.tourHint/.test(auth));
+  check("CP114 AI 可信度頁：資料從哪裡來、送 AI 前先遮罩", /資料從哪裡來/.test(sys) && /送 AI 前先遮罩/.test(sys));
+  const w = {}; new Function("window", R("js/mock-summaries.js"))(w);
+  const bg = (x) => { const c = [...String(x)].filter((ch) => /[\u4e00-\u9fff0-9A-Za-z]/.test(ch)).join(""), o = new Set(); for (let i = 0; i < c.length - 1; i++) o.add(c.slice(i, i + 2)); return o; };
+  const fit = (a, b) => { const A = bg(a), B = bg(b); let n = 0; A.forEach((x) => { if (B.has(x)) n++; }); return n / Math.max(1, Math.min(A.size, B.size)); };
+  const byId = Object.fromEntries(RAW.news.map((n) => [n.id, n])), off = Object.entries(w.MOCK_SUMMARY.news).filter(([id, sum]) => byId[id] && fit(sum, byId[id].t + (byId[id].gist || "")) < 0.3).map(([id]) => id);
+  check("CP114 新聞的重點摘要跟那則新聞的標題、主旨對得上（不會顯示別則的摘要）", !off.length && Object.keys(w.MOCK_SUMMARY.news).filter((id) => byId[id]).length >= 20, off.join());
+}
 console.log(`\n${pass} 通過，${bad} 失敗`);
 process.exit(bad ? 1 : 0);

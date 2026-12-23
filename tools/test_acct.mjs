@@ -52,6 +52,18 @@ check("401 no token", err(await call("GET", "me"), 401, "unauthorized"));
 check("401 bad token", err(await call("GET", "me", { token: "v1.abc.def" }), 401, "unauthorized"));
 check("401 tampered token", err(await call("GET", "me", { token: exec.slice(0, -2) + "xx" }), 401, "unauthorized"));
 
+// 2b. F185：有設團隊密碼時，登入的人（帶有效 token）也能用 AI；沒 token、假 token、團隊密碼錯都不行
+{
+  const { authorized } = await import("../api/ai.js");
+  const req = (h) => new Request("http://x/api/ai", { headers: h });
+  const keep = process.env.ACCESS_CODE; process.env.ACCESS_CODE = "team";
+  check("F185 登入 token → 可以用 AI", authorized(req({ authorization: "Bearer " + pm })));
+  check("F185 沒 token、沒團隊密碼 → 不行", !authorized(req({})));
+  check("F185 假 token → 不行", !authorized(req({ authorization: "Bearer " + pm.slice(0, -2) + "xx" })) && !authorized(req({ authorization: "Bearer v1.abc.def" })));
+  check("F185 團隊密碼照舊可以用", authorized(req({ "x-access-code": "team" })) && !authorized(req({ "x-access-code": "nope" })));
+  if (keep === undefined) delete process.env.ACCESS_CODE; else process.env.ACCESS_CODE = keep;
+}
+
 // 3. 改自己的資料
 const ok1 = await call("PATCH", "me", { token: pm, body: { name: "林品妍", title: "資深專員", contact_email: "pm@cardif.com.tw", ext: "1234", avatar_color: "#2a78d6", theme: "dark", lang: "en", default_role: "actuary" } });
 check("PATCH me ok", ok1.status === 200 && ok1.data.title === "資深專員" && ok1.data.theme === "dark" && ok1.data.avatar_color === "#2a78d6", JSON.stringify(ok1));

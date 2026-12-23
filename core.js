@@ -321,11 +321,14 @@
     return AI.live;
   };
   AI.init = () => (AI.ready = check());   // AI.ready：檢查完（AI.live 確定）時完成的 Promise
+  let checkSeq = 0;   // 開站與登入後各問一次（F185）：只採用最後一次的結果
   const check = async () => {
+    const seq = ++checkSeq;
     AI.live = false;
     try {
-      const r = await fetch(API, { headers: { "x-access-code": AI.code() }, cache: "no-store" });
-      if (r.ok) { const s = await r.json(); AI.server = !!s.ok; AI.needCode = !!s.needCode; AI.live = !!(s.ok && s.authorized); AI.models = s.models || []; AI.provider = s.provider; AI.providers = s.providers || []; AI.version = s.version || null; }
+      const r = await fetch(API, { headers: window.API && window.API.aiHeaders ? window.API.aiHeaders(AI.code()) : { "x-access-code": AI.code() }, cache: "no-store" });
+      if (seq !== checkSeq) return;
+      if (r.ok) { const s = await r.json(); if (seq !== checkSeq) return; AI.server = !!s.ok; AI.needCode = !!s.needCode; AI.live = !!(s.ok && s.authorized); AI.models = s.models || []; AI.provider = s.provider; AI.providers = s.providers || []; AI.version = s.version || null; }
     } catch (e) {}
     AI.checked = true;
     R.renderAIChip();

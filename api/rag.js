@@ -2,7 +2,7 @@
  *   GET /api/rag?q=&k=&ids=P400,P528&company=cardif,cathay&line=inv&doc=clause|prospectus|filing → { ok, ms, scope, results:[{ ref, name, doc, page, section, text, score, same… }] }
  *   GET /api/rag?id=P400                                        → 這張商品的文件與目錄
  *   GET /api/rag?id=P400&section=解約費用  或 &doc=clause&page=6&pages=1 → 那一部分的全文
- * 跟 /api/ai 一樣檢查團隊密碼（x-access-code）。 */
+ * 跟 /api/ai 一樣檢查團隊密碼（x-access-code）或登入 token（F185）。 */
 import { authorized } from "./ai.js";
 import { read, search, TYPES } from "./_rag/search.js";
 

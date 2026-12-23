@@ -2,7 +2,7 @@
  *   GET /api/kb/search?q=&k=&source=&company=&line=&since=  → { ok, mode, results }
  *   GET /api/kb/doc?id=                                      → { ok, doc, card, chunks }
  * 在 Vercel 上或還沒建知識庫時回 { ok:false, reason:"local_only" }（200，讓 agent 改用其他工具，R5）。
- * 跟 /api/ai 一樣檢查團隊密碼（x-access-code）。 */
+ * 跟 /api/ai 一樣檢查團隊密碼（x-access-code）或登入 token（F185）。 */
 import { authorized } from "./ai.js";
 import { search, getDoc } from "./_kb/search.js";
 

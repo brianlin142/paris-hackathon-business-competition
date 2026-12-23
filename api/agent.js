@@ -6,7 +6,7 @@
  *   POST { request, skill:"product_dev", draft:{ type, base_id, patch, scenario, terms } }（商品開發分頁的側欄，F95–F102）：
  *        DEV_AGENT_ENABLED 不是 1 → 503 dev_agent_off；白名單裡沒有可用的供應商 → 503 no_allowed_provider；草稿不對 → 400 bad_draft；請求有個資 → 400 pii。
  *        final 多帶 proposals（提議卡）、versions／versions_base（版本表），都是程式算的；伺服器寫一行 [dev-agent] 紀錄（遮罩後）。
- * 團隊密碼照 api/ai.js 的檢查。模型呼叫經 api/_ai/providers.js（F42）。 */
+ * 團隊密碼照 api/ai.js 的檢查（登入的人不用團隊密碼，F185）。模型呼叫經 api/_ai/providers.js（F42）。 */
 import { authorized } from "./ai.js";
 import { order } from "./_ai/providers.js";
 import { runAgent, BUDGET } from "./_agent/loop.js";

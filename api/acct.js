@@ -51,6 +51,8 @@ function verify(token) {
   if (sig.length !== want.length || !timingSafeEqual(Buffer.from(sig), Buffer.from(want))) return null;
   try { const d = JSON.parse(Buffer.from(p, "base64url").toString()); return d.exp > Date.now() ? d : null; } catch (e) { return null; }
 }
+// 只驗簽章與期限（不查資料庫，同步）：AI 相關的 API 用來判斷「已經登入」（F185）
+export const signedIn = (req) => { const m = /^Bearer (.+)$/.exec(req.headers.get("authorization") || ""); return Boolean(secret() && m && verify(m[1])); };
 const pwProblem = (pw) => (typeof pw !== "string" || pw.length < 8 ? "新密碼需要至少 8 個字。" : !/[A-Za-z]/.test(pw) || !/\d/.test(pw) ? "新密碼需要包含英文和數字。" : null);
 
 // ---------- 帳號資料 ----------

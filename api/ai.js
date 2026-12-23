@@ -2,13 +2,14 @@
  * 前端把 prompt 送到這裡，這裡用藏在環境變數裡的 API 金鑰呼叫模型，再把文字以串流回傳。
  * 模型呼叫都經過 api/_ai/providers.js（F42）：依 AI_PROVIDERS 的順序（沒設時 ollama,gemini,nvidia,groq,anthropic，F180）用有金鑰的供應商，
  * 前一家失敗或 429 就換下一家。金鑰：GEMINI_API_KEY、NVIDIA_API_KEY、GROQ_API_KEY、OLLAMA_API_KEY、ANTHROPIC_API_KEY。
- * ACCESS_CODE（團隊密碼，建議設定）
+ * ACCESS_CODE（團隊密碼，建議設定）；已經登入網站的人（帶 Authorization: Bearer 登入 token）不用再輸入團隊密碼（F185）
  * 一般模式的聊天（F84）：body.docs = { q: 這一題, prev: [前幾題] } 時，先找條款與說明書的段落（api/_rag/plan.js passages()）附在最後一則訊息後面；最後一行多 docs（附了哪些商品）。
  * 回傳格式（NDJSON，一行一個 JSON）：{"t":"文字片段"} … 最後 {"done":true,"stop":"end_turn","provider","model","usage","ms","fallback"} 或 {"error":"代碼"}
  */
 import { createHash, timingSafeEqual } from "node:crypto";
 import { version, deploy } from "./_acct/version.js";
 import { order, describe, choices, complete } from "./_ai/providers.js";
+import { signedIn } from "./acct.js";
 
 const LIMITS = { messages: 40, chars: 400000, images: 4, imageB64: 4500000 };
 const IMAGE_TYPES = ["image/png", "image/jpeg", "image/webp", "image/gif"];
@@ -21,7 +22,7 @@ const json = (body, status = 200) =>
 const digest = (s) => createHash("sha256").update(String(s)).digest();
 export const authorized = (req) => {
   const code = process.env.ACCESS_CODE;
-  if (!code) return true;
+  if (!code || signedIn(req)) return true;
   return timingSafeEqual(digest(req.headers.get("x-access-code") || ""), digest(code));
 };
 

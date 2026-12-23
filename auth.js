@@ -83,7 +83,7 @@
     if (u.logins) a.logins = u.logins;
     if (u.last_login !== undefined) a.lastLogin = u.last_login;
   };
-  R.authToken = () => SRV.token;
+  R.authToken = () => SRV.token;   // 檔案上傳與 AI 相關的請求帶著它（AI：登入的人不用再輸入團隊密碼，F185）
   const loadRoster = async () => (await api("GET", "users")).forEach(syncUser);
   const DEMO_EMAIL = "pm@radar.demo";   // 唯一的示範帳號（F184）
   // 舊的瀏覽器資料：拿掉停用的示範帳號（u2–u6）與舊的示範姓名，示範帳號改成管理員（只做一次）
@@ -213,15 +213,15 @@
   let lockTimer;
   const langSwitch = () => `<div class="seg" role="group" aria-label="${esc(t("語言"))}"><button type="button" data-ui-lang="zh" aria-pressed="${window.I18N.lang === "zh"}">中文</button><button type="button" data-ui-lang="en" aria-pressed="${window.I18N.lang === "en"}">English</button></div>`;
   // 登入成功後（兩種模式共用）：記住登入狀態、套用個人偏好、進首頁
-  const finishLogin = (s, remember) => {
+  const finishLogin = (s, remember, to) => {
     set(remember ? localStorage : sessionStorage, SESS, s);
     if (!R.acct.prefs(s.uid).lang) { if (SRV.on) R.acct.updatePrefs(s.uid, { lang: window.I18N.lang }); else { const a = R.account(s.uid); a.prefs = Object.assign({}, a.prefs, { lang: window.I18N.lang }); R.save(); } }
     applyPrefs(R.acct.prefs(s.uid));
-    history.replaceState(null, "", location.pathname + location.search + "#home"); // 登入後一律先到首頁
+    history.replaceState(null, "", location.pathname + location.search + "#" + (to || "home")); // 登入後先到首頁（demo 連結直接到商品資料庫）
     start(s);
     R.audit("登入", "");
     R.toast(t("歡迎，{name}", { name: R.me().name }));
-    if (R.tourHint) setTimeout(R.tourHint, 1200);   // 這台電腦第一次登入：角落問一句要不要看導覽（F181）
+    if (R.tourHint && !to) setTimeout(R.tourHint, 1200);   // 這台電腦第一次登入：角落問一句要不要看導覽（F181）
   };
   const renderLogin = () => {
     const box = document.getElementById("login");
@@ -379,6 +379,7 @@
     document.getElementById("app").hidden = false;
     R.applyPerm(); renderUser(); R.route(); R.renderBell();
     if (SRV.on && R.sync) R.sync.start(s.uid, SRV.token);   // 伺服器帳號：開始和團隊同步聊天、任務、圖表
+    if (SRV.on && R.AI) R.AI.init();   // 帶著登入 token 再問一次 AI 狀態（F185）
   };
   R.renderUser = renderUser;
   R.logout = () => {
@@ -388,6 +389,7 @@
     if (R.collab) R.collab.clearBack();
     SRV.token = null;
     R.session = null;
+    if (R.AI) R.AI.init();
     R.closeLayer();
     const tour = document.querySelector(".tour"); if (tour) tour.remove();
     document.getElementById("userPop").hidden = true;
@@ -398,6 +400,24 @@
     renderLogin();
   };
   const showLogin = () => { document.getElementById("login").hidden = false; renderLogin(); };
+  // demo 連結（F185）：網址帶 ?demo 時不用登入，直接用示範帳號進商品資料庫（例：/?demo#products）；登入失敗就照常顯示登入畫面
+  const DEMO_LINK = new URLSearchParams(location.search).has("demo");
+  const demoLogin = async () => {
+    const to = (location.hash || "").replace("#", "").split("?")[0] || "products";
+    history.replaceState(null, "", location.pathname + location.hash);   // 拿掉 ?demo，重新整理不會再登入一次
+    try {
+      if (SRV.on) {
+        const r = await api("POST", "auth/login", { email: DEMO_EMAIL, password: DEFAULT_PW, device: device() });
+        SRV.token = r.token; syncUser(r.user); await loadRoster().catch(() => {});
+        finishLogin({ uid: r.user.user_id, token: r.token }, true, to);
+      } else {
+        const uid = D.TEAM[0] && D.TEAM[0].id;
+        if (!uid || !checkPw(uid, DEFAULT_PW)) return false;
+        finishLogin({ uid }, true, to);
+      }
+      return true;
+    } catch (e) { return false; }
+  };
   R.authBoot = async () => {
     const s = get(sessionStorage, SESS) || get(localStorage, SESS);
     // 伺服器有開帳號系統就用伺服器；連不上（例如直接開 index.html）或沒設定資料庫就用本機模式
@@ -409,9 +429,10 @@
         try { const me = await api("GET", "me"); syncUser(me); await loadRoster().catch(() => {}); applyPrefs(R.acct.prefs(me.user_id)); start({ uid: me.user_id, token: s.token }); return; }
         catch (e) { SRV.token = null; set(localStorage, SESS, null); set(sessionStorage, SESS, null); }   // token 過期或被撤銷：回到登入畫面
       }
+      if (DEMO_LINK && (await demoLogin())) return;
       showLogin();
     } else if (s && !s.token && D.TEAM.some((m) => m.id === s.uid)) { applyPrefs(R.acct.prefs(s.uid)); start(s); }
-    else showLogin();
+    else if (!(DEMO_LINK && (await demoLogin()))) showLogin();
   };
   // 語言切換：重畫登入畫面或使用者選單（頁面本身由 boot.js 重畫）
   window.addEventListener("langchange", () => { if (R.session) renderUser(); else if (!document.getElementById("login").hidden) renderLogin(); });

@@ -1100,7 +1100,7 @@
     const url = p.docs && p.docs.clause;
     if (!url || st.tab !== "ins" || !KB_Q[row.key]) return;
     try {
-      const r = await fetch(`api/kb/search?q=${encodeURIComponent(p.full_name + " " + KB_Q[row.key])}&k=2&company=${encodeURIComponent(p.company || "")}`, { headers: { "x-access-code": (R.AI && R.AI.code && R.AI.code()) || "" } });
+      const r = await fetch(`api/kb/search?q=${encodeURIComponent(p.full_name + " " + KB_Q[row.key])}&k=2&company=${encodeURIComponent(p.company || "")}`, { headers: window.API.aiHeaders((R.AI && R.AI.code && R.AI.code()) || "") });
       if (!r.ok) return;
       const j = await r.json();
       const h = (j.results || []).find((x) => x.site_id === p.id && x.page != null);   // 別張商品的段落不算

@@ -624,16 +624,19 @@
   // agent(input, opts)：input { request, skill?, model? }（skill "similar" 給 input:{ kind, base, same, text } 不給 request，F72）；opts { accessCode, onEvent(ev), signal }；回傳收到的全部事件
   //   事件：{type:"skill"|"step"|"final"|"verify"|"error"}（見 api/agent.js）；HTTP 錯誤 throw { code }
   const AGENT_ENDPOINT = "api/agent";
+  // 團隊密碼＋登入 token：登入的人不用團隊密碼（F185）
+  const aiHeaders = (code) => { const tk = window.R && window.R.authToken && window.R.authToken(); return Object.assign({ "x-access-code": code || "" }, tk ? { authorization: "Bearer " + tk } : {}); };
+  window.API.aiHeaders = aiHeaders;
   window.API.agentInfo = async function (opts = {}) {
     try {
-      const r = await fetch(AGENT_ENDPOINT, { headers: { "x-access-code": opts.accessCode || "" }, cache: "no-store" });
+      const r = await fetch(AGENT_ENDPOINT, { headers: aiHeaders(opts.accessCode), cache: "no-store" });
       return r.ok ? await r.json() : null;
     } catch (e) { return null; }
   };
   window.API.agent = async function (input, opts = {}) {
     let res;
     try {
-      res = await fetch(AGENT_ENDPOINT, { method: "POST", headers: { "content-type": "application/json", "x-access-code": opts.accessCode || "" }, body: JSON.stringify(input), signal: opts.signal });
+      res = await fetch(AGENT_ENDPOINT, { method: "POST", headers: Object.assign({ "content-type": "application/json" }, aiHeaders(opts.accessCode)), body: JSON.stringify(input), signal: opts.signal });
     } catch (e) { throw { code: opts.signal && opts.signal.aborted ? "cancelled" : "upstream_error" }; }
     if (!res.ok) { const j = await res.json().catch(() => ({})); throw { code: j.error || (res.status === 401 ? "unauthorized" : "upstream_error") }; }
     const reader = res.body.getReader(), dec = new TextDecoder(), events = [];
@@ -664,7 +667,7 @@
   window.API.chat = async function (input, opts = {}) {
     let res, text = "", stop = null, info = {};
     try {
-      res = await fetch(AI_ENDPOINT, { method: "POST", headers: { "content-type": "application/json", "x-access-code": opts.accessCode || "" }, body: JSON.stringify(input), signal: opts.signal });
+      res = await fetch(AI_ENDPOINT, { method: "POST", headers: Object.assign({ "content-type": "application/json" }, aiHeaders(opts.accessCode)), body: JSON.stringify(input), signal: opts.signal });
     } catch (e) {
       throw { code: opts.signal && opts.signal.aborted ? "cancelled" : "upstream_error", message: "連不上 AI 伺服器", text };
     }

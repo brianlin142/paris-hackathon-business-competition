@@ -10,12 +10,13 @@
 
 | 鍵 | 用途 | 欄位與型別 | 寫入 | 讀取 |
 |---|---|---|---|---|
-| `acct:user:{id}` | 帳號 | `user_id` str、`name` str、`email` str、`contact_email` str、`ext` str、`title` str、`avatar_color` str、`role` str（`pm`／`actuary`／`marketing`／`channel`／`investment`／`exec`／`admin`）、`perm` str（`admin`／`editor`／`viewer`）、`default_role` str、`theme` str（`light`／`dark`／`system`）、`lang` str（`zh`／`en`／空）、`pw` str（`scrypt$鹽$雜湊`）、`pw_changed_at` str?、`updated_at` str、`logins` [{`ts` str、裝置資訊}]（最近 10 筆） | `api/acct.js` | `api/acct.js`、`api/sync.js`（`authed`） |
+| `acct:user:{id}` | 帳號 | `user_id` str、`name` str、`email` str、`contact_email` str、`ext` str、`title` str、`avatar_color` str、`role` str（`pm`／`actuary`／`marketing`／`channel`／`investment`／`exec`／`admin`）、`perm` str（`admin`／`editor`／`viewer`）、`default_role` str、`theme` str（`light`／`dark`／`system`）、`lang` str（`zh`／`en`／空）、`pw` str（`scrypt$鹽$雜湊`）、`pw_changed_at` str?、`updated_at` str、`logins` [{`ts` str、裝置資訊}]（最近 10 筆）、`disabled` bool?（停用的示範帳號 u2–u6，不能登入，F184） | `api/acct.js` | `api/acct.js`、`api/sync.js`（`authed`） |
 | `acct:email:{email}` | Email → 帳號編號 | str | `api/acct.js` | `api/acct.js` |
 | `acct:ids` | 帳號編號清單 | str[] | `api/acct.js` | `api/acct.js` |
 | `acct:audit` | 稽核紀錄（最近 500 筆） | [{`ts` str、`actor` str、`action` str、`target` str、`before` any、`after` any}] | `api/acct.js` | `api/acct.js` |
 | `acct:lock:{email}` | 登入失敗計數 | `n` int、`until` int（ms） | `api/acct.js` | `api/acct.js` |
-| `acct:seeded` | 示範帳號 u1–u6 是否已建立 | bool | `api/acct.js` | `api/acct.js` |
+| `acct:seeded` | 示範帳號是否已建立 | bool | `api/acct.js` | `api/acct.js` |
+| `acct:solo` | 是否已經只留一個示範帳號（舊資料庫的 u2–u6 停用過了，F184） | bool | `api/acct.js` | `api/acct.js` |
 | `shared:ver` | 團隊共享的遞增版本號 | int | `api/sync.js` | `api/sync.js` |
 | `shared:{集合}` | 每個集合一個 hash，欄位＝項目編號 | `u` int（更新時間 ms）、`ver` int、`by` str（上傳者）、`d` {}（內容，見下表） | `api/sync.js` | `api/sync.js` |
 

@@ -1739,7 +1739,7 @@ else {
   const at = (f) => html.indexOf(`<script src="${f}"></script>`);
   check("CP114 朗讀在 core.js 之後、各頁程式之前載入；不支援語音合成的瀏覽器不放按鈕", at("js/read-aloud.js") > at("core.js") && at("js/read-aloud.js") < at("views-intel.js") && /R\.sayBtn = \(cls = ""\) => \(ok \?/.test(ra));
   check("CP114 小助手用講的問才自動念回答，打字的不念", /ask\(q, true\)/.test(asst) && /readOut\(byVoice && res\.reply \? at : false\)/.test(asst) && (asst.match(/ask\(q, true\)/g) || []).length === 1);
-  check("CP114 頭像選單：文字大小（跟比較表同一個設定）、使用教學、切換帳號", /data-um-fs/.test(auth) && /R\.setFontSize\(b\.dataset\.umFs\)/.test(auth) && /id="umTour"/.test(auth) && /id="umSwitch"/.test(auth));
+  check("CP114 頭像選單：文字大小（跟比較表同一個設定）、使用教學；沒有切換帳號（只有一個示範帳號，F184）", /data-um-fs/.test(auth) && /R\.setFontSize\(b\.dataset\.umFs\)/.test(auth) && /id="umTour"/.test(auth) && !/id="umSwitch"/.test(auth));
   check("CP114 導覽 7 步、第一次登入只提示一次（radar-tour-v1）", (sys.slice(sys.indexOf("const STEPS = ["), sys.indexOf("R.tourHint = ")).match(/\{ t: "/g) || []).length === 7 && /TOUR_KEY = "radar-tour-v1"/.test(sys) && /setTimeout\(R\.tourHint/.test(auth));
   check("CP114 AI 可信度頁：資料從哪裡來、送 AI 前先遮罩", /資料從哪裡來/.test(sys) && /送 AI 前先遮罩/.test(sys));
   const w = {}; new Function("window", R("js/mock-summaries.js"))(w);

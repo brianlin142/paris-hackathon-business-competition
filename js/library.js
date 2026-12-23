@@ -21,9 +21,9 @@
   const loadUploads = () => { try { return JSON.parse(localStorage.getItem(UP_KEY) || "[]"); } catch (e) { return []; } };
   const saveUploads = (arr) => { try { localStorage.setItem(UP_KEY, JSON.stringify(arr)); return true; } catch (e) { R.toast(T("瀏覽器儲存空間不足，無法儲存這個檔案")); return false; } };
   const myId = () => (R.me ? R.me().id : null);
-  const isManager = () => !!(R.collab && R.collab.isManager());
+  const isAdmin = () => !!R.perm && R.perm() === "管理員";
   const uploaded = (f) => !!(f.by && (f.b64 || f.url || f.legacy || f.path));   // 使用者上傳的（不是內建的模擬檔案）
-  const canDeleteFile = (f) => uploaded(f) && (f.by === myId() || isManager());
+  const canDeleteFile = (f) => uploaded(f) && (f.by === myId() || isAdmin());
   // 刪除過的項目不會整個移除（同步機制沒有刪除，只有「後寫的贏」），改成寫入一筆只剩 id 的墓碑標記，同步給團隊後大家都會濾掉
   const activeUploads = () => loadUploads().filter((u) => !u.deleted);
   const allFiles = () => FILES.concat(activeUploads());

@@ -718,7 +718,7 @@ JSON 格式：
     if (!R.collab || !uid()) return R.toast(T("請先登入才能分享"));
     const convs = R.collab.convs();
     R.openSheet({ title: T("分享圖表給團隊"), modal: true, body: `<div class="field"><label for="shTo">${T("傳到")}</label><select id="shTo">${convs.map((c) => `<option value="${esc(c.id)}">${esc(c.name)}</option>`).join("")}</select></div>
-      <div class="field"><label for="shMsg">${T("想說的話（可省略）")}</label><textarea id="shMsg" rows="2" placeholder="${T("例如：@精算 這張圖請看一下")}"></textarea></div><div class="row"><button class="btn primary" type="button" id="shGo">${T("分享")}</button></div>`,
+      <div class="field"><label for="shMsg">${T("想說的話（可省略）")}</label><textarea id="shMsg" rows="2" placeholder="${T("例如：這張圖請看一下")}"></textarea></div><div class="row"><button class="btn primary" type="button" id="shGo">${T("分享")}</button></div>`,
       mount: (el) => (el.querySelector("#shGo").onclick = async () => {
         const id = ensureSaved(v), msg = el.querySelector("#shMsg").value.trim();
         await R.collab.send(el.querySelector("#shTo").value, `${msg ? msg + "\n" : ""}📊 ${cur.plan.title || cur.q}${cur.conclusion ? `\n${cur.conclusion}` : ""}\n${chartLink(id)}`, []);
@@ -726,27 +726,22 @@ JSON 格式：
       }) });
   };
 
-  // 指派成任務：主管可以指派；其他成員改成私訊請同事看
+  // 指派成任務（不分職位都可以指派，F184）
   const taskDialog = (v) => {
     if (!R.collab || !uid()) return R.toast(T("請先登入"));
-    const mgr = R.collab.isManager(), others = R.collab.members().filter((m) => m.id !== uid());
+    const people = R.collab.members();
     const due = R.shiftDate(D.TODAY, 3);
-    R.openSheet({ title: mgr ? T("把這張圖指派成任務") : T("請同事看這張圖"), modal: true, body: `${mgr ? `<div class="field"><label for="tkT">${T("任務標題")}</label><input id="tkT" type="text" value="${esc(T("看圖並回覆：{t}", { t: cur.plan.title || cur.q }))}"></div>
-        <div class="field"><label for="tkDue">${T("期限")}</label><input id="tkDue" type="date" value="${due}"></div>` : `<p class="note">${T("只有主管能指派任務；你可以私訊請同事看這張圖。")}</p>`}
-      <div class="field"><label>${T("對象")}</label><div class="stack" style="gap:4px">${others.map((m) => `<label class="row small"><input type="checkbox" value="${esc(m.id)}"> ${esc(m.name)}・${esc(m.roleName || "")}</label>`).join("")}</div></div>
-      <div class="field"><label for="tkD">${T("說明")}</label><textarea id="tkD" rows="2">${esc(cur.conclusion || "")}</textarea></div><div class="row"><button class="btn primary" type="button" id="tkGo">${mgr ? T("指派") : T("傳送")}</button><span class="note" id="tkMsg"></span></div>`,
+    R.openSheet({ title: T("把這張圖指派成任務"), modal: true, body: `<div class="field"><label for="tkT">${T("任務標題")}</label><input id="tkT" type="text" value="${esc(T("看圖並回覆：{t}", { t: cur.plan.title || cur.q }))}"></div>
+        <div class="field"><label for="tkDue">${T("期限")}</label><input id="tkDue" type="date" value="${due}"></div>
+      <div class="field"><label>${T("對象")}</label><div class="stack" style="gap:4px">${people.map((m) => `<label class="row small"><input type="checkbox" value="${esc(m.id)}"> ${esc(m.name)}</label>`).join("")}</div></div>
+      <div class="field"><label for="tkD">${T("說明")}</label><textarea id="tkD" rows="2">${esc(cur.conclusion || "")}</textarea></div><div class="row"><button class="btn primary" type="button" id="tkGo">${T("指派")}</button><span class="note" id="tkMsg"></span></div>`,
       mount: (el) => (el.querySelector("#tkGo").onclick = async () => {
         const who = [...el.querySelectorAll("input[type=checkbox]:checked")].map((x) => x.value);
         if (!who.length) { el.querySelector("#tkMsg").textContent = T("請選擇對象"); return; }
         const id = ensureSaved(v), desc = `${el.querySelector("#tkD").value.trim()}\n📊 ${chartLink(id)}`;
-        if (mgr) {
-          const err = R.collab.assign({ title: el.querySelector("#tkT").value, desc, due: el.querySelector("#tkDue").value, type: "personal", assignees: who });
-          if (err) { el.querySelector("#tkMsg").textContent = err; return; }
-        } else {
-          const convs = R.collab.convs();
-          for (const w of who) { const c = convs.find((x) => x.name === R.user(w).name); if (c) await R.collab.send(c.id, `${T("請幫忙看這張圖")}：${cur.plan.title || cur.q}\n${desc}`, []); }
-        }
-        R.closeLayer(); R.toast(mgr ? T("已指派") : T("已傳送"));
+        const err = R.collab.assign({ title: el.querySelector("#tkT").value, desc, due: el.querySelector("#tkDue").value, type: "personal", assignees: who });
+        if (err) { el.querySelector("#tkMsg").textContent = err; return; }
+        R.closeLayer(); R.toast(T("已指派"));
       }) });
   };
 

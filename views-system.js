@@ -91,22 +91,12 @@
         return;
       }
       const tr = window.I18N.t, PERM_NOTE = { 管理員: "可管理來源、權限與 AI 預算", 編輯: "可修正 AI 抽取結果、新增情報與商品", 檢視: "可閱讀、留言、使用 AI 研究助理" };
-      el.innerHTML = `<div class="tw"><table class="t"><thead><tr><th>${tr("姓名")}</th><th>${tr("部門角色")}</th><th>${tr("權限")}</th><th>${tr("上次登入")}</th><th>${tr("密碼")}</th></tr></thead><tbody>${D.TEAM.map((m) => { const p = R.acct.profile(m.id), last = R.acct.logins(m.id)[0];
+      el.innerHTML = `<div class="tw"><table class="t"><thead><tr><th>${tr("姓名")}</th><th>${tr("權限")}</th><th>${tr("上次登入")}</th><th>${tr("密碼")}</th></tr></thead><tbody>${D.TEAM.map((m) => { const p = R.acct.profile(m.id), last = R.acct.logins(m.id)[0];
         return `<tr><td><div class="row" style="flex-wrap:nowrap">${R.avatar(m.id, "sm")}<div style="min-width:0">${esc(p.name)}${m.id === R.me().id ? ` <span class="note">${tr("（你）")}</span>` : ""}${p.title ? `<div class="small muted">${esc(p.title)}</div>` : ""}${p.email ? `<div class="small muted">${esc(p.email)}</div>` : ""}</div></div></td>
-          <td><select data-role="${m.id}" aria-label="${esc(p.name)} ${tr("部門角色")}">${Object.entries(window.ROLE_CONFIG).map(([k, c]) => `<option value="${k}" ${p.role === k ? "selected" : ""}>${esc(tr(c.name))}（${esc(tr(c.dept))}）</option>`).join("")}</select></td>
           <td><select data-perm="${m.id}" aria-label="${esc(p.name)} ${tr("權限")}">${["管理員", "編輯", "檢視"].map((x) => `<option value="${x}" ${p.perm === x ? "selected" : ""}>${tr(x)}</option>`).join("")}</select><div class="small ink2">${tr(PERM_NOTE[p.perm] || "")}</div></td>
           <td class="small tnum">${last ? window.UI.fmtDateTime(last.ts) : `<span class="muted">${tr("尚未登入")}</span>`}</td>
           <td style="white-space:nowrap"><span class="small ${p.customPw ? "ink2" : "muted"}">${tr(p.customPw ? "已自訂" : "預設密碼")}</span> ${p.customPw ? `<button class="btn sm ghost" data-pwreset="${m.id}">${tr("重設")}</button>` : ""}</td></tr>`; }).join("")}</tbody></table></div>
-        <p class="note" style="margin-top:8px">${tr("部門角色決定登入後預設看哪個首頁，以及交辦收件匣收哪個部門的交辦。忘記密碼時可在這裡重設為預設密碼，本人登入後可從右上角自行修改。正式版會串接 Supabase 登入，帳號資料改存在伺服器。")}</p>`;
-      R.$$("[data-role]", el).forEach((s) => (s.onchange = async () => {
-        const id = s.dataset.role, before = R.acct.profile(id).roleName;
-        const err = await R.acct.setRole(id, s.value);
-        if (err) { R.toast(tr(err)); R.route(); return; }
-        R.audit("變更部門角色", `${R.user(id).name}：${before} → ${window.ROLE_CONFIG[s.value].name}`);
-        R.toast(tr("已將 {name} 的部門角色改為「{role}」", { name: R.user(id).name, role: tr(window.ROLE_CONFIG[s.value].name) }));
-        if (id === R.session.uid) R.renderUser();
-        R.route();
-      }));
+        <p class="note" style="margin-top:8px">${tr("忘記密碼時可在這裡重設為預設密碼，本人登入後可從右上角自行修改。正式版會串接 Supabase 登入，帳號資料改存在伺服器。")}</p>`;
       R.$$("[data-perm]", el).forEach((s) => (s.onchange = async () => {
         const id = s.dataset.perm, err = await R.acct.setPerm(id, s.value);
         if (err) { R.toast(tr(err)); R.route(); return; }
@@ -184,13 +174,13 @@
   const TOUR_KEY = "radar-tour-v1";
   const tourSeen = () => { try { localStorage.setItem(TOUR_KEY, "1"); } catch (e) { /* 無痕模式 */ } };
   const STEPS = [
-    { t: "1. 首頁：今天最重要的動態", d: "輪播海報整理今天最重要的動態，順序依登入者的部門調整。", go: "home", hl: ".hero" },
+    { t: "1. 首頁：今天最重要的動態", d: "輪播海報整理今天最重要的動態。", go: "home", hl: ".hero" },
     { t: "2. 新聞：重點摘要與原文", d: "每則新聞都有重點摘要、來源與原文連結；按摘要旁的喇叭可以朗讀。", go: () => { const n = R.allNews().slice().sort((a, b) => b.imp - a.imp)[0]; return n ? `intel?news=${n.id}` : "intel"; } },
     { t: "3. 商品資料庫：找商品、勾選比較", d: "依公司、險種、幣別篩選，勾選 2 張以上按「建立比較表」。", go: "products" },
     { t: "4. 比較表：每一格都查得到出處", d: "點任何一格，右邊列出數值與出處；點出處直接打開條款或說明書的那一頁，原文畫上螢光筆。", go: () => { const inv = R.allProducts().filter((p) => p.auto); const self = inv.find((p) => p.co === "cardif"); const ids = [self].concat(inv.filter((p) => p.co !== "cardif" && p.sub === (self || {}).sub).slice(0, 2)).filter(Boolean).map((p) => p.id); return `compare?ids=${ids.join(",")}`; } },
     { t: "5. 商品開發：從現有商品改規格", d: "選一張商品當起點，改費用或條件，馬上看到在市場上的位置與每年持有成本的變化。", go: "compare?tab=dev" },
     { t: "6. 小助手：任何一頁都能問", d: "按右下角或 ⌘K／Ctrl+K，打字或用講的；用講的問，回答會念出來。", go: null, run: () => { if (R.assistant) R.assistant.open(); } },
-    { t: "7. 右上角頭像：個人設定", d: "文字大小、中英文、深淺色、切換帳號都在這裡，這份導覽也可以從這裡再打開。", go: null, run: () => { if (R.assistant) R.assistant.close(); const b = document.getElementById("userBtn"); if (b && document.getElementById("userPop").hidden) b.click(); } },
+    { t: "7. 右上角頭像：個人設定", d: "文字大小、中英文、深淺色都在這裡，這份導覽也可以從這裡再打開。", go: null, run: () => { if (R.assistant) R.assistant.close(); const b = document.getElementById("userBtn"); if (b && document.getElementById("userPop").hidden) b.click(); } },
   ];
   R.tourHint = () => {
     try { if (localStorage.getItem(TOUR_KEY)) return; } catch (e) { return; }

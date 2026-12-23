@@ -264,7 +264,7 @@
     renderChat(); renderSaved();
     if (R.pendingQ) { const q = R.pendingQ; R.pendingQ = null; ask(q); }
   };
-  const shareDialog = (c) => R.openSheet({ title: T("分享對話給同事"), modal: true, body: `<p class="small ink2">「${esc(c.title)}」</p><div class="stack">${D.TEAM.filter((m) => m.id !== R.me().id).map((m) => `<label class="row"><input type="checkbox" value="${m.id}"> ${esc(m.name)}・${esc(m.role)}</label>`).join("")}</div><div class="row"><button class="btn primary" id="shOk">${T("分享")}</button></div>`,
+  const shareDialog = (c) => R.openSheet({ title: T("分享對話給同事"), modal: true, body: `<p class="small ink2">「${esc(c.title)}」</p><div class="stack">${D.TEAM.filter((m) => m.id !== R.me().id).map((m) => `<label class="row"><input type="checkbox" value="${m.id}"> ${esc(m.name)}</label>`).join("") || `<div class="empty">${T("還沒有其他成員，可以到「團隊協作 › 團隊成員」新增。")}</div>`}</div><div class="row"><button class="btn primary" id="shOk">${T("分享")}</button></div>`,
     mount: (el) => (el.querySelector("#shOk").onclick = () => { const to = R.$$("input:checked", el).map((x) => R.user(x.value).name); if (!to.length) return R.toast(T("請選擇同事")); R.audit("分享對話", `${c.title} → ${to.join("、")}`); R.closeLayer(); R.toast(T("已分享給 {who}", { who: to.join("、") })); }) });
 
 })();

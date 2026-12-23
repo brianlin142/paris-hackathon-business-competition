@@ -1,6 +1,7 @@
 /* tools/test_sync.mjs — 團隊共享資料 API 測試（記憶體資料庫）：node tools/test_sync.mjs */
 process.env.ACCT_MEMORY = "1";
 const acct = await import("../api/acct.js"), sync = await import("../api/sync.js");
+await (await import("./_test_users.mjs")).addTestUsers(acct);   // 多人情境用的測試帳號
 let pass = 0, bad = 0;
 const check = (name, cond, extra = "") => { if (cond) pass++; else { bad++; console.log("✗", name, extra); } };
 const A = async (method, p, body, token) => { const r = await acct[method](new Request("http://x/api/acct?p=" + p, { method, headers: { "content-type": "application/json", ...(token ? { authorization: "Bearer " + token } : {}) }, body: body ? JSON.stringify(body) : undefined })); return r.json(); };
@@ -25,7 +26,7 @@ check("cannot spoof sender", (await push(mk, item("collab_msgs", "m2", { ...m1, 
 check("cannot post into someone else's DM", (await push(mk, item("collab_msgs", "m3", { id: "m3", conv: "dm:u1|u3", from: "u2", text: "x" }))).status === 403);
 
 // 私訊：只有雙方看得到
-await push(pm, item("collab_msgs", "d1", { id: "d1", conv: "dm:u1|u2", from: "u1", at: "2026-10-25T10:01:00Z", text: "私訊給陳行銷" }));
+await push(pm, item("collab_msgs", "d1", { id: "d1", conv: "dm:u1|u2", from: "u1", at: "2026-10-25T10:01:00Z", text: "私訊給乙" }));
 check("DM visible to recipient", (await pull(mk)).data.items.collab_msgs.some((x) => x.id === "d1"));
 check("DM visible to sender", (await pull(pm)).data.items.collab_msgs.some((x) => x.id === "d1"));
 check("DM hidden from third user", !(await pull(ac)).data.items.collab_msgs.some((x) => x.id === "d1"));
@@ -40,7 +41,7 @@ check("assignee can submit (update)", (await push(pm, item("collab_tasks", "t1",
 check("creator sees submission", (await pull(ex)).data.items.collab_tasks[0].d.status === "submitted");
 
 // 圖表庫、上傳資料集、留言：全員可見
-await push(pm, item("charts", "c1", { id: "c1", title: "利率圖", by: "u1" }), item("chart_uploads", "up1", { id: "up1", name: "Excel", rows: [[1, 2]] }), item("comments", "key|1|u1|abc", { key: "c1", u: "林品妍", ts: "2026-10-25 10:05", t: "看一下" }));
+await push(pm, item("charts", "c1", { id: "c1", title: "利率圖", by: "u1" }), item("chart_uploads", "up1", { id: "up1", name: "Excel", rows: [[1, 2]] }), item("comments", "key|1|u1|abc", { key: "c1", u: "示範帳號", ts: "2026-10-25 10:05", t: "看一下" }));
 const all = (await pull(ac)).data.items;
 check("charts/uploads/comments shared", all.charts?.[0].d.title === "利率圖" && all.chart_uploads?.[0].d.name === "Excel" && all.comments?.[0].d.t === "看一下", JSON.stringify(Object.keys(all)));
 

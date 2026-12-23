@@ -18,12 +18,9 @@ const COLORS = ["#14594a", "#2a78d6", "#4a3aa7", "#c2541f", "#b42323", "#48514c"
 const THEMES = ["light", "dark", "system"], LANGS = ["zh", "en", ""];
 const SELF_FIELDS = ["name", "contact_email", "ext", "title", "avatar_color", "default_role", "theme", "lang"];
 
-// 示範帳號（編號沿用前端的 u1–u6）
-const SEED = [
-  ["u1", "林品妍", "pm", "editor", "pm@radar.demo"], ["u2", "陳行銷", "marketing", "editor", "marketing@radar.demo"],
-  ["u3", "黃精算", "actuary", "viewer", "actuary@radar.demo"], ["u4", "吳通路", "channel", "viewer", "channel@radar.demo"],
-  ["u6", "李投資", "investment", "viewer", "investment@radar.demo"], ["u5", "張協理", "exec", "admin", "exec@radar.demo"],
-];
+// 只留一個示範帳號（F184）：不分職位，權限是管理員，所有功能都能用。role 欄位照舊存著，網站不再使用
+const SEED = [["u1", "示範帳號", "pm", "admin", "pm@radar.demo"]];
+const RETIRED = ["u2", "u3", "u4", "u5", "u6"];   // 停用的示範帳號：資料留著、標 disabled，不能登入
 
 // ---------- 小工具 ----------
 export class ApiError extends Error { constructor(status, code, message, extra) { super(message); Object.assign(this, { status, code, extra }); } }
@@ -61,8 +58,17 @@ const userKey = (id) => "acct:user:" + id;
 const pub = (u) => { const { pw, logins, ...rest } = u; return rest; };            // 對外：不含密碼雜湊與登入紀錄
 const withLogin = (u) => Object.assign(pub(u), { last_login: (u.logins[0] || {}).ts || null });
 
+// 已經有六個示範帳號的資料庫：u1 改名並升成管理員，其餘停用（只做一次；不刪資料，拿掉 disabled、把編號加回 acct:ids 就能恢復）
+async function retireOld() {
+  const u1 = await kv.get(userKey("u1"));
+  if (u1) await kv.set(userKey("u1"), Object.assign(u1, { name: u1.name === "林品妍" ? "示範帳號" : u1.name, perm: "admin", updated_at: now() }));
+  for (const id of RETIRED) { const u = await kv.get(userKey(id)); if (u) await kv.set(userKey(id), Object.assign(u, { disabled: true, updated_at: now() })); }
+  await kv.set("acct:ids", ((await kv.get("acct:ids")) || []).filter((id) => !RETIRED.includes(id)));
+}
+
 async function ensureSeed() {
-  if (await kv.get("acct:seeded")) return;
+  if (await kv.get("acct:solo")) return;
+  if (await kv.get("acct:seeded")) { await retireOld(); await kv.set("acct:solo", true); return; }
   const pw = await hashPw(DEFAULT_PW);
   for (const [id, name, role, perm, email] of SEED) {
     const rec = { user_id: id, name, email, contact_email: "", ext: "", title: "", avatar_color: COLORS[0], role, perm, default_role: "", theme: "system", lang: "",
@@ -71,6 +77,7 @@ async function ensureSeed() {
   }
   await kv.set("acct:ids", SEED.map((s) => s[0]));
   await kv.set("acct:seeded", true);
+  await kv.set("acct:solo", true);
 }
 const allUsers = async () => (await Promise.all(((await kv.get("acct:ids")) || []).map((id) => kv.get(userKey(id))))).filter(Boolean);
 async function audit(actor, action, target, before, after) {
@@ -84,7 +91,7 @@ export async function authed(req) {
   const m = /^Bearer (.+)$/.exec(req.headers.get("authorization") || "");
   const t = m && verify(m[1]);
   const u = t && (await kv.get(userKey(t.u)));
-  if (!u) fail(401, "unauthorized", "請重新登入。");
+  if (!u || u.disabled) fail(401, "unauthorized", "請重新登入。");
   return u;
 }
 const needAdmin = (u) => { if (u.perm !== "admin") fail(403, "forbidden", "這個操作需要「管理員」權限。"); };
@@ -117,7 +124,7 @@ async function login(req) {
   const left = Math.ceil((lk.until - Date.now()) / 1000);
   if (left > 0) fail(429, "locked", `密碼錯誤次數過多，請 ${left} 秒後再試。`, { retry_after: left });
   const id = await kv.get("acct:email:" + email), u = id && (await kv.get(userKey(id)));
-  if (!u || !(await checkPw(pw, u.pw))) {
+  if (!u || u.disabled || !(await checkPw(pw, u.pw))) {
     lk.n = (lk.n || 0) + 1;
     if (lk.n >= MAX_TRY) { lk.n = 0; lk.until = Date.now() + LOCK_SEC * 1000; }
     await kv.set(lockKey, lk);

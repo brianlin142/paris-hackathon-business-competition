@@ -29,22 +29,21 @@
     return out;
   }
 
-  // 沒有 AI 時：關鍵字有命中才列，負責人部門的檔案排前面
-  const match = (list, text, role) => list
-    .map((x) => { const hits = x.kw.filter((k) => text.toLowerCase().includes(k.toLowerCase())).length; return { id: x.id, why: "", score: hits ? hits * 2 + ((x.roles || []).includes(role) ? 1 : 0) : 0 }; })
+  // 沒有 AI 時：關鍵字有命中才列
+  const match = (list, text) => list
+    .map((x) => { const hits = x.kw.filter((k) => text.toLowerCase().includes(k.toLowerCase())).length; return { id: x.id, why: "", score: hits }; })
     .filter((x) => x.score).sort((a, b) => b.score - a.score).slice(0, RULE_MAX).map(({ id, why }) => ({ id, why }));
 
   R.taskRefs = {
     resolve: (files) => { const all = catalog(); return files.map((x) => ({ ...all.find((c) => c.id === x.id), why: x.why })).filter((x) => x.id); },
-    async suggest({ title, desc, role, roleName }) {
-      const list = catalog(), text = `${title}\n${desc || ""}`, rule = match(list, text, role);
+    async suggest({ title, desc }) {
+      const list = catalog(), text = `${title}\n${desc || ""}`, rule = match(list, text);
       try {
         const r = await R.AI.run({ feature: "任務資料建議", json: true, cache: false, demo: { files: rule }, prompt: `同事被指派了一個任務，請幫他把公司網站上相關的資料找齊。
 先想清楚要完成這個任務需要哪些資訊（數據、競品、法規、內部文件），再逐項從清單找對應的資料。不要只比對字面，也要想到間接相關的，例如利率任務也會用到美債、利差和定價假設。來源哪一類有用就選哪一類，不用每類都選。
 只輸出 JSON：{"needs":["需要的資訊，每項 10 字內"],"files":[{"id":"編號","why":"理由，12 字內"}]}
 規則：最多 ${MAX} 個，最重要的排前面；真的用得上才列，沒有就回 {"needs":[],"files":[]}；編號只能用清單裡的。
 
-負責人角色：${roleName}
 任務：${text}
 
 可選資料（編號｜說明）：

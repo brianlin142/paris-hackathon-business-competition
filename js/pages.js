@@ -1,6 +1,6 @@
 /*
  * js/pages.js － 改用 API 的頁面
- *   #event?id=     事件詳細：完整事件卡＋相關商品＋交辦紀錄
+ *   #event?id=     事件詳細：完整事件卡＋相關商品
  *   #products      商品清單：依公司、險種、已追蹤公司篩選，勾選 2–10 張並排比較
  *   #product?id=   商品詳細：規格表、版本紀錄與差異、相關事件
  *   #compare 比較表在 js/compare.js；「商品開發」分頁的規格定位在 js/position.js
@@ -31,13 +31,12 @@
     const id = R.param("id");
     v.innerHTML = `<div class="ph"><div><div class="eyebrow">${t("事件詳細")}</div><h1 id="evH">${t("事件")}</h1></div><div class="acts">${backBtn()}</div></div>
       <div class="grid g-main"><section class="card" id="evMain"></section>
-        <div class="stack" style="gap:20px"><section class="card"><div class="card-h"><h2>${t("相關商品")}</h2></div><div id="evProd"></div></section>
-          <section class="card"><div class="card-h"><h2>${t("交辦紀錄")}</h2></div><div id="evHo"></div></section></div></div>`;
+        <div class="stack" style="gap:20px"><section class="card"><div class="card-h"><h2>${t("相關商品")}</h2></div><div id="evProd"></div></section></div></div>`;
     loadEvent(v, id);
   };
   async function loadEvent(v, id) {
-    const main = v.querySelector("#evMain"), prod = v.querySelector("#evProd"), ho = v.querySelector("#evHo");
-    [main, prod, ho].forEach((el) => (el.innerHTML = U.loadingHTML()));
+    const main = v.querySelector("#evMain"), prod = v.querySelector("#evProd");
+    [main, prod].forEach((el) => (el.innerHTML = U.loadingHTML()));
     try {
       if (!id) throw { code: "bad_request", message: t("網址缺少事件 id") };
       const e = (await API.getEvent(id)).data;
@@ -45,18 +44,12 @@
       v.querySelector("#evH").textContent = t(window.EVENT_TYPE_LABEL[e.type] || "事件");
       main.innerHTML = U.renderEventCard(e);
       prod.innerHTML = (e.products || []).length ? `<ul class="plain-list">${e.products.map((p) => `<li>${prodLink(p)} ${selfTag(p)}<div class="small ink2">${esc(U.lineName(p.line))}・${esc(p.currency)}</div></li>`).join("")}</ul>` : `<div class="empty">${t("沒有相關商品")}</div>`;
-      ho.innerHTML = U.renderHandoffList((e.handoffs || []).map((h) => ({ ...h, event_title: e.title })));
     } catch (err) {
       main.innerHTML = U.errorHTML(err);
       main.querySelector("[data-retry]").onclick = () => loadEvent(v, id);
-      prod.innerHTML = ho.innerHTML = "";
+      prod.innerHTML = "";
     }
   }
-
-  // 在事件頁按「轉交」或改狀態後，重新載入交辦紀錄
-  window.addEventListener("handoffchange", () => {
-    if (R.session && R.current() === "event") loadEvent(document.getElementById("view"), R.param("id"));
-  });
 
   // ================= 商品清單 =================
   // 篩選：關鍵字（js/search.js：名稱、公司、險種、幣別、編號）、公司、險種、幣別（「全部／已追蹤」2026-12-20 拿掉）；每頁 30 筆；勾選 2–10 張可並排比較

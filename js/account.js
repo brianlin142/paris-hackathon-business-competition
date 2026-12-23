@@ -1,5 +1,5 @@
 /*
- * js/account.js － 個人帳戶（#account），單一頁面由上到下：基本資料 → 安全性 → 偏好設定 → 部門與權限
+ * js/account.js － 個人帳戶（#account），單一頁面由上到下：基本資料 → 安全性 → 偏好設定 → 權限
  * 帳號資料一律透過 auth.js 的 R.acct 讀寫。
  */
 (function () {
@@ -14,7 +14,7 @@
       ? `<p>${esc(t("上次修改："))}<b class="tnum">${p.pwChangedAt ? U.fmtDateTime(p.pwChangedAt) : esc(t("不明"))}</b></p>`
       : `<div class="callout warn">${esc(t("你還在使用預設密碼，建議盡快修改。"))}</div>`;
     v.innerHTML = `<div class="ph acc-ph"><div class="row" style="gap:18px;flex-wrap:nowrap;min-width:0">${R.avatar(uid, "lg")}
-        <div style="min-width:0"><h1>${esc(p.name)}</h1><p class="acc-role">${esc(t(p.roleName))}・${esc(t(p.dept))}${p.title ? `・${esc(p.title)}` : ""}</p></div></div></div>
+        <div style="min-width:0"><h1>${esc(p.name)}</h1>${p.title ? `<p class="acc-role">${esc(p.title)}</p>` : ""}</div></div></div>
       ${sec("基本資料", `<form class="stack acc-form" id="pfForm" novalidate>
           <div class="field"><label>${esc(t("頭像顏色"))}</label><div class="row" role="radiogroup" aria-label="${esc(t("頭像顏色"))}">${R.acct.AVATAR_COLORS.map((c, i) => `<label class="swatch" style="--c:${c}"><input type="radio" name="pfColor" value="${c}" ${c === p.color ? "checked" : ""}><span aria-hidden="true">${esc(p.name.slice(0, 1))}</span><span class="sr">${esc(t("顏色"))} ${i + 1}</span></label>`).join("")}</div></div>
           <div class="grid g2">
@@ -34,9 +34,7 @@
           <div class="acc-row"><h3>${esc(t("外觀"))}</h3>${segBtns("theme", "外觀", pref.theme, [["light", t("淺色")], ["dark", t("深色")], ["system", t("跟隨系統")]])}</div>
           <div class="acc-row"><h3>${esc(t("語言"))}</h3>${segBtns("lang", "語言", pref.lang || window.I18N.lang, [["zh", "中文"], ["en", "English"]])}</div>
         </div>`)}
-      ${sec("部門與權限", `<table class="t kv-t"><tbody>
-          <tr><th scope="row">${esc(t("部門"))}</th><td>${esc(t(p.dept))}</td></tr>
-          <tr><th scope="row">${esc(t("角色"))}</th><td>${esc(t(p.roleName))}</td></tr>
+      ${sec("權限", `<table class="t kv-t"><tbody>
           <tr><th scope="row">${esc(t("權限"))}</th><td>${esc(t(p.perm))}</td></tr></tbody></table>`)}`;
 
     // 基本資料：頭像預覽跟著選的顏色和姓名變

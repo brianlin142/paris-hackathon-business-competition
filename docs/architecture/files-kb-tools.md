@@ -32,6 +32,7 @@
 | `tools/package.json` | 讓 `tools/test_api.js` 用 CommonJS | `{ "type": "commonjs" }` |
 | `tools/test_api.js` | `js/api.js` mock 模式測試 | 見第 7 節 |
 | `tools/test_acct.mjs` | 帳號 API 測試 | 見第 7 節 |
+| `tools/_test_users.mjs` | 測試用：在記憶體資料庫多建幾個帳號（多人情境） | `TEST_USERS`、`addTestUsers(acct)`；`test_acct`、`test_sync`、`test_files` 用 |
 | `tools/test_sync.mjs` | 團隊共享 API 測試 | 見第 7 節 |
 | `tools/test_files.mjs` | 聊天與檔案同步的驗收測試 CS01–CS09 | 見第 7 節 |
 | `tools/test_server.mjs` | 伺服器版的測試 SV01–SV07 | 見 ARCHITECTURE 第 7 節 |

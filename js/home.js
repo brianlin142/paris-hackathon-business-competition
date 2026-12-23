@@ -1,7 +1,7 @@
 /*
  * js/home.js － 首頁（#home，原「今日總覽」）
- * 上方 3 張輪播海報，內容依每天更新的資料自動挑選；順序和主題依登入帳號的部門角色（ORDER）。
- * 下方兩個區塊：最新情報（5 則）、我的任務（成員看進行中的任務，主管看待審核的提交）。
+ * 上方 3 張輪播海報，內容依每天更新的資料自動挑選；順序固定：競品動態 → 金融市場 → 法規政策（ORDER；沒有資料時由市場數據、本週重點遞補）。
+ * 下方兩個區塊：最新情報（5 則）、我的任務（指派給自己、進行中的，加上等自己審核的提交）。
  */
 (function () {
   const R = window.R, D = R.D, U = window.UI, API = window.API, esc = U.esc;
@@ -62,7 +62,7 @@
         num: D.REGS.filter((x) => R.daysAgo(x.d) <= 30).length, unit: t("則"), cap: t("近 30 天法規異動"), chart: cols(rows),
         open: () => R.openReg(g.id) });
     }
-    // 4. 市場（行銷第一張）：人身保險業保費收入
+    // 4. 市場：人身保險業保費收入
     const dem = R.REAL && R.REAL.market && R.REAL.market.demand;
     if (dem) {
       const ytd = dem.ytd.filter((x) => x.line !== "合計"), tot = dem.ytd.find((x) => x.line === "合計"), fast = ytd.slice().sort((a, b) => b.growth - a.growth)[0];
@@ -70,7 +70,7 @@
         num: R.fmt(tot.this, 0), unit: t("億"), cap: t("{p}保費收入", { p: dem.ytd_label }), chart: hbars(ytd.map((x) => ({ label: x.line.replace("個人", ""), v: x.growth })), (v) => `+${v}%`),
         open: () => { location.hash = "market?item=income"; } });
     }
-    // 5. 本週重點（主管第一張）：近 7 天的情報與法規，依重要度挑最重要的一則，下面列其餘幾則
+    // 5. 本週重點：近 7 天的情報與法規，依重要度挑最重要的一則，下面列其餘幾則
     // 排序用和法規重點卡片相同的分數（重要度、跟商品設計有關的關鍵字、新舊程度）；只跟產險有關的不列入
     const wk = R.allNews().map((n) => ({ id: n.id, t: n.t, gist: n.gist, d: n.d, imp: n.imp })).concat(D.REGS.filter((g) => !/財產保險/.test(g.t)).map((g) => ({ id: g.id, t: g.t, gist: g.gist, d: g.d, imp: g.imp, reg: true }))).filter((x) => R.daysAgo(x.d) <= 7).sort((a, b) => R.regScore(b) - R.regScore(a));
     if (wk.length) {
@@ -81,9 +81,9 @@
     }
     return out;
   }
-  // 各部門角色看到的海報順序（取前 3 張）
-  const ORDER = { pm: ["comp", "rate", "reg"], channel: ["comp", "rate", "reg"], actuary: ["rate", "reg", "comp"], investment: ["comp", "reg", "rate"], marketing: ["mkt", "comp", "reg"], exec: ["week", "comp", "rate"] };
-  const byRole = (all) => { const o = ORDER[window.getCurrentRole()] || ORDER.pm; return o.map((k) => all.find((p) => p.key === k)).filter(Boolean).concat(all.filter((p) => !o.includes(p.key) && ["comp", "rate", "reg"].includes(p.key))).slice(0, 3); };
+  // 海報順序（取前 3 張；不分職位，F184）
+  const ORDER = ["comp", "rate", "reg", "mkt", "week"];
+  const pick = (all) => ORDER.map((k) => all.find((p) => p.key === k)).filter(Boolean).slice(0, 3);
 
   const arrow = (d) => `<svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><path d="${d}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
   const posterHTML = (p, i, n) => `<article class="slide slide-${p.key}" role="group" aria-roledescription="${t("海報")}" aria-label="${i + 1} / ${n}" ${i === slide ? "" : 'aria-hidden="true"'}>
@@ -100,7 +100,7 @@
   // ---------- 首頁 ----------
   R.ROUTES.home = (v) => {
     v.classList.add("view-full");
-    const ps = byRole(posters());
+    const ps = pick(posters());
     if (slide >= ps.length) slide = 0;
     v.innerHTML = `<section class="hero" aria-roledescription="${t("輪播")}" aria-label="${t("今日重點")}">
         <div class="hero-track" style="transform:translateX(-${slide * 100}%)">${ps.map((p, i) => posterHTML(p, i, ps.length)).join("")}</div>
@@ -130,15 +130,15 @@
     loadInbox(v);
   };
 
-  // ---------- 我的任務：成員看進行中的任務，主管看待審核的提交 ----------
+  // ---------- 我的任務：指派給自己、進行中的任務，加上等自己審核的提交 ----------
   function loadInbox(v) {
     const box = v.querySelector("#hoList"); if (!box || !R.collab) return;
-    const mgr = R.collab.isManager(), today = new Date().toISOString().slice(0, 10);
-    const rows = R.collab.tasks().filter((x) => x.status === (mgr ? "submitted" : "in_progress")).slice(0, 4);
+    const me = R.session.uid, today = new Date().toISOString().slice(0, 10);
+    const rows = R.collab.tasks().filter((x) => (x.status === "submitted" && x.by === me) || (x.status === "in_progress" && x.assignees.includes(me))).slice(0, 4);
     box.innerHTML = rows.length ? `<ul class="inbox">${rows.map((x) => `<li><button type="button" class="inbox-t" data-task="${esc(x.id)}">${esc(x.title)}</button>
-        <div class="inbox-m"><span>${mgr ? esc(t("{who} 已提交，等你審核", { who: x.assignees.map((a) => R.user(a).name).join("、") })) : `${x.type === "group" ? esc(t("小組任務")) + "・" : ""}${esc(t("指派人：{n}", { n: R.user(x.by).name }))}`}</span>
+        <div class="inbox-m"><span>${x.status === "submitted" ? esc(t("{who} 已提交，等你審核", { who: x.assignees.map((a) => R.user(a).name).join("、") })) : `${x.type === "group" ? esc(t("小組任務")) + "・" : ""}${esc(t("指派人：{n}", { n: R.user(x.by).name }))}`}</span>
         <span class="${x.status === "in_progress" && x.due < today ? "late" : ""}">${t("期限")} ${esc(x.due.slice(5).replace("-", "/"))}</span></div></li>`).join("")}</ul>`
-      : `<div class="empty">${t(mgr ? "目前沒有待審核的提交" : "目前沒有進行中的任務")}</div>`;
+      : `<div class="empty">${t("目前沒有進行中的任務")}</div>`;
     box.querySelectorAll("[data-task]").forEach((b) => (b.onclick = () => R.openTarget("task:" + b.dataset.task)));
   }
   window.addEventListener("collabchange", () => { if (R.session && R.current() === "home") loadInbox(document.getElementById("view")); });

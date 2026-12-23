@@ -80,9 +80,7 @@
     folders: [],
     reviews: {}, votes: {}, ideaComments: {}, audit: [], ai: { calls: 0, live: 0, demo: 0, inChars: 0, outChars: 0, by: {} },
     chats: [], tables: [], newsExtra: [], productsExtra: [], ideasExtra: [], ingested: [], cmp: [],
-    sourcesOff: {}, users: [
-      { id: "u1", perm: "編輯" }, { id: "u2", perm: "編輯" }, { id: "u3", perm: "檢視" }, { id: "u4", perm: "檢視" }, { id: "u6", perm: "檢視" }, { id: "u5", perm: "管理員" },
-    ], tagsExtra: [], cats: null, budget: 3000,
+    sourcesOff: {}, users: [{ id: "u1", perm: "管理員" }], tagsExtra: [], cats: null, budget: 3000,
   };
   let S;
   try { S = JSON.parse(localStorage.getItem(KEY) || "null"); } catch (e) { S = null; }
@@ -97,8 +95,8 @@
     const nRate = firstNews((n) => n.cat === "宣告利率"), nComp = firstNews((n) => n.cat === "競品新商品"), nReg = firstNews((n) => n.cat === "法規監理" && n.imp >= 4);
     return {
       cmp,
-      assign: [nComp && { id: "a1", item: nComp, to: "u1", by: "u5", due: R.shiftDate(D.TODAY, 1), note: "請比較這批競品新商品和我們同險種商品的費用與機制，給我一頁摘要", done: false },
-        nRate && { id: "a2", item: nRate, to: "u3", by: "u1", due: R.shiftDate(D.TODAY, 3), note: "評估各家宣告利率動向對我們美元商品的影響", done: false }].filter(Boolean),
+      assign: [nComp && { id: "a1", item: nComp, to: "u1", by: "u1", due: R.shiftDate(D.TODAY, 1), note: "請比較這批競品新商品和我們同險種商品的費用與機制，給我一頁摘要", done: false },
+        nRate && { id: "a2", item: nRate, to: "u1", by: "u1", due: R.shiftDate(D.TODAY, 3), note: "評估各家宣告利率動向對我們美元商品的影響", done: false }].filter(Boolean),
       folders: [{ id: "f1", name: "分紅競品", items: cmp.slice(1).concat(nComp ? [nComp] : []) }, { id: "f2", name: "法規追蹤", items: nReg ? [nReg] : [] }],
     };
   };
@@ -131,10 +129,8 @@
   R.save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} };
   R.reset = () => { try { localStorage.removeItem(KEY); } catch (e) {} location.hash = "home"; location.reload(); };
 
-  // 角色以 js/roles.js 的 getCurrentRole() 為準；沒有登入時用角色反查示範使用者
-  const ROLE_USER = { pm: "u1", marketing: "u2", actuary: "u3", channel: "u4", investment: "u6", exec: "u5" };
-  R.me = () => R.user(R.session ? R.session.uid : ROLE_USER[window.getCurrentRole()]); // R.user 會被 auth.js 換成讀個人資料的版本
-  R.user = (id) => D.TEAM.find((t) => t.id === id) || { name: id, role: "" };
+  R.me = () => R.user(R.session ? R.session.uid : "u1"); // R.user 會被 auth.js 換成讀個人資料的版本
+  R.user = (id) => D.TEAM.find((t) => t.id === id) || { id, name: id };
 
   R.audit = (action, target = "") => {
     S.audit.unshift({ ts: R.now(), u: R.me().name, uid: R.me().id, action, target });
@@ -608,7 +604,7 @@ ${[...groups].map(([k, v]) => k + "\n" + v.join("\n")).join("\n")}${rest.length 
       ${asg.map((a) => `<div class="callout ${a.done ? "" : "warn"} small">${T("指派給")} <b>${esc(R.user(a.to).name)}</b>（${esc(R.user(a.by).name)} 指派，期限 ${esc(a.due)}）：${esc(a.note)} ${a.done ? "・已完成" : ""}</div>`).join("")}
       <div class="stack" style="gap:8px">${list.map((c) => `<div class="small"><b>${esc(c.u)}</b> <span class="muted mono">${esc(c.ts)}</span><div>${esc(c.t).replace(/@(\S+)/g, '<b style="color:var(--accent)">@$1</b>')}</div></div>`).join("") || `<div class="note">${T("還沒有留言。可以 @同事 討論這則")}${esc(label)}。</div>`}</div>
       <div class="row" style="align-items:flex-start">
-        <textarea id="cm-${esc(key)}" rows="2" placeholder="${T("留言，輸入 @ 加同事姓名（例如 @黃精算）")}" style="flex:1 1 240px"></textarea>
+        <textarea id="cm-${esc(key)}" rows="2" placeholder="${T("留言，輸入 @ 加同事姓名")}" style="flex:1 1 240px"></textarea>
         <div class="stack" style="gap:6px">
           <button class="btn sm primary" data-act="comment">${T("送出留言")}</button>
           <button class="btn sm" data-act="assign" data-need="edit">${T("指派追蹤")}</button>
@@ -632,7 +628,7 @@ ${[...groups].map(([k, v]) => k + "\n" + v.join("\n")).join("\n")}${rest.length 
   };
   R.assignDialog = (key, after) => {
     R.openSheet({ title: T("指派追蹤"), modal: true, sub: esc(key), body: `
-      <div class="grid g2"><div class="field"><label for="asTo">${T("指派給")}</label><select id="asTo">${D.TEAM.map((m) => `<option value="${m.id}">${esc(m.name)}・${esc(m.role)}</option>`).join("")}</select></div>
+      <div class="grid g2"><div class="field"><label for="asTo">${T("指派給")}</label><select id="asTo">${D.TEAM.map((m) => `<option value="${m.id}">${esc(m.name)}</option>`).join("")}</select></div>
       <div class="field"><label for="asDue">${T("期限")}</label><input id="asDue" type="text" value="2026-10-09"></div></div>
       <div class="field"><label for="asNote">${T("交辦說明")}</label><textarea id="asNote" rows="3">${T("請追蹤這則情報並評估對我們的影響")}</textarea></div>
       <div class="row"><button class="btn primary" id="asOk">${T("指派")}</button></div>`,

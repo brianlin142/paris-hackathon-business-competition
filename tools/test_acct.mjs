@@ -2,7 +2,7 @@
  * 對應 帳號系統需求 第 6 章錯誤碼表與第 8 章驗收清單。 */
 process.env.ACCT_MEMORY = "1";
 const acct = await import("../api/acct.js");
-const kv = await import("../api/_acct/store.js");
+const kv = await import("../api/_acct/store.js"), { addTestUsers } = await import("./_test_users.mjs");
 let pass = 0, bad = 0;
 const check = (name, cond, extra = "") => { if (cond) pass++; else { bad++; console.log("✗", name, extra); } };
 
@@ -13,7 +13,29 @@ const call = async (method, p, { token, body } = {}) => {
 const login = async (email, password = "cardif2026", device = "Chrome・macOS") => call("POST", "auth/login", { body: { email, password, device } });
 const err = (r, status, code) => r.status === status && r.error && r.error.code === code;
 
-// 1. 6 個示範帳號都能登入，role／perm 正確
+// 0. 只有一個示範帳號（F184）
+{
+  const l = await login("pm@radar.demo"), t = l.data && l.data.token;
+  check("F184 示範帳號：名稱是「示範帳號」、權限是管理員", l.status === 200 && l.data.user.name === "示範帳號" && l.data.user.perm === "admin", JSON.stringify(l));
+  check("F184 成員清單只有一個人", (await call("GET", "users", { token: t })).data.length === 1);
+  check("F184 其他示範帳號不能登入", err(await login("exec@radar.demo"), 401, "invalid_login"));
+  // 已經有六個示範帳號的資料庫（正式站）：第一次請求時自動停用五個，資料不刪
+  await addTestUsers(acct);
+  const oldTok = (await login("exec@radar.demo")).data.token;
+  await kv.set("acct:user:u1", { ...(await kv.get("acct:user:u1")), name: "林品妍", title: "資深專員" });
+  await kv.set("acct:ids", [...(await kv.get("acct:ids")), "u_new"]); await kv.set("acct:user:u_new", { ...(await kv.get("acct:user:u2")), user_id: "u_new", name: "新同事" });
+  await kv.set("acct:solo", null);
+  const m = await login("pm@radar.demo"), us = (await call("GET", "users", { token: m.data.token })).data;
+  check("F184 舊資料庫：u1 改名、升成管理員，其他個人資料保留", m.data.user.name === "示範帳號" && m.data.user.perm === "admin" && m.data.user.title === "資深專員", JSON.stringify(m));
+  check("F184 舊資料庫：五個示範帳號停用、不在清單裡，自己新增的帳號留著", us.map((x) => x.user_id).join() === "u1,u_new" && err(await login("exec@radar.demo"), 401, "invalid_login"), JSON.stringify(us));
+  check("F184 舊資料庫：停用帳號的舊登入失效，資料沒有刪", err(await call("GET", "me", { token: oldTok }), 401, "unauthorized") && (await kv.get("acct:user:u5")).name === "測試戊");
+  await kv.set("acct:user:u1", { ...(await kv.get("acct:user:u1")), name: "王小明" });
+  check("F184 只轉換一次：之後自己改的名字不會被蓋掉", (await login("pm@radar.demo")).data.user.name === "王小明");
+  for (const e of ["exec@radar.demo"]) await kv.set("acct:lock:" + e, null);
+  await addTestUsers(acct);
+}
+
+// 1. 多人情境（測試用帳號，tools/_test_users.mjs）：都能登入，role／perm 正確
 const EXPECT = { "pm@radar.demo": ["pm", "editor"], "marketing@radar.demo": ["marketing", "editor"], "actuary@radar.demo": ["actuary", "viewer"], "channel@radar.demo": ["channel", "viewer"], "investment@radar.demo": ["investment", "viewer"], "exec@radar.demo": ["exec", "admin"] };
 const tok = {};
 for (const [email, [role, perm]] of Object.entries(EXPECT)) {

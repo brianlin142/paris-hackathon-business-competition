@@ -82,7 +82,7 @@
   }
 
   // ---------- 6.1 事件卡 ----------
-  const CARDS = new Map(); // id → 事件卡，給轉交、差異等按鈕查資料
+  const CARDS = new Map(); // id → 事件卡，給差異等按鈕查資料
   const PCT_METRICS = ["premium_share", "age_60_plus_share"];
   const unitOf = (metric, type) => (PCT_METRICS.includes(metric) || type === "rate_change" ? "%" : metric === "policies" || metric === "policies_mom" ? t(" 件") : "");
   const fromTo = (d, type, co) => {
@@ -127,7 +127,7 @@
     const conf = c == null ? "" : c >= 0.8 ? `<span class="ev-conf">${t("AI 信心度 高")}</span>` : c >= 0.6 ? `<span class="ev-conf">${t("AI 信心度 中")}</span>` : `<span class="ev-conf low">${t("AI 信心度 低，建議人工確認")}</span>`;
     const pids = card.product_ids || [];
     const rel = pids.length ? `<a class="btn sm" href="${pids.length === 1 ? `#product?id=${encodeURIComponent(pids[0])}` : `#event?id=${encodeURIComponent(card.id)}`}">${t("相關商品")}</a>` : "";
-    const foot = `<div class="ev-foot"><span class="small ink2">${t("來源：")}${srcs}</span>${conf}<span class="ev-btns"><button class="btn sm" type="button" data-ev-act="handoff" data-id="${esc(card.id)}">${t("轉交")}</button>${rel}</span></div>`;
+    const foot = `<div class="ev-foot"><span class="small ink2">${t("來源：")}${srcs}</span>${conf}<span class="ev-btns">${rel}</span></div>`;
     return `<article class="${cls}" ${dataAttr}>${tags}${title}<p class="ev-sum">${esc(card.summary)}</p>${alert}${impact}${diff}${hint}${foot}</article>`;
   }
 
@@ -163,36 +163,6 @@
 
   // ---------- 6.4 交辦 ----------
   const STATUS = { open: "待處理", in_progress: "處理中", done: "已完成" };
-  function openHandoffDialog(card) {
-    const me = window.getCurrentRole();
-    const opts = Object.entries(window.ROLE_CONFIG).filter(([k]) => k !== me).map(([k, c]) => `<option value="${k}">${esc(t(c.name))}（${esc(t(c.dept))}）</option>`).join("");
-    R().openSheet({ title: esc(t("轉交事件")), modal: true, body: `<p class="small ink2">${esc(card.title)}</p>
-      <form class="stack" id="hoForm" novalidate>
-        <div class="field"><label for="hoTo">${t("轉交給")}</label><select id="hoTo">${opts}</select></div>
-        <div class="field"><label for="hoNote">${t("備註")}</label><textarea id="hoNote" rows="4" placeholder="${t("例如：請評估是否需要調整費率")}"></textarea></div>
-        <p class="login-err" id="hoErr" role="alert"></p>
-        <div class="row"><button class="btn primary" type="submit">${t("送出")}</button><button class="btn" type="button" data-close>${t("取消")}</button></div>
-      </form>`,
-      mount: (el) => {
-        const f = el.querySelector("#hoForm");
-        f.querySelector("[data-close]").onclick = R().closeLayer;
-        f.querySelector("#hoTo").focus();
-        f.onsubmit = async (ev) => {
-          ev.preventDefault();
-          const btn = f.querySelector("[type=submit]"), to = f.querySelector("#hoTo").value;
-          btn.disabled = true;
-          try {
-            await window.API.createHandoff({ event_id: card.id, from_role: me, to_role: to, note: f.querySelector("#hoNote").value.trim() });
-            R().closeLayer();
-            R().toast(t("已轉交給 {role}", { role: roleName(to) }));
-            window.dispatchEvent(new CustomEvent("handoffchange"));
-          } catch (e) {
-            btn.disabled = false;
-            f.querySelector("#hoErr").textContent = t("轉交失敗：") + errMsg(e);
-          }
-        };
-      } });
-  }
   const hoTitle = (h) => `<a href="#event?id=${encodeURIComponent(h.event_id)}">${esc(h.event_title || h.event_id)}</a>`;
   function renderHandoffList(rows, o = {}) {
     if (!rows.length) return `<div class="empty">${t("目前沒有交辦")}</div>`;
@@ -251,8 +221,7 @@
       const card = CARDS.get(a.dataset.id);
       if (!card) return;
       e.preventDefault();
-      if (a.dataset.evAct === "handoff") openHandoffDialog(card);
-      else if (a.dataset.evAct === "diff") toggleDiff(a, card);
+      if (a.dataset.evAct === "diff") toggleDiff(a, card);
       return;
     }
     const close = e.target.closest("[data-mock-banner-close]");
@@ -295,7 +264,7 @@
     LINE_COLORS, SPEC_LABEL, SPEC_METRIC, ASSET_CLASS, STATUS, esc, num, fmtDate, fmtDateTime, specValue, lineName, lineChip, roleName,
     loadingHTML, errorHTML, loadInto, clearIcon,
     renderEventCard, renderDiffTable, renderKpis, renderBattlefields,
-    openHandoffDialog, renderHandoffList, renderHandoffBoard, renderAiReport,
+    renderHandoffList, renderHandoffBoard, renderAiReport,
     renderLineChart, renderStack100, renderHBar, renderRangeChart, renderMockBanner,
   };
 })();

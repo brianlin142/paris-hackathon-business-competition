@@ -5,7 +5,6 @@
   const R = window.R, D = R.D, esc = R.esc;
   const KEY = "radar-state-v1", SESS = KEY + ":session", LAST = KEY + ":last", LOCK = KEY + ":lock";
   const DEFAULT_PW = "cardif2026", MAX_TRY = 5, LOCK_MS = 30000;
-  const USER_ROLE = { u1: "pm", u2: "marketing", u3: "actuary", u4: "channel", u5: "exec", u6: "investment" };
   const RANK = { 檢視: 0, 編輯: 1, 管理員: 2 }, NEED = { edit: [1, "編輯"], admin: [2, "管理員"] };
 
   // ---------- storage ----------
@@ -77,7 +76,7 @@
   };
   const syncUser = (u) => {
     const a = R.account(u.user_id);
-    a.role = u.role; a.perm = PERM_ZH[u.perm] || "檢視";
+    a.perm = PERM_ZH[u.perm] || "檢視";
     a.profile = { name: u.name, email: u.contact_email || "", ext: u.ext || "", title: u.title || "", color: u.avatar_color || AVATAR_COLORS[0] };
     a.prefs = { theme: u.theme || "system", lang: u.lang || "" };
     if ("pw_changed_at" in u) { a.pwChangedAt = u.pw_changed_at; if (u.pw_changed_at) a.pw = "server"; else delete a.pw; }   // 伺服器不給雜湊；有改過密碼就標記「已自訂」
@@ -86,7 +85,13 @@
   };
   R.authToken = () => SRV.token;
   const loadRoster = async () => (await api("GET", "users")).forEach(syncUser);
-  const DEMO_ACCTS = [["u1", "pm@radar.demo"], ["u2", "marketing@radar.demo"], ["u3", "actuary@radar.demo"], ["u4", "channel@radar.demo"], ["u6", "investment@radar.demo"], ["u5", "exec@radar.demo"]];
+  const DEMO_EMAIL = "pm@radar.demo";   // 唯一的示範帳號（F184）
+  // 舊的瀏覽器資料：拿掉停用的示範帳號（u2–u6）與舊的示範姓名，示範帳號改成管理員（只做一次）
+  if (!S.soloAcct) {
+    S.users = S.users.filter((x) => !/^u[2-6]$/.test(x.id));
+    const a = R.account("u1"); a.perm = "管理員"; if (a.profile && a.profile.name === "林品妍") a.profile.name = "示範帳號";
+    S.soloAcct = 1; R.save();
+  }
   let adminAt = 0;
 
   // ---------- 帳號資料層 ----------
@@ -104,14 +109,13 @@
     const br = /Edg\//.test(ua) ? "Edge" : /Chrome\//.test(ua) ? "Chrome" : /Firefox\//.test(ua) ? "Firefox" : /Safari\//.test(ua) ? "Safari" : "瀏覽器";
     return `${br}・${os}`;
   };
-  const roleOf = (uid) => R.account(uid).role || USER_ROLE[uid] || "pm";
   R.acct = {
     AVATAR_COLORS, PW_RULES,
     profile(uid) {
       const tm = D.TEAM.find((x) => x.id === uid);
-      const a = R.account(uid), p = a.profile || {}, role = roleOf(uid), cfg = window.ROLE_CONFIG[role] || {};
+      const a = R.account(uid), p = a.profile || {};
       return { id: uid, known: !!tm, name: p.name || (tm ? tm.name : uid), email: p.email || "", ext: p.ext || "", title: p.title || "",
-        color: p.color || AVATAR_COLORS[0], role, roleName: cfg.name || role, dept: cfg.dept || "", perm: a.perm,
+        color: p.color || AVATAR_COLORS[0], perm: a.perm,
         customPw: !!a.pw, pwChangedAt: a.pwChangedAt || null };
     },
     mode: () => (SRV.on ? "server" : "local"),
@@ -166,11 +170,6 @@
     // 這台裝置不再自動登入：把登入狀態從 localStorage 移到 sessionStorage（關掉分頁就登出）
     forgetDevice() { const s = get(localStorage, SESS); if (s) { set(sessionStorage, SESS, s); set(localStorage, SESS, null); } },
     // 管理員用
-    setRole(uid, role) {
-      if (!window.ROLE_CONFIG[role]) return null;
-      if (SRV.on) return api("PATCH", "admin/users/" + uid, { role }).then((u) => { syncUser(u); R.save(); return null; }, (e) => e.message);
-      R.account(uid).role = role; R.save(); return null;
-    },
     setPerm(uid, perm) {
       if (SRV.on) return api("PATCH", "admin/users/" + uid, { perm: PERM_EN[perm] }).then((u) => { syncUser(u); R.save(); return null; }, (e) => (e.code === "last_admin" ? "至少要保留一位管理員" : e.message));
       const u = R.account(uid);
@@ -182,8 +181,8 @@
       R.resetPw(uid); return null;
     },
   };
-  // 這些舊函式改用新的帳號資料，其他頁面（指派、協作、操作紀錄）會跟著顯示修改後的姓名與部門
-  R.user = (id) => { const p = R.acct.profile(id); return p.known ? { id, name: p.name, role: t(p.roleName) } : { id, name: id, role: "" }; };
+  // 這些舊函式改用新的帳號資料，其他頁面（指派、協作、操作紀錄）會跟著顯示修改後的姓名；不在成員名單裡的（停用、移除的帳號）寫「其他成員」
+  R.user = (id) => { const p = R.acct.profile(id); return { id, name: p.known ? p.name : t("其他成員") }; };
   R.avatar = (uid, cls = "") => { const p = R.acct.profile(uid); return `<span class="avatar ${cls}" style="background:${p.color};color:#fff" aria-hidden="true">${esc(p.name.slice(0, 1))}</span>`; };
 
   // ---------- 外觀與語言 ----------
@@ -211,31 +210,30 @@
 
   // ---------- login screen ----------
   const BRAND = `<img src="assets/brand/logo.svg" width="40" height="40" alt="">`; // 同頁首 Logo
-  let lockTimer, switching = false;   // switching：從頭像選單按「切換帳號」來的，帳號欄不帶上次的帳號
+  let lockTimer;
   const langSwitch = () => `<div class="seg" role="group" aria-label="${esc(t("語言"))}"><button type="button" data-ui-lang="zh" aria-pressed="${window.I18N.lang === "zh"}">中文</button><button type="button" data-ui-lang="en" aria-pressed="${window.I18N.lang === "en"}">English</button></div>`;
   // 登入成功後（兩種模式共用）：記住登入狀態、套用個人偏好、進首頁
   const finishLogin = (s, remember) => {
     set(remember ? localStorage : sessionStorage, SESS, s);
-    // 登入時套用個人偏好；首頁角色用偏好設定，沒設就用帳號的部門。重新整理（自動登入）時保留示範角色選單的選擇
     if (!R.acct.prefs(s.uid).lang) { if (SRV.on) R.acct.updatePrefs(s.uid, { lang: window.I18N.lang }); else { const a = R.account(s.uid); a.prefs = Object.assign({}, a.prefs, { lang: window.I18N.lang }); R.save(); } }
     applyPrefs(R.acct.prefs(s.uid));
     history.replaceState(null, "", location.pathname + location.search + "#home"); // 登入後一律先到首頁
     start(s);
-    R.audit("登入", R.me().role);
+    R.audit("登入", "");
     R.toast(t("歡迎，{name}", { name: R.me().name }));
     if (R.tourHint) setTimeout(R.tourHint, 1200);   // 這台電腦第一次登入：角落問一句要不要看導覽（F181）
   };
   const renderLogin = () => {
     const box = document.getElementById("login");
-    const last = switching ? "" : get(localStorage, LAST);
+    const last0 = get(localStorage, LAST), last = /^(marketing|actuary|channel|investment|exec)@radar\.demo$/.test(last0 || "") ? "" : last0;   // 停用的示範帳號不帶入
     box.innerHTML = `<div class="login-card">
       <div class="login-brand">${BRAND}<div><b>${t("市場數據整合系統")}</b><span>Market Data Integration</span></div></div>
       <div><h1>${t("登入")}</h1><p class="small ink2">${t("法國巴黎人壽・商品開發團隊")}</p></div>
       <form id="lgForm" novalidate>
         ${SRV.on
           ? `<div class="field"><label for="lgUser">Email</label><input type="email" id="lgUser" autocomplete="username" inputmode="email" value="${esc(last || "")}" placeholder="name@radar.demo"></div>
-        <div class="row small" style="gap:6px"><span class="muted">${t("示範帳號")}</span>${DEMO_ACCTS.map(([id, em]) => `<button type="button" class="chip btnlike" data-demo="${em}">${esc(R.user(id).name)}</button>`).join("")}</div>`
-          : `<div class="field"><label for="lgUser">${t("使用者")}</label><select id="lgUser" autocomplete="username"><option value="">${t("請選擇使用者")}</option>${D.TEAM.map((m) => { const u = R.user(m.id); return `<option value="${m.id}" ${m.id === last ? "selected" : ""}>${esc(u.name)}・${esc(u.role)}</option>`; }).join("")}</select></div>`}
+        <div class="row small" style="gap:6px"><button type="button" class="chip btnlike" data-demo="${DEMO_EMAIL}">${t("示範帳號")}</button></div>`
+          : `<div class="field"><label for="lgUser">${t("使用者")}</label><select id="lgUser" autocomplete="username"><option value="">${t("請選擇使用者")}</option>${D.TEAM.map((m) => { const u = R.user(m.id); return `<option value="${m.id}" ${m.id === last ? "selected" : ""}>${esc(u.name)}</option>`; }).join("")}</select></div>`}
         <div class="field"><label for="lgPw">${t("密碼")}</label><div class="pw-wrap"><input type="password" id="lgPw" autocomplete="current-password"><button type="button" class="pw-eye" id="lgEye" aria-label="${t("顯示密碼")}" aria-pressed="false">${t("顯示")}</button></div></div>
         <label class="row small"><input type="checkbox" id="lgRem" checked> ${t("記住我，下次開啟自動登入")}</label>
         <p class="login-err" id="lgErr" role="alert"></p>
@@ -298,7 +296,6 @@
       finishLogin(s, f.querySelector("#lgRem").checked);
     };
     (user.value ? pw : user).focus();
-    switching = false;
   };
 
   // ---------- user menu ----------
@@ -310,18 +307,17 @@
     document.getElementById("userName").textContent = p.name;
     const pop = document.getElementById("userPop");
     // 最上方的個人資訊整塊可點，前往「個人帳戶」（路由同主選單的 #account）；這裡不顯示權限標籤，權限邏輯不變
-    pop.innerHTML = `<div class="um-head"><a class="um-me" href="#account" aria-label="${esc(t("前往個人帳戶"))}">${R.avatar(uid)}<span class="um-me-t"><b>${esc(p.name)}</b><span class="small muted">${esc(t(p.roleName))}・${esc(t(p.dept))}</span></span><span class="um-go" aria-hidden="true">›</span></a></div>
+    pop.innerHTML = `<div class="um-head"><a class="um-me" href="#account" aria-label="${esc(t("前往個人帳戶"))}">${R.avatar(uid)}<span class="um-me-t"><b>${esc(p.name)}</b></span><span class="um-go" aria-hidden="true">›</span></a></div>
       <div class="menu"><button type="button" id="umPw">${t("修改密碼")}</button><button type="button" id="umAi">${t("AI 設定")}</button></div>
       <div class="um-prefs"><div class="um-row"><span class="small ink2">${t("外觀")}</span>${seg("外觀", pref.theme, [["light", t("淺色")], ["dark", t("深色")], ["system", t("跟隨系統")]])}</div>
         <div class="um-row"><span class="small ink2">${t("語言")}</span>${seg("語言", pref.lang || window.I18N.lang, [["zh", "中文"], ["en", "English"]])}</div>
         ${R.setFontSize ? `<div class="um-row"><span class="small ink2">${t("文字大小")}</span><div class="seg" role="group" aria-label="${esc(t("文字大小"))}">${[["s", "小"], ["m", "中"], ["l", "大"]].map(([v, label]) => `<button type="button" data-um-fs="${v}" data-fs-set="${v}" aria-pressed="${R.fontSize() === v}">${t(label)}</button>`).join("")}</div></div>` : ""}</div>
-      <div class="menu">${R.tour ? `<button type="button" id="umTour">${t("使用教學")}</button>` : ""}<button type="button" id="umSwitch">${t("切換帳號")}</button><button type="button" id="umOut">${t("登出")}</button></div>`;
+      <div class="menu">${R.tour ? `<button type="button" id="umTour">${t("使用教學")}</button>` : ""}<button type="button" id="umOut">${t("登出")}</button></div>`;
     const close = () => { pop.hidden = true; document.getElementById("userBtn").setAttribute("aria-expanded", "false"); };
     pop.querySelector(".um-me").onclick = close;
     pop.querySelector("#umPw").onclick = () => { close(); R.pwDialog(); };
     pop.querySelector("#umAi").onclick = () => { close(); R.aiSheet(); }; // AI 設定：連線狀態、團隊密碼、切換模型（boot.js）
     pop.querySelector("#umOut").onclick = () => R.logout();
-    pop.querySelector("#umSwitch").onclick = () => { switching = true; R.logout(); };   // 回到登入畫面、帳號欄空著，直接選另一個帳號（F181）
     const tourB = pop.querySelector("#umTour"); if (tourB) tourB.onclick = () => { close(); R.tour(0); };
     pop.querySelectorAll("[data-um-fs]").forEach((b) => (b.onclick = (e) => { e.stopPropagation(); R.setFontSize(b.dataset.umFs); }));   // 全站字體（F63）：跟比較表的「小／中／大」是同一個設定
     pop.querySelectorAll("[data-um-theme]").forEach((b) => (b.onclick = (e) => { e.stopPropagation(); R.acct.updatePrefs(uid, { theme: b.dataset.umTheme }); renderUser(); }));

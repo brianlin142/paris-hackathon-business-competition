@@ -342,7 +342,7 @@ Object.assign(window.I18N_EN, {
   "還沒有留言。打開任一則情報或商品，在最下方留言並 @同事。": "No comments yet. Open any intel or product and comment at the bottom, @mentioning colleagues.",
   "留言": "Comments",
   "還沒有留言。可以 @同事 討論這則": "No comments yet. @mention a colleague to discuss.",
-  "留言，輸入 @ 加同事姓名（例如 @黃精算）": "Comment — type @ plus a colleague's name (e.g. @黃精算)",
+  "留言，輸入 @ 加同事姓名": "Comment — type @ plus a colleague's name",
   "送出留言": "Post comment",
   "指派給": "Assign to",
   "期限": "Due",

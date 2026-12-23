@@ -43,7 +43,8 @@ function fakeStorage(limit = 5 * 1024 * 1024) {
     removeItem: (k) => m.delete(k), clear: () => m.clear(), used,
   };
 }
-const TEAM = [{ id: "u1", name: "林品妍", role: "pm" }, { id: "u5", name: "張協理", role: "exec" }, { id: "u3", name: "黃精算", role: "actuary" }];
+const TEAM = [{ id: "u1", name: "示範帳號", role: "pm" }, { id: "u5", name: "測試戊", role: "exec" }, { id: "u3", name: "測試丙", role: "actuary" }];
+await (await import("./_test_users.mjs")).addTestUsers(acct);   // 多人情境用的測試帳號
 const EMAIL = { u1: "pm@radar.demo", u5: "exec@radar.demo", u3: "actuary@radar.demo" };
 async function login(uid) {
   const r = await acct.POST(new Request("http://x/api/acct?p=auth/login", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email: EMAIL[uid], password: "cardif2026" }) }));

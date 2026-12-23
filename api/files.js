@@ -4,7 +4,7 @@
  *   1. 瀏覽器 POST files/token { id?, name, size, type, scope } → 檢查登入與大小，回上傳權杖（Blob）或上傳網址（記憶體模式）
  *   2. 瀏覽器把檔案直接傳到 Blob（js/files.js），拿到網址
  *   3. 中繼資料（名稱、大小、類型、上傳者、時間、網址）隨訊息或「檔案」頁紀錄經 api/sync.js 同步
- * 其他：GET files/status 查是否可用；POST files/delete { id } 刪「檔案」頁的上傳（上傳者或主管）；
+ * 其他：GET files/status 查是否可用；POST files/delete { id } 刪「檔案」頁的上傳（上傳者或管理員）；
  *       記憶體模式另有 PUT files/put?path= 與 GET files/raw?path=。
  */
 import * as kv from "./_acct/store.js";
@@ -56,7 +56,7 @@ async function remove(req, u) {
   const [rec] = await kv.hmget("shared:library_uploads", [id]);
   const d = rec && rec.d;
   if (!d || d.deleted) fail(404, "not_found", "找不到這個檔案。");
-  if (d.by !== u.user_id && u.role !== "exec") fail(403, "forbidden", "只有上傳者或主管可以刪除這個檔案。");
+  if (d.by !== u.user_id && u.perm !== "admin") fail(403, "forbidden", "只有上傳者或管理員可以刪除這個檔案。");
   await blob.remove(d.url, d.path);
   return ok({ id, deleted: true });
 }
